@@ -47,8 +47,7 @@
         "officialDescription": "XXMI 官方运行库",
         "updateHint": "下载官方最新版；正在使用的修复版不变，切回原版时用更新后的文件",
         "tag": "运行库",
-        "description": "替换 d3d11.dll，修复版增加增量保存和活动检测",
-        "inactiveOnDx12": "现在是 DX12 模式，游戏不加载 d3d11.dll，这里的选择切回 DX11 后才生效"
+        "description": "替换 d3d11.dll，修复版增加增量保存和活动检测"
       },
       "core": {
         "officialUpdateHint": "更新官方 Core 和 ShaderFixes，保留 Mod 和配置",
@@ -74,7 +73,7 @@
       "unknownCore": "本地文件不是已知版本，切回原版后才能启用修复版",
       "coreMismatch": "切换用的文件来自 EFMI {{fork}}，本地是 {{version}}，兼容性需自行确认",
       "writeFailed": "文件替换失败，已还原。关闭游戏后再试",
-      "vulkanActive": "现在用的是 Vulkan 运行库，在 Vulkan Mod 里切换"
+      "vulkanActive": "现在用的是 Vulkan 运行库，先把渲染后端切回 DX11"
     },
     "section": "加载器",
     "launcherDescription": "安装并启动各游戏的 Mod 加载器",
@@ -516,55 +515,51 @@
     "description": "本地 Mod 管理器",
     "categoryNavigation": "设置分类"
   },
+  "backend": {
+    "working": "正在处理…"
+  },
   "wuwaDx12": {
     "userSource": "用户安装",
     "bundledSource": "内置 · {{status}}",
     "missingSource": "未安装",
-    "toggle": "使用 DX12 加载 Mod",
-    "description": "通过 ReShade 和 wwmi-dx12 在 DX12 下加载 Mod，缺少时自动安装内置组件",
-    "toggleLabel": "鸣潮 DX12 Mod",
+    "backendLabel": "鸣潮渲染后端",
+    "dx11Hint": "由 XXMI 的 d3d11.dll 在 DX11 下加载 Mod",
+    "dx12Hint": "通过 ReShade 和 wwmi-dx12 在 DX12 下加载 Mod，缺少时自动安装内置组件",
+    "runtimeTag": "DX12 运行库",
     "userComponentHint": "现有文件",
-    "disabledHint": "DX12 已关闭",
     "ready": "DX12 已就绪",
     "needsCheck": "DX12 待检查",
     "installMissing": "补齐组件",
-    "checkUpdates": "检查更新",
     "detectAgain": "重新检测",
     "openGameDirectory": "打开游戏目录",
-    "processing": "正在处理…",
     "reshadeDescription": "承载插件的 ReShade，以 dxgi.dll 放进游戏目录",
     "addonDescription": "在 DX12 下加载 WWMI Mod 的 ReShade 插件"
   },
   "efmiVulkan": {
-    "toggle": "使用 Vulkan 加载 Mod",
-    "description": "换上带 Vulkan 后端的 d3d11.dll，并去掉启动参数 -force-d3d11。关掉后恢复 DX11 对应的版本",
-    "toggleLabel": "终末地 Vulkan Mod",
+    "backendLabel": "终末地渲染后端",
+    "dx11Hint": "换回 DX11 对应的 d3d11.dll，并加上启动参数 -force-d3d11",
+    "vulkanHint": "实验性：换上带 Vulkan 后端的 d3d11.dll，并去掉启动参数 -force-d3d11",
     "official": "原版",
     "fork": "QAQR 修复版",
     "runtimeDescription": "带 Vulkan 后端的 d3d11.dll，修复版在上游发布之上合入 QAQR 修复",
     "forkMissing": "这个版本没有打包修复版",
     "kinds": {
-      "off": "未启用",
       "outdated": "旧版修复",
       "other": "未识别的文件"
     },
     "updateAria": "更新上游 Vulkan 运行库",
-    "disabledHint": "Vulkan 已关闭",
     "ready": "Vulkan 已就绪",
     "needsCheck": "Vulkan 待检查",
-    "checkUpdates": "检查更新",
     "detectAgain": "重新检测",
     "openMiDirectory": "打开 EFMI 目录",
     "upstreamInfo": "上游项目",
-    "processing": "正在处理…",
     "limits": "实验性：现有 Mod 不一定都正常。用 DX11 ShaderRegex 改材质的 Mod 只有少数能自动转换，RabbitFX 要用 Vulkan 版才完整。重启游戏生效",
     "confirmTitle": "替换未识别的文件",
-    "confirmDescription": "本地 d3d11.dll 既不是官方原版也不是 QAQR 修复版，开启 Vulkan 后无法找回",
-    "confirmAction": "替换并开启",
-    "enabled": "已开启 Vulkan，重启游戏生效",
+    "confirmDescription": "本地 d3d11.dll 既不是官方原版也不是 QAQR 修复版，切到 Vulkan 后无法找回",
+    "confirmAction": "替换并切换",
+    "enabled": "已切到 Vulkan，重启游戏生效",
     "disabled": "已切回 DX11，重启游戏生效",
     "switched": "已切换到{{target}}，重启游戏生效",
-    "summary": "实验性：用带 Vulkan 后端的运行库加载 Mod",
     "runtimeTag": "Vulkan 运行库"
   },
   "wuwaTuning": {

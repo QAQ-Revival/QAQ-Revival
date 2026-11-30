@@ -3,14 +3,11 @@ import React from "react";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
 import {
+  BackendSwitch,
   Button,
   Checks,
   ComponentCard,
   Notice,
-  PageHead,
-  Section,
-  Row,
-  Switch,
   VersionRow,
   forkRelease,
   ForkUpdateButton,
@@ -36,52 +33,30 @@ const SOURCES = {
   reshade: "https://reshade.me/",
   addon: "https://github.com/lekarsenten/wwmi-dx12",
 };
-function WuwaDx12Settings() {
+
+// Wuthering Waves' runtime card. On DX11 the game loads XXMI-Libs; on DX12 it loads the wwmi-dx12 add-on
+// through ReShade instead, so the card switches between the two at its head and ReShade follows it.
+// `dx11` renders the DX11 card and is absent while the MI folder cannot be read.
+// `checkedTick` moves when the user asks the page for a check.
+function WuwaRuntimeCard({ dx11, locked = false, checkedTick = 0 }) {
   const [data, setData] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [notice, setNotice] = React.useState("");
   const alive = React.useRef(true),
     inFlight = React.useRef(false);
-  async function load() {
+  // Every action ends on what the disk says, including one that failed part way.
+  async function act(action) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const result = check(await window.api.wuwaDx12Status());
-      if (alive.current) setData(result);
-    } catch (e) {
-      if (alive.current) setError(e.message);
-    } finally {
-      inFlight.current = false;
-      if (alive.current) setBusy(false);
-    }
-  }
-  React.useEffect(() => {
-    alive.current = true;
-    load();
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const toggle = (enabled) =>
-    act(() => window.api.wuwaDx12SetEnabled(enabled), enabled);
-  async function act(action, enabled) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const result = check(await action());
-      if (alive.current)
-        setData((previous) =>
-          result.paths
-            ? result
-            : {
-                ...previous,
-                enabled: enabled ?? previous.enabled,
-              },
-        );
+      if (action) {
+        const result = check(await action());
+        if (alive.current && result.message) setNotice(result.message);
+      }
     } catch (e) {
       if (alive.current) setError(e.message);
     } finally {
@@ -95,6 +70,21 @@ function WuwaDx12Settings() {
       if (alive.current) setBusy(false);
     }
   }
+  React.useEffect(() => {
+    alive.current = true;
+    act();
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // The page's check asks upstream about the MI components; ReShade and the add-on are asked here.
+  const seenTick = React.useRef(checkedTick);
+  React.useEffect(() => {
+    if (checkedTick === seenTick.current) return;
+    seenTick.current = checkedTick;
+    if (data?.enabled) act(() => window.api.wuwaDx12CheckUpdates());
+  }, [checkedTick]);
+  const toggle = (enabled) => act(() => window.api.wuwaDx12SetEnabled(enabled));
   const open = (url) => window.api.openExternalUrl(url);
   // Asks upstream first, so one press both finds and installs what is newer.
   const update = (key) =>
@@ -105,19 +95,65 @@ function WuwaDx12Settings() {
         ? window.api.wuwaDx12UpdateComponent(key)
         : checked;
     });
+  const dx12 = !!data?.enabled;
+  const switcher = (
+    <BackendSwitch
+      label={t("settings.wuwaDx12.backendLabel")}
+      value={data ? (dx12 ? "dx12" : "dx11") : undefined}
+      options={[
+        { value: "dx11", label: "DX11", desc: t("settings.wuwaDx12.dx11Hint") },
+        { value: "dx12", label: "DX12", desc: t("settings.wuwaDx12.dx12Hint") },
+      ]}
+      busy={busy}
+      disabled={locked || !data}
+      onChange={(next) => toggle(next === "dx12")}
+    />
+  );
+  const said = (notice || error) && (
+    <React.Fragment>
+      {notice && (
+        <Notice kind="success" role="status">
+          {notice}
+        </Notice>
+      )}
+      {error && (
+        <Notice kind="danger" role="alert">
+          {error}
+        </Notice>
+      )}
+    </React.Fragment>
+  );
+  if (!dx12 && dx11 && (data || error))
+    return dx11({ switcher, locked: locked || busy, children: said || null });
+  // Nothing to list yet: the backend has not been read, or the MI folder is not set up.
+  if (!dx12)
+    return (
+      <ComponentCard
+        data-component="runtime"
+        data-backend={data ? "dx11" : undefined}
+        name="XXMI-Libs"
+        tag={t("settings.mi.fork.runtime.tag")}
+        description={t("settings.mi.fork.runtime.description")}
+        actions={switcher}
+      >
+        {said || null}
+      </ComponentCard>
+    );
+  // The add-on is what loads Mods on DX12, so it takes the runtime's place and carries the switch.
   function card(key, name) {
-    const source = data?.sources[key];
-    const info = data?.updates?.components[key];
-    const failed = data?.updates?.errors[key];
+    const runtime = key === "addon";
+    const source = data.sources[key];
+    const info = data.updates?.components[key];
+    const failed = data.updates?.errors[key];
     const managed = source?.source === "managed";
-    const fork = key === "addon" ? data?.channel?.fork : null;
+    const fork = runtime ? data.channel?.fork : null;
     const onFork = !!fork && data.channel.current === "fork";
     const release = forkRelease(fork && data.channel.forkUpdates, fork?.version);
     const useButton = (target) => (
       <Button
         small={true}
         data-action="use"
-        disabled={busy || !managed}
+        disabled={busy || locked || !managed}
         aria-label={t("settings.versions.useNamed", {
           name,
           target: t(`settings.mi.fork.kinds.${target}`),
@@ -170,7 +206,7 @@ function WuwaDx12Settings() {
                 small={true}
                 data-action="update"
                 primary={!!info?.updateAvailable}
-                disabled={busy || !data}
+                disabled={busy || locked}
                 title={onFork ? t("settings.mi.fork.runtime.updateHint") : undefined}
                 aria-label={t("settings.mi.fork.updateNamedOfficial", { name })}
                 onClick={() => update(key)}
@@ -199,7 +235,7 @@ function WuwaDx12Settings() {
               {release.released && (
                 <ForkUpdateButton
                   name={name}
-                  disabled={busy}
+                  disabled={busy || locked}
                   onClick={() => act(() => window.api.wuwaDx12UpdateFork())}
                 />
               )}
@@ -210,8 +246,11 @@ function WuwaDx12Settings() {
     return (
       <ComponentCard
         key={key}
+        data-component={runtime ? "runtime" : undefined}
+        data-backend={runtime ? "dx12" : undefined}
         data-dx12-component={key}
         name={name}
+        tag={runtime ? t("settings.wuwaDx12.runtimeTag") : undefined}
         description={t(`settings.wuwaDx12.${key}Description`)}
         badge={
           <span className={`badge ${sourceBadge(source)}`.trim()}>
@@ -219,10 +258,37 @@ function WuwaDx12Settings() {
           </span>
         }
         actions={
-          <Button ghost={true} small={true} onClick={() => open(SOURCES[key])}>
-            <Icon name="external" size={13} />
-            {t(key === "addon" ? "settings.mi.fork.source" : "settings.mi.source")}
-          </Button>
+          <React.Fragment>
+            {runtime && switcher}
+            <Button ghost={true} small={true} onClick={() => open(SOURCES[key])}>
+              <Icon name="external" size={13} />
+              {t(runtime ? "settings.mi.fork.source" : "settings.mi.source")}
+            </Button>
+            {runtime && (
+              <Menu
+                label={t("common.actions.more")}
+                trigger={({ props }) => (
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    title={t("common.actions.more")}
+                    aria-label={t("common.actions.more")}
+                    {...props}
+                  >
+                    <Icon name="more" size={15} strokeWidth={2.4} />
+                  </button>
+                )}
+              >
+                <MenuItem
+                  icon={<Icon name="folder" size={15} />}
+                  disabled={!data.paths.win64}
+                  onClick={() => window.api.openPathInExplorer(data.paths.win64)}
+                >
+                  {t("settings.wuwaDx12.openGameDirectory")}
+                </MenuItem>
+              </Menu>
+            )}
+          </React.Fragment>
         }
         rows={rows}
       >
@@ -231,65 +297,11 @@ function WuwaDx12Settings() {
             {failed}
           </p>
         )}
-      </ComponentCard>
-    );
-  }
-  return (
-    <React.Fragment>
-      <PageHead
-        title="DX12 Mod"
-        description={t("settings.wuwaDx12.description")}
-        actions={
-          <React.Fragment>
-            <Button
-              disabled={busy || !data}
-              onClick={() => act(() => window.api.wuwaDx12CheckUpdates())}
-            >
-              {t("settings.wuwaDx12.checkUpdates")}
-            </Button>
-            <Menu
-              label={t("common.actions.more")}
-              trigger={({ props }) => (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={t("common.actions.more")}
-                  aria-label={t("common.actions.more")}
-                  {...props}
-                >
-                  <Icon name="more" size={16} strokeWidth={2.4} />
-                </button>
-              )}
-            >
-              <MenuItem
-                icon={<Icon name="folder" size={15} />}
-                disabled={busy || !data?.paths.win64}
-                onClick={() => window.api.openPathInExplorer(data.paths.win64)}
-              >
-                {t("settings.wuwaDx12.openGameDirectory")}
-              </MenuItem>
-            </Menu>
-          </React.Fragment>
-        }
-      />
-      <Section id="wuwa-dx12">
-        <Row title={t("settings.wuwaDx12.toggle")}>
-          <Switch
-            label={t("settings.wuwaDx12.toggleLabel")}
-            checked={!!data?.enabled}
-            disabled={busy || !data}
-            onChange={toggle}
-          />
-        </Row>
-        {data && (
+        {runtime && (
           <Checks
-            title={
-              !data.enabled
-                ? t("settings.wuwaDx12.disabledHint")
-                : data.ready
-                  ? t("settings.wuwaDx12.ready")
-                  : t("settings.wuwaDx12.needsCheck")
-            }
+            title={t(
+              data.ready ? "settings.wuwaDx12.ready" : "settings.wuwaDx12.needsCheck",
+            )}
             items={data.checks.map((item) => ({
               ...item,
               message:
@@ -299,48 +311,36 @@ function WuwaDx12Settings() {
             }))}
             actions={
               <React.Fragment>
-                {busy && (
-                  <span className="settings-busy" role="status">
-                    <span className="spinner" />
-                    {t("settings.wuwaDx12.processing")}
-                  </span>
-                )}
-                {data.enabled && !data.ready && (
+                {!data.ready && (
                   <Button
                     small={true}
-                    disabled={busy}
+                    disabled={busy || locked}
                     onClick={() => toggle(true)}
                   >
                     {t("settings.wuwaDx12.installMissing")}
                   </Button>
                 )}
-                <Button small={true} ghost={true} disabled={busy} onClick={load}>
+                <Button small={true} ghost={true} disabled={busy} onClick={() => act()}>
                   {t("settings.wuwaDx12.detectAgain")}
                 </Button>
               </React.Fragment>
             }
           />
         )}
-        {data?.updates?.errors.storage && (
+        {runtime && data.updates?.errors.storage && (
           <Notice kind="danger" role="alert">
             {data.updates.errors.storage}
           </Notice>
         )}
-        {error && (
-          <Notice kind="danger" role="alert">
-            {error}
-          </Notice>
-        )}
-      </Section>
-      <Section
-        id="wuwa-dx12-components"
-        title={t("settings.versions.components")}
-        plain
-      >
-        {card("reshade", "ReShade")}
-        {card("addon", "wwmi-dx12")}
-      </Section>
+        {runtime && said}
+      </ComponentCard>
+    );
+  }
+  return (
+    <React.Fragment>
+      {card("addon", "wwmi-dx12")}
+      {card("reshade", "ReShade")}
     </React.Fragment>
   );
 }
-export { WuwaDx12Settings };
+export { WuwaRuntimeCard };

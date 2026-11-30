@@ -200,7 +200,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   await call('game:update', { gameId: 'arknights', updates: { gamePath: game.gamePath || '' } });
   await click('[data-section="game-paths"]');
   await waitFor(`!!document.querySelector('#settings-game-paths')`, 'Arknights paths page');
-  assert.equal(await evaluate(`!!document.querySelector('#settings-fixer, [data-section="steam-bridge"], [data-section="wuwa-dx12"]')`), false);
+  assert.equal(await evaluate(`!!document.querySelector('#settings-fixer, [data-section="steam-bridge"], [data-backend-switch]')`), false);
   assert.equal(launchRequests.length, 0, 'No game or loader launches are permitted in this smoke scope');
   passed('Actual renderer context menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without XXMI controls; no game is launched');
   await require('./library-performance-smoke.cjs')({ electron, evaluate, waitFor, captureUI, handlers, root, passed, selectNativeAction });

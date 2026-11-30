@@ -5,7 +5,7 @@ import { GameTile } from "../../components/GameSelector.jsx";
 import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { GameSettingsPanel } from "./GameSettingsPanel.jsx";
 import { GeneralSettings, getCategories } from "./SystemSettings.jsx";
-import { getGameModules } from "./gamePages.js";
+import { getGameModules, resolveGamePage } from "./gamePages.js";
 import {
   CATEGORY_KEY,
   GAME_PAGE_KEY,
@@ -36,7 +36,8 @@ function SettingsView({ scope, activeGame, devMode = false, games = [], allGames
   const updates = useGameUpdates(gameId);
   const category =
     categories.find((item) => item.id === categoryId) || categories[0];
-  const page = pages.find((item) => item.id === pageId) || pages[0];
+  const page =
+    pages.find((item) => item.id === resolveGamePage(pageId)) || pages[0];
   const notify = React.useCallback(
     (type, message) => setToast({ type, message }),
     [],

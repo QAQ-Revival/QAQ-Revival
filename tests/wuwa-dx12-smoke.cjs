@@ -6,34 +6,45 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   fs.mkdirSync(win64, { recursive: true }); fs.writeFileSync(path.join(win64, 'Client-Win64-Shipping.exe'), 'Synthetic game, never executed');
   fs.mkdirSync(path.join(wwmi, 'Mods'), { recursive: true }); fs.mkdirSync(path.join(wwmi, 'Core/WWMI'), { recursive: true }); fs.writeFileSync(path.join(wwmi, 'd3dx.ini'), '[Include]\n');
   await call('game:update', { gameId: 'wuthering-waves', updates: { modFolderPath: path.join(wwmi, 'Mods') } });
-  await evaluate(`[...document.querySelectorAll('[data-page="wuwa-dx12"] button')].find(b => b.textContent === '重新检测').click()`);
-  await waitFor(`!document.querySelector('[aria-label="鸣潮 DX12 Mod"]').disabled`, 'DX12 checks loaded');
+  // The backend is switched at the head of the runtime card, which lists the runtime of the one in use.
+  const card = `document.querySelector('#settings-mi-forks [data-component="runtime"]')`;
+  const backend = value => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-backend-switch] [data-value="${value}"]')`;
+  const inUse = value => `${backend(value)}?.getAttribute('aria-pressed') === 'true' && !${backend(value)}.disabled && ${card}.dataset.backend === '${value}'`;
+  const moveTo = `(() => { const pane = document.querySelector('.game-settings-view .system-settings-pane'), section = document.querySelector('#settings-mi-forks'); pane.style.scrollBehavior = 'auto'; pane.scrollTop += section.getBoundingClientRect().top - pane.getBoundingClientRect().top; })()`;
+  await waitFor(inUse('dx11'), 'the runtime card reads its backend');
+  assert.equal(await evaluate(`!!document.querySelector('[data-section="wuwa-dx12"]')`), false, 'DX12 has no page of its own');
+  assert.equal(await evaluate(`!!document.querySelector('[data-dx12-component]')`), false, 'on DX11 the DX12 components stay out of the way');
+  assert.equal(await evaluate(`${card}.querySelector('.component-actions').firstElementChild.matches('[data-backend-switch]')`), true, 'the switch leads the head of the card');
   assert.equal((await call('wuwa:dx12-status')).sources.reshade.source, 'missing');
   assert.equal(fs.existsSync(path.join(win64, 'dxgi.dll')), false, 'opening settings never installs');
-  await click('[aria-label="鸣潮 DX12 Mod"]');
-  await waitFor(`document.querySelector('[aria-label="鸣潮 DX12 Mod"]').checked && !document.querySelector('[aria-label="鸣潮 DX12 Mod"]').disabled`, 'DX12 built-in installation');
+  await evaluate(moveTo);
+  await captureUI('wuwa-backend-dx11.png');
+  await evaluate(`${backend('dx12')}.click()`);
+  await waitFor(inUse('dx12'), 'DX12 built-in installation');
+  assert.equal(await evaluate(`${card}.dataset.dx12Component === 'addon' && ${card}.nextElementSibling.dataset.dx12Component === 'reshade' && ${card}.querySelectorAll('.settings-check').length >= 5`), true, 'on DX12 the add-on takes the runtime card with its checks, and ReShade follows it');
   let state = await call('wuwa:dx12-status');
   assert.equal(state.ready, true); assert.equal(state.sources.reshade.source, 'managed'); assert.equal(state.sources.addon.source, 'managed');
   assert.equal((await call('get-config')).config.games.find(game => game.id === 'wuthering-waves').wuwaDx12Enabled, true);
   const configFile = path.join(root, 'AppData/QAQ-Revival/config.json');
   assert.equal(JSON.parse(fs.readFileSync(configFile)).games.find(game => game.id === 'wuthering-waves').wuwaDx12Enabled, true, 'DX12 switch is saved on disk');
   await waitFor(`document.querySelector('[aria-label="启动游戏"]').textContent.includes('DX12')`, 'DX12 launch label');
-  await evaluate(`[...document.querySelectorAll('[data-page="wuwa-dx12"] button')].find(b => b.textContent === '检查更新').click()`);
-  await waitFor(`!document.querySelector('[aria-label="更新 wwmi-dx12 本地原版"]').disabled`, 'official updater available');
+  // The page's one check also asks about the DX12 components.
+  await click('.settings-page[data-page="loader-components"] [data-action="check-updates"]');
+  await waitFor(`document.querySelector('[data-dx12-component="addon"] [data-channel="official"]')?.dataset.status === 'update' && !document.querySelector('[aria-label="更新 wwmi-dx12 本地原版"]').disabled`, 'official updater available', 60000);
   assert.equal(await evaluate(`document.querySelector('[aria-label="更新 ReShade 本地原版"]').disabled`), false);
   await click('[aria-label="更新 wwmi-dx12 本地原版"]');
-  await waitFor(`!document.querySelector('[aria-label="鸣潮 DX12 Mod"]').disabled && document.querySelector('[data-dx12-component="addon"] [data-channel="official"] .version-local').textContent.includes('2026.11.1')`, 'component update installed');
+  await waitFor(`${inUse('dx12')} && document.querySelector('[data-dx12-component="addon"] [data-channel="official"] .version-local').textContent.includes('2026.11.1')`, 'component update installed');
   // A new installation takes the QAQR build, so the upstream update is only kept ready until that build is chosen.
   const updated = () => fs.readFileSync(path.join(win64, 'wwmi_dx12.addon64')).includes(Buffer.from('smoke component update'));
   if ((await call('wuwa:dx12-status')).channel.current === 'fork') {
     assert.equal(updated(), false);
     await click('[data-dx12-component="addon"] [data-channel="official"] [data-action="use"]');
-    await waitFor(`document.querySelector('[data-dx12-component="addon"] [data-channel="official"]').classList.contains('is-active') && !document.querySelector('[aria-label="鸣潮 DX12 Mod"]').disabled`, 'upstream add-on chosen');
+    await waitFor(`document.querySelector('[data-dx12-component="addon"] [data-channel="official"]').classList.contains('is-active') && ${inUse('dx12')}`, 'upstream add-on chosen');
   }
   assert.ok(updated());
   assert.equal((await call('wuwa:dx12-status')).enabled, true);
-  await evaluate(`(() => { const pane = document.querySelector('.game-settings-view .system-settings-pane'), section = document.querySelector('#settings-wuwa-dx12'); pane.style.scrollBehavior = 'auto'; pane.scrollTop += section.getBoundingClientRect().top - pane.getBoundingClientRect().top; })()`);
-  await captureUI('wuwa-dx12-managed.png');
+  await evaluate(moveTo);
+  await captureUI('wuwa-backend-dx12.png');
   const requestCount = launchRequests.length;
   await click('[aria-label="启动游戏"]');
   await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'DX12 launch request');
@@ -61,15 +72,17 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   assert.deepEqual(launchRequests.at(-1).args, []);
   // A user-supplied replacement has no matching ownership hash and must survive disable.
   fs.appendFileSync(path.join(win64, 'dxgi.dll'), '\nuser replacement');
-  await click('[aria-label="鸣潮 DX12 Mod"]');
-  await waitFor(`!document.querySelector('[aria-label="鸣潮 DX12 Mod"]').checked && !document.querySelector('[aria-label="鸣潮 DX12 Mod"]').disabled`, 'DX12 deactivated');
+  await evaluate(`[...${card}.querySelectorAll('button')].find(b => b.textContent === '重新检测').click()`);
+  await waitFor(`document.querySelector('[data-dx12-component="reshade"]').textContent.includes('用户安装') && ${inUse('dx12')}`, 'the replacement is labelled as user-installed');
+  await evaluate(moveTo);
+  await captureUI('wuwa-backend-dx12-mixed.png');
+  await evaluate(`${backend('dx11')}.click()`);
+  await waitFor(inUse('dx11'), 'DX12 deactivated');
   state = await call('wuwa:dx12-status');
   assert.equal(state.sources.reshade.source, 'user'); assert.equal(state.sources.addon.source, 'managed'); assert.equal(state.sources.addon.active, false);
   assert.ok(fs.readFileSync(path.join(win64, 'dxgi.dll')).includes(Buffer.from('user replacement')));
   assert.equal(fs.existsSync(path.join(win64, 'wwmi_dx12.addon64')), false);
-  assert.match(await evaluate(`document.querySelector('[data-dx12-component="reshade"]').textContent`), /用户安装/);
-  assert.match(await evaluate(`document.querySelector('[data-dx12-component="addon"]').textContent`), /已禁用/);
-  await captureUI('wuwa-dx12-mixed.png');
+  assert.equal(await evaluate(`!!document.querySelector('[data-dx12-component]')`), false, 'back on DX11 the card lists the DX11 runtime again');
   await click('[aria-label="启动游戏"]');
   await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'WWMI route restored');
   assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'WWMI']);

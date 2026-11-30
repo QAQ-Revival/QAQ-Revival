@@ -1,6 +1,9 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
+import { EfmiRuntimeCard } from "./EfmiRuntimeCard.jsx";
+import { WuwaRuntimeCard } from "./WuwaRuntimeCard.jsx";
+import { loaderName } from "./gamePages.js";
 import {
   Button,
   ComponentCard,
@@ -11,8 +14,26 @@ import {
   check,
 } from "./SettingsControls.jsx";
 
+// Games whose Mods can load through another renderer than DX11. Their runtime card carries the switch
+// and shows the runtime of the backend in use; on DX11 that is the card below.
+const RUNTIME_CARDS = {
+  endfield: EfmiRuntimeCard,
+  "wuthering-waves": WuwaRuntimeCard,
+};
+
 // One component, one line per variant: both stay listed with their own version whichever is in use.
-function MiComponentCard({ component, note, locked, onChoose, onUpdate, onUpdateFork, onOpenLauncher }) {
+// `switcher` is the backend switch of a runtime card and `children` what that switch had to say.
+function MiComponentCard({
+  component,
+  note,
+  locked,
+  switcher,
+  children,
+  onChoose,
+  onUpdate,
+  onUpdateFork,
+  onOpenLauncher,
+}) {
   const { id, name, local, official, fork, updates, forkUpdates } = component;
   const switchable = component.switchable !== false;
   const outdated = local.kind === "outdated";
@@ -145,20 +166,24 @@ function MiComponentCard({ component, note, locked, onChoose, onUpdate, onUpdate
   return (
     <ComponentCard
       data-component={id}
+      data-backend={switcher ? "dx11" : undefined}
       name={name}
       tag={t(`settings.mi.fork.${id}.tag`)}
       description={t(
         `settings.mi.fork.${id}.${switchable ? "description" : "officialDescription"}`,
       )}
       actions={
-        <Button
-          ghost={true}
-          small={true}
-          onClick={() => window.api.openExternalUrl(component.source)}
-        >
-          <Icon name="external" size={13} />
-          {t("settings.mi.fork.source")}
-        </Button>
+        <React.Fragment>
+          {switcher}
+          <Button
+            ghost={true}
+            small={true}
+            onClick={() => window.api.openExternalUrl(component.source)}
+          >
+            <Icon name="external" size={13} />
+            {t("settings.mi.fork.source")}
+          </Button>
+        </React.Fragment>
       }
       rows={rows}
     >
@@ -177,10 +202,13 @@ function MiComponentCard({ component, note, locked, onChoose, onUpdate, onUpdate
           </Button>
         </Notice>
       )}
+      {children}
     </ComponentCard>
   );
 }
 
+// `state` is missing when the Launcher could not be read; a backend switch does not depend on it and stays.
+// `checkedTick` moves when the user asks the page for a check, which the backends answer for their own packages.
 export function MiForkSettings({
   state,
   gameId,
@@ -188,13 +216,15 @@ export function MiForkSettings({
   notify,
   onChanged,
   onOpenLauncher,
+  checkedTick = 0,
 }) {
   const [working, setWorking] = React.useState(false);
   const [error, setError] = React.useState("");
   const [confirming, setConfirming] = React.useState(null);
   // What a switch had to say about the pair it made, kept under that component until the next action.
   const [note, setNote] = React.useState(null);
-  if (!state?.supported) return null;
+  const RuntimeCard = RUNTIME_CARDS[gameId];
+  if (!state?.supported && !RuntimeCard) return null;
   const locked = busy || working;
   async function change({ component, target }, confirmed = false) {
     setConfirming(null);
@@ -273,36 +303,47 @@ export function MiForkSettings({
     if (component.confirmReplace) setConfirming({ component, target });
     else change({ component, target });
   }
+  const components = state?.components || [];
+  const runtime = components.find((component) => component.id === "runtime");
+  const card = (component, extra) => (
+    <MiComponentCard
+      key={component.id}
+      component={component}
+      note={note?.id === component.id ? note.text : null}
+      locked={locked}
+      onChoose={choose}
+      onUpdate={update}
+      onUpdateFork={updateFork}
+      onOpenLauncher={onOpenLauncher}
+      {...extra}
+    />
+  );
   return (
     <Section
       id="mi-forks"
-      title={t("settings.mi.fork.title", { importer: state.importer })}
+      title={t("settings.mi.fork.title", {
+        importer: state?.importer || loaderName(gameId),
+      })}
       description={t("settings.mi.fork.scope")}
       plain
     >
-      {state.runtimeInactive && (
-        <Notice kind="info">
-          {t("settings.mi.fork.runtime.inactiveOnDx12")}
-        </Notice>
-      )}
       {error && (
         <Notice kind="danger" role="alert">
           {error}
         </Notice>
       )}
-      {state.error && <Notice kind="warning">{state.error}</Notice>}
-      {(state.components || []).map((component) => (
-        <MiComponentCard
-          key={component.id}
-          component={component}
-          note={note?.id === component.id ? note.text : null}
+      {state?.error && <Notice kind="warning">{state.error}</Notice>}
+      {RuntimeCard && (
+        <RuntimeCard
+          dx11={runtime ? (extra) => card(runtime, extra) : null}
+          dx11Kind={runtime?.local.kind}
           locked={locked}
-          onChoose={choose}
-          onUpdate={update}
-          onUpdateFork={updateFork}
-          onOpenLauncher={onOpenLauncher}
+          checkedTick={checkedTick}
         />
-      ))}
+      )}
+      {components
+        .filter((component) => component !== runtime || !RuntimeCard)
+        .map((component) => card(component))}
       {confirming && (
         <Dialog
           title={t("settings.mi.fork.confirmTitle")}

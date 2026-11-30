@@ -25,8 +25,8 @@ const componentPackages = createComponentPackages({ roots: componentRoots, store
 const runtimeUpdates = componentPackages("xxmi-runtime"), coreUpdates = componentPackages("efmi-core");
 // The lines under Settings that a fork release can move, by the id the fork service gives them.
 const forkUpdates = { runtime: runtimeUpdates, core: coreUpdates };
-// The other components of a game that its forks release. Their own pages show them; the periodic
-// check asks for these as well, so a page opens on what was last found.
+// The other components of a game that its forks release. Their own cards and pages show them; the
+// periodic check asks for these as well, so they open on what was last found.
 const alongside = { endfield: ["xxmi-runtime-vulkan", "eff", "endfield-hdr"], "wuthering-waves": ["wwmi-dx12-qaqr"] };
 const maintained = createMiForksService({ bundleRoots: componentRoots, resolveInstallation, runtimeBundle: () => runtimeUpdates.active(), coreBundle: () => coreUpdates.active() });
 const cache = new Map();
@@ -112,8 +112,7 @@ function runWorker(payload, onProgress = () => {}) {
 async function status(gameId, action = "status") {
   const resolved = paths(gameId);
   if (operation) return { success: true, ...resolved, ...cache.get(gameId), busy: true };
-  // In DX12 mode the game loads the ReShade add-on, so this DLL only applies once it is back on DX11.
-  const fork = { ...maintained.status(gameId), runtimeInactive: settings.getGameById(gameId)?.wuwaDx12Enabled === true };
+  const fork = maintained.status(gameId);
   const released = (fork.components || []).filter(item => forkUpdates[item.id] && item.switchable !== false);
   // The forks' releases are asked along with the official versions; offline, what is on disk goes on being used.
   const asked = action === "check" ? [...released.map(item => forkUpdates[item.id].check()), ...(alongside[gameId] || []).map(name => componentPackages(name).check())] : [];

@@ -47,8 +47,7 @@
         "officialDescription": "Official XXMI runtime",
         "updateHint": "Updating official files keeps the active fix. Switching to official uses the updated files.",
         "tag": "Runtime",
-        "description": "Replaces d3d11.dll · the fix adds incremental saving and activity detection",
-        "inactiveOnDx12": "The game is in DX12 mode and does not load d3d11.dll, so this choice applies once it is back on DX11"
+        "description": "Replaces d3d11.dll · the fix adds incremental saving and activity detection"
       },
       "core": {
         "officialUpdateHint": "Update the official Core and ShaderFixes while preserving Mods and settings.",
@@ -74,7 +73,7 @@
       "unknownCore": "The installed files are not a known version. Switch to official before enabling the fix.",
       "coreMismatch": "The files switched in come from EFMI {{fork}}, and {{version}} is installed. Whether they work together is yours to check.",
       "writeFailed": "Replacing the files failed and they were rolled back. Close the game and try again.",
-      "vulkanActive": "The Vulkan runtime is in use. Switch it under Vulkan Mod"
+      "vulkanActive": "The Vulkan runtime is in use. Switch the backend back to DX11 first"
     },
     "section": "Loader",
     "launcherDescription": "Installs and starts the Mod loader of each game",
@@ -175,32 +174,37 @@
     "dismissVersion": "Dismiss this version",
     "failed": "Update failed"
   },
+  "backend": {
+    "working": "Working…"
+  },
+  "wuwaDx12": {
+    "backendLabel": "Wuthering Waves rendering backend",
+    "dx11Hint": "Loads Mods on DX11 through the d3d11.dll of XXMI",
+    "dx12Hint": "Loads Mods on DX12 through ReShade and wwmi-dx12, installing the bundled components when they are missing",
+    "runtimeTag": "DX12 runtime"
+  },
   "efmiVulkan": {
-    "toggle": "Load Mods with Vulkan",
-    "description": "Installs a d3d11.dll with the Vulkan backend and removes the -force-d3d11 launch argument. Turning it off restores the matching DX11 build",
-    "toggleLabel": "Endfield Vulkan Mods",
+    "backendLabel": "Endfield rendering backend",
+    "dx11Hint": "Restores the matching DX11 d3d11.dll and adds the -force-d3d11 launch argument",
+    "vulkanHint": "Experimental: installs a d3d11.dll with the Vulkan backend and removes the -force-d3d11 launch argument",
     "official": "Original",
     "fork": "QAQR fixed",
     "forkMissing": "This version does not include the fixed build",
     "kinds": {
-      "off": "Not enabled",
       "outdated": "Older fixed build",
       "other": "Unrecognized file"
     },
     "updateAria": "Update the upstream Vulkan runtime",
-    "disabledHint": "Vulkan is off",
     "ready": "Vulkan is ready",
     "needsCheck": "Vulkan needs attention",
-    "checkUpdates": "Check for updates",
     "detectAgain": "Detect again",
     "openMiDirectory": "Open the EFMI folder",
     "upstreamInfo": "Upstream project",
-    "processing": "Working…",
     "limits": "Experimental: not every Mod works yet. Only a few DX11 ShaderRegex material patches convert automatically, and RabbitFX needs its Vulkan build. Restart the game to apply",
     "confirmTitle": "Replace an unrecognized file",
-    "confirmDescription": "The local d3d11.dll is neither the official build nor the QAQR fixed build, and cannot be recovered after Vulkan is turned on",
-    "confirmAction": "Replace and turn on",
-    "enabled": "Vulkan is on. Restart the game to apply",
+    "confirmDescription": "The local d3d11.dll is neither the official build nor the QAQR fixed build, and cannot be recovered after switching to Vulkan",
+    "confirmAction": "Replace and switch",
+    "enabled": "Switched to Vulkan. Restart the game to apply",
     "disabled": "Back on DX11. Restart the game to apply",
     "switched": "Switched to {{target}}. Restart the game to apply"
   },

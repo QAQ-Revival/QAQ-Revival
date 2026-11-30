@@ -39,8 +39,6 @@ function getGameModules(gameId) {
       pages: [
         ["loader-overview", "grid", t("settings.game.overview")],
         ...when(usesXxmi(gameId), ["loader-components", "box", t("settings.game.components")]),
-        ...when(gameId === "endfield", ["efmi-vulkan", "layers", "Vulkan"]),
-        ...when(gameId === "wuthering-waves", ["wuwa-dx12", "layers", "DX12"]),
         ...when(
           gameId === "genshin-impact",
           ["genshin-anticrash", "shield", t("settings.game.antiError")],
@@ -68,4 +66,9 @@ function getGameModules(gameId) {
 // The pages of one game's settings, in navigation order.
 const getGamePages = (gameId) => getGameModules(gameId).flatMap((module) => module.pages);
 
-export { getGameModules, getGamePages, loaderName, usesXxmi };
+// Pages that became part of another one. A remembered or linked id still opens where its content went:
+// the Vulkan and DX12 backends are switched from the runtime card under Components.
+const MOVED_PAGES = { "efmi-vulkan": "loader-components", "wuwa-dx12": "loader-components" };
+const resolveGamePage = (id) => MOVED_PAGES[id] || id;
+
+export { getGameModules, getGamePages, loaderName, resolveGamePage, usesXxmi };

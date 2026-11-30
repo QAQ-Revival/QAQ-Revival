@@ -217,16 +217,16 @@ export function XxmiSettings({
           </ComponentCard>
         )}
       </Section>
-      {state && (
-        <MiForkSettings
-          state={state.fork}
-          gameId={gameId}
-          busy={locked}
-          notify={notify}
-          onChanged={reload}
-          onOpenLauncher={openLauncher}
-        />
-      )}
+      {/* Stays mounted while the Launcher is read or cannot be: a backend switch keeps its own state. */}
+      <MiForkSettings
+        state={state?.fork}
+        gameId={gameId}
+        busy={locked}
+        notify={notify}
+        onChanged={reload}
+        onOpenLauncher={openLauncher}
+        checkedTick={checkedTick}
+      />
       {state && (
         <Section id="xxmi-directories" title={t("settings.mi.directories")}>
           <Row

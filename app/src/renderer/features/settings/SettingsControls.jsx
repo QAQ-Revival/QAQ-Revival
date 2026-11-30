@@ -308,6 +308,7 @@ function Choices({ label, value, options, onChange, disabled }) {
           type="button"
           className={`system-choice${value === option.value ? " active" : ""}`}
           aria-pressed={value === option.value}
+          data-value={option.value}
           title={option.desc}
           onClick={() => onChange(option.value)}
           disabled={disabled || option.disabled}
@@ -315,6 +316,27 @@ function Choices({ label, value, options, onChange, disabled }) {
           {option.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+// The renderer a game's Mods load through, switched from the head of its runtime card.
+// The one in use is lit, and the card lists the variants of that one.
+function BackendSwitch({ label, value, options, onChange, busy = false, disabled = false }) {
+  return (
+    <div className="backend-switch" data-backend-switch={value}>
+      {busy && (
+        <span className="spinner" role="status" aria-label={t("settings.backend.working")} />
+      )}
+      <Choices
+        label={label}
+        value={value}
+        options={options}
+        disabled={disabled || busy}
+        onChange={(next) => {
+          if (next !== value) onChange(next);
+        }}
+      />
     </div>
   );
 }
@@ -533,6 +555,7 @@ export {
   Checks,
   Row,
   Choices,
+  BackendSwitch,
   Range,
   PathControl,
   PathValue,

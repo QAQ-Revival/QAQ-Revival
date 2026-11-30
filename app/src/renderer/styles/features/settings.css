@@ -430,6 +430,23 @@ input.toggle-switch-refined {
   margin: -3px -6px 0 0;
 }
 
+/* The backend switch at the head of a runtime card, sized like the small buttons beside it. */
+.backend-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+}
+
+.backend-switch .spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.backend-switch .segmented > button {
+  height: calc(var(--control-h-sm) - 4px);
+}
+
 /* One grid for the whole table, so every line shares the same columns. */
 .component-versions {
   display: grid;
@@ -565,6 +582,11 @@ input.toggle-switch-refined {
 
 .component-notes .notice .btn {
   margin-top: 6px;
+}
+
+.component-notes .settings-checks {
+  padding: 0;
+  border-bottom: 0;
 }
 
 /* Range */

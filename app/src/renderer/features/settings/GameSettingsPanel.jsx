@@ -2,10 +2,8 @@ import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
-import { EfmiVulkanSettings } from "./EfmiVulkanSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
 import { EffSettings } from "./EffSettings.jsx";
-import { WuwaDx12Settings } from "./WuwaDx12Settings.jsx";
 import { SteamBridgeSettings } from "./SteamBridgeSettings.jsx";
 import { GenshinCompatibilitySettings } from "./GenshinCompatibilitySettings.jsx";
 import { GenshinAntiErrorSettings } from "./GenshinAntiErrorSettings.jsx";
@@ -250,15 +248,9 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
       {pageOf("genshin-compatibility", () => (
         <GenshinCompatibilitySettings onPathsChanged={reload} />
       ))}
-      {pageOf("efmi-vulkan", () => (
-        <EfmiVulkanSettings />
-      ))}
       {pageOf("endfield-hdr", () => <EndfieldHdrSettings />)}
       {pageOf("eff", () => <EffSettings part="overview" />)}
       {pageOf("eff-components", () => <EffSettings part="components" />)}
-      {pageOf("wuwa-dx12", () => (
-        <WuwaDx12Settings />
-      ))}
       {pageOf("wuwa-tuning", () => (
         <WuwaTuningSettings />
       ))}
