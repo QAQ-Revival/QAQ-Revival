@@ -5,6 +5,7 @@ import { Menu, MenuItem } from "./Menu.jsx";
 import { getLaunchLoaders } from "../lib/modLoaders.js";
 
 const LAST_LAUNCH_MODE_PREFIX = "qaqm.lastLaunchMode.";
+const BINDING_CHECK_SHOWN = "qaqm.arknights.bindingCheckShown";
 
 function readLastLaunchMode(gameId) {
   if (!gameId) return "DIRECT";
@@ -103,6 +104,25 @@ function LaunchControls({ activeGame }) {
     setError("");
     setNotice("");
     setPreferredMode(readLastLaunchMode(activeGame?.id));
+  }, [activeGame?.id]);
+  // After a game update, say once which Arknights Mods the launch will leave out.
+  React.useEffect(() => {
+    if (activeGame?.id !== "arknights" || !window.api.arknightsCheckBindings) return;
+    let live = true;
+    window.api
+      .arknightsCheckBindings()
+      .then((result) => {
+        if (!live || !result?.notice || gameId.current !== "arknights") return;
+        try {
+          if (localStorage.getItem(BINDING_CHECK_SHOWN) === result.signature) return;
+          localStorage.setItem(BINDING_CHECK_SHOWN, result.signature);
+        } catch {}
+        setNotice((current) => current || result.notice);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [activeGame?.id]);
 
   const direct = getDirectLaunchInfo(activeGame);

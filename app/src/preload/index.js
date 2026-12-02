@@ -109,6 +109,7 @@ const api = {
   arknightsStatus: () => electron.ipcRenderer.invoke("arknights:status"),
   arknightsSync: () => electron.ipcRenderer.invoke("arknights:sync"),
   arknightsPrepareLoader: () => electron.ipcRenderer.invoke("arknights:prepare-loader"),
+  arknightsCheckBindings: () => electron.ipcRenderer.invoke("arknights:check-bindings"),
   arknightsReloadMod: (payload) => electron.ipcRenderer.invoke("arknights:reload-mod", payload),
   arknightsCursorStatus: () => electron.ipcRenderer.invoke("arknights:cursor-status"),
   arknightsSetSystemCursor: (payload) => electron.ipcRenderer.invoke("arknights:set-system-cursor", payload),

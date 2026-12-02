@@ -54,6 +54,7 @@
   "libraryHint": "新导入的 Mod 默认禁用。手机或旧版 AB 包右键选择“诊断、修复与转 PC”",
   "syncFailed": "加载目录同步失败：{{error}}。修正后到游戏设置重新同步",
   "skippedMods": "{{count}} 个 Mod 与当前游戏资源对不上，本次未加载：{{names}}。游戏更新后常见，可右键选择“诊断、修复与转 PC”",
+  "checkedSkippedMods": "明日方舟资源已更新，{{count}} 个 Mod 与新版本对不上，启动时不会加载：{{names}}。可右键选择“诊断、修复与转 PC”",
   "sharedSection": "跨皮肤／角色共用",
   "sharedSubtitle": "多皮肤资源或范围待确认",
   "affectedAppearances": "资源影响范围：{{names}}",

@@ -19,6 +19,7 @@ const configStore = require("../../config/store.cjs");
 
 const GAME = "arknights";
 const BUILD_STATE = ".qaqr-build-state.json";
+const BINDING_CHECK = "binding-check.json";
 const BUILD_SILENCE_LIMIT = 15 * 60 * 1000;
 const workers = new Set();
 let lastSync = null;
@@ -130,13 +131,72 @@ function buildGeneration() {
   return bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
 }
 // Mods the last build left out because the current game has no unambiguous place for them.
-function skippedNotice(skipped) {
+function skippedNotice(skipped, key = "arknights.skippedMods") {
   if (!Array.isArray(skipped) || !skipped.length) return "";
   let names = new Map();
   try { names = new Map(enabledEntries().map(entry => [modId(entry.path), entry.name])); } catch { /* Fall back to the Mod identities. */ }
   const labels = skipped.map(item => names.get(item.mod) || item.mod);
   const shown = labels.slice(0, 3).join(i18n.t("common.listSeparator")) + (labels.length > 3 ? "…" : "");
-  return i18n.t("arknights.skippedMods", { count: labels.length, names: shown });
+  return i18n.t(key, { count: labels.length, names: shown });
+}
+// The newest hot update list version of the game's bundles, as the tools pick it.
+function gameVersion(gamePath) {
+  let newest = "";
+  for (const root of ["PersistentData/Bundles", "StreamingAssets/AB/Windows"]) {
+    let fd;
+    try {
+      fd = fs.openSync(path.join(path.dirname(gamePath), "Arknights_Data", root, "hot_update_list.json"), "r");
+      const head = Buffer.alloc(256);
+      const version = head.subarray(0, fs.readSync(fd, head, 0, head.length, 0)).toString("utf8").match(/^\s*\{\s*"versionId"\s*:\s*"([^"]+)"/)?.[1] || "";
+      if (version > newest) newest = version;
+    } catch { /* This root has no list. */ }
+    finally { if (fd !== undefined) fs.closeSync(fd); }
+  }
+  return newest;
+}
+// A check is redone when the game's bundles or the tools change; a build in between records its own result.
+function bindingSignature(p) {
+  return crypto.createHash("sha256").update(JSON.stringify([p.gamePath.toLowerCase(), gameVersion(p.gamePath), buildGeneration()])).digest("hex");
+}
+function recordBindingCheck(p, signature, skippedMods) {
+  const state = { signature, skippedMods, checkedAt: new Date().toISOString() };
+  try { fs.writeFileSync(path.join(p.root, BINDING_CHECK), JSON.stringify(state)); } catch { /* Checked again next time. */ }
+  return state;
+}
+function bindingResult(state) {
+  return { success: true, checked: true, signature: state.signature, skippedMods: state.skippedMods, notice: skippedNotice(state.skippedMods, "arknights.checkedSkippedMods") };
+}
+// After a game update, a dry run of the full build names the Mods the next launch would leave out.
+// It writes nothing the build uses, so it neither waits for nor blocks other Arknights operations.
+let bindingCheck = null;
+async function checkBindings() {
+  const p = paths();
+  try {
+    if (!p.gamePath || !/^Arknights\.exe$/i.test(path.basename(p.gamePath)) || !fs.existsSync(p.gamePath) || !workerPath()) return { success: true, checked: false };
+    if (!sourceComponent.packageInfo().manifest.capabilities?.includes("binding-check-v1")) return { success: true, checked: false };
+  } catch { return { success: true, checked: false }; }
+  const signature = bindingSignature(p);
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(p.root, BINDING_CHECK), "utf8"));
+    if (saved?.signature === signature && Array.isArray(saved.skippedMods)) return bindingResult(saved);
+  } catch { /* Not checked yet. */ }
+  if (processing) return { success: true, checked: false };
+  bindingCheck ||= (async () => {
+    sync();
+    const fingerprint = generatedFingerprint(p.destination);
+    let cacheDirectory;
+    try {
+      const cached = JSON.parse(fs.readFileSync(path.join(p.bundleRoot, BUILD_STATE), "utf8"));
+      if (bundleCache.evaluate(cached, { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint }).reusable) cacheDirectory = p.bundleRoot;
+    } catch { /* Nothing built yet. */ }
+    const checked = await runWorker({ action: "build-bundles", dryRun: true, source: p.destination, gamePath: p.gamePath, cacheDirectory, characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
+    if (generatedFingerprint(p.destination) !== fingerprint || bindingSignature(p) !== signature) return null;
+    return recordBindingCheck(p, signature, Array.isArray(checked.skippedMods) ? checked.skippedMods : []);
+  })().finally(() => { bindingCheck = null; });
+  try {
+    const state = await bindingCheck;
+    return state ? bindingResult(state) : { success: true, checked: false };
+  } catch { return { success: true, checked: false }; }
 }
 function checkBundles(manifest) {
   const changedOnly = sourceComponent.packageInfo().manifest.capabilities?.includes("incremental-bundle-validation-v1");
@@ -194,6 +254,7 @@ async function prepareLoader() {
     files.renameDirectory(stage, p.bundleRoot);
     // Reused bundles are hard links, so the old build only holds space for what was rebuilt.
     bundleCache.discard([previous]);
+    try { recordBindingCheck(p, bindingSignature(p), skippedMods); } catch { /* The next check runs its own. */ }
     const notice = skippedNotice(skippedMods);
     return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest: path.join(p.bundleRoot, "manifest.tsv"), bundleCount: built.bundleCount, resourceCount: built.resourceCount, skippedMods, ...(notice ? { notice } : {}), experimental: true };
   } catch (error) {
@@ -458,6 +519,7 @@ function registerIpc() {
     try { return await cursorService.status(); }
     catch (error) { return { success: false, error: error.message }; }
   });
+  electron.ipcMain.handle("arknights:check-bindings", () => checkBindings());
   for (const [channel, action] of Object.entries({
     "arknights:status": status,
     "arknights:sync": () => sync({ force: true }),
@@ -478,4 +540,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, launch, runWorker, toggleMod, commitToggleBatch, registerIpc };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, commitToggleBatch, registerIpc };

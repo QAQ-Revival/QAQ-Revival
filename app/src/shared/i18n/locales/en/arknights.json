@@ -54,6 +54,7 @@
   "libraryHint": "Imported Mods start disabled. Convert mobile or legacy AB Mods first. After launching through the updated QAQR loader, toggling a Mod updates its affected bundles. You can also right-click Reload this Mod. Leave and reopen the operator view; cached scenes may require a scene change.",
   "syncFailed": "M4A sync failed: {{error}}. Correct the problem and sync again in game settings.",
   "skippedMods": "{{count}} Mods do not match the current game resources and were not loaded: {{names}}. This is common after a game update; right-click one and choose “Diagnose, repair and convert”.",
+  "checkedSkippedMods": "Arknights resources were updated. {{count}} Mods do not match the new version and will not be loaded at launch: {{names}}. Right-click one and choose “Diagnose, repair and convert”.",
   "sharedSection": "Shared / Multiple outfits",
   "sharedSubtitle": "Multiple outfits or unconfirmed scope",
   "affectedAppearances": "Affected appearances: {{names}}",
