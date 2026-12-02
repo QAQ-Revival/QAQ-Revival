@@ -28,8 +28,8 @@ function evaluate(state, { generation, gamePath, resourceFingerprint }) {
   const reusable = !!generation && recordedGeneration(state) === generation;
   return { reusable, unchanged: reusable && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
 }
-function record({ generation, gamePath, resourceFingerprint }, { bundleCount, resourceCount }) {
-  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, bundleCount, resourceCount };
+function record({ generation, gamePath, resourceFingerprint }, { bundleCount, resourceCount, skippedMods = [] }) {
+  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, bundleCount, resourceCount, skippedMods };
 }
 
 // What a build leaves in the data root when it does not reach its end: the worker's stage when it

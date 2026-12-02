@@ -42,7 +42,8 @@ export function ArknightsSettings({ notify, gamePath }) {
       if (result?.canceled) return;
       check(result);
       setState(await window.api.arknightsStatus());
-      notify("success", message ? t(message, result) : t("common.status.saved"));
+      if (result?.notice) notify("warning", result.notice);
+      else notify("success", message ? t(message, result) : t("common.status.saved"));
     } catch (error) {
       notify("error", error.message);
     } finally {

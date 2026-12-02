@@ -125,3 +125,14 @@ test('several Mods share one patch and one runtime reload', async t => {
   const next = JSON.parse(fs.readFileSync(path.join(path.dirname(f.runtime.lastPatch), 'bundle-index.json')));
   assert.deepEqual(next.bundles, [f.other]);
 });
+
+test('Mods the launch left out stay out of reload patches until they are the one reloaded', async t => {
+  const f = fixture(t);
+  const file = path.join(f.p.bundleRoot, 'bundle-index.json');
+  const lost = { mod: 'lost-mod-id', missing: ['gone.png'], ambiguous: [] };
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), skippedMods: [lost, { mod: modId(f.mod), missing: ['x.png'], ambiguous: [] }] }));
+  await f.reload({ characterName: 'operator', modName: 'sample' });
+  assert.deepEqual(f.workers[0].excludeMods, ['lost-mod-id']);
+  const next = JSON.parse(fs.readFileSync(path.join(path.dirname(f.runtime.lastPatch), 'bundle-index.json')));
+  assert.deepEqual(next.skippedMods, [lost]);
+});

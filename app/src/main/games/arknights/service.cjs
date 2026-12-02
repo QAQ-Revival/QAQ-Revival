@@ -9,6 +9,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 const files = require("./files.cjs");
 const deployment = require("./deployment.cjs");
 const bundleCache = require("./bundle-cache.cjs");
+const { modId } = require("./reload.cjs");
 const settings = require("../settings.cjs");
 const directories = require("../../characters/directories.cjs");
 const hidden = require("../../characters/hidden.cjs");
@@ -128,6 +129,15 @@ function generatedFingerprint(root) {
 function buildGeneration() {
   return bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
 }
+// Mods the last build left out because the current game has no unambiguous place for them.
+function skippedNotice(skipped) {
+  if (!Array.isArray(skipped) || !skipped.length) return "";
+  let names = new Map();
+  try { names = new Map(enabledEntries().map(entry => [modId(entry.path), entry.name])); } catch { /* Fall back to the Mod identities. */ }
+  const labels = skipped.map(item => names.get(item.mod) || item.mod);
+  const shown = labels.slice(0, 3).join(i18n.t("common.listSeparator")) + (labels.length > 3 ? "…" : "");
+  return i18n.t("arknights.skippedMods", { count: labels.length, names: shown });
+}
 function checkBundles(manifest) {
   const changedOnly = sourceComponent.packageInfo().manifest.capabilities?.includes("incremental-bundle-validation-v1");
   return sourceComponent.runNative(["--check", "--manifest", manifest, ...(changedOnly ? ["--changed-only"] : [])]);
@@ -153,7 +163,8 @@ async function prepareLoader() {
       const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
       const { reusable, unchanged } = bundleCache.evaluate(cached, current);
       if (reusable) cacheDirectory = p.bundleRoot;
-      if (unchanged) {
+      // A build that left Mods out tries them again each time: the game may have changed since.
+      if (unchanged && !cached.skippedMods?.length) {
         const manifest = path.join(p.bundleRoot, "manifest.tsv");
         await checkBundles(manifest);
         bundleCache.discard([previous, ...bundleCache.leftoverBuilds(p.root)]);
@@ -167,22 +178,24 @@ async function prepareLoader() {
   const leftovers = resumable ? bundleCache.leftoverBuilds(p.root) : [];
   let moved = false, keepStage = false;
   try {
-    const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: stage, cacheDirectory, ...(resumable ? { resumeDirectories: leftovers } : {}), characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
+    const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: stage, cacheDirectory, skipUnboundMods: true, ...(resumable ? { resumeDirectories: leftovers } : {}), characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
     // The stage holds everything the leftovers did. If a later step fails, it is the next leftover.
     keepStage = resumable;
     bundleCache.discard(leftovers);
     if (generatedFingerprint(p.destination) !== fingerprint) throw Error(i18n.t("arknights.errors.changed"));
     await checkBundles(path.join(stage, "manifest.tsv"));
-    fs.writeFileSync(path.join(stage, "bundle-index.json"), JSON.stringify({ schemaVersion: 1, bundles: built.bundles }));
+    const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
+    fs.writeFileSync(path.join(stage, "bundle-index.json"), JSON.stringify({ schemaVersion: 1, bundles: built.bundles, skippedMods }));
     fs.rmSync(path.join(stage, "bundle-index.partial.jsonl"), { force: true });
     fs.writeFileSync(path.join(stage, ".qaqr-generated"), "arknights-bundles-v1");
-    fs.writeFileSync(path.join(stage, BUILD_STATE), JSON.stringify(bundleCache.record(current, built)));
+    fs.writeFileSync(path.join(stage, BUILD_STATE), JSON.stringify(bundleCache.record(current, { ...built, skippedMods })));
     if (fs.existsSync(previous)) fs.rmSync(previous, { recursive: true });
     if (fs.existsSync(p.bundleRoot)) { files.renameDirectory(p.bundleRoot, previous); moved = true; }
     files.renameDirectory(stage, p.bundleRoot);
     // Reused bundles are hard links, so the old build only holds space for what was rebuilt.
     bundleCache.discard([previous]);
-    return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest: path.join(p.bundleRoot, "manifest.tsv"), bundleCount: built.bundleCount, resourceCount: built.resourceCount, experimental: true };
+    const notice = skippedNotice(skippedMods);
+    return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest: path.join(p.bundleRoot, "manifest.tsv"), bundleCount: built.bundleCount, resourceCount: built.resourceCount, skippedMods, ...(notice ? { notice } : {}), experimental: true };
   } catch (error) {
     if (moved && !fs.existsSync(p.bundleRoot)) files.renameDirectory(previous, p.bundleRoot);
     throw error;
@@ -196,7 +209,7 @@ async function launch() {
   try {
     const prepared = await prepareLoader();
     const result = await sourceComponent.runNative(["--launch", "--manifest", prepared.manifest, ...windowService.launchArguments(), ...mouseService.launchArguments()]);
-    return result;
+    return prepared.notice && result?.success ? { ...result, notice: prepared.notice } : result;
   } finally { finishProcessing(); }
 }
 function runWorker(payload) {

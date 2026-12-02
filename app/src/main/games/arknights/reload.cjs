@@ -43,16 +43,19 @@ function createModReloader({ paths, resolveMod, characterIds, sync, runNative, r
       return { source, id: modId(path.join(path.dirname(source), path.basename(source).replace(files.DISABLED, ""))), fingerprint: files.fingerprint(source), characterIds: characterIds(target.characterName) };
     });
     const affectedBundles = index.bundles.filter(bundle => bundle.inputs?.some(input => scopes.some(scope => input.startsWith(scope.id + "/")))).map(bundle => bundle.logical);
+    // A Mod the launch left out stays out of patches to bundles it shares, unless it is the one reloaded.
+    const skippedMods = (Array.isArray(index.skippedMods) ? index.skippedMods : []).filter(item => !scopes.some(scope => scope.id === item?.mod));
+    const excludeMods = skippedMods.map(item => item.mod).filter(id => typeof id === "string");
     if (!synced) sync({ changedModPath: scopes.length === 1 ? scopes[0].source : "" });
     const output = path.join(reloadRoot, crypto.randomUUID());
     files.assertOutsideGame(output, p.gamePath);
     let sent = false;
     try {
       const scope = scopes.length === 1 ? { scopeSource: scopes[0].source } : { scopeSources: scopes.map(item => item.source) };
-      const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output, ...scope, affectedBundles, characterIds: [...new Set(scopes.flatMap(item => item.characterIds))] });
+      const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output, ...scope, affectedBundles, ...(excludeMods.length ? { excludeMods } : {}), characterIds: [...new Set(scopes.flatMap(item => item.characterIds))] });
       if (scopes.some(item => files.fingerprint(item.source) !== item.fingerprint) || !samePath(paths().bundleRoot, p.bundleRoot) || paths().gamePath !== p.gamePath || paths().library !== p.library) throw Error(i18n.t("arknights.errors.changed"));
       const touched = new Set([...built.bundles, ...built.removedBundles].map(bundle => bundle.logical.toLowerCase()));
-      const next = { schemaVersion: 1, bundles: [...index.bundles.filter(bundle => !touched.has(bundle.logical.toLowerCase())), ...built.bundles] };
+      const next = { schemaVersion: 1, bundles: [...index.bundles.filter(bundle => !touched.has(bundle.logical.toLowerCase())), ...built.bundles], skippedMods };
       fs.writeFileSync(path.join(output, "bundle-index.json"), JSON.stringify(next));
       const patch = path.join(output, "manifest.tsv");
       let accepted;
