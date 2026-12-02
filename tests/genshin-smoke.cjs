@@ -51,7 +51,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   const characters = (await call('get-characters')).characters;
   for (const name of ['空', '荧', '神里绫华', '雷电将军', '武器', '滑翔翼']) assert.ok(characters.some(item => item.name === name), name);
   await captureUI('genshin-characters.png');
-  for (const [label, args] of [['启动游戏', ['--nogui', '--xxmi', 'GIMI']], ['XXMI 启动', []]]) {
+  for (const [label, args] of [['DX11 启动', ['--nogui', '--xxmi', 'GIMI']], ['XXMI 启动', []]]) {
     const before = launchRequests.length;
     await evaluate(`document.querySelector('[aria-label="${label}"]').click()`);
     await waitFor(`!document.querySelector('[aria-label="${label}"]').disabled`, label);

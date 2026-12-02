@@ -7,6 +7,14 @@
     "retry": "重新下载",
     "clearCompleted": "清除已完成",
     "deleteTask": "删除任务",
+    "deleteTaskOnly": "只删除任务",
+    "deleteTaskAndFiles": "删除任务和文件",
+    "clear": "清空",
+    "clearMenu": "清空下载记录",
+    "clearRecords": "清空记录",
+    "clearRecordsAndFiles": "清空记录和文件",
+    "confirmClearAndDelete": "清空并删除",
+    "clearing": "正在清空…",
     "retryDownload": "重试",
     "retryInstall": "重试安装",
     "openManager": "查看 Mod",
@@ -48,7 +56,9 @@
     "openSourceFolder": "打开源文件夹失败",
     "controlTask": "下载任务控制失败",
     "cancel": "取消下载失败",
-    "deleteTask": "删除下载任务失败"
+    "deleteTask": "删除下载任务失败",
+    "clearTasks": "清空下载记录失败",
+    "clearFilesPartial": "{{count}} 个任务的文件未能删除，已保留"
   },
   "tasks": {
     "title": "下载任务",
@@ -58,7 +68,10 @@
   },
   "hints": {
     "slowNetwork": "下载较慢，检查网络或代理",
-    "archiveKept": "压缩包已保留"
+    "archiveKept": "压缩包已保留",
+    "noClearableTasks": "暂无可清空的记录",
+    "confirmClearFilesTitle": "清空 {{count}} 条记录和文件？",
+    "confirmClearFilesActiveKept": "进行中的 {{count}} 个任务会保留"
   },
   "sources": {
     "gamebanana": "香蕉网",
@@ -161,6 +174,7 @@
     "updatedDate": "更新 {{date}}",
     "missingAuthor": "暂未收录，收藏仍保留",
     "markRead": "标为已读",
+    "markAllRead": "一键已读",
     "viewPostDetails": "查看 {{title}} 的详情",
     "newContent": "新增",
     "editedContent": "有更新",

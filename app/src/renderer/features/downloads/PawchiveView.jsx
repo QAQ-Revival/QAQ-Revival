@@ -205,6 +205,7 @@ function PawchiveView({ isActive = true, source = "pawchive", sourceTabs }) {
   });
   const [stateReady, setStateReady] = React.useState(false);
   const [checking, setChecking] = React.useState(false);
+  const [markingAllRead, setMarkingAllRead] = React.useState(false);
   const [busy, setBusy] = React.useState({});
   const [refresh, setRefresh] = React.useState(0);
   const [selected, setSelected] = React.useState(null);
@@ -566,6 +567,24 @@ function PawchiveView({ isActive = true, source = "pawchive", sourceTabs }) {
       setRefresh((value) => value + 1);
     } catch (error) {
       setActionError(error.message);
+    }
+  }
+  async function markAllRead() {
+    if (markingAllRead || !saved.postUpdateCount) return;
+    setMarkingAllRead(true);
+    setActionError("");
+    try {
+      const tokens = Object.fromEntries(
+        saved.favorites
+          .filter((item) => item.unread)
+          .map((item) => [authorKey(item), item.readToken]),
+      );
+      setSaved(await sourceCall("MarkRead", { all: true, tokens }));
+      setRefresh((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setMarkingAllRead(false);
     }
   }
   function search(event) {
@@ -1092,6 +1111,17 @@ function PawchiveView({ isActive = true, source = "pawchive", sourceTabs }) {
                     })
                 : ""}
             </span>
+            {updatesMode && saved.postUpdateCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm paw-mark-all-read"
+                disabled={markingAllRead || isChecking}
+                onClick={markAllRead}
+              >
+                <Icon name="check" size={14} />
+                {t("downloads.archive.markAllRead")}
+              </button>
+            )}
           </div>
         )}
         {progress && (

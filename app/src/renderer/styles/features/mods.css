@@ -22,8 +22,9 @@
 .mod-view-titlebar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 12px 16px 4px;
 }
 
@@ -450,12 +451,13 @@
 }
 
 .mod-row {
+  --mod-row-h: 56px;
   position: relative;
   display: flex;
   align-items: center;
   flex: none;
   gap: 10px;
-  min-height: 50px;
+  min-height: var(--mod-row-h);
   padding: 6px 6px 6px 10px;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -486,35 +488,41 @@
   margin: 0 9px;
 }
 
-.mod-row-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 38px;
-  height: 38px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--tile-bg);
-  color: var(--fg-3);
+/* Rows with a line of content types are taller, and so is their picture. */
+.mod-row:has(.mod-content-types) {
+  --mod-row-h: 72px;
 }
 
-.mod-row-thumb img {
-  width: 100%;
-  height: 100%;
+/* The row's full height, through its padding; the width is the picture's own. */
+.mod-row-thumb {
+  flex: none;
+  width: auto;
+  min-width: 24px;
+  max-width: min(180px, 30%);
+  height: var(--mod-row-h);
+  margin-block: -6px;
+  border-radius: var(--radius-sm);
+  background: var(--tile-bg);
   object-fit: cover;
   object-position: top center;
   transition: filter var(--dur) var(--ease);
 }
 
 /* Off stays readable: only the image steps back, the name keeps its contrast. */
-.mod-row:not(.is-lit) .mod-row-thumb img {
+.mod-row:not(.is-lit) .mod-row-thumb {
   filter: saturate(0.55) brightness(0.8);
 }
 
-.mod-row:hover .mod-row-thumb img,
-.mod-row.selected .mod-row-thumb img {
+.mod-row:hover .mod-row-thumb,
+.mod-row.selected .mod-row-thumb {
   filter: none;
+}
+
+/* One width for every loader, so the names behind them line up. */
+.mod-row-loader {
+  justify-content: center;
+  min-width: 46px;
+  height: 22px;
 }
 
 .mod-row-info {

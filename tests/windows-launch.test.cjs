@@ -32,6 +32,8 @@ test('elevated launch inherits the parent token without requesting RunAs again',
   assert.equal(invocation[2].shell, false);
   assert.equal(invocation[2].windowsHide, true);
   assert.equal(invocation[2].cwd, 'D:\\Games & Tools');
+  await launcher.launch(exe, 'D:\\Games & Tools', [], { windowsHide: false });
+  assert.equal(invocation[2].windowsHide, false, 'a game window is not started hidden');
   assert.ok(detached);
 });
 test('non-elevated launch requests normal UAC once with quoted arguments', async () => {

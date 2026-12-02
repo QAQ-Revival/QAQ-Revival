@@ -475,8 +475,23 @@ function createPawchiveService({
     }
   }
   function markRead(payload) {
-    const key = keyOf(payload?.creator);
     const saved = readState();
+    if (payload?.all) {
+      const tokens = payload.tokens && typeof payload.tokens === 'object' ? payload.tokens : null;
+      save({
+        ...saved,
+        favorites: saved.favorites.map(item => {
+          if (!item.changes.length) return item;
+          if (tokens && tokens[`${item.service}:${item.id}`] !== readToken(item.changes)) return item;
+          return {
+            ...item,
+            changes: []
+          };
+        })
+      });
+      return getState();
+    }
+    const key = keyOf(payload?.creator);
     // A stale UI can acknowledge only the changes it actually displayed.
     save({
       ...saved,

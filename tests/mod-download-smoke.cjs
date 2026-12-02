@@ -11,12 +11,12 @@ module.exports = async function ({ evaluate, waitFor, captureUI, window, passed,
     await evaluate(`(() => { const button = [...document.querySelectorAll('${active} button')].find(item => item.textContent.trim() === ${JSON.stringify(text)}); if (!button || button.disabled) throw Error('Missing enabled button: ' + ${JSON.stringify(text)}); button.click(); })()`);
   }
   const tabs = `[...document.querySelectorAll('${active} .mod-download-source-option strong')].map(option => option.textContent)`;
-  assert.deepEqual(await evaluate(tabs), ['QAQR', 'Kemono', 'Pawchive', '香蕉网', '韩网 · Arca', 'LoversLab', '辉站', '可可站']);
+  assert.deepEqual(await evaluate(tabs), ['Kemono', 'Pawchive', '香蕉网']);
   await evaluate(`document.querySelector('${active} .mod-download-source-option.active').focus()`);
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
-  await waitFor(`document.querySelector('${active}').dataset.source === 'qaqm' && document.activeElement?.dataset.source === 'qaqm'`, 'Home selects the first source');
+  await waitFor(`document.querySelector('${active}').dataset.source === 'kemono' && document.activeElement?.dataset.source === 'kemono'`, 'Home selects the first source');
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
-  await waitFor(`document.querySelector('${active}').dataset.source === 'kemono' && document.activeElement?.dataset.source === 'kemono'`, 'arrow keys select and keep focus');
+  await waitFor(`document.querySelector('${active}').dataset.source === 'pawchive' && document.activeElement?.dataset.source === 'pawchive'`, 'arrow keys select and keep focus');
   await selectSource('pawchive');
   passed('Source tabs: visible order, one-click selection and keyboard navigation that keeps focus');
   await evaluate(`document.getElementById('pawchive-tab-posts').click()`);
@@ -88,15 +88,15 @@ module.exports = async function ({ evaluate, waitFor, captureUI, window, passed,
   await waitFor(`document.querySelector('.paw-gallery-counter')?.textContent === '1 / 3'`, 'Kemono image gallery');
   assert.equal(await evaluate(`document.querySelector('.paw-eyebrow').textContent`), 'Kemono');
   await evaluate(`document.querySelector('[aria-label="关闭内容详情"]').click()`);
-  await selectSource('qaqm');
-  await waitFor(`!!document.querySelector('${active} .mod-market-container')`, 'QAQR existing market');
-  assert.equal(await evaluate(`document.querySelector('${active} .mod-market-title').textContent`), 'QAQR');
-  await captureUI('mod-download-qaqm.png');
   await selectSource('pawchive');
   assert.equal(await evaluate(`document.querySelector('${active} .paw-author-tab.active [role="tab"]').id`), pawTab);
   assert.equal(await evaluate(`localStorage.getItem('qaqm.downloadSource')`), 'pawchive');
   const states = await evaluate(`Promise.all([window.api.pawchiveGetState(), window.api.kemonoGetState()]).then(states => states.map(s => ({ favorites: s.favorites.length, updates: s.postUpdateCount })))`);
   assert.deepEqual(states, [{ favorites: 1, updates: 1 }, { favorites: 1, updates: 0 }]);
+  await evaluate(`document.getElementById('pawchive-tab-updates').click()`);
+  await waitFor(`!!document.querySelector('${active} .paw-mark-all-read')`, 'mark-all-read action visible on updates list');
+  await evaluate(`document.querySelector('${active} .paw-mark-all-read').click()`);
+  await waitFor(`!document.querySelector('${active} .paw-mark-all-read') && document.querySelector('${active} .paw-summary')?.textContent.includes('0 条未读更新')`, 'mark-all-read clears all updates');
   assert.equal(await evaluate(`(() => { const ids = [...document.querySelectorAll('[id]')].map(el => el.id).filter(id => /-tab-|page-content/.test(id)); return new Set(ids).size === ids.length; })()`), true);
   await window.loadFile(path.join(process.resourcesPath, 'app/out/renderer/index.html'));
   await waitFor(`!!document.querySelector('[aria-label="Mod 下载"]')`, 'reload navigation');
@@ -105,5 +105,5 @@ module.exports = async function ({ evaluate, waitFor, captureUI, window, passed,
   const [surfaceWidth, surfaceHeight] = window.getSize();
   window.setSize(surfaceWidth + 1, surfaceHeight);
   window.setSize(surfaceWidth, surfaceHeight);
-  passed('Source dropdown routes Pawchive, Kemono and QAQR; separate favorites and updates, retained tabs, remembered choice and unique tab IDs');
+  passed('Source tabs route Kemono, Pawchive and GameBanana; separate favorites and updates, mark-all-read, retained tabs, remembered choice and unique tab IDs');
 };

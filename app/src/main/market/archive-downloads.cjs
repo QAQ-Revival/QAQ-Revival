@@ -15,12 +15,19 @@ const {
   SITES,
   siteUrl
 } = require("./sites/definitions.cjs");
+const ENDED_STATUSES = new Set(['completed', 'error', 'canceled']);
 function createArchiveDownloads({
   userData,
   services,
   transfer,
   controlTransfer,
   getCacheDir,
+  getPartialPath = () => '',
+  removePath = async target => {
+    if (fs.existsSync(target)) fs.rmSync(target, {
+      force: true
+    });
+  },
   openSource,
   onProgress = () => {},
   openFile = async () => {}
@@ -28,8 +35,10 @@ function createArchiveDownloads({
   const stateFile = path.join(userData, 'attachment-downloads.json');
   const tasks = new Map(),
     running = new Set(),
+    runningPromises = new Map(),
     pending = new Map();
-  const browserItems = new Map();
+  const browserItems = new Map(),
+    browserDonePromises = new Map();
   let stopping = false,
     stateError = '',
     saveTimer;
@@ -57,6 +66,8 @@ function createArchiveDownloads({
     download,
     ref,
     sourceUrl,
+    partialPath,
+    savePath,
     ...task
   }) => ({
     ...task,
@@ -66,6 +77,47 @@ function createArchiveDownloads({
     },
     canImport: /\.(zip|rar|7z|mp4|ini)$/i.test(task.name)
   });
+  function resolveTaskFile(task) {
+    const explicit = task.archivePath || task.partialPath || task.savePath;
+    if (explicit) return explicit;
+    if (task.browser) return '';
+    try {
+      return getPartialPath(task) || '';
+    } catch {
+      return '';
+    }
+  }
+  function collectProtectedPaths(excludedIds) {
+    const protectedPaths = new Set();
+    for (const [id, item] of tasks.entries()) {
+      if (excludedIds.has(id)) continue;
+      const candidate = resolveTaskFile(item);
+      if (candidate) protectedPaths.add(path.resolve(candidate).toLowerCase());
+    }
+    return protectedPaths;
+  }
+  async function removeTaskFile(task, protectedPaths, removedPaths = new Set()) {
+    const filePath = resolveTaskFile(task);
+    if (!filePath) return;
+    const resolved = path.resolve(filePath);
+    const key = resolved.toLowerCase();
+    if (protectedPaths.has(key) || removedPaths.has(key)) return;
+    if (fs.existsSync(resolved)) {
+      const stat = fs.lstatSync(resolved);
+      if (!stat.isFile()) return;
+      await removePath(resolved);
+    }
+    removedPaths.add(key);
+    if (task.browser) {
+      const parentDir = path.dirname(resolved);
+      const taskUuid = String(task.taskId || '').slice(11);
+      if (taskUuid && path.basename(parentDir) === taskUuid && path.basename(path.dirname(parentDir)).toLowerCase() === 'sites') {
+        try {
+          if (fs.existsSync(parentDir) && fs.readdirSync(parentDir).length === 0) fs.rmdirSync(parentDir);
+        } catch {}
+      }
+    }
+  }
   function save() {
     if (stateError) throw Error(stateError);
     clearTimeout(saveTimer);
@@ -96,7 +148,7 @@ function createArchiveDownloads({
       if (running.size >= 2) return;
       if (task.browser || task.status !== 'queued' || running.has(task.taskId)) continue;
       running.add(task.taskId);
-      Promise.resolve().then(async () => {
+      const runPromise = Promise.resolve().then(async () => {
         if (stopping || !tasks.has(task.taskId) || task.status !== 'queued') return;
         update(task, {
           status: 'checking',
@@ -125,8 +177,10 @@ function createArchiveDownloads({
         } catch {}
       }).finally(() => {
         running.delete(task.taskId);
+        runningPromises.delete(task.taskId);
         pump();
       });
+      runningPromises.set(task.taskId, runPromise);
     }
   }
   async function download(payload = {}) {
@@ -207,6 +261,7 @@ function createArchiveDownloads({
       gameId,
       sourceUrl,
       browser: true,
+      savePath: archivePath,
       name: filename,
       status: 'downloading',
       percent: 0,
@@ -222,6 +277,10 @@ function createArchiveDownloads({
       throw error;
     }
     browserItems.set(taskId, item);
+    let resolveDone;
+    browserDonePromises.set(taskId, new Promise(resolve => {
+      resolveDone = resolve;
+    }));
     onProgress(view(task));
     let previousBytes = 0,
       previousTime = Date.now();
@@ -245,6 +304,7 @@ function createArchiveDownloads({
     });
     item.once('done', (_event, state) => {
       browserItems.delete(taskId);
+      browserDonePromises.delete(taskId);
       try {
         update(task, {
           status: state === 'completed' ? 'completed' : state === 'cancelled' ? 'canceled' : 'error',
@@ -256,20 +316,48 @@ function createArchiveDownloads({
           error: state === 'completed' ? '' : i18n.t("backend.archiveDownloads.browserDownloadIncomplete")
         }, true);
       } catch {}
+      resolveDone();
     });
     return true;
   }
+  async function deleteTaskWithFiles(task) {
+    const taskId = task.taskId;
+    if (task.browser) {
+      const item = browserItems.get(taskId);
+      if (item) {
+        const done = browserDonePromises.get(taskId);
+        item.cancel();
+        if (done) await done;
+      }
+    } else if (running.has(taskId)) {
+      const pendingRun = runningPromises.get(taskId);
+      controlTransfer(taskId, 'cancel', {
+        keepFile: true
+      });
+      if (pendingRun) await pendingRun;
+    }
+    const protectedPaths = collectProtectedPaths(new Set([taskId]));
+    await removeTaskFile(task, protectedPaths);
+    browserItems.delete(taskId);
+    browserDonePromises.delete(taskId);
+    tasks.delete(taskId);
+    save();
+    return {};
+  }
   function control({
     taskId,
-    action
+    action,
+    deleteFiles = false
   } = {}) {
     const task = tasks.get(taskId);
     if (!task) throw Error(i18n.t("backend.archiveDownloads.taskMissing"));
     if (task.browser) {
       const item = browserItems.get(taskId);
       if (action === 'delete') {
+        if (deleteFiles) return deleteTaskWithFiles(task);
         if (item) item.cancel();
         browserItems.delete(taskId);
+        browserDonePromises.delete(taskId);
         tasks.delete(taskId);
         save();
       } else if (action === 'pause' && item && task.status === 'downloading') {
@@ -302,7 +390,10 @@ function createArchiveDownloads({
     }
     const active = running.has(taskId);
     if (action === 'delete') {
-      if (active) controlTransfer(taskId, 'cancel');
+      if (deleteFiles) return deleteTaskWithFiles(task);
+      if (active) controlTransfer(taskId, 'cancel', {
+        keepFile: true
+      });
       tasks.delete(taskId);
       save();
       return {};
@@ -334,6 +425,38 @@ function createArchiveDownloads({
       pump();
     } else throw Error(i18n.t("backend.archiveDownloads.operationUnavailable"));
     return {};
+  }
+  async function clear({
+    deleteFiles = false
+  } = {}) {
+    if (stateError) throw Error(stateError);
+    const targets = [...tasks.values()].filter(task => ENDED_STATUSES.has(task.status) && !running.has(task.taskId) && !browserItems.has(task.taskId));
+    const targetIds = new Set(targets.map(task => task.taskId));
+    const protectedPaths = collectProtectedPaths(targetIds);
+    const removedIds = [];
+    const failed = [];
+    const removedPaths = new Set();
+    for (const task of targets) {
+      if (deleteFiles) {
+        try {
+          await removeTaskFile(task, protectedPaths, removedPaths);
+        } catch (error) {
+          failed.push({
+            taskId: task.taskId,
+            name: task.name,
+            error: error.message || i18n.t("backend.archiveDownloads.operationFailed")
+          });
+          continue;
+        }
+      }
+      tasks.delete(task.taskId);
+      removedIds.push(task.taskId);
+    }
+    if (removedIds.length) save();
+    return {
+      removedIds,
+      failed
+    };
   }
   function importPaths({
     taskId
@@ -368,6 +491,7 @@ function createArchiveDownloads({
     download,
     adoptBrowserDownload,
     control,
+    clear,
     importPaths,
     open,
     shutdown,
@@ -395,6 +519,7 @@ function registerArchiveDownloads({
     download: 'download',
     list: 'list',
     control: 'control',
+    clear: 'clear',
     open: 'open',
     importPaths: 'importPaths'
   })) {

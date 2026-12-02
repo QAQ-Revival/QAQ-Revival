@@ -9,14 +9,16 @@ const { loadBundle, replaceFiles } = require("../../install/mi-forks.cjs");
 const { PROXIES, PLUGIN_FILES, SETTINGS_FILE, PROXY_MARK } = require("./eff-packages.cjs");
 const { stageLegacyFiles } = require("./eff-storage.cjs");
 const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
+const { getGameLoader } = require("../definitions.cjs");
 const EXTERNAL_MARK = Buffer.from("EFF_ExternalData_v1");
 const LOADER = "EFFLoader.exe";
 const RUNTIME = "plugin/eff.dll";
 const LOADER_CONFIG = "plugin/applepie_manager_config.txt";
 const LEGACY_MODS = "plugin/mods";
-const MOD_FILE = "mod.ini";
-// EFF Mod Manager's suffix, written by QAQR too; the community's ".disable" is read as disabled as well.
-const DISABLED_SUFFIXES = [".effmm-disabled", ".disable"];
+// EFF Mod Manager's suffix comes first and is written by QAQR too; the community's ".disable" is read as disabled as well.
+const { modState: { file: MOD_FILE, disabledSuffixes: DISABLED_SUFFIXES } } = getGameLoader("endfield", "eff");
+// The switch EFFLoader obeys too.
+const DISABLED = "disabled";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (key, values) => Error(i18n.t(`backend.eff.${key}`, values));
 const isFile = file => {
@@ -197,7 +199,7 @@ function createEffService({
     const current = runtime ? hash(runtime) : null;
     const channel = !runtime ? null : fork && hash(read(fork.files[RUNTIME])) === current ? "fork"
       : saved.installed?.sha256 === current ? saved.installed.channel : "other";
-    return { installed: !!runtime, enabled: !!runtime && !fs.existsSync(at("disabled")),
+    return { installed: !!runtime, enabled: !!runtime && !fs.existsSync(at(DISABLED)),
       external: !!runtime?.includes(EXTERNAL_MARK), version: peVersion(runtime), channel, saved, fork };
   }
   async function status() {
@@ -268,8 +270,8 @@ function createEffService({
   }
   function enabledMarker(enabled) {
     fs.mkdirSync(storageRoot, { recursive: true });
-    if (enabled) fs.rmSync(at("disabled"), { force: true });
-    else fs.writeFileSync(at("disabled"), "EFF is disabled by QAQR.\n");
+    if (enabled) fs.rmSync(at(DISABLED), { force: true });
+    else fs.writeFileSync(at(DISABLED), "EFF is disabled by QAQR.\n");
   }
   function cancelLaunch() { fs.rmSync(at(".launch-request"), { force: true }); }
   async function install(channel = "fork", info) {
@@ -529,6 +531,9 @@ function createEffService({
     return fs.existsSync(dir) ? findMods(dir).filter(mod => !mod.id.includes("/")) : [];
   }
   return {
+    installed,
+    isEnabled: () => installed() && !fs.existsSync(at(DISABLED)),
+    describeMod: mod => ({ id: mod.modId, format: mod.format, keys: mod.keys, keySwitch: mod.keySwitch }),
     characterMods,
     resolveCharacterMod,
     setCharacterModEnabled: (mod, enabled) => setModEnabled(relativeId(mod), enabled),

@@ -213,6 +213,11 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
     const prefs = await preferences.read(ctx.gamePath);
     if (autoHdrAllowed(prefs.app, autoHdrAllowed(prefs.global))) throw failure("hdrConflict");
   }
-  return { status, install, checkUpdates, updateFork, setMode, prepareLaunch };
+  // Native HDR is an add-on EFMI loads, so a launch without EFMI goes without it.
+  const nativeActive = () => {
+    const ctx = context();
+    return active(ctx) || ctx.state?.mode === "native";
+  };
+  return { status, install, checkUpdates, updateFork, setMode, prepareLaunch, nativeActive };
 }
 module.exports = { createEndfieldHdrService, hasLibraryApproval };

@@ -16,7 +16,7 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.equal(updated.success, true, JSON.stringify(updated));
   await call('game:switch', 'endfield');
   await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters' } }))`);
-  await evaluate(`document.querySelector('.game-settings-button').click()`);
+  await evaluate(`document.querySelector('.topbar-game-settings').click()`);
   await waitFor(`!!document.querySelector('[data-section="endfield-hdr"]')`, 'Endfield HDR navigation');
   await evaluate(`document.querySelector('[data-section="endfield-hdr"]').click()`);
   const auto = `document.querySelector('[aria-label="Windows Auto HDR"]')`;

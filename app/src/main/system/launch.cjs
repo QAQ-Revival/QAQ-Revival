@@ -30,7 +30,7 @@ function createWindowsLauncher({ isElevated, spawn = childProcess.spawn, execFil
       });
     });
   }
-  async function launch(executablePath, workingDir, args = [], { requireElevation = true } = {}) {
+  async function launch(executablePath, workingDir, args = [], { requireElevation = true, windowsHide = true } = {}) {
     try {
       if (platform === 'win32' && requireElevation && !isElevated()) {
         return await elevate(executablePath, workingDir, args);
@@ -40,7 +40,7 @@ function createWindowsLauncher({ isElevated, spawn = childProcess.spawn, execFil
         // Hidden, unreferenced children still outlive the manager without that flag.
         const detached = !/^(?:powershell|pwsh)(?:\.exe)?$/i.test(path.win32.basename(executablePath));
         const child = spawn(executablePath, args, {
-          cwd: workingDir, shell: false, windowsHide: true, detached, stdio: 'ignore'
+          cwd: workingDir, shell: false, windowsHide, detached, stdio: 'ignore'
         });
         child.once('error', error => resolve({ success: false, error: error.message }));
         child.once('spawn', () => {

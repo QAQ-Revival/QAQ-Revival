@@ -108,6 +108,19 @@ function registerIpc() {
       };
     }
   });
+  electron.ipcMain.handle("game:set-loader-enabled", async (_, {
+    gameId,
+    loaderId,
+    enabled
+  } = {}) => {
+    try {
+      if (require("../install/xxmi.cjs").isBusy()) throw new Error(i18n.t("settings.mi.busy"));
+      await require("../mods/loaders.cjs").setEnabled(gameId, loaderId, enabled);
+      return { success: true, enabled };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
   electron.ipcMain.handle("game:update", async (_, {
     gameId: gameId2,
     updates

@@ -28,6 +28,7 @@ const marketSettings = require("./settings.cjs");
 const marketSources = require("./sources.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const netQaqm = require("../net/qaqm.cjs");
+const systemFiles = require("../system/files.cjs");
 const systemWindows = require("../system/windows.cjs");
 let archiveDownloadManager;
 function sanitizeDownloadFileName(value, fallback = "market-mod.7z") {
@@ -117,6 +118,12 @@ function getMarketDownloadResumePath(downloadDir, fileName, download = {}) {
   const identity = String(download.sha256 || download.objectKey || download.modId || download.url || fileName);
   const key = crypto.createHash("sha256").update(identity).digest("hex").slice(0, 16);
   return path.join(downloadDir, `${key}-${fileName}`);
+}
+function resolveMarketDownloadPath(download = {}) {
+  if (!download?.url && !download?.fileName) return "";
+  const fileName = sanitizeDownloadFileName(download.fileName);
+  const downloadDir = marketSettings.getMarketDownloadCacheDir();
+  return getMarketDownloadResumePath(downloadDir, fileName, download);
 }
 function parseContentRangeTotal(value) {
   const match = String(value || "").match(/\/(\d+|\*)\s*$/);
@@ -264,7 +271,8 @@ async function downloadMarketFile(event, taskId, download, control = null, fetch
       }, control);
     };
     emit({
-      fileName
+      fileName,
+      partialPath: targetPath
     });
     while (true) {
       await waitForMarketDownloadResume(control);
@@ -311,12 +319,23 @@ async function downloadMarketFile(event, taskId, download, control = null, fetch
     try {
       await reader?.cancel?.();
     } catch (_) {}
-    try {
-      writer?.destroy?.();
-    } catch (_) {}
+    if (writer) {
+      await new Promise(resolve => {
+        if (writer.closed || writer.destroyed) {
+          resolve();
+          return;
+        }
+        writer.once("close", resolve);
+        try {
+          writer.destroy();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
     if (control?.canceled || error?.name === "AbortError" || error?.code === "DOWNLOAD_CANCELED") {
       try {
-        if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+        if (!control?.keepFile && fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
       } catch (_) {}
       const canceledError = new Error(i18n.t("backend.archiveDownloads.downloadCanceled"));
       canceledError.code = "DOWNLOAD_CANCELED";
@@ -592,17 +611,20 @@ function registerIpc() {
         marketDownloadControls.delete(task.taskId);
       }
     },
-    controlTransfer: (taskId, action) => {
+    controlTransfer: (taskId, action, options = {}) => {
       const control = marketDownloadControls.get(taskId);
       if (!control) return;
       if (action === 'pause') control.paused = true;
       if (action === 'resume') resumeMarketDownloadControl(control);
       if (action === 'cancel') {
         control.canceled = true;
+        if (options?.keepFile) control.keepFile = true;
         resumeMarketDownloadControl(control);
         control.abortController?.abort();
       }
     },
+    getPartialPath: task => resolveMarketDownloadPath(task.download),
+    removePath: target => systemFiles.movePathToRecycleBin(target, "delete downloaded file"),
     openFile: file => electron.shell.showItemInFolder(file)
   });
 }

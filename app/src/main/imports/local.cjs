@@ -27,6 +27,7 @@ const importsIntegrated = require("./integrated.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const modsBackups = require("../mods/backups.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const persistMigration = require("../persist/migration.cjs");
@@ -250,14 +251,12 @@ async function importModFromLocalPath({
       }
     }
     systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
-    // An EFF Mod dropped on an Endfield character goes to EFF's folder for that character instead.
-    if (gameId2 === "endfield") {
-      const adopted = require("../games/endfield/service.cjs").effService?.adoptImported(canonicalCharacterName, targetPath, availableTarget.name);
-      if (adopted) {
-        targetPath = null;
-        desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, { gameId: gameId2, modName: adopted.name, reason: "mod-import" });
-        return { success: true, modMode: "eff", framework: "eff", characterName: canonicalCharacterName, modName: adopted.name, targetPath: adopted.path, renamedDueToDuplicate: adopted.name !== availableTarget.name, duplicateOf: null };
-      }
+    // A Mod of another loader dropped on a character goes to that loader's folder for the character instead.
+    const adopted = modLoaders.adoptImported(gameId2, canonicalCharacterName, targetPath, availableTarget.name);
+    if (adopted) {
+      targetPath = null;
+      desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, { gameId: gameId2, modName: adopted.name, reason: "mod-import" });
+      return { success: true, modMode: adopted.loader.id, framework: adopted.loader.id, characterName: canonicalCharacterName, modName: adopted.name, targetPath: adopted.path, renamedDueToDuplicate: adopted.name !== availableTarget.name, duplicateOf: null };
     }
     coreLogger.logger.info(`Mod added successfully: ${targetPath}`);
     const restoredBakCount = await modsBackups.restorePersistBakFilesAsync(targetPath);

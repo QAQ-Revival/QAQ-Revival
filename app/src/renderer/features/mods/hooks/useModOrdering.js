@@ -1,10 +1,12 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { getModAppearanceSectionId } from "../model/modHelpers.js";
+import { matchesLoader } from "../../../lib/modLoaders.js";
 export function useModOrdering({
   characterName,
   mods,
   activeAppearanceSectionId,
+  loaderFilter,
   setMods,
   setToast,
 }) {
@@ -60,6 +62,7 @@ export function useModOrdering({
     modSearchQuery,
     selectedTagFilters,
     activeAppearanceSectionId,
+    loaderFilter,
   ]);
   function sortPinnedModsFirst(list, sortRest) {
     const pinned = list
@@ -78,10 +81,10 @@ export function useModOrdering({
     return [...pinned, ...normal];
   }
   function applySort(list, method) {
-    let filtered = list;
+    let filtered = list.filter((mod) => matchesLoader(mod, loaderFilter));
     if (modSearchQuery) {
       const q = modSearchQuery.toLowerCase();
-      filtered = list.filter((m) => {
+      filtered = filtered.filter((m) => {
         if (m.name && m.name.toLowerCase().includes(q)) return true;
         if (
           Array.isArray(m.tags) &&

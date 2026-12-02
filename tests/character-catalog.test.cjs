@@ -72,3 +72,36 @@ test('EXDEV catalog saves survive restart and a failed copy keeps the previous c
     assert.equal(merged.defaultCharacters.includes('另一位新角色'), false);
   }
 });
+
+test('encore api-v2 image URLs are accepted and broken null-image caches auto-refresh', async t => {
+  assert.equal(
+    imageUrl('https://api-v2.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_77_UI.webp'),
+    'https://api-v2.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_77_UI.webp'
+  );
+  assert.equal(
+    imageUrl('https://is1-ssl.mzstatic.com/image/thumb/app/128x128bb.jpg'),
+    'https://is1-ssl.mzstatic.com/image/thumb/app/128x128bb.jpg'
+  );
+  assert.equal(
+    imageUrl('https://launcher-webstatic.mihoyo.com/launcher-public/icon.png'),
+    'https://launcher-webstatic.mihoyo.com/launcher-public/icon.png'
+  );
+  const parent = fs.realpathSync(os.tmpdir());
+  const directory = fs.mkdtempSync(path.join(parent, 'qaqm-catalog-v2-'));
+  t.after(() => { assert.equal(path.dirname(fs.realpathSync(directory)), parent); fs.rmSync(directory, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(directory, 'wuthering-waves.json'), JSON.stringify({
+    updatedAt: Date.now(),
+    records: records.map(item => ({ ...item, image: null }))
+  }));
+  let calls = 0;
+  const v2Records = records.map((item, index) => ({ ...item, image: `https://api-v2.encore.moe/icon-${index}.webp` }));
+  const service = createCharacterCatalogService({
+    cacheDir: directory,
+    fetchFn: async () => { calls++; return response(v2Records); }
+  });
+  const result = await service.refresh('wuthering-waves', false);
+  assert.equal(result.success, true);
+  assert.equal(calls, 2);
+  const merged = service.merge('wuthering-waves', { defaultCharacters: [] });
+  assert.equal(merged.characterImages['新角色'], 'https://api-v2.encore.moe/icon-0.webp');
+});

@@ -16,7 +16,9 @@ const archivesExtract = require("../../archives/extract.cjs");
 const systemFiles = require("../../system/files.cjs");
 const fs = require("fs");
 const gamesSettings = require("../settings.cjs");
+const gamesDefinitions = require("../definitions.cjs");
 const installXxmi = require("../../install/xxmi.cjs");
+const modLoaders = require("../../mods/loaders.cjs");
 const runtimePaths = require("../../runtime/paths.cjs");
 const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
@@ -33,6 +35,7 @@ function initialize() {
   const installRoot = electron.app.isPackaged ? path.dirname(process.execPath) : path.resolve(runtimePaths.mainDir, "../../..");
   const notify = () => {
     for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:changed", { gameId: "endfield" });
+    gamesSettings.notifyGamesChanged();
   };
   const resolveInstallation = () => {
     const game = gamesSettings.getSettingsGame("endfield");
@@ -63,7 +66,7 @@ function initialize() {
     resolveInstallation,
     notifyChanged: notify
   });
-  const effRoot = getLoaderDataRoot("EFF");
+  const effRoot = getLoaderDataRoot(gamesDefinitions.getGameLoader("endfield", "eff").dataRoot);
   const legacyEffRoot = path.join(electron.app.getPath("userData"), "eff");
   effService = createEffService({
     storageRoot: effRoot,
@@ -107,6 +110,7 @@ function initialize() {
     extract: (archive, target) => archivesExtract.extractArchiveWithExternalTool(archive, target, { flatten: false }),
     notifyChanged: notify
   });
+  modLoaders.register("endfield", "eff", effService);
   effService.sync().catch(error => logger.warn("[EFF] Managed data migration pending:", error.message));
 }
 function registerIpc() {

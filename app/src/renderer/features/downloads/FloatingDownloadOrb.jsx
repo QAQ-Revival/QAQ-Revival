@@ -2,6 +2,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import ReactDOM from "react-dom";
 import { Icon } from "../../components/Icon.jsx";
+import { Menu, MenuItem } from "../../components/Menu.jsx";
 import {
   isNetworkDownloadFailure,
   getMarketNetdiskLinks,
@@ -16,6 +17,7 @@ const ACTIVE_STATUSES = [
   "installing",
   "paused",
 ];
+const ENDED_STATUSES = ["completed", "error", "canceled"];
 const PAUSABLE_STATUSES = ["downloading", "paused"];
 const CANCELABLE_STATUSES = ["queued", "checking", "downloading", "paused"];
 const SLOW_SPEED_BPS = 200 * 1024;
@@ -125,11 +127,32 @@ function FloatingDownloadOrb({ onImportTask }) {
     top: 56,
   });
   const [importingTaskId, setImportingTaskId] = React.useState("");
+  const [deletingTaskId, setDeletingTaskId] = React.useState("");
+  const [pendingClearFiles, setPendingClearFiles] = React.useState(false);
+  const [clearing, setClearing] = React.useState(false);
+  const [panelError, setPanelError] = React.useState("");
   const importLock = React.useRef(false);
   const [, setClockTick] = React.useState(0);
   const panelDismissedRef = React.useRef(false);
+  const pendingClearFilesRef = React.useRef(false);
   const panelRef = React.useRef(null);
   const deletedTaskIdsRef = React.useRef(new Set());
+  React.useEffect(() => {
+    pendingClearFilesRef.current = pendingClearFiles;
+  }, [pendingClearFiles]);
+  const clearableCount = tasks.filter((task) =>
+    ENDED_STATUSES.includes(task.status),
+  ).length;
+  const activeTaskCount = tasks.length - clearableCount;
+  React.useEffect(() => {
+    if (!panelOpen) {
+      setPendingClearFiles(false);
+      setPanelError("");
+    }
+  }, [panelOpen]);
+  React.useEffect(() => {
+    if (clearableCount === 0) setPendingClearFiles(false);
+  }, [clearableCount]);
   React.useEffect(() => {
     for (const request of [
       window.api.megaRevivalTasks?.(),
@@ -202,11 +225,18 @@ function FloatingDownloadOrb({ onImportTask }) {
   React.useEffect(() => {
     if (!panelOpen) return void 0;
     const close = (event) => {
-      if (event.type === "keydown" && event.key !== "Escape") return;
+      if (event.type === "keydown") {
+        if (event.key !== "Escape") return;
+        if (pendingClearFilesRef.current) {
+          setPendingClearFiles(false);
+          return;
+        }
+      }
       if (
         event.type === "pointerdown" &&
         (panelRef.current?.contains(event.target) ||
-          event.target.closest(".topbar-download-button"))
+          event.target.closest(".topbar-download-button") ||
+          event.target.closest(".qaqm-download-menu"))
       )
         return;
       panelDismissedRef.current = true;
@@ -590,36 +620,68 @@ function FloatingDownloadOrb({ onImportTask }) {
       );
     }
   }, []);
-  const handleDeleteTask = React.useCallback(async (task) => {
+  const handleDeleteTask = React.useCallback(async (task, deleteFiles = false) => {
+    if (!task?.taskId) return;
+    setPanelError("");
+    setTasks((previous) =>
+      previous.map((item) =>
+        item.taskId === task.taskId
+          ? {
+              ...item,
+              deleteError: "",
+            }
+          : item,
+      ),
+    );
     if (isStoredDownload(task)) {
-      const result = await (
-        task.provider === "archive"
-          ? window.api.attachmentControl
-          : window.api.megaRevivalControl
-      )({
-        taskId: task.taskId,
-        action: "delete",
-      });
-      if (!result.success) {
+      setDeletingTaskId(task.taskId);
+      try {
+        const result = await (
+          task.provider === "archive"
+            ? window.api.attachmentControl
+            : window.api.megaRevivalControl
+        )({
+          taskId: task.taskId,
+          action: "delete",
+          deleteFiles,
+        });
+        if (!result?.success) {
+          setTasks((previous) =>
+            previous.map((item) =>
+              item.taskId === task.taskId
+                ? {
+                    ...item,
+                    deleteError:
+                      result?.error || t("downloads.errors.deleteTask"),
+                  }
+                : item,
+            ),
+          );
+          return;
+        }
+        deletedTaskIdsRef.current.add(task.taskId);
+        setTasks((previous) =>
+          previous.filter((item) => item.taskId !== task.taskId),
+        );
+      } catch (error) {
         setTasks((previous) =>
           previous.map((item) =>
             item.taskId === task.taskId
               ? {
                   ...item,
-                  error: result.error || t("downloads.errors.deleteTask"),
+                  deleteError:
+                    error?.message || t("downloads.errors.deleteTask"),
                 }
               : item,
           ),
         );
-        return;
+      } finally {
+        setDeletingTaskId((current) =>
+          current === task.taskId ? "" : current,
+        );
       }
-      deletedTaskIdsRef.current.add(task.taskId);
-      setTasks((previous) =>
-        previous.filter((item) => item.taskId !== task.taskId),
-      );
       return;
     }
-    if (!task?.taskId) return;
     deletedTaskIdsRef.current.add(task.taskId);
     setTasks((prev) => prev.filter((item) => item.taskId !== task.taskId));
     if (
@@ -634,6 +696,84 @@ function FloatingDownloadOrb({ onImportTask }) {
         .catch(() => {});
     }
   }, []);
+  const handleClearTasks = React.useCallback(
+    async (deleteFiles = false) => {
+      if (clearing) return;
+      const ended = tasks.filter((task) =>
+        ENDED_STATUSES.includes(task.status),
+      );
+      if (!ended.length) {
+        setPendingClearFiles(false);
+        return;
+      }
+      setClearing(true);
+      setPanelError("");
+      try {
+        const requests = [];
+        if (
+          ended.some((task) => task.provider === "archive") &&
+          window.api.attachmentClear
+        ) {
+          requests.push(window.api.attachmentClear({ deleteFiles }));
+        }
+        if (
+          ended.some((task) => task.provider === "mega") &&
+          window.api.megaRevivalClear
+        ) {
+          requests.push(window.api.megaRevivalClear({ deleteFiles }));
+        }
+        const results = await Promise.all(requests);
+        const removedIds = new Set(
+          ended
+            .filter((task) => !isStoredDownload(task))
+            .map((task) => task.taskId),
+        );
+        const failedMap = new Map();
+        let topError = "";
+        for (const result of results) {
+          if (!result?.success) {
+            topError =
+              topError || result?.error || t("downloads.errors.clearTasks");
+            continue;
+          }
+          for (const id of result.removedIds || []) removedIds.add(id);
+          for (const failure of result.failed || []) {
+            if (failure?.taskId) failedMap.set(failure.taskId, failure.error);
+          }
+        }
+        for (const id of removedIds) deletedTaskIdsRef.current.add(id);
+        setTasks((previous) =>
+          previous
+            .filter((item) => !removedIds.has(item.taskId))
+            .map((item) =>
+              failedMap.has(item.taskId)
+                ? {
+                    ...item,
+                    deleteError:
+                      failedMap.get(item.taskId) ||
+                      t("downloads.errors.deleteTask"),
+                  }
+                : item,
+            ),
+        );
+        if (failedMap.size > 0) {
+          setPanelError(
+            t("downloads.errors.clearFilesPartial", {
+              count: failedMap.size,
+            }),
+          );
+        } else if (topError) {
+          setPanelError(topError);
+        }
+        setPendingClearFiles(false);
+      } catch (error) {
+        setPanelError(error?.message || t("downloads.errors.clearTasks"));
+      } finally {
+        setClearing(false);
+      }
+    },
+    [clearing, tasks],
+  );
   const handleOpenInstalledTask = React.useCallback((task) => {
     if (task?.integratedPackage || task?.modMode === "integrated") return;
     const characterName =
@@ -671,6 +811,51 @@ function FloatingDownloadOrb({ onImportTask }) {
     >
       <div className="qaqm-download-panel-head">
         <strong>{t("downloads.tasks.title")}</strong>
+        {tasks.length > 0 && (
+          <Menu
+            portal={true}
+            className="qaqm-download-menu"
+            align="end"
+            minWidth={164}
+            label={t("downloads.actions.clearMenu")}
+            trigger={({ props }) => (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost qaqm-download-clear-trigger"
+                disabled={clearableCount === 0 || clearing}
+                title={
+                  clearableCount > 0
+                    ? t("downloads.actions.clearMenu")
+                    : t("downloads.hints.noClearableTasks")
+                }
+                aria-label={t("downloads.actions.clearMenu")}
+                {...props}
+              >
+                {t("downloads.actions.clear")}
+                <Icon name="chevron-down" size={12} />
+              </button>
+            )}
+          >
+            <MenuItem
+              icon={<Icon name="x" size={15} />}
+              disabled={clearableCount === 0 || clearing}
+              onClick={() => handleClearTasks(false)}
+            >
+              {t("downloads.actions.clearRecords")}
+            </MenuItem>
+            <MenuItem
+              danger={true}
+              icon={<Icon name="trash" size={15} />}
+              disabled={clearableCount === 0 || clearing}
+              onClick={() => {
+                setPanelError("");
+                setPendingClearFiles(true);
+              }}
+            >
+              {t("downloads.actions.clearRecordsAndFiles")}
+            </MenuItem>
+          </Menu>
+        )}
         <button
           type="button"
           className="icon-btn icon-btn-sm"
@@ -709,6 +894,61 @@ function FloatingDownloadOrb({ onImportTask }) {
           <Icon name="x" size={15} />
         </button>
       </div>
+      {pendingClearFiles && clearableCount > 0 && (
+        <div className="qaqm-download-confirm" role="alertdialog" aria-label={t("downloads.actions.clearRecordsAndFiles")}>
+          <div className="qaqm-download-confirm-copy">
+            <Icon name="alert" size={15} />
+            <div>
+              <div>
+                {t("downloads.hints.confirmClearFilesTitle", {
+                  count: clearableCount,
+                })}
+              </div>
+              {activeTaskCount > 0 && (
+                <div className="qaqm-download-confirm-note">
+                  {t("downloads.hints.confirmClearFilesActiveKept", {
+                    count: activeTaskCount,
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="qaqm-download-confirm-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={clearing}
+              onClick={() => setPendingClearFiles(false)}
+            >
+              {t("common.actions.cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={clearing}
+              onClick={() => handleClearTasks(true)}
+            >
+              {clearing
+                ? t("downloads.actions.clearing")
+                : t("downloads.actions.confirmClearAndDelete")}
+            </button>
+          </div>
+        </div>
+      )}
+      {panelError && (
+        <div className="qaqm-download-banner" role="alert">
+          <Icon name="alert" size={14} />
+          <span>{panelError}</span>
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            aria-label={t("common.actions.close")}
+            onClick={() => setPanelError("")}
+          >
+            <Icon name="x" size={13} />
+          </button>
+        </div>
+      )}
       <div className="qaqm-download-list">
         {tasks.length === 0 && (
           <div className="empty-state qaqm-download-empty">
@@ -785,6 +1025,7 @@ function FloatingDownloadOrb({ onImportTask }) {
                         ]
                           .filter(Boolean)
                           .join(" · ");
+          const taskBusy = deletingTaskId === task.taskId || clearing;
           return (
             <div
               className={`qaqm-download-item status-${task.status || "queued"}`}
@@ -800,15 +1041,43 @@ function FloatingDownloadOrb({ onImportTask }) {
                     t("downloads.tasks.modDownload")}
                 </span>
                 <span className={status.className}>{status.label}</span>
-                <button
-                  type="button"
-                  className="icon-btn icon-btn-sm qaqm-download-task-delete"
-                  title={t("downloads.actions.deleteTask")}
-                  aria-label={t("downloads.actions.deleteTask")}
-                  onClick={() => handleDeleteTask(task)}
+                <Menu
+                  portal={true}
+                  className="qaqm-download-menu"
+                  align="end"
+                  minWidth={156}
+                  label={t("downloads.actions.deleteTask")}
+                  trigger={({ props }) => (
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-sm qaqm-download-task-delete"
+                      title={t("downloads.actions.deleteTask")}
+                      aria-label={t("downloads.actions.deleteTask")}
+                      disabled={taskBusy}
+                      {...props}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  )}
                 >
-                  <Icon name="x" size={14} />
-                </button>
+                  <MenuItem
+                    icon={<Icon name="x" size={15} />}
+                    disabled={taskBusy}
+                    onClick={() => handleDeleteTask(task, false)}
+                  >
+                    {t("downloads.actions.deleteTaskOnly")}
+                  </MenuItem>
+                  {isStoredDownload(task) && (
+                    <MenuItem
+                      danger={true}
+                      icon={<Icon name="trash" size={15} />}
+                      disabled={taskBusy}
+                      onClick={() => handleDeleteTask(task, true)}
+                    >
+                      {t("downloads.actions.deleteTaskAndFiles")}
+                    </MenuItem>
+                  )}
+                </Menu>
               </div>
               {task.status !== "canceled" && (
                 <div className="progress-track">
@@ -850,6 +1119,11 @@ function FloatingDownloadOrb({ onImportTask }) {
               {task.importError && (
                 <div className="qaqm-download-tip is-danger" role="alert">
                   {task.importError}
+                </div>
+              )}
+              {task.deleteError && (
+                <div className="qaqm-download-tip is-danger" role="alert">
+                  {task.deleteError}
                 </div>
               )}
               {task.provider !== "mega" &&

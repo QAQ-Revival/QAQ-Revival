@@ -59,6 +59,7 @@
     "心",
     "景燃",
     "锁暝",
+    "莉莉",
     "其他",
     "武器",
     "滑翔翼",
@@ -905,6 +906,11 @@
         "zh": "锁暝",
         "en": "Suoming",
         "jasmName": "Suoming"
+      },
+      {
+        "zh": "莉莉",
+        "en": "Lily",
+        "jasmName": "Lily"
       }
     ],
     "sources": [
@@ -972,7 +978,8 @@
     "清宵": "https://api.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_73_UI.webp",
     "心": "https://api.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_75_UI.webp",
     "景燃": "https://api.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_74_UI.webp",
-    "锁暝": "https://api.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_76_UI.webp"
+    "锁暝": "https://api.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_76_UI.webp",
+    "莉莉": "https://api-v2.encore.moe/resource/Data/Game/Aki/UI/UIResources/Common/Image/IconRoleHead256/T_IconRoleHead256_77_UI.webp"
   },
   "onlineSource": {
     "urls": [

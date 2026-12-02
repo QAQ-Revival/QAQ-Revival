@@ -15,5 +15,9 @@
   },
   "import": {
     "globalDropHint": "Drop a Mod, package, update, or fixer"
+  },
+  "filter": {
+    "noLoaderMods": "No character has {{loader}} Mods",
+    "noLoaderModsHint": "Choose All to see other Mods, or drop a {{loader}} Mod on a character to import it."
   }
 }

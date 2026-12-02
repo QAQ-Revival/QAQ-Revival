@@ -1161,6 +1161,79 @@
   font-weight: 600;
 }
 
+.qaqm-download-clear-trigger {
+  gap: 3px;
+  padding: 0 7px;
+  margin-right: 2px;
+  color: var(--fg-2);
+}
+
+.qaqm-download-clear-trigger[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.qaqm-download-menu {
+  z-index: calc(var(--z-modal) + 10);
+}
+
+.qaqm-download-confirm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--danger-soft);
+  animation: qaqr-fade var(--dur-fast) var(--ease);
+}
+
+.qaqm-download-confirm-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--fg);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.qaqm-download-confirm-copy > .icon {
+  margin-top: 1px;
+  color: var(--danger);
+}
+
+.qaqm-download-confirm-note {
+  margin-top: 2px;
+  color: var(--fg-2);
+}
+
+.qaqm-download-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.qaqm-download-banner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--danger-soft);
+  color: var(--fg);
+  font-size: var(--text-xs);
+}
+
+.qaqm-download-banner > .icon {
+  color: var(--danger);
+}
+
+.qaqm-download-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
 .qaqm-download-list {
   display: flex;
   flex-direction: column;
@@ -1207,14 +1280,18 @@
 }
 
 .qaqm-download-task-delete {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin-right: -4px;
-  opacity: 0;
+  color: var(--fg-3);
+  opacity: 0.55;
 }
 
 .qaqm-download-item:hover .qaqm-download-task-delete,
-.qaqm-download-task-delete:focus-visible {
+.qaqm-download-task-delete:hover,
+.qaqm-download-task-delete:focus-visible,
+.qaqm-download-task-delete[aria-expanded="true"] {
+  color: var(--fg);
   opacity: 1;
 }
 

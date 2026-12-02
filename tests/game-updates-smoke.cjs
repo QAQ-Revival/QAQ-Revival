@@ -35,8 +35,8 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
     electron.ipcMain.handle('game-updates:' + name, (_, payload) => callback(payload));
   }
   await call('game-updates:check', { gameId });
-  await waitFor(`document.querySelector('.game-update-notice')?.textContent.includes('2 项更新')`, 'client and MI update badge');
-  await evaluate(`document.querySelector('.game-update-notice').click()`);
+  await waitFor(`document.querySelector('.topbar-update-button')?.getAttribute('aria-label')?.includes('2 项更新') && document.querySelector('.topbar-update-button .topbar-download-count')?.textContent === '2'`, 'client and MI update badge');
+  await evaluate(`document.querySelector('.topbar-update-button').click()`);
   await waitFor(`document.querySelector('#settings-game-updates')?.textContent.includes('3.7.1')`, 'version details');
   const text = await evaluate(`document.querySelector('#settings-game-updates').textContent`);
   assert.match(text, /3\.7\.0/);
@@ -52,7 +52,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   assert.equal(service.state(gameId).enabled, false);
   const checkButton = `document.querySelector('.settings-page[data-page="game-updates"] [data-action="check-updates"]')`;
   await evaluate(`${checkButton}.click()`);
-  await waitFor(`${checkButton} && !${checkButton}.disabled && document.querySelector('.game-update-notice')?.textContent.includes('2 项更新')`, 'manual check while automatic checks are disabled');
+  await waitFor(`${checkButton} && !${checkButton}.disabled && document.querySelector('.topbar-update-button')?.getAttribute('aria-label')?.includes('2 项更新')`, 'manual check while automatic checks are disabled');
   assert.equal(requests, 2);
   offline = true;
   await evaluate(`${checkButton}.click()`);

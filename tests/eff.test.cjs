@@ -117,7 +117,9 @@ test('install, launch, toggle and uninstall keep all EFF files outside the game'
   assert.equal(f.launches[0].dll, f.at('eff.dll'));
   assert.equal(f.launches[0].gamePath, f.gamePath);
   assert.equal(fs.readFileSync(f.at('.launch-request'), 'utf8'), f.launches[0].request);
+  assert.equal(f.service.isEnabled(), true);
   await f.service.setEnabled(false);
+  assert.equal(f.service.isEnabled(), false);
   assert.equal(fs.existsSync(f.at('.launch-request')), false);
   await f.service.prepareLaunch();
   assert.equal(f.launches.length, 1);

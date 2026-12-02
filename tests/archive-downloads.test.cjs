@@ -83,3 +83,111 @@ test('corrupt persisted records are preserved and cannot be overwritten', async 
   const manager=createArchiveDownloads(f.options);assert.throws(()=>manager.list(),/原文件已保留/);await assert.rejects(manager.download(f.payload));manager.shutdown();
   assert.equal(fs.readFileSync(state,'utf8'),'broken');fs.unlinkSync(state);
 });
+
+test('deleteFiles removes downloaded files, cleans empty browser dirs, and retains task on removal failure', async t => {
+  const f = fixture(t);
+  const trashed = [];
+  let failTarget = '';
+  const manager = createArchiveDownloads({
+    ...f.options,
+    getCacheDir: () => path.join(f.userData, 'cache'),
+    removePath: async target => {
+      if (target === failTarget) throw Error('file is locked');
+      trashed.push(target);
+      fs.rmSync(target, { force: true });
+    }
+  });
+  t.after(() => manager.shutdown());
+  const { task } = await manager.download(f.payload); await tick();
+  const target = path.join(f.userData, 'downloaded.zip');
+  fs.writeFileSync(target, 'archive bytes');
+  f.runs[0].resolve(target); await tick();
+
+  // Locked file prevents task deletion and surfaces error
+  failTarget = path.resolve(target);
+  await assert.rejects(() => manager.control({ taskId: task.taskId, action: 'delete', deleteFiles: true }), /file is locked/);
+  assert.equal(manager.list().tasks.length, 1);
+  assert.equal(fs.existsSync(target), true);
+
+  // Unlocking succeeds and removes both file and task
+  failTarget = '';
+  await manager.control({ taskId: task.taskId, action: 'delete', deleteFiles: true });
+  assert.equal(manager.list().tasks.length, 0);
+  assert.equal(fs.existsSync(target), false);
+  assert.deepEqual(trashed, [path.resolve(target)]);
+
+  // Browser download removes file and cleans up its empty sites/<uuid> directory
+  const handlers = {};
+  let savePath = '';
+  const fakeItem = {
+    getFilename: () => 'browser-mod.zip',
+    getMimeType: () => 'application/zip',
+    getTotalBytes: () => 10,
+    getReceivedBytes: () => 10,
+    isPaused: () => false,
+    setSavePath: value => { savePath = value; },
+    on: (name, fn) => { handlers[name] = fn; },
+    once: (name, fn) => { handlers[name] = fn; },
+    cancel: () => {}
+  };
+  assert.equal(manager.adoptBrowserDownload({ source: 'gamebanana', gameId: 'endfield', sourceUrl: 'https://gamebanana.com/mods/1', item: fakeItem }), true);
+  fs.writeFileSync(savePath, 'zip data');
+  handlers.done({}, 'completed');
+  const browserTask = manager.list().tasks[0];
+  await manager.control({ taskId: browserTask.taskId, action: 'delete', deleteFiles: true });
+  assert.equal(manager.list().tasks.length, 0);
+  assert.equal(fs.existsSync(savePath), false);
+  assert.equal(fs.existsSync(path.dirname(savePath)), false);
+});
+
+test('clear removes ended records with or without deleting files while preserving active tasks and failed items', async t => {
+  const f = fixture(t);
+  const post2 = { id: '2', user: '2', service: 'patreon', file: mediaFile({ name: 'c2.png', path: '/bb/c2.png' }, 'pawchive'), attachments: [mediaFile({ name: 'second.zip', path: '/bb/second.zip' }, 'pawchive')] };
+  const post3 = { id: '3', user: '2', service: 'patreon', file: mediaFile({ name: 'c3.png', path: '/cc/c3.png' }, 'pawchive'), attachments: [mediaFile({ name: 'third.zip', path: '/cc/third.zip' }, 'pawchive')] };
+  const posts = { '1': f.post, '2': post2, '3': post3 };
+  let locked = '';
+  const manager = createArchiveDownloads({
+    ...f.options,
+    services: { pawchive: { getPost: async ref => ({ post: posts[ref.id] }) } },
+    removePath: async target => {
+      if (target === locked) throw Error('busy');
+      fs.rmSync(target, { force: true });
+    }
+  });
+  t.after(() => manager.shutdown());
+
+  // Task 1: completed (clearable), Task 2: paused (kept)
+  const { task: t1 } = await manager.download(f.payload);
+  const { task: t2 } = await manager.download({ source: 'pawchive', post: { id: '2', user: '2', service: 'patreon' }, filePath: '/bb/second.zip' });
+  await tick();
+  const file1 = path.join(f.userData, 'one.zip');
+  fs.writeFileSync(file1, 'keep-on-record-clear');
+  f.runs[0].resolve(file1); await tick();
+  manager.control({ taskId: t2.taskId, action: 'pause' });
+
+  const clearedRecordsOnly = await manager.clear({ deleteFiles: false });
+  assert.deepEqual(clearedRecordsOnly, { removedIds: [t1.taskId], failed: [] });
+  assert.equal(fs.readFileSync(file1, 'utf8'), 'keep-on-record-clear');
+  assert.deepEqual(manager.list().tasks.map(item => item.taskId), [t2.taskId]);
+
+  // Add Task 1 again (completed, deletable) and Task 3 (completed, locked)
+  const { task: t1b } = await manager.download(f.payload);
+  const { task: t3 } = await manager.download({ source: 'pawchive', post: { id: '3', user: '2', service: 'patreon' }, filePath: '/cc/third.zip' });
+  await tick();
+  const file3 = path.join(f.userData, 'three.zip');
+  fs.writeFileSync(file3, 'locked-file');
+  f.runs[2].resolve(file1);
+  // Complete paused run so t3 can pump, or pause keeps slot -> let's fail t2's run after pausing doesn't release slot; complete t1b first then t3 starts
+  await tick();
+  assert.equal(f.runs.length, 4);
+  f.runs[3].resolve(file3); await tick();
+  locked = path.resolve(file3);
+
+  const clearedWithFiles = await manager.clear({ deleteFiles: true });
+  assert.deepEqual(clearedWithFiles.removedIds, [t1b.taskId]);
+  assert.equal(clearedWithFiles.failed.length, 1);
+  assert.equal(clearedWithFiles.failed[0].taskId, t3.taskId);
+  assert.equal(fs.existsSync(file1), false);
+  assert.equal(fs.existsSync(file3), true);
+  assert.deepEqual(manager.list().tasks.map(item => item.taskId).sort(), [t2.taskId, t3.taskId].sort());
+});

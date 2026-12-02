@@ -1,7 +1,11 @@
 {
   "launch": {
-    "direct": "启动游戏",
-    "directDx12": "启动 · DX12",
+    "direct": "DX11 启动",
+    "dx11": "DX11 启动",
+    "dx12": "DX12 启动",
+    "vulkan": "Vulkan 启动",
+    "mod": "Mod 启动",
+    "directDx12": "DX12 启动",
     "xxmi": "XXMI 启动",
     "official": "官方启动",
     "xxmiCompact": "XXMI 启动",
@@ -9,19 +13,26 @@
     "launching": "启动中...",
     "directHint": "加载 Mod 并启动",
     "dx12Hint": "用 wwmi-dx12 加载 Mod 并启动",
+    "vulkanHint": "用 Vulkan 后端加载 Mod 并启动",
     "xxmiHint": "打开 XXMI 启动器",
     "officialHint": "不加载 Mod",
-    "nteHint": "异环不支持，请用“启动游戏”",
+    "nteHint": "异环不支持，请用“DX11 启动”或“DX12 启动”",
     "failed": "启动失败",
     "checkPaths": "启动失败，请检查游戏和加载器路径",
-    "moreOptions": "更多启动方式"
+    "moreOptions": "更多启动方式",
+    "loaders": "{{loaders}} 启动",
+    "loadersHint": "加载 {{loaders}} 并启动",
+    "plain": "无 Mod 启动",
+    "plainHint": "加载器都关着，不加载 Mod",
+    "loadersTitle": "启动时加载",
+    "loadLoader": "启动时加载 {{loader}}"
   },
   "settingsLabel": "{{name}}设置",
   "updates": {
     "check": "检查游戏与组件更新",
     "checking": "正在检查更新…",
     "automatic": "自动检查更新",
-    "automaticHint": "每小时检查这个游戏和它的组件，有更新时在启动按钮旁提示",
+    "automaticHint": "每小时检查这个游戏和它的组件，有更新时在顶栏提示",
     "region": "游戏版本来源",
     "regionHint": "按安装信息自动识别，识别不了时手动选择服务器",
     "regions": {

@@ -103,6 +103,11 @@ app.on('browser-window-created', (_, createdWindow) => createdWindow.webContents
 electron.dialog.showMessageBox = async () => ({ response: 1 });
 electron.dialog.showErrorBox = (title, content) => console.error(title, content);
 electron.shell.openExternal = async url => { externalLinks.push(url); };
+const trashedPaths = [];
+electron.shell.trashItem = async target => {
+  trashedPaths.push(target);
+  fs.rmSync(target, { recursive: true, force: true });
+};
 const fixerSelections = [];
 let nextFixerSelection = { canceled: false, filePaths: [fixerExe] };
 electron.dialog.showOpenDialog = async (_window, options) => {
@@ -257,6 +262,8 @@ if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') {
   const vulkanPath = runtimeRequire.resolve('./out/main/games/endfield/vulkan.cjs');
   const vulkan = runtimeRequire(vulkanPath);
   runtimeRequire.cache[vulkanPath].exports = { ...vulkan,
+    // An Endfield the person at this machine is playing has nothing to do with the fixture.
+    assertEndfieldStopped: async () => {},
     createEfmiVulkanService: options => vulkan.createEfmiVulkanService({ ...options, assertStopped: async paths => {
       // These executables are fixture files; real games do not use this installation.
       for (const file of [paths.mi, paths.game, paths.launcher]) {
@@ -354,6 +361,11 @@ async function clickText(text) {
   const found = await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
   assert.ok(found, 'Button enabled: ' + text);
 }
+// Real input: between capture and bubble React can flush an update, which element.click() from a script never does.
+async function press(selector, text = '') {
+  const point = await evaluate(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(selector)})].find(x => x.textContent.includes(${JSON.stringify(text)})).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) window.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...point });
+}
 async function main() {
   await app.whenReady();
   electron.session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (request, callback) => callback({ cancel: !new URL(request.url).pathname.includes('/smoke/') }));
@@ -431,7 +443,7 @@ async function main() {
     app.exit(0); return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') {
-    await require('./xxmi-smoke.cjs')({ electron, runtimeRequire, evaluate, waitFor, captureUI, root, handlers, passed });
+    await require('./xxmi-smoke.cjs')({ electron, runtimeRequire, evaluate, waitFor, captureUI, window, press, root, handlers, passed, launchRequests });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }
@@ -746,31 +758,33 @@ async function main() {
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(`!document.querySelector('#game-menu')`, 'escape closes menu');
   passed('Game dropdown closes on Escape');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.launch-actions .launch-button')].map(button => button.getAttribute('aria-label'))`), ['启动游戏', 'XXMI 启动', '官方启动']);
-  assert.equal(await evaluate(`document.querySelectorAll('.launch-actions [aria-label="游戏设置"]').length`), 1);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.launch-actions .launch-button')].map(button => button.getAttribute('aria-label'))`), ['DX11 启动', 'XXMI 启动', '官方启动']);
+  assert.equal(await evaluate(`document.querySelectorAll('.launch-actions [aria-label="游戏设置"]').length`), 0);
+  assert.equal(await evaluate(`(() => { const children = [...document.querySelector('.topbar-actions').children]; const dl = children.findIndex(el => el.classList.contains('topbar-download-button')); const upd = children.findIndex(el => el.classList.contains('topbar-update-button')); const set = children.findIndex(el => el.classList.contains('topbar-settings')); return dl >= 0 && upd === dl + 1 && set === upd + 1; })()`), true);
   assert.equal(await evaluate(`document.querySelector('.app-topbar').innerText.includes('观看使用教程')`), false);
   assert.equal(await evaluate(`document.querySelectorAll('.app-topbar .mode-btn').length`), 0);
-  await clickText('启动游戏');
-  await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'direct launch completed');
+  await clickText('DX11 启动');
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'direct launch completed');
   assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'EFMI']);
   assert.match(path.basename(launchRequests.at(-1).file), /^r[a-f0-9]{24}\.exe$/);
   assert.equal(path.dirname(launchRequests.at(-1).file), path.dirname(loader));
   assert.ok(fs.readFileSync(launchRequests.at(-1).file).equals(fs.readFileSync(loader)));
   await evaluate(`document.querySelector('[aria-label="XXMI 启动"]').click()`);
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'XXMI launch completed');
+  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled && document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'XXMI 启动'`, 'XXMI launch completed and remembered');
   assert.deepEqual(launchRequests.at(-1).args, []);
   await evaluate(`document.querySelector('[aria-label="官方启动"]').click()`);
-  await waitFor(`!document.querySelector('[aria-label="官方启动"]').disabled`, 'official launch completed');
+  await waitFor(`!document.querySelector('[aria-label="官方启动"]').disabled && document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === '官方启动'`, 'official launch completed and remembered');
   assert.equal(launchRequests.at(-1).file, officialLauncher);
   assert.equal(launchRequests.at(-1).cwd, path.dirname(officialLauncher));
   assert.deepEqual(launchRequests.at(-1).args, []);
   assert.deepEqual(launchRequests.at(-1).options, { requireElevation: false });
   await captureUI('launch-controls.png');
-  passed('Three launch buttons: direct uses EFMI, XXMI opens its GUI, official opens only the official launcher');
+  passed('Three launch buttons: unified naming, remembered last-used launch mode per game, topbar update placement, direct uses EFMI, XXMI opens its GUI, official opens only the official launcher');
   await handlers.get('game:switch')({}, 'wuthering-waves');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('鸣潮')`, 'switched back to Wuwa');
-  await clickText('启动游戏');
-  await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'Wuwa launch completed');
+  assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label')`), 'DX11 启动');
+  await clickText('DX11 启动');
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'Wuwa launch completed');
   assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'WWMI']);
   const requestCount = launchRequests.length;
   assert.equal((await handlers.get('launch-game')({}, { launchMode: 'DIRECT', gameId: 'endfield' })).success, false);
@@ -782,70 +796,71 @@ async function main() {
   launchFailure = true;
   await evaluate(`document.querySelector('[aria-label="XXMI 启动"]').click()`);
   await waitFor(`document.querySelector('.launch-error')?.innerText.includes('用户取消管理员授权')`, 'launch failure shown');
-  assert.equal(await evaluate(`document.querySelector('[aria-label="启动游戏"]').disabled`), false);
+  assert.equal(await evaluate(`document.querySelector('[aria-label="DX11 启动"]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[aria-label="官方启动"]').disabled`), false);
   passed('Missing official paths never start a loader; launch errors release all three buttons');
   await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('Mod 下载')).click()`);
-  await waitFor(`document.querySelector('.mod-download-source-name')?.textContent === 'QAQR'`, 'default download source is QAQR');
-  await waitFor(`document.querySelectorAll('.mod-download-source-option').length === 8`, 'download source menu');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.mod-download-source-option')].map(el => el.dataset.source)`), ['qaqm', 'kemono', 'pawchive', 'gamebanana', 'arca', 'loverslab', 'huiyue', 'keke']);
-  assert.equal(await evaluate(`!!document.querySelector('.mod-market-header .btn-publish, .mod-market-header .btn-download-orb')`), false);
+  await waitFor(`document.querySelector('.mod-download-provider:not([hidden])')?.dataset.source === 'kemono'`, 'default download source is Kemono');
+  await waitFor(`document.querySelectorAll('.mod-download-source-option').length === 3`, 'download source menu');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.mod-download-source-option')].map(el => el.dataset.source)`), ['kemono', 'pawchive', 'gamebanana']);
+  const paw = '.mod-download-provider[data-source="pawchive"]:not([hidden])';
+  const clickPaw = text => evaluate(`(() => { const button = Array.from(document.querySelectorAll('${paw} button')).find(item => item.textContent.trim() === ${JSON.stringify(text)}); if (!button) throw Error('Missing Pawchive button: ' + ${JSON.stringify(text)}); button.click(); })()`);
   await evaluate(`document.querySelector('.mod-download-source-option[data-source="pawchive"]').click()`);
-  await waitFor(`!!document.querySelector('.paw-fixed-tabs')`, 'Pawchive tabs');
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.paw-fixed-tabs button')).map(button => button.textContent)`), ['有更新 0', '我的收藏 0', '作者', '最新内容']);
-  assert.equal(await evaluate(`document.querySelector('.paw-fixed-tabs [aria-selected="true"]').textContent`), '有更新 0');
-  await clickText('最新内容');
-  await waitFor(`document.querySelectorAll('.paw-post-card').length === 50`, 'Pawchive recent posts');
-  await evaluate(`document.querySelector('.paw-post-card .paw-post-stats').click()`);
+  await waitFor(`!!document.querySelector('${paw} .paw-fixed-tabs')`, 'Pawchive tabs');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${paw} .paw-fixed-tabs button')).map(button => button.textContent)`), ['有更新 0', '我的收藏 0', '作者', '最新内容']);
+  assert.equal(await evaluate(`document.querySelector('${paw} .paw-fixed-tabs [aria-selected="true"]').textContent`), '有更新 0');
+  await clickPaw('最新内容');
+  await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 50`, 'Pawchive recent posts');
+  await evaluate(`document.querySelector('${paw} .paw-post-card .paw-post-stats').click()`);
   await waitFor(`!!document.querySelector('.paw-modal')`, 'whole post card opens detail');
   await evaluate(`document.querySelector('[aria-label="关闭内容详情"]').click()`);
-  assert.equal(await evaluate(`document.querySelector('.pawchive-view').scrollWidth > document.querySelector('.pawchive-view').clientWidth + 1`), false);
-  await clickText('下一页');
-  await waitFor(`document.querySelectorAll('.paw-post-card').length === 1 && document.querySelector('.paw-post-title').textContent === '历史模组 50'`, 'Pawchive post pagination');
-  await clickText('作者');
-  await waitFor(`document.querySelectorAll('.paw-creator-card').length === 24`, 'Pawchive authors');
+  assert.equal(await evaluate(`document.querySelector('${paw} .pawchive-view').scrollWidth > document.querySelector('${paw} .pawchive-view').clientWidth + 1`), false);
+  await clickPaw('下一页');
+  await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 1 && document.querySelector('${paw} .paw-post-title').textContent === '历史模组 50'`, 'Pawchive post pagination');
+  await clickPaw('作者');
+  await waitFor(`document.querySelectorAll('${paw} .paw-creator-card').length === 24`, 'Pawchive authors');
   await captureUI('pawchive-authors.png');
-  await evaluate(`document.querySelector('.paw-creator-card[data-author-id="123"] .paw-favorite').click()`);
-  await waitFor(`document.querySelector('.paw-creator-card[data-author-id="123"] .paw-favorite')?.textContent.includes('已收藏')`, 'author favorite saved');
+  await evaluate(`document.querySelector('${paw} .paw-creator-card[data-author-id="123"] .paw-favorite').click()`);
+  await waitFor(`document.querySelector('${paw} .paw-creator-card[data-author-id="123"] .paw-favorite')?.textContent.includes('已收藏')`, 'author favorite saved');
   const savedFavorite = JSON.parse(fs.readFileSync(path.join(profile, 'pawchive-favorites.json')));
-  assert.equal(await evaluate(`document.querySelectorAll('.paw-author-tab').length`), 0, 'favorite must not trigger the card action');
-  await evaluate(`document.querySelector('.paw-creator-card[data-author-id="123"][data-author-service="patreon"] .paw-creator-stats').click()`);
-  await waitFor(`document.querySelectorAll('.paw-author-tab').length === 1 && document.querySelectorAll('.paw-post-card').length === 50`, 'whole author card opens its own tab');
-  await clickText('下一页');
-  await waitFor(`document.querySelectorAll('.paw-post-card').length === 1`, 'author page two');
-  await evaluate(`(() => { const input = document.querySelector('.paw-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'saved draft'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.equal(await evaluate(`document.querySelectorAll('${paw} .paw-author-tab').length`), 0, 'favorite must not trigger the card action');
+  await evaluate(`document.querySelector('${paw} .paw-creator-card[data-author-id="123"][data-author-service="patreon"] .paw-creator-stats').click()`);
+  await waitFor(`document.querySelectorAll('${paw} .paw-author-tab').length === 1 && document.querySelectorAll('${paw} .paw-post-card').length === 50`, 'whole author card opens its own tab');
+  await clickPaw('下一页');
+  await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 1`, 'author page two');
+  await evaluate(`(() => { const input = document.querySelector('${paw} .paw-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'saved draft'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   for (const [service, id] of [['fanbox', '123'], ['patreon', '200'], ['fanbox', '201'], ['patreon', '202'], ['fanbox', '203']]) {
-    await clickText('作者');
-    await waitFor(`document.querySelectorAll('.paw-creator-card').length === 24`, 'author list restored');
-    await evaluate(`document.querySelector('.paw-creator-card[data-author-id="${id}"][data-author-service="${service}"]').click()`);
-    await waitFor(`document.querySelectorAll('.paw-post-card').length === 50`, 'another author content');
+    await clickPaw('作者');
+    await waitFor(`document.querySelectorAll('${paw} .paw-creator-card').length === 24`, 'author list restored');
+    await evaluate(`document.querySelector('${paw} .paw-creator-card[data-author-id="${id}"][data-author-service="${service}"]').click()`);
+    await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 50`, 'another author content');
   }
-  assert.equal(await evaluate(`document.querySelectorAll('.paw-author-tab').length`), 6);
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.paw-author-tab .paw-service')).slice(0, 2).map(node => node.textContent)`), ['patreon', 'fanbox']);
-  await clickText('作者'); await waitFor(`document.querySelectorAll('.paw-creator-card').length === 24`, 'author list');
-  await evaluate(`document.querySelector('.paw-creator-card[data-author-id="123"][data-author-service="patreon"]').click()`);
-  await waitFor(`document.querySelectorAll('.paw-post-card').length === 1`, 'existing author tab retains page');
-  assert.equal(await evaluate(`document.querySelectorAll('.paw-author-tab').length`), 6, 'opening existing author activates instead of duplicating');
-  assert.equal(await evaluate(`document.querySelector('.paw-search input').value`), 'saved draft');
+  assert.equal(await evaluate(`document.querySelectorAll('${paw} .paw-author-tab').length`), 6);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${paw} .paw-author-tab .paw-service')).slice(0, 2).map(node => node.textContent)`), ['patreon', 'fanbox']);
+  await clickPaw('作者'); await waitFor(`document.querySelectorAll('${paw} .paw-creator-card').length === 24`, 'author list');
+  await evaluate(`document.querySelector('${paw} .paw-creator-card[data-author-id="123"][data-author-service="patreon"]').click()`);
+  await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 1`, 'existing author tab retains page');
+  assert.equal(await evaluate(`document.querySelectorAll('${paw} .paw-author-tab').length`), 6, 'opening existing author activates instead of duplicating');
+  assert.equal(await evaluate(`document.querySelector('${paw} .paw-search input').value`), 'saved draft');
   await captureUI('pawchive-author-tabs.png');
-  await evaluate(`document.querySelectorAll('.paw-author-tab .paw-tab-close')[3].click()`);
-  assert.equal(await evaluate(`document.querySelector('.paw-author-tab.active [role="tab"]').getAttribute('aria-label')`), '[patreon] Moonholder · 测试作者');
-  await evaluate(`document.querySelector('.paw-author-tab.active .paw-tab-close').click()`);
-  await waitFor(`document.querySelectorAll('.paw-author-tab').length === 4 && document.querySelectorAll('.paw-post-card').length === 50`, 'closing active author selects a remaining tab');
-  await clickText('作者'); await waitFor(`document.querySelectorAll('.paw-creator-card').length === 24`, 'fixed author tab after multiple authors');
+  await evaluate(`document.querySelectorAll('${paw} .paw-author-tab .paw-tab-close')[3].click()`);
+  assert.equal(await evaluate(`document.querySelector('${paw} .paw-author-tab.active [role="tab"]').getAttribute('aria-label')`), '[patreon] Moonholder · 测试作者');
+  await evaluate(`document.querySelector('${paw} .paw-author-tab.active .paw-tab-close').click()`);
+  await waitFor(`document.querySelectorAll('${paw} .paw-author-tab').length === 4 && document.querySelectorAll('${paw} .paw-post-card').length === 50`, 'closing active author selects a remaining tab');
+  await clickPaw('作者'); await waitFor(`document.querySelectorAll('${paw} .paw-creator-card').length === 24`, 'fixed author tab after multiple authors');
   assert.equal(savedFavorite.favorites[0].snapshot.length, 51);
   assert.equal(savedFavorite.favorites[0].changes.length, 0);
   pawPosts[50].edited = '2026-09-11T15:15:06';
   pawPosts[50].content = `<p>历史帖子更新了下载链接。</p><a href="${pawMegaFolder}">MEGA 文件夹</a><script>window.pawXss=true</script>`;
   pawPosts.unshift({ ...pawPosts[0], id: 'new-post', title: '新发布的模组', published: '2026-09-12T00:00:00' });
-  await clickText('检查更新');
-  await waitFor(`document.querySelector('.paw-summary')?.textContent.includes('2 条未读更新')`, 'new and edited post detection');
-  await clickText('有更新 2');
-  await waitFor(`document.querySelectorAll('.paw-post-card').length === 2`, 'updates feed');
-  assert.equal(await evaluate(`document.querySelectorAll('.paw-change-kind.new').length`), 1);
-  assert.equal(await evaluate(`document.querySelectorAll('.paw-change-kind.edited').length`), 1);
+  await clickPaw('检查更新');
+  await waitFor(`document.querySelector('${paw} .paw-summary')?.textContent.includes('2 条未读更新')`, 'new and edited post detection');
+  await clickPaw('有更新 2');
+  await waitFor(`document.querySelectorAll('${paw} .paw-post-card').length === 2`, 'updates feed');
+  assert.equal(await evaluate(`document.querySelectorAll('${paw} .paw-change-kind.new').length`), 1);
+  assert.equal(await evaluate(`document.querySelectorAll('${paw} .paw-change-kind.edited').length`), 1);
   await captureUI('pawchive-updates.png');
-  await evaluate(`Array.from(document.querySelectorAll('.paw-post-card')).find(card => card.querySelector('.paw-post-title').textContent === '历史模组 50').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await evaluate(`Array.from(document.querySelectorAll('${paw} .paw-post-card')).find(card => card.querySelector('.paw-post-title').textContent === '历史模组 50').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
   await waitFor(`!!document.querySelector('.paw-download-button')`, 'MEGA folder link recognized in detail');
   assert.equal(await evaluate(`window.pawXss === true`), false);
   assert.ok(await evaluate(`document.querySelector('.paw-post-meta').textContent.includes('发布') && document.querySelector('.paw-post-meta').textContent.includes('编辑')`));
@@ -885,22 +900,43 @@ async function main() {
   await evaluate(`Array.from(document.querySelectorAll('.batch-import-overlay button')).find(button => button.textContent.trim() === '取消').click()`);
   await waitFor(`!document.querySelector('.batch-import-overlay')`, 'cancel import review');
   assert.equal(snapshot(mods), modsBeforeImport);
-  await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.dataset.sortId === 'modmarket').click()`);
-  await waitFor(`!!document.querySelector('.paw-post-card:has(.paw-change-kind.edited)')`, 'return to updates after import');
+  await evaluate(`document.querySelector('.topbar-download-button').click()`);
+  await waitFor(`!!document.querySelector('.qaqm-download-panel')`, 'reopen download panel for delete/clear checks');
+  await evaluate(`document.querySelector('.qaqm-download-task-delete').click()`);
+  await waitFor(`document.querySelector('.qaqm-download-menu')?.textContent.includes('删除任务和文件')`, 'per-task delete menu opens');
+  assert.ok(await evaluate(`document.querySelector('.qaqm-download-menu').textContent.includes('只删除任务')`));
+  await captureUI('download-task-delete-menu.png');
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await evaluate(`document.querySelector('.paw-post-card:has(.paw-change-kind.edited) .paw-read-button').click()`);
-  await waitFor(`document.querySelector('.paw-summary')?.textContent.includes('1 条未读更新')`, 'mark a single revision read');
-  await clickText('检查更新');
-  await waitFor(`!Array.from(document.querySelectorAll('button')).some(button => button.textContent === '正在检查…')`, 'repeat check finished');
-  assert.ok(await evaluate(`document.querySelector('.paw-summary').textContent.includes('1 条未读更新')`));
+  await waitFor(`!document.querySelector('.qaqm-download-menu') && !!document.querySelector('.qaqm-download-panel')`, 'Escape closes task menu while keeping panel open');
+  await evaluate(`document.querySelector('.qaqm-download-clear-trigger').click()`);
+  await waitFor(`document.querySelector('.qaqm-download-menu')?.textContent.includes('清空记录和文件')`, 'header clear menu opens');
+  assert.ok(await evaluate(`document.querySelector('.qaqm-download-menu').textContent.includes('清空记录')`));
+  await captureUI('download-clear-menu.png');
+  await press('.qaqm-download-menu button', '清空记录和文件');
+  await waitFor(`!!document.querySelector('.qaqm-download-confirm')`, 'inline clear-files confirmation opens');
+  await captureUI('download-clear-confirm.png');
+  await evaluate(`document.querySelector('.qaqm-download-confirm .btn-danger').click()`);
+  await waitFor(`document.querySelector('.qaqm-download-empty')?.textContent.includes('暂无下载任务')`, 'clear records and files empties list');
+  assert.equal(fs.existsSync(revivalRequests[0].directory), false);
+  assert.ok(trashedPaths.includes(path.resolve(revivalRequests[0].directory)));
+  await evaluate(`document.querySelector('.qaqm-download-panel-head [aria-label="关闭"]').click()`);
+  await waitFor(`!document.querySelector('.qaqm-download-panel')`, 'close download panel after clear');
+  await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.dataset.sortId === 'modmarket').click()`);
+  await waitFor(`!!document.querySelector('${paw} .paw-post-card:has(.paw-change-kind.edited)')`, 'return to updates after import');
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await evaluate(`document.querySelector('${paw} .paw-post-card:has(.paw-change-kind.edited) .paw-read-button').click()`);
+  await waitFor(`document.querySelector('${paw} .paw-summary')?.textContent.includes('1 条未读更新')`, 'mark a single revision read');
+  await clickPaw('检查更新');
+  await waitFor(`!Array.from(document.querySelectorAll('${paw} button')).some(button => button.textContent === '正在检查…')`, 'repeat check finished');
+  assert.ok(await evaluate(`document.querySelector('${paw} .paw-summary').textContent.includes('1 条未读更新')`));
   pawOffline = true;
-  await clickText('检查更新');
-  await waitFor(`document.querySelector('.paw-alert')?.textContent.includes('已保留上次记录')`, 'partial failure remains visible');
+  await clickPaw('检查更新');
+  await waitFor(`document.querySelector('${paw} .paw-alert')?.textContent.includes('已保留上次记录')`, 'partial failure remains visible');
   assert.equal((await handlers.get('pawchive:get-state')({})).postUpdateCount, 1);
   pawOffline = false;
   await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('角色')).click()`);
   await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('Mod 下载')).click()`);
-  assert.ok(await evaluate(`document.querySelector('.paw-summary').textContent.includes('1 条未读更新')`));
+  assert.ok(await evaluate(`document.querySelector('${paw} .paw-summary').textContent.includes('1 条未读更新')`));
   passed('Pawchive real IPC/React: pagination, persistent favorites, old-page Edited changes, new IDs, unread state, failure reporting and sanitized detail');
   passed('MEGA folder becomes a source-worker task in the built-in manager; progress, pause, resume, completion and the top bar entry work');
   passed('Pawchive fixed tab order, multiple author tabs, same-author deduplication, per-tab page/draft state, card click/keyboard and import-from-download review');

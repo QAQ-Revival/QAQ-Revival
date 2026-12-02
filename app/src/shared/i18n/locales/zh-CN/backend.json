@@ -509,7 +509,8 @@
       "elevationCanceled": "用户取消或被拦截",
       "nemiElevationFailed": "请求管理员权限启动 NEMI Loader 失败：{{error}}",
       "nemiStartTimedOut": "NEMI Loader 未在 60 秒内启动。请确认已同意 UAC 弹窗后重试。",
-      "unknownLaunchMode": "Unknown launch mode"
+      "unknownLaunchMode": "Unknown launch mode",
+      "loaderUnavailable": "这个加载器没有安装，先到设置里安装"
     },
     "nevernessLoader": {
       "nevernessConfigMissing": "未找到异环配置",
@@ -1268,8 +1269,8 @@
     "runtimeResourcesComplete": "着色器与 DXC 文件齐全",
     "operationInProgress": "正在处理 DX12，请稍候",
     "invalidEnabledValue": "DX12 开关值无效",
-    "enabledNotice": "已切到 DX12，下次「直接启动」使用 DX12。用户组件保持原样，缺少的组件由 QAQR 补齐。",
-    "disabledNotice": "已切回 DX11，QAQR 内置组件已停用；用户组件保持原样。下次「直接启动」使用原有 WWMI。",
+    "enabledNotice": "已切到 DX12",
+    "disabledNotice": "已切回 DX11",
     "dx12Disabled": "鸣潮还没有切到 DX12",
     "environmentNotReadyPrefix": "DX12 环境未就绪，请到游戏设置 → WWMI → 组件查看：\n",
     "writeVerificationFailed": "DX12 配置写入校验失败",
@@ -1379,7 +1380,7 @@
     "loaderRepair": "和当前的 EFMI 后端对不上，或者被游戏更新还原了，启动前会自动校正",
     "backendTitle": "EFMI 后端",
     "backendDx11": "DX11：已有玩家验证可以共存",
-    "backendVulkan": "外部加载不使用 Vulkan 代理；EFF 与 EFMI Vulkan 的组合仍待游戏内验证",
+    "backendVulkan": "外部加载不使用 Vulkan 代理；EFF 与 EFMI Vulkan 的组合仍待游戏内验证。只用 EFF 时可以关掉 EFMI",
     "applepieOld": "plugin 里有旧版 applepie_manager.dll，它的窗口会改乱 EFMI Mod 菜单的分辨率，建议移走",
     "operationInProgress": "另一个 EFF 操作正在进行",
     "forkMissing": "这个版本没有打包 QAQR 修复版 EFF",
@@ -1426,6 +1427,7 @@
     "rollbackFailed": "切换失败，部分设置未能恢复。请重新打开 HDR 页检查当前状态。",
     "useEfmi": "原生 HDR 已启用，请使用 EFMI 启动；其他启动方式可先关闭原生 HDR。",
     "repairRequired": "原生 HDR 组件或注入设置不完整，请在 HDR 页更新 / 修复组件，并重新开启。",
-    "hdrConflict": "终末地的 Windows Auto HDR 又被开启了，请在 HDR 页重新选择 RenoDX 原生 HDR。"
+    "hdrConflict": "终末地的 Windows Auto HDR 又被开启了，请在 HDR 页重新选择 RenoDX 原生 HDR。",
+    "skipped": "EFMI 已关闭，这次启动不加载原生 HDR"
   }
 }

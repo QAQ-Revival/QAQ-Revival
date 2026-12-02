@@ -8,6 +8,7 @@ import {
 export function CharacterGrid({
   setShowAddModal,
   visibleCharacters,
+  emptyLoader,
   pinnedCharacters,
   draggingOver,
   dragOverChar,
@@ -236,10 +237,14 @@ export function CharacterGrid({
             {"QAQ"}
           </div>
           <div className="empty-title character-empty-title">
-            {t("characters.search.noMatches")}
+            {emptyLoader
+              ? t("characters.filter.noLoaderMods", { loader: emptyLoader.label })
+              : t("characters.search.noMatches")}
           </div>
           <div className="empty-text character-empty-text">
-            {t("characters.search.suggestion")}
+            {emptyLoader
+              ? t("characters.filter.noLoaderModsHint", { loader: emptyLoader.label })
+              : t("characters.search.suggestion")}
           </div>
         </div>
       )}

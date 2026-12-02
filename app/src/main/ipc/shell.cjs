@@ -8,6 +8,7 @@ const charactersDirectories = require("../characters/directories.cjs");
 const charactersOrganization = require("../characters/organization.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 function registerIpc() {
   electron.ipcMain.handle("open-path-in-explorer", async (_, targetPath) => {
@@ -81,9 +82,9 @@ function registerIpc() {
   }) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      const eff = require("../mods/eff-routes.cjs").route(gameId2, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId2));
-      if (eff) {
-        const openError = await electron.shell.openPath(eff.mod.path);
+      const companion = modLoaders.route(gameId2, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId2));
+      if (companion) {
+        const openError = await electron.shell.openPath(companion.mod.path);
         return openError ? { error: openError } : { success: true };
       }
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {

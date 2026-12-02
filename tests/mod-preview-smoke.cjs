@@ -72,20 +72,19 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await waitFor(`${image}?.naturalWidth === 320 && !document.querySelector('.mod-detail-preview .mod-preview-arrow')`, 'single-image preview hides controls');
   // Exercise the EFF route without placing preference metadata in an EFF Mod.
   const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
-  const effRoutes = runtimeRequire('./out/main/mods/eff-routes.cjs');
-  const effService = runtimeRequire('./out/main/games/endfield/service.cjs');
-  const effDescriptor = Object.getOwnPropertyDescriptor(effService, 'effService');
+  const modLoaders = runtimeRequire('./out/main/mods/loaders.cjs');
+  const { effService } = runtimeRequire('./out/main/games/endfield/service.cjs');
   const effDir = path.join(path.dirname(mods), 'eff-preview-fixture');
   fs.mkdirSync(effDir); fs.writeFileSync(path.join(effDir, 'preview.png'), originals.get('preview.png')); fs.writeFileSync(path.join(effDir, 'second.png'), originals.get('第二张.png'));
   const effMod = { path: effDir, preview: path.join(effDir, 'preview.png') };
-  Object.defineProperty(effService, 'effService', { configurable: true, value: { resolveCharacterMod: () => effMod } });
+  modLoaders.register('endfield', 'eff', { ...effService, resolveCharacterMod: () => effMod });
   try {
     const selected = await handlers.get('select-mod-preview')({}, { characterName: '佩丽卡', modName: 'EFF previews', imageId: 'second.png', gameId: 'endfield' });
     assert.equal(selected.success, true, JSON.stringify(selected));
     assert.equal((await handlers.get('get-mod-details')({}, { characterName: '佩丽卡', modName: 'EFF previews', gameId: 'endfield' })).previewImageId, 'second.png');
     assert.equal(fs.existsSync(path.join(effDir, '.qaqr-preview.json')), false);
-    assert.equal(JSON.parse(fs.readFileSync(effRoutes.previewOptions(effMod).stateFile)).image, 'second.png');
-  } finally { Object.defineProperty(effService, 'effService', effDescriptor); }
+    assert.equal(JSON.parse(fs.readFileSync(modLoaders.previewOptions({ loader: { id: 'eff' }, mod: effMod }).stateFile)).image, 'second.png');
+  } finally { modLoaders.register('endfield', 'eff', effService); }
   await captureUI('mod-preview-single.png');
   const call = (channel, payload) => handlers.get(channel)({}, payload);
   await call('game:switch', 'arknights');

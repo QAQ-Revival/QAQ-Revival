@@ -31,7 +31,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await call('game:switch', 'endfield');
   await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters' } }))`);
   const page = async id => { await waitFor(`!!document.querySelector('[data-section="${id}"]')`, 'settings page link ' + id); await evaluate(`document.querySelector('[data-section="${id}"]').click()`); await waitFor(`!!document.querySelector('.settings-page[data-page="${id}"]:not([hidden])')`, 'settings page ' + id); };
-  await evaluate(`document.querySelector('.game-settings-button').click()`);
+  await evaluate(`document.querySelector('.topbar-game-settings').click()`);
   await page('loader-components');
   // The backend is switched at the head of the XXMI-Libs card, which lists the runtime of the one in use.
   const card = `document.querySelector('#settings-mi-forks [data-component="runtime"]')`;
@@ -59,7 +59,8 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   const useButton = channel => `document.querySelector('#settings-mi-forks [data-component="runtime"][data-backend="vulkan"] [data-channel="${channel}"] [data-action="use"]')`;
   await waitFor(`${variant('fork')}?.classList.contains('is-active') && !!${useButton('official')} && !${useButton('official')}.disabled`, 'the QAQR build is the default channel');
   assert.equal(await evaluate(`document.querySelectorAll('#settings-mi-forks [data-component="runtime"]').length`), 1, 'one runtime card, whichever backend is in use');
-  assert.equal(await evaluate(`${card}.textContent.includes('Vulkan 运行库') && !${card}.querySelector('[data-channel="vulkan"]') && ${card}.querySelectorAll('.settings-check').length >= 4 && ${card}.textContent.includes('实验性')`), true, 'on Vulkan the card lists the Vulkan runtime with its checks and limits');
+  assert.equal(await evaluate(`${card}.textContent.includes('Vulkan 运行库') && !${card}.querySelector('[data-channel="vulkan"]') && !${card}.querySelector('.settings-checks')`), true, 'on Vulkan the card lists the Vulkan runtime cleanly without redundant checks when ready');
+  await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'topbar launch label switches to Vulkan 启动');
   await evaluate(moveTo);
   await captureUI('efmi-backend-vulkan.png');
 
@@ -75,6 +76,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
 
   await evaluate(`${backend('dx11')}.click()`);
   await waitFor(`${inUse('dx11')} && !!${card}.querySelector('[data-channel="official"]')`, 'Vulkan turns off');
+  await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'DX11 启动'`, 'topbar launch label returns to DX11 启动');
   assert.equal(argument(), '-force-d3d11');
   for (const name of ['dxcompiler.dll', 'dxil.dll', 'SPIRV-Tools-shared.dll']) assert.equal(fs.existsSync(path.join(efmi, name)), false, name);
   const onDisk = fs.readFileSync(path.join(efmi, 'd3d11.dll'));

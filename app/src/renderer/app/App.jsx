@@ -25,6 +25,7 @@ import { ThemeProvider } from "./ThemeProvider.jsx";
 import { TopBar } from "../components/TopBar.jsx";
 import { CharacterRail } from "../features/characters/components/CharacterRail.jsx";
 import { useGameOrder } from "../hooks/useGameOrder.js";
+import { countMods, useLoaderFilter } from "../lib/modLoaders.js";
 import { FloatingDownloadOrb } from "../features/downloads/FloatingDownloadOrb.jsx";
 import { openSettings } from "../features/settings/settingsPreferences.js";
 import { PublishProgressFloat } from "../features/market/components/PublishProgressFloat.jsx";
@@ -73,6 +74,7 @@ function App() {
   const [modViewKey, setModViewKey] = React.useState(0);
   const [pendingModMove, setPendingModMove] = React.useState(null);
   const [activeGame, setActiveGame] = React.useState(null);
+  const loaderFilter = useLoaderFilter(activeGame);
   const activeGameIdRef = React.useRef(null);
   const [allGames, setGames] = React.useState([]);
   const gameOrder = useGameOrder(allGames);
@@ -846,8 +848,7 @@ function App() {
               character?.name === characterName
                 ? {
                     ...character,
-                    modCount: mods.length,
-                    enabledCount: mods.filter((mod) => mod?.enabled).length,
+                    ...countMods(mods),
                   }
                 : character,
             ),
@@ -956,6 +957,7 @@ function App() {
                 initialCache={currentCharacterViewCache}
                 onCacheChange={handleCharacterCacheChange}
                 onSelectCharacter={setSelectedCharacter}
+                loaderFilter={loaderFilter}
                 onOpenSettings={() => openSettings({ section: "game-paths" })}
                 pendingBatchItems={pendingBatchItems}
                 pendingBatchPreferredCharacter={
@@ -975,6 +977,7 @@ function App() {
               <div className="library-workspace">
                 <CharacterRail
                   gameId={activeGame?.id}
+                  loaderFilter={loaderFilter.filter}
                   cache={currentCharacterViewCache}
                   onCacheChange={handleCharacterCacheChange}
                   selected={selectedCharacter}
@@ -987,6 +990,7 @@ function App() {
                 <ModView
                   characterName={selectedCharacter}
                   activeGameId={activeGame?.id}
+                  loaderFilter={loaderFilter}
                   managerTarget={managerTarget}
                   devMode={devMode}
                   onOpenPublishMod={handleOpenPublishMod}

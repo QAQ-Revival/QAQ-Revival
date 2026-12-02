@@ -16,11 +16,18 @@ const {
   readJsonFileSync,
   writeJsonFileSync
 } = require("../../core/json-store.cjs");
+const ENDED_STATUSES = new Set(['completed', 'error', 'canceled']);
 function createMegaTaskManager({
   userData,
   getCacheDir,
   onProgress = () => {},
   openDirectory = async () => '',
+  removePath = async target => {
+    if (fs.existsSync(target)) fs.rmSync(target, {
+      recursive: true,
+      force: true
+    });
+  },
   spawn = nativeSpawn,
   onPersistenceError = error => console.error('MEGA 下载记录保存失败：', error.code || error.name),
   executable = path.resolve(mainDir, '../../resources/mega-worker/QAQRMegaWorker.exe')
@@ -28,7 +35,7 @@ function createMegaTaskManager({
   const statePath = path.join(userData, 'mega-downloads.json');
   const tasks = new Map();
   const workers = new Map();
-  const removing = new Set();
+  const removing = new Map();
   let stopping = false;
   let saveTimer;
   let stateError = '';
@@ -112,6 +119,10 @@ function createMegaTaskManager({
       return;
     }
     workers.set(task.taskId, child);
+    let resolveClosed;
+    child.closed = new Promise(resolve => {
+      resolveClosed = resolve;
+    });
     let buffer = '',
       ended = false,
       watchdog,
@@ -133,15 +144,22 @@ function createMegaTaskManager({
       clearTimeout(watchdog);
       clearTimeout(cancelTimer);
       workers.delete(task.taskId);
-      if (stopping) return;
+      if (stopping) {
+        resolveClosed();
+        return;
+      }
       if (removing.has(task.taskId)) {
-        tasks.delete(task.taskId);
-        removing.delete(task.taskId);
-        saveInBackground();
+        const entry = removing.get(task.taskId);
+        if (!entry?.deleteFiles) {
+          tasks.delete(task.taskId);
+          removing.delete(task.taskId);
+          saveInBackground();
+        }
       } else if (error || ['checking', 'downloading', 'queued'].includes(task.status)) updateFromWorker(task, {
         status: 'error',
         error: error?.message || i18n.t("backend.megaTaskManager.workerExitedEarly")
       }, true);
+      resolveClosed();
       pump();
     };
     child.on('error', finish);
@@ -257,9 +275,55 @@ function createMegaTaskManager({
       tasks: queued
     };
   }
+  function isSafeMegaTaskDir(task) {
+    if (!task?.directory || !path.isAbsolute(task.directory)) return false;
+    const id = String(task.taskId || '').slice(5);
+    return Boolean(id) && path.basename(task.directory) === id && path.basename(path.dirname(task.directory)).toLowerCase() === 'mega';
+  }
+  function collectProtectedDirs(excludedIds) {
+    const dirs = new Set();
+    for (const [id, item] of tasks.entries()) {
+      if (excludedIds.has(id) || !item.directory) continue;
+      dirs.add(path.resolve(item.directory).toLowerCase());
+    }
+    return dirs;
+  }
+  async function deleteTaskWithFiles(task) {
+    const taskId = task.taskId;
+    const child = workers.get(taskId);
+    if (child) {
+      removing.set(taskId, {
+        deleteFiles: true
+      });
+      child.sendControl('cancel');
+      await child.closed;
+    }
+    const protectedDirs = collectProtectedDirs(new Set([taskId]));
+    try {
+      if (isSafeMegaTaskDir(task)) {
+        const resolved = path.resolve(task.directory);
+        if (!protectedDirs.has(resolved.toLowerCase()) && fs.existsSync(resolved)) await removePath(resolved);
+      }
+    } catch (error) {
+      removing.delete(taskId);
+      if (tasks.has(taskId) && ['queued', 'checking', 'downloading'].includes(task.status)) {
+        update(task, {
+          status: 'canceled',
+          speed: 0,
+          error: ''
+        }, true);
+      }
+      throw error;
+    }
+    removing.delete(taskId);
+    tasks.delete(taskId);
+    save();
+    return {};
+  }
   function control({
     taskId,
-    action
+    action,
+    deleteFiles = false
   } = {}) {
     const task = tasks.get(taskId);
     if (!task) throw new Error(i18n.t("backend.megaTaskManager.taskMissing"));
@@ -293,8 +357,11 @@ function createMegaTaskManager({
       }, true);
       pump();
     } else if (action === 'delete') {
+      if (deleteFiles) return deleteTaskWithFiles(task);
       if (child) {
-        removing.add(taskId);
+        removing.set(taskId, {
+          deleteFiles: false
+        });
         child.sendControl('cancel');
       } else {
         tasks.delete(taskId);
@@ -302,6 +369,43 @@ function createMegaTaskManager({
       }
     } else throw new Error(i18n.t("backend.archiveDownloads.operationUnavailable"));
     return {};
+  }
+  async function clear({
+    deleteFiles = false
+  } = {}) {
+    if (stateError) throw new Error(stateError);
+    const targets = [...tasks.values()].filter(task => ENDED_STATUSES.has(task.status) && !workers.has(task.taskId) && !removing.has(task.taskId));
+    const targetIds = new Set(targets.map(task => task.taskId));
+    const protectedDirs = collectProtectedDirs(targetIds);
+    const removedIds = [];
+    const failed = [];
+    const removedDirs = new Set();
+    for (const task of targets) {
+      if (deleteFiles && isSafeMegaTaskDir(task)) {
+        const resolved = path.resolve(task.directory);
+        const key = resolved.toLowerCase();
+        if (!protectedDirs.has(key) && !removedDirs.has(key) && fs.existsSync(resolved)) {
+          try {
+            await removePath(resolved);
+            removedDirs.add(key);
+          } catch (error) {
+            failed.push({
+              taskId: task.taskId,
+              name: task.name,
+              error: error.message
+            });
+            continue;
+          }
+        }
+      }
+      tasks.delete(task.taskId);
+      removedIds.push(task.taskId);
+    }
+    if (removedIds.length) save();
+    return {
+      removedIds,
+      failed
+    };
   }
   async function open({
     taskId
@@ -339,7 +443,9 @@ function createMegaTaskManager({
     if (stopping) return;
     stopping = true;
     clearTimeout(saveTimer);
-    for (const id of removing) tasks.delete(id);
+    for (const [id, entry] of removing.entries()) {
+      if (!entry?.deleteFiles) tasks.delete(id);
+    }
     removing.clear();
     for (const task of tasks.values()) {
       if (['queued', 'checking', 'downloading'].includes(task.status)) Object.assign(task, {
@@ -357,6 +463,7 @@ function createMegaTaskManager({
   return {
     download,
     control,
+    clear,
     open,
     importPaths,
     list: () => {
@@ -386,7 +493,7 @@ function registerRevivalIpc({
       for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('market:download-progress', task);
     }
   });
-  for (const method of ['download', 'control', 'open', 'list', 'importPaths']) ipcMain.handle('mega:revival-' + method, async (_, payload) => {
+  for (const method of ['download', 'control', 'clear', 'open', 'list', 'importPaths']) ipcMain.handle('mega:revival-' + method, async (_, payload) => {
     try {
       return {
         success: true,

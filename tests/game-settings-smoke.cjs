@@ -19,9 +19,9 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.equal((await call('settings:update-random-launch', { xxmi: 'false' })).success, false);
   assert.equal((await call('settings:update-random-launch', { gameId: 'genshin-impact' })).success, false);
   await captureUI('system-random-settings.png');
-  const inside = await evaluate(`(() => { const button = document.querySelector('[aria-label="游戏设置"]'), card = document.querySelector('.launch-actions'); const a=button.getBoundingClientRect(), b=card.getBoundingClientRect(); return card.contains(button); })()`);
-  assert.equal(inside, true);
-  passed('Global random-name switches persist independently; per-game controls leave System Settings and Game Settings is reachable from the launch menu');
+  const beside = await evaluate(`(() => { const button = document.querySelector('.topbar-game-settings'), card = document.querySelector('.launch-actions'); return !!button && !card.contains(button); })()`);
+  assert.equal(beside, true);
+  passed('Global random-name switches persist independently; per-game controls leave System Settings and Game Settings is beside the game selector');
 
   const gameRoot = path.join(root, 'wuwa-game');
   const xxmi = path.join(root, 'tuning-XXMI'), loader = path.join(xxmi, 'Resources/Bin/XXMI Launcher.exe');
@@ -33,7 +33,7 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   write(launcher, JSON.stringify({ Importers: { WWMI: { Importer: { importer_folder: 'WWMI', game_folder: gameRoot, mesh_lod_distance_lod_base_fov: 384 } }, GIMI: { keep: 'unchanged' } } }));
   const initial = [user, engine, launcher].map(file => fs.readFileSync(file));
   await call('game:update', { gameId: 'wuthering-waves', updates: { gamePath: path.join(gameRoot, 'Wuthering Waves.exe'), modLoaderPath: loader } });
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await page('wuwa-tuning');
   await waitFor(`document.querySelector('.game-settings-view')?.dataset.gameId === 'wuthering-waves' && !!document.querySelector('[data-wuwa-preset="community36"][aria-pressed="true"]')`, 'existing WuWa scheme detected');
   [user, engine, launcher].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i]), 'Opening settings is read-only'));
@@ -51,8 +51,8 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="game-paths"]')?.hidden ?? true`), true, 'only the chosen page is showing');
   await evaluate('new Promise(resolve => setTimeout(resolve, 250))');
   await captureUI('wuwa-tuning-presets.png');
-  await click('[aria-label="启动游戏"]');
-  await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'original launcher mode');
+  await click('[aria-label="DX11 启动"]');
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'original launcher mode');
   assert.equal(launchRequests.at(-1).file, loader);
   await call('settings:update-random-launch', { xxmi: true });
   await click('[aria-label="XXMI 启动"]');
@@ -71,8 +71,8 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.equal(await evaluate(`!!document.querySelector('#settings-wuwa-tuning')`), false);
   await waitFor(`document.querySelector('#settings-genshin-compatibility').textContent.includes('检查结果')`, 'Genshin built-in diagnostics');
   await captureUI('genshin-game-settings.png');
-  await click('[aria-label="游戏设置"]');
-  assert.equal(await evaluate(`document.querySelector('[aria-label="游戏设置"]').getAttribute('aria-current')`), 'page');
+  await click('.topbar-game-settings');
+  assert.equal(await evaluate(`document.querySelector('.topbar-game-settings').getAttribute('aria-current')`), 'page');
   await click('.topbar-settings');
   await waitFor(`!!document.querySelector('[aria-label="管理器随机名"]')`, 'global settings across games');
   assert.equal(await evaluate(`document.querySelector('[aria-label="管理器随机名"]').checked`), false);

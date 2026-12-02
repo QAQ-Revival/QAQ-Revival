@@ -40,6 +40,7 @@ const {
 } = require("../overlay/hotkey-translation.cjs");
 const marketDownloads = require("./downloads.cjs");
 const marketSettings = require("./settings.cjs");
+const systemFiles = require("../system/files.cjs");
 let pawchiveService;
 let kemonoService;
 let siteSessions;
@@ -121,7 +122,8 @@ function registerIpc() {
     BrowserWindow: electron.BrowserWindow,
     shell: electron.shell,
     userData: electron.app.getPath("userData"),
-    getCacheDir: marketSettings.ensureMarketDownloadCacheDir
+    getCacheDir: marketSettings.ensureMarketDownloadCacheDir,
+    removePath: target => systemFiles.movePathToRecycleBin(target, "delete mega download")
   });
   registerSoftwareUpdates({
     ipcMain: electron.ipcMain,

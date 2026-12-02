@@ -135,7 +135,8 @@
       "officialLauncherMissing": "Official launcher not found. Select it under Game settings → Paths.",
       "officialLauncherInvalid": "Select the official launcher.exe, HoYoPlay.exe or NTELauncher.exe, rather than the game client or a Mod loader.",
       "gamePathNotSetOrInvalid": "Game path not set or invalid.",
-      "unknownLaunchMode": "Unknown launch mode"
+      "unknownLaunchMode": "Unknown launch mode",
+      "loaderUnavailable": "This loader is not installed. Install it in Settings first."
     }
   },
   "imports": {
@@ -312,7 +313,7 @@
     "loaderRepair": "Out of step with the current EFMI backend, or reverted by a game update. Fixed automatically before launch.",
     "backendTitle": "EFMI backend",
     "backendDx11": "DX11: players have confirmed the two work together",
-    "backendVulkan": "External loading uses no Vulkan proxy. EFF with EFMI Vulkan still needs in-game verification.",
+    "backendVulkan": "External loading uses no Vulkan proxy. EFF with EFMI Vulkan still needs in-game verification. To use EFF alone, switch EFMI off.",
     "applepieOld": "plugin holds an old applepie_manager.dll whose window breaks the resolution of EFMI Mod menus. Move it out.",
     "operationInProgress": "Another EFF operation is in progress",
     "forkMissing": "This build of QAQR does not bundle the QAQR fixed EFF",
@@ -359,6 +360,7 @@
     "rollbackFailed": "Switching failed and some settings could not be restored. Reopen the HDR page to check the current state.",
     "useEfmi": "Native HDR is enabled. Launch through EFMI, or disable native HDR before using another launch mode.",
     "repairRequired": "Native HDR components or injection settings are incomplete. Update / repair the components and enable native HDR again.",
-    "hdrConflict": "Windows Auto HDR was enabled for Endfield again. Select RenoDX native HDR again on the HDR page."
+    "hdrConflict": "Windows Auto HDR was enabled for Endfield again. Select RenoDX native HDR again on the HDR page.",
+    "skipped": "EFMI is off, so native HDR does not load this time."
   }
 }

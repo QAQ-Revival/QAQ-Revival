@@ -189,6 +189,39 @@ function ensureBuiltInGamesConfigured() {
     configStore.saveConfig(configStore.currentConfig);
   }
 }
+const efmiVulkanCache = { file: "", mtimeMs: 0, size: 0, value: false };
+function isEndfieldVulkanRuntime(game) {
+  if (game?.id !== "endfield") return false;
+  try {
+    const { VULKAN_MARK } = require("../install/mi-forks.cjs");
+    const info = readXxmiImporterPathInfo(game.modLoaderPath, "endfield");
+    const root = info.importerPath || (game.modFolderPath ? path.dirname(game.modFolderPath) : "");
+    if (!root) return false;
+    const file = path.join(root, "d3d11.dll");
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) return false;
+    if (efmiVulkanCache.file === file && efmiVulkanCache.mtimeMs === stat.mtimeMs && efmiVulkanCache.size === stat.size) {
+      return efmiVulkanCache.value;
+    }
+    const value = fs.readFileSync(file).includes(VULKAN_MARK);
+    efmiVulkanCache.file = file;
+    efmiVulkanCache.mtimeMs = stat.mtimeMs;
+    efmiVulkanCache.size = stat.size;
+    efmiVulkanCache.value = value;
+    return value;
+  } catch {
+    return false;
+  }
+}
+function getBuiltInGameIconUrl(definition) {
+  if (!definition?.iconUrl) return null;
+  try {
+    const charactersCatalog = require("../characters/catalog.cjs");
+    return charactersCatalog.characterImageCache?.coverUrl(definition.iconUrl, definition.iconFallbacks) || null;
+  } catch {
+    return null;
+  }
+}
 function serializeGameForRenderer(game) {
   const definition = getBuiltInGameDefinition(game.id);
   const iconPath = getBuiltInGameImagePath(game.icon || "") || getBuiltInGameImagePath(definition?.imageFile || "");
@@ -200,6 +233,9 @@ function serializeGameForRenderer(game) {
     supportedLaunchModes: definition?.supportedLaunchModes || game.supportedLaunchModes || ["XXMI"],
     modLoaderLabel: definition?.modLoaderLabel || i18n.t("backend.games.settings.modLoader"),
     executableHint: definition?.executableHint || i18n.t("backend.games.settings.gameExecutable"),
+    iconUrl: getBuiltInGameIconUrl(definition),
+    modLoaders: require("../mods/loaders.cjs").describe(game.id),
+    ...(game.id === "endfield" ? { efmiVulkanEnabled: isEndfieldVulkanRuntime(game) } : {}),
     coverUrl: getImageDataUrl(iconPath)
   };
 }

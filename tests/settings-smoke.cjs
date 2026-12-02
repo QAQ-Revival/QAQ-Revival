@@ -32,7 +32,7 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await waitFor(`document.querySelector('#settings-window .system-choice').getAttribute('aria-pressed') === 'true'`, 'close behavior persisted');
   assert.equal((await evaluate('window.api.getCloseBehavior()')).closeBehavior, 'ask');
   assert.equal(await evaluate(`!!document.querySelector('[data-category="games"]')`), false);
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await waitFor(`document.querySelector('.system-game-detail')?.dataset.gameId === 'endfield'`, 'current game settings');
   await captureUI('settings-current-game.png');
   const before = await evaluate('window.api.getConfig()');
@@ -89,6 +89,8 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   assert.equal((await evaluate('window.api.getCloseBehavior()')).closeBehavior, 'ask');
   await category('downloads');
   await waitFor(`!!document.querySelector('[aria-label="下载目录"]')?.value`, 'shared download path loaded');
+  assert.equal(await evaluate(`!!document.querySelector('#settings-server')`), false);
+  assert.equal(await evaluate(`!!document.querySelector('[aria-label="服务地址"]')`), false);
   const cache = path.join(root, 'settings-downloads');
   fs.mkdirSync(cache, { recursive: true });
   setSelection({ canceled: false, filePaths: [cache] });
@@ -104,7 +106,7 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await waitFor(`!!document.querySelector('.topbar-settings')`, 'settings persistence reload');
   await click('.topbar-settings');
   await waitFor(`document.querySelector('[aria-label="下载目录"]')?.value === ${JSON.stringify(cache)}`, 'download directory survives reload');
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await waitFor(`document.querySelector('.system-game-detail')?.dataset.gameId === 'wuthering-waves'`, 'game settings follows sidebar after reload');
   assert.equal((await evaluate(`window.api.gameGetSettings('endfield')`)).game.gamePath, editedExe);
   assert.equal((await evaluate('window.api.getCloseBehavior()')).closeBehavior, 'ask');
@@ -142,7 +144,7 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await captureUI('settings-appearance.png');
   const size = window.getSize();
   window.setSize(1000, 700);
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await waitFor(`!!document.querySelector('.system-game-detail')`, 'game at small viewport');
   await captureUI('settings-compact.png');
   assert.ok(await evaluate(`document.querySelector('.topbar-settings').getBoundingClientRect().bottom <= innerHeight`));

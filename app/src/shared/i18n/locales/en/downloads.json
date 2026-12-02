@@ -5,7 +5,16 @@
     "resume": "Resume",
     "cancel": "Cancel download",
     "retry": "Download again",
-    "clearCompleted": "Clear completed"
+    "clearCompleted": "Clear completed",
+    "deleteTask": "Delete task",
+    "deleteTaskOnly": "Remove task only",
+    "deleteTaskAndFiles": "Delete task and files",
+    "clear": "Clear",
+    "clearMenu": "Clear download records",
+    "clearRecords": "Clear records",
+    "clearRecordsAndFiles": "Clear records and files",
+    "confirmClearAndDelete": "Clear & delete",
+    "clearing": "Clearing…"
   },
   "status": {
     "waiting": "Waiting",
@@ -19,5 +28,17 @@
   "modules": {
     "extract": "Extract module"
   },
-  "empty": "No downloads yet"
+  "empty": "No downloads yet",
+  "errors": {
+    "clearTasks": "Failed to clear download records",
+    "clearFilesPartial": "Files for {{count}} task(s) could not be deleted"
+  },
+  "hints": {
+    "noClearableTasks": "No finished records to clear",
+    "confirmClearFilesTitle": "Clear {{count}} records and their files?",
+    "confirmClearFilesActiveKept": "{{count}} active tasks will be kept"
+  },
+  "archive": {
+    "markAllRead": "Mark all read"
+  }
 }

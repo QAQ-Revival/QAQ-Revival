@@ -16,7 +16,6 @@ import {
   Notice,
   PageHead,
 } from "./SettingsControls.jsx";
-const DEFAULT_SERVER = "https://qaqm.top";
 const CARD_IMAGE_RATIOS = ["4:3", "16:9", "16:10", "1:1", "3:4"];
 function getCategories() {
   return [
@@ -61,7 +60,6 @@ function getCategories() {
 function GeneralSettings({
   category,
   active = true,
-  devMode = false,
   games = [],
   allGames = [],
   notify,
@@ -73,7 +71,6 @@ function GeneralSettings({
   const [download, setDownload] = React.useState(null);
   const [hotkey, setHotkey] = React.useState("");
   const [closeBehavior, setCloseBehavior] = React.useState("ask");
-  const [server, setServer] = React.useState(DEFAULT_SERVER);
   const [loadError, setLoadError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const busyRef = React.useRef(false);
@@ -117,7 +114,6 @@ function GeneralSettings({
         setCloseBehavior(
           b.closeBehavior === "exit" ? "quit" : b.closeBehavior || "ask",
         );
-        setServer(c.config.serverUrl || DEFAULT_SERVER);
       })
       .catch((e) => {
         if (!canceled) setLoadError(e.message);
@@ -571,48 +567,6 @@ function GeneralSettings({
                 {t("common.actions.restoreDefault")}
               </Button>
             </PathControl>
-          </Row>
-        </Section>
-        <Section id="server" title={t("settings.server.title")}>
-          <Row
-            title={t("settings.server.address")}
-            hint={t("settings.server.defaultHint", {
-              dEFAULT_SERVER: DEFAULT_SERVER,
-            })}
-            path={true}
-          >
-            <form
-              className="path-control"
-              onSubmit={(event) => {
-                event.preventDefault();
-                run(async () => {
-                  const r = check(
-                    await window.api.setServerUrl(
-                      server.trim() || DEFAULT_SERVER,
-                      {
-                        devMode,
-                      },
-                    ),
-                  );
-                  setServer(r.serverUrl || server.trim() || DEFAULT_SERVER);
-                }, t("settings.server.saved"));
-              }}
-            >
-              <input
-                className="input settings-mono-input"
-                type="url"
-                aria-label={t("settings.server.address")}
-                value={server}
-                onChange={(e) => setServer(e.target.value)}
-                placeholder={DEFAULT_SERVER}
-              />
-              <Button disabled={busy} onClick={() => setServer(DEFAULT_SERVER)}>
-                {t("settings.server.fillDefault")}
-              </Button>
-              <Button primary={true} type="submit" disabled={busy}>
-                {t("common.actions.save")}
-              </Button>
-            </form>
           </Row>
         </Section>
       </React.Fragment>

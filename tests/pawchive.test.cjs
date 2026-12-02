@@ -249,3 +249,20 @@ test('Kemono documented endpoints, text/css JSON, wrapped responses, paging and 
   assert.equal(post.images[0].url, 'https://kemono.cr/data/aa/bb/cover.png?f=cover.png');
   assert.ok(fs.existsSync(path.join(f.userData, 'kemono-favorites.json')));
 });
+
+test('markRead all clears matching unread updates while preserving newer edits on stale tokens', async t => {
+  const f = fixture(t);
+  await f.service.setFavorite({ creator, favorite: true });
+  f.posts[51].edited = '2026-09-11T15:15:06';
+  f.posts.unshift({ ...f.posts[0], id: 'new-post-all', title: '一键已读测试', published: '2026-09-12T12:00:00' });
+  await f.service.checkUpdates();
+  assert.equal(f.service.getState().postUpdateCount, 2);
+  const staleTokens = Object.fromEntries(f.service.getState().favorites.map(item => [`${item.service}:${item.id}`, item.readToken]));
+  f.posts[52].edited = '2026-09-12T18:00:00';
+  await f.service.checkUpdates();
+  assert.equal(f.service.markRead({ all: true, tokens: staleTokens }).postUpdateCount, 2, 'stale tokens do not clear unseen edits');
+  const currentTokens = Object.fromEntries(f.service.getState().favorites.map(item => [`${item.service}:${item.id}`, item.readToken]));
+  assert.equal(f.service.markRead({ all: true, tokens: currentTokens }).postUpdateCount, 0);
+  assert.equal(f.service.getUpdates().items.length, 0);
+  assert.equal((await f.service.checkUpdates()).postUpdateCount, 0);
+});

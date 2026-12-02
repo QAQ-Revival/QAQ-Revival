@@ -16,7 +16,24 @@ const GAME_HUES = {
 };
 
 function GameTile({ game }) {
+  const [failed, setFailed] = React.useState(false);
+  const iconUrl = game?.iconUrl || "";
+  React.useEffect(() => {
+    setFailed(false);
+  }, [iconUrl]);
   const name = game?.shortName || game?.name || "";
+  if (iconUrl && !failed) {
+    return (
+      <span className="game-tile game-tile-icon" aria-hidden={true}>
+        <img
+          src={iconUrl}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      </span>
+    );
+  }
   return (
     <span
       className="game-tile"

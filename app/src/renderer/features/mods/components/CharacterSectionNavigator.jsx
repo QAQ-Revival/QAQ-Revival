@@ -160,7 +160,7 @@ function SectionEditorModal({ section, busy, onClose, onSave, onDelete }) {
             </div>
             <div className="appearance-section-delete-copy">
               {t("mods.sections.deleteHint", {
-                number: Number(section?.modCount || 0),
+                number: Number(section?.totalCount ?? section?.modCount ?? 0),
               })}
             </div>
             {error && (

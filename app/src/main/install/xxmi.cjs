@@ -166,6 +166,7 @@ async function changeFork({ gameId, component, target, confirmed } = {}) {
   try { return maintained.change(gameId, component, target, { confirmed: confirmed === true }); }
   finally {
     await finished(gameId);
+    if (gameId === "endfield" && component === "runtime") settings.notifyGamesChanged();
     for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:changed", { gameId });
   }
 }

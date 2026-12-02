@@ -169,7 +169,9 @@
     "withContentHint": "只看有 Mod 的角色",
     "withContent": "有 Mod",
     "allHint": "显示所有角色",
-    "all": "全部"
+    "all": "全部",
+    "noLoaderMods": "没有角色装了 {{loader}} 的 Mod",
+    "noLoaderModsHint": "选「全部」查看其他 Mod，或把 {{loader}} 的 Mod 拖到角色上导入"
   },
   "move": {
     "chooseTarget": "正在移动 {{modName}}，请右键目标角色并选择「移动到这里」",

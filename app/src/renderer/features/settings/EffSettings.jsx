@@ -243,6 +243,9 @@ function EffSettings({ part = "overview" }) {
     );
   }
   const unassigned = data?.unassignedMods || [];
+  const issues = (data?.checks || []).filter(
+    (item) => !item.ok && item.id !== "backend",
+  );
   return (
     <React.Fragment>
       <PageHead
@@ -263,6 +266,13 @@ function EffSettings({ part = "overview" }) {
               </button>
             )}
           >
+            <MenuItem
+              icon={<Icon name="refresh" size={15} />}
+              disabled={busy}
+              onClick={() => run()}
+            >
+              {t("settings.eff.detectAgain")}
+            </MenuItem>
             <MenuItem
               icon={<Icon name="folder" size={15} />}
               disabled={busy || !data?.paths.plugin}
@@ -313,35 +323,18 @@ function EffSettings({ part = "overview" }) {
             </Button>
           </Row>
         )}
-        {data && (
+        {issues.length > 0 && (
           <Checks
-            title={
-              !data.installed
-                ? t("settings.eff.notInstalledHint")
-                : !data.enabled
-                  ? t("settings.eff.disabledHint")
-                  : data.ready
-                    ? t("settings.eff.ready")
-                    : t("settings.eff.needsCheck")
-            }
-            items={data.checks}
+            title={t("settings.eff.needsCheck")}
+            items={issues}
             actions={
-              <React.Fragment>
-                {busy && (
-                  <span className="settings-busy" role="status">
-                    <span className="spinner" />
-                    {t("settings.eff.processing")}
-                  </span>
-                )}
-                <Button small={true} ghost={true} disabled={busy} onClick={() => run()}>
-                  {t("settings.eff.detectAgain")}
-                </Button>
-              </React.Fragment>
+              <Button small={true} ghost={true} disabled={busy} onClick={() => run()}>
+                {t("settings.eff.detectAgain")}
+              </Button>
             }
           />
         )}
         {messages}
-        <p className="settings-footnote">{t("settings.eff.limits")}</p>
       </Section>
       {data && (
         <Section id="eff-paths" title={t("settings.eff.pathsTitle")}>

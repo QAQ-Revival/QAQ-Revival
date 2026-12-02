@@ -16,7 +16,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await call('game:update', { gameId: 'genshin-impact', updates: { gamePath, modLoaderPath: loader, modFolderPath: mods } });
   await call('game:switch', 'genshin-impact');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('原神')`, 'Genshin selected');
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await waitFor(`!!document.querySelector('[data-section="genshin-compatibility"]')`, 'compatibility page link');
   await click('[data-section="genshin-compatibility"]');
   await waitFor(`document.querySelectorAll('.compatibility-repairs input').length === 2`, 'diagnostics and repair preview');
@@ -25,7 +25,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await click('[aria-label="原神启动前检查"]');
   await waitFor(`!document.querySelector('[aria-label="原神启动前检查"]').disabled`, 'preflight preference saved');
   const before = launchRequests.length;
-  await click('[aria-label="启动游戏"]');
+  await click('[aria-label="DX11 启动"]');
   await waitFor(`document.querySelector('.launch-error')?.textContent.includes('启动前检查未通过')`, 'invalid GIMI environment blocks launch');
   assert.equal(launchRequests.length, before);
   await click('[aria-label="XXMI 启动"]');
@@ -38,8 +38,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await waitFor(`document.querySelector('.compatibility-summary')?.textContent.includes('0 项需处理')`, 'paths synchronized');
   assert.equal(JSON.parse(fs.readFileSync(config)).Importers.WWMI.keep, true);
   await waitFor(`!document.querySelector('#settings-loader-paths .system-notice')`, 'path consistency notice refreshed');
-  await click('[aria-label="启动游戏"]');
-  await waitFor(`!document.querySelector('[aria-label="启动游戏"]').disabled`, 'validated GIMI launch');
+  await click('[aria-label="DX11 启动"]');
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'validated GIMI launch');
   assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'GIMI']);
   passed('Real diagnostics show repair previews without writes; opt-in preflight blocks errors, permits XXMI maintenance, and launches GIMI after scoped path repair');
   // The random-launcher session from that launch rewrites XXMI state; clear it and re-check before restoring paths.

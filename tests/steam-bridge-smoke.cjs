@@ -19,7 +19,7 @@ exports.fixture = root => {
 exports.run = async ({ electron, evaluate, waitFor, captureUI, passed, fixture }) => {
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const button = text => evaluate(`[...document.querySelectorAll('.settings-page[data-page="steam-bridge"] button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}).click()`);
-  await click('[aria-label="游戏设置"]');
+  await click('.topbar-game-settings');
   await waitFor(`!!document.querySelector('[data-section="steam-bridge"]')`, 'Steam bridge page link');
   await click('[data-section="steam-bridge"]');
   await waitFor(`!!document.querySelector('[aria-label="Steam 更新后自动同步"]') && !document.querySelector('.settings-page[data-page="steam-bridge"]').textContent.includes('正在处理')`, 'Steam bridge settings ready');

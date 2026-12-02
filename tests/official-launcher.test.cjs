@@ -69,7 +69,8 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
     '../core/logger.cjs': { logger: { error() {}, warn() {}, info() {} } },
     './official-launcher.cjs': { resolveOfficialLauncherPath },
     './settings.cjs': { getActiveGame: () => activeGame, getResolvedActiveGamePaths: () => ({ gamePath: activeGame?.gamePath }) },
-    './endfield/service.cjs': { effService: { cancelLaunch: () => { cancelledEffWatchers++; }, prepareLaunch: unexpected } },
+    './endfield/service.cjs': {},
+    '../mods/loaders.cjs': { cancelLaunch: id => { if (id === 'endfield') cancelledEffWatchers++; }, prepareLaunch: unexpected, primaryEnabled: unexpected },
     '../system/windows.cjs': { windowsLauncher: { launch: async (file, cwd, args, options) => { requests.push({ file, cwd, args: Array.from(args), options }); return launchResult; } } }
   };
   const module = { exports: {} };

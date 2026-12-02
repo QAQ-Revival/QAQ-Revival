@@ -114,7 +114,9 @@ function SteamBridgeSettings({ gameId }) {
     [
       t("settings.steam.client"),
       data.clientReady,
-      data.clientStatus || t("settings.steam.gamePathRequired"),
+      data.clientReady
+        ? t("settings.steam.ready")
+        : data.clientStatus || t("settings.steam.gamePathRequired"),
     ],
     [
       t("settings.steam.version"),

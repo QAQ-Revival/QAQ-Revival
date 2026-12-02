@@ -367,6 +367,26 @@ select option {
   opacity: 0.45;
 }
 
+/* A loader that is switched off: its Mods are here, the next launch leaves them out. */
+.loader-filter > button.is-off .loader-filter-label {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
+
+.loader-filter-count {
+  color: var(--fg-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.loader-filter-count strong {
+  font-weight: 600;
+}
+
+.loader-filter-count strong.is-lit {
+  color: var(--accent-text);
+}
+
 /* Chips and badges */
 .chip {
   display: inline-flex;
@@ -633,12 +653,13 @@ button.chip:hover:not(:disabled) {
   color: var(--fg-2);
 }
 
-.menu-item-danger,
-.menu-item-danger > .icon {
+.menu > .menu-item-danger:not(:disabled),
+.menu > .menu-item-danger:not(:disabled) > .icon {
   color: var(--danger);
 }
 
-.menu-item-danger:hover:not(:disabled) {
+.menu > .menu-item-danger:hover:not(:disabled),
+.menu > .menu-item-danger:focus-visible:not(:disabled) {
   background: var(--danger-soft);
 }
 
@@ -659,6 +680,11 @@ button.chip:hover:not(:disabled) {
   margin: 3px 4px;
   flex: none;
   background: var(--line);
+}
+
+.launch-loader {
+  justify-content: space-between;
+  cursor: pointer;
 }
 
 .menu-label {

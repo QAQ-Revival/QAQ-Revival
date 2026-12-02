@@ -24,6 +24,7 @@ export function useModFocus({
   managerTarget,
   mods,
   handledManagerTargetRef,
+  revealMod,
 }) {
   function findModElementInList(modName) {
     const container = modsListRef.current;
@@ -285,6 +286,7 @@ export function useModFocus({
       return;
     }
     handledManagerTargetRef.current = managerTarget.requestId || targetMod.name;
+    revealMod(targetMod);
     setSelectedMod(targetMod);
     scrollToMod(targetMod.name, "center");
   }, [managerTarget, mods, characterName]);

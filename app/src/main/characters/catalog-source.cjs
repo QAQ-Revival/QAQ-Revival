@@ -28,8 +28,19 @@ function imageUrl(value) {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return null;
-    const hosts = ['api.encore.moe', 'enka.network', 'raw.githubusercontent.com', 'web.hycdn.cn', 'wiki.mysqil.com', 'static.wikia.nocookie.net', 'hw-media-cdn-mingchao.kurogame.com'];
-    return hosts.includes(url.hostname) ? url.href : null;
+    const hosts = [
+      'api.encore.moe',
+      'api-v2.encore.moe',
+      'enka.network',
+      'raw.githubusercontent.com',
+      'web.hycdn.cn',
+      'wiki.mysqil.com',
+      'static.wikia.nocookie.net',
+      'hw-media-cdn-mingchao.kurogame.com',
+      'is1-ssl.mzstatic.com',
+      'launcher-webstatic.mihoyo.com'
+    ];
+    return hosts.includes(url.hostname) || /^api-v\d+\.encore\.moe$/.test(url.hostname) ? url.href : null;
   } catch {
     return null;
   }
@@ -214,7 +225,8 @@ function createCharacterCatalogService({
     });
     if (pending.has(gameId)) return pending.get(gameId);
     const cached = read(gameId);
-    if (!force && (cached && now() - cached.checkedAt < 86400000 || attempted.has(gameId) && now() - attempted.get(gameId) < 3600000)) return Promise.resolve({
+    const missingImages = !!cached && cached.records.length > 0 && cached.records.every(item => !item.image);
+    if (!force && ((cached && !missingImages && now() - cached.checkedAt < 86400000) || (attempted.has(gameId) && now() - attempted.get(gameId) < 3600000))) return Promise.resolve({
       success: true,
       updated: false
     });

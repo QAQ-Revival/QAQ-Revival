@@ -97,20 +97,11 @@ function EndfieldHdrSettings() {
             onChange={(enabled) => choose(enabled ? "native" : "off")}
           />
         </Row>
-        <p className="settings-footnote">
-          {t("settings.endfieldHdr.exclusive")}
-        </p>
-        <Notice>{t("settings.endfieldHdr.displayHint")}</Notice>
         {data?.conflict && (
           <Notice kind="danger">{t("settings.endfieldHdr.conflict")}</Notice>
         )}
         {data?.needsApproval && (
           <Notice>{t("settings.endfieldHdr.approval")}</Notice>
-        )}
-        {data?.mode === "auto" && (
-          <p className="settings-footnote">
-            {t("settings.endfieldHdr.autoHint")}
-          </p>
         )}
         {notice && (
           <Notice kind="success" role="status">
@@ -189,13 +180,12 @@ function EndfieldHdrSettings() {
               </p>
             )}
           </ComponentCard>
-          <Checks
-            title={t("settings.endfieldHdr.requirements")}
-            items={data.checks}
-          />
-          <p className="settings-footnote">
-            {t("settings.endfieldHdr.tuning")}
-          </p>
+          {data.checks.some((item) => !item.ok) && (
+            <Checks
+              title={t("settings.endfieldHdr.requirements")}
+              items={data.checks.filter((item) => !item.ok)}
+            />
+          )}
           <Button
             small
             ghost

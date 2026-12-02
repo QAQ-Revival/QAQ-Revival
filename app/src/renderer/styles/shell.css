@@ -169,6 +169,19 @@
   line-height: 1;
 }
 
+.game-tile-icon {
+  overflow: hidden;
+  background: transparent;
+}
+
+.game-tile-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
 .game-selector-menu {
   position: fixed;
   z-index: var(--z-popover);
@@ -323,7 +336,8 @@
   padding-left: 12px;
 }
 
-.topbar-download-button {
+.topbar-download-button,
+.topbar-update-button {
   position: relative;
 }
 
@@ -349,11 +363,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.game-update-notice {
-  white-space: nowrap;
-  color: var(--accent);
 }
 
 .launch-split {

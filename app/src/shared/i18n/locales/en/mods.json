@@ -78,5 +78,13 @@
     "keysOff": "Keys are turned off in the EFF panel",
     "noKeys": "No keys",
     "hint": "Adjust keys and styles in game from the EFF panel (Ins). Enabling or disabling takes effect at the next game start."
+  },
+  "loaders": {
+    "label": "Mod type",
+    "all": "All",
+    "allHint": "Show Mods of every type",
+    "onlyHint": "Show only {{loader}} Mods",
+    "countHint": "{{loader}}: {{enabled}} of {{total}} enabled",
+    "offHint": "{{loader}} is off and will not load at launch"
   }
 }

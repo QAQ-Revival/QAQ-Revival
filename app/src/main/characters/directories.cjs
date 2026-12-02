@@ -31,6 +31,7 @@ const charactersSkins = require("./skins.cjs");
 const configStore = require("../config/store.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
@@ -469,10 +470,11 @@ function getCharacterListResponse(modsPath, gameId2 = gamesSettings.getActiveGam
   ensureDefaults = false
 } = {}) {
   if (ensureDefaults && gamesNevernessLoader.isNevernessDx12Mode(gameId2)) ensureDefaultCharacterFolders(modsPath, gameId2);
-  const characters = sortCharacterEntries(listCharacterDirectories(modsPath, gameId2), gameId2).filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId2)).map(entry => ({
+  const characters = sortCharacterEntries(modLoaders.withCounts(listCharacterDirectories(modsPath, gameId2), gameId2), gameId2).filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId2)).map(entry => ({
     name: entry.displayName,
     modCount: entry.modCount,
     enabledCount: entry.enabledCount,
+    ...(entry.loaders ? { loaders: entry.loaders } : {}),
     skinCount: charactersSkins.getCharacterOfficialSkinCount(entry.displayName, gameId2),
     coverUrl: charactersImages.getCharacterCoverUrl(entry.displayName, gameId2, entry),
     searchTerms: charactersCatalog.getCharacterAliasCandidates(entry.displayName, gameId2, entry)

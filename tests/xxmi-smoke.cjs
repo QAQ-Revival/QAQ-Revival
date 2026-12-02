@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, waitFor, captureUI, passed }) => {
+module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, waitFor, captureUI, window, press, passed, launchRequests }) => {
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const xxmi = path.join(root, 'managed-XXMI');
   const loader = path.join(xxmi, 'Resources/Bin/XXMI Launcher.exe');
@@ -33,7 +33,7 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   assert.equal(state.fork.components[0].local.kind, 'fork');
   assert.equal((await call('xxmi:status', 'arknights')).success, false);
   const page = async id => { await waitFor(`!!document.querySelector('[data-section="${id}"]')`, 'settings page link ' + id); await evaluate(`document.querySelector('[data-section="${id}"]').click()`); await waitFor(`!!document.querySelector('.settings-page[data-page="${id}"]:not([hidden])')`, 'settings page ' + id); };
-  await evaluate(`document.querySelector('.game-settings-button').click()`);
+  await evaluate(`document.querySelector('.topbar-game-settings').click()`);
   await page('loader-components');
   await waitFor(`document.querySelector('#settings-xxmi-installer')?.textContent.includes('打开 Launcher')`, 'Launcher settings renders its installed version and open action');
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="更新 WWMI-Package 本地原版"]') && !!document.querySelector('[aria-label="更新 XXMI-Libs 本地原版"]')`), true);
@@ -63,7 +63,7 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   try {
     await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters' } }))`);
     await waitFor(`!document.querySelector('#settings-xxmi-installer')`, 'leave the installer settings');
-    await evaluate(`document.querySelector('.game-settings-button').click()`);
+    await evaluate(`document.querySelector('.topbar-game-settings').click()`);
     await waitFor(`!![...document.querySelectorAll('#settings-xxmi-installer button')].find(button => button.textContent === '打开 Launcher' && button.disabled)`, 'return during an active installation');
     installing = false;
     for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId: 'wuthering-waves', root: xxmi });
@@ -118,6 +118,6 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   assert.equal(await detect('neverness-to-everness'), nevernessMods);
   passed('Every XXMI game detects its Mods from a custom root; default folders holding Mods and chosen folders are kept; aliases are reused; non-XXMI games are unaffected');
   await require('./efmi-vulkan-smoke.cjs')({ handlers, root, evaluate, waitFor, captureUI, passed });
-  await require('./eff-smoke.cjs')({ handlers, evaluate, waitFor, captureUI, passed });
+  await require('./eff-smoke.cjs')({ electron, handlers, evaluate, waitFor, captureUI, window, press, passed, launchRequests });
   await require('./mi-official-update-smoke.cjs')({ electron, handlers, root, evaluate, waitFor, captureUI, passed });
 };

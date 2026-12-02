@@ -6,6 +6,7 @@ import {
   readCharacterPinnedSet,
 } from "../model/characterHelpers.js";
 import { pinyin, pinyinReady } from "../model/characterSearch.js";
+import { withLoaderCounts } from "../../../lib/modLoaders.js";
 
 const RAIL_COLLAPSED_KEY = "qaqr.characterRailCollapsed";
 
@@ -44,12 +45,16 @@ function matchesQuery(character, query) {
 }
 
 // Stays beside the Mod list so moving between characters never leaves the workspace.
-function CharacterRail({ gameId, cache, onCacheChange, selected, onSelect, onBack }) {
+function CharacterRail({ gameId, loaderFilter = "", cache, onCacheChange, selected, onSelect, onBack }) {
   const [collapsed, setCollapsed] = React.useState(readCollapsed);
   const [query, setQuery] = React.useState("");
   const [, setPinyinLoaded] = React.useState(!!pinyin);
   const list = React.useRef(null);
-  const characters = Array.isArray(cache?.characters) ? cache.characters : [];
+  const cached = cache?.characters;
+  const characters = React.useMemo(
+    () => withLoaderCounts(Array.isArray(cached) ? cached : [], loaderFilter),
+    [cached, loaderFilter],
+  );
   const covers = cache?.characterCovers || {};
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.
   const stale =

@@ -2,29 +2,140 @@ import { t } from "../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "./Icon.jsx";
 import { Menu, MenuItem } from "./Menu.jsx";
-import { useGameUpdates } from "../hooks/useGameUpdates.js";
-import { openSettings } from "../features/settings/settingsPreferences.js";
+import { getLaunchLoaders } from "../lib/modLoaders.js";
+
+const LAST_LAUNCH_MODE_PREFIX = "qaqm.lastLaunchMode.";
+
+function readLastLaunchMode(gameId) {
+  if (!gameId) return "DIRECT";
+  try {
+    // A mode the game no longer offers falls back to its first option.
+    return localStorage.getItem(`${LAST_LAUNCH_MODE_PREFIX}${gameId}`) || "DIRECT";
+  } catch {}
+  return "DIRECT";
+}
+
+function writeLastLaunchMode(gameId, mode) {
+  if (!gameId) return;
+  try {
+    localStorage.setItem(`${LAST_LAUNCH_MODE_PREFIX}${gameId}`, mode);
+  } catch {}
+}
+
+function getDirectLaunchInfo(activeGame) {
+  const id = activeGame?.id;
+  const { primaryOff, labels } = getLaunchLoaders(activeGame);
+  if (primaryOff && labels)
+    return {
+      label: t("games.launch.loaders", { loaders: labels }),
+      hint: t("games.launch.loadersHint", { loaders: labels }),
+    };
+  if (primaryOff)
+    return {
+      label: t("games.launch.plain"),
+      hint: t("games.launch.plainHint"),
+    };
+  if (id === "endfield") {
+    if (activeGame.efmiVulkanEnabled === true) {
+      return {
+        label: t("games.launch.vulkan"),
+        hint: t("games.launch.vulkanHint"),
+      };
+    }
+    return {
+      label: t("games.launch.dx11"),
+      hint: t("games.launch.directHint"),
+    };
+  }
+  if (id === "wuthering-waves") {
+    if (activeGame.wuwaDx12Enabled === true) {
+      return {
+        label: t("games.launch.dx12"),
+        hint: t("games.launch.dx12Hint"),
+      };
+    }
+    return {
+      label: t("games.launch.dx11"),
+      hint: t("games.launch.directHint"),
+    };
+  }
+  if (id === "neverness-to-everness") {
+    return {
+      label:
+        activeGame.launchMode === "DX12"
+          ? t("games.launch.dx12")
+          : t("games.launch.dx11"),
+      hint: t("games.launch.directHint"),
+    };
+  }
+  if (id === "genshin-impact" || id === "zzz" || id === "honkai-star-rail") {
+    return {
+      label: t("games.launch.dx11"),
+      hint: t("games.launch.directHint"),
+    };
+  }
+  return {
+    label: t("games.launch.mod"),
+    hint: t("games.launch.directHint"),
+  };
+}
 
 function LaunchIcon({ kind, launching }) {
   if (launching) return <span className="spinner launch-spinner" aria-hidden="true" />;
   return <Icon name={kind} size={15} />;
 }
 
-function LaunchControls({ activeGame, settingsActive, onOpenSettings }) {
-  const updates = useGameUpdates(activeGame?.id);
+function LaunchControls({ activeGame }) {
   const [launching, setLaunching] = React.useState(null);
+  const [switching, setSwitching] = React.useState(null);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [preferredMode, setPreferredMode] = React.useState(() =>
+    readLastLaunchMode(activeGame?.id),
+  );
   const inFlight = React.useRef(false);
   const gameId = React.useRef(activeGame?.id);
   gameId.current = activeGame?.id;
-  const supportsXxmi = !["neverness-to-everness", "arknights"].includes(activeGame?.id);
-  const wuwaDx12 =
-    activeGame?.id === "wuthering-waves" && activeGame.wuwaDx12Enabled === true;
+  const { switches, primaryOff, severalLabels } = getLaunchLoaders(activeGame);
+  const supportsXxmi =
+    !primaryOff && !["neverness-to-everness", "arknights"].includes(activeGame?.id);
   React.useEffect(() => {
     setError("");
     setNotice("");
+    setPreferredMode(readLastLaunchMode(activeGame?.id));
   }, [activeGame?.id]);
+
+  const direct = getDirectLaunchInfo(activeGame);
+  const options = [
+    {
+      mode: "DIRECT",
+      label: direct.label,
+      hint: severalLabels
+        ? t("games.launch.loadersHint", { loaders: severalLabels })
+        : direct.hint,
+      icon: "play",
+    },
+    ...(supportsXxmi
+      ? [
+          {
+            mode: "XXMI",
+            label: t("games.launch.xxmi"),
+            hint: t("games.launch.xxmiHint"),
+            icon: "layers",
+          },
+        ]
+      : []),
+    {
+      mode: "OFFICIAL",
+      label: t("games.launch.official"),
+      hint: t("games.launch.officialHint"),
+      icon: "external",
+    },
+  ];
+  const primary =
+    options.find((option) => option.mode === preferredMode) || options[0];
+  const secondary = options.filter((option) => option.mode !== primary.mode);
+
   async function launch(mode) {
     if (inFlight.current) return;
     const requestedGameId = activeGame?.id;
@@ -39,8 +150,11 @@ function LaunchControls({ activeGame, settingsActive, onOpenSettings }) {
       });
       if (!result?.success)
         throw new Error(result?.error || t("games.launch.checkPaths"));
-      if (result.notice && gameId.current === requestedGameId)
-        setNotice(result.notice);
+      writeLastLaunchMode(requestedGameId, mode);
+      if (gameId.current === requestedGameId) {
+        setPreferredMode(mode);
+        if (result.notice) setNotice(result.notice);
+      }
     } catch (err) {
       if (gameId.current === requestedGameId)
         setError(err.message || t("native.startup.failed"));
@@ -49,32 +163,48 @@ function LaunchControls({ activeGame, settingsActive, onOpenSettings }) {
       setLaunching(null);
     }
   }
-  const busy = !!launching || !activeGame?.id;
+  async function setLoaderEnabled(loader, enabled) {
+    if (inFlight.current) return;
+    const requestedGameId = activeGame?.id;
+    inFlight.current = true;
+    setSwitching(loader.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await window.api.gameSetLoaderEnabled({
+        gameId: requestedGameId,
+        loaderId: loader.id,
+        enabled,
+      });
+      if (!result?.success) throw new Error(result?.error);
+    } catch (err) {
+      if (gameId.current === requestedGameId) setError(err.message);
+    } finally {
+      inFlight.current = false;
+      setSwitching(null);
+    }
+  }
+  const busy = !!launching || !!switching || !activeGame?.id;
   return (
     <div className="launch-actions">
       <div className="launch-split">
         <button
           type="button"
           className="btn btn-primary launch-button launch-button-direct"
-          aria-label={t("games.launch.direct")}
-          title={
-            wuwaDx12 ? t("games.launch.dx12Hint") : t("games.launch.directHint")
-          }
+          data-launch-mode={primary.mode}
+          aria-label={primary.label}
+          title={primary.hint}
           disabled={busy}
-          onClick={() => launch("DIRECT")}
+          onClick={() => launch(primary.mode)}
         >
-          <LaunchIcon kind="play" launching={launching === "DIRECT"} />
+          <LaunchIcon kind="play" launching={launching === primary.mode} />
           <span className="launch-button-label">
-            {launching === "DIRECT"
-              ? t("games.launch.launching")
-              : wuwaDx12
-                ? t("games.launch.directDx12")
-                : t("games.launch.direct")}
+            {launching === primary.mode ? t("games.launch.launching") : primary.label}
           </span>
         </button>
         <Menu
           label={t("games.launch.moreOptions")}
-          minWidth={260}
+          minWidth={220}
           trigger={({ props }) => (
             <button
               type="button"
@@ -87,59 +217,42 @@ function LaunchControls({ activeGame, settingsActive, onOpenSettings }) {
             </button>
           )}
         >
-          {activeGame?.id !== "arknights" && (
-            <MenuItem
-              className="launch-button"
-              aria-label={t("games.launch.xxmi")}
-              icon={<LaunchIcon kind="layers" launching={launching === "XXMI"} />}
-              hint={
-                supportsXxmi ? t("games.launch.xxmiHint") : t("games.launch.nteHint")
-              }
-              disabled={busy || !supportsXxmi}
-              onClick={() => launch("XXMI")}
-            >
-              {launching === "XXMI"
-                ? t("games.launch.launching")
-                : t("games.launch.xxmiCompact")}
-            </MenuItem>
+          {switches.length > 0 && (
+            <div role="group" aria-label={t("games.launch.loadersTitle")} className="launch-loaders">
+              <div className="menu-label">{t("games.launch.loadersTitle")}</div>
+              {switches.map((loader) => (
+                <label className="menu-item launch-loader" data-loader={loader.id} key={loader.id}>
+                  <span>{loader.label}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className={`toggle-switch-refined${loader.enabled ? " active" : ""}`}
+                    aria-label={t("games.launch.loadLoader", { loader: loader.label })}
+                    checked={loader.enabled}
+                    disabled={busy}
+                    onChange={(event) => setLoaderEnabled(loader, event.target.checked)}
+                  />
+                </label>
+              ))}
+              <div className="menu-sep" />
+            </div>
           )}
-          <MenuItem
-            className="launch-button"
-            aria-label={t("games.launch.official")}
-            icon={<LaunchIcon kind="external" launching={launching === "OFFICIAL"} />}
-            hint={t("games.launch.officialHint")}
-            disabled={busy}
-            onClick={() => launch("OFFICIAL")}
-          >
-            {launching === "OFFICIAL"
-              ? t("games.launch.launching")
-              : t("games.launch.officialCompact")}
-          </MenuItem>
-          <div className="menu-sep" />
-          <MenuItem
-            icon={<Icon name="refresh" />}
-            disabled={!activeGame?.id || updates.state?.checking}
-            onClick={() => { updates.check(true); openSettings({ section: "game-updates" }); }}
-          >
-            {t(updates.state?.checking ? "games.updates.checking" : "games.updates.check")}
-          </MenuItem>
-          <MenuItem
-            className={`game-settings-button${settingsActive ? " active" : ""}`}
-            aria-label={t("navigation.gameSettings")}
-            aria-current={settingsActive ? "page" : void 0}
-            icon={<Icon name="sliders" />}
-            disabled={!activeGame?.id}
-            onClick={onOpenSettings}
-          >
-            {activeGame
-              ? t("games.settingsLabel", { name: activeGame.name })
-              : t("navigation.gameSettings")}
-          </MenuItem>
+          {secondary.map((option) => (
+            <MenuItem
+              key={option.mode}
+              className="launch-button"
+              data-launch-mode={option.mode}
+              aria-label={option.label}
+              icon={<LaunchIcon kind={option.icon} launching={launching === option.mode} />}
+              hint={option.hint}
+              disabled={busy}
+              onClick={() => launch(option.mode)}
+            >
+              {launching === option.mode ? t("games.launch.launching") : option.label}
+            </MenuItem>
+          ))}
         </Menu>
       </div>
-      {updates.count > 0 && <button type="button" className="btn btn-sm game-update-notice" onClick={() => openSettings({ section: updates.clientCount ? "game-updates" : "loader-components" })}>
-        {t("games.updates.availableCount", { count: updates.count })}
-      </button>}
       {(error || notice) && (
         <div
           className={`launch-popover ${error ? "launch-error" : "launch-notice"}`}

@@ -1,6 +1,7 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
+import { LoaderFilter } from "../../../components/LoaderFilter.jsx";
 import { isMarkedModEntry } from "../model/markedMods.js";
 import {
   CharacterSectionNavigator,
@@ -25,22 +26,19 @@ function ModContentTypes({ mod }) {
   ) : null;
 }
 
-function ModThumb({ mod, className = "mod-row-thumb" }) {
+// As tall as the row and as wide as the picture; a Mod without one leaves the space to its name.
+function ModThumb({ mod }) {
   const [failedUrl, setFailedUrl] = React.useState(null);
+  if (!mod.previewUrl || failedUrl === mod.previewUrl) return null;
   return (
-    <span className={className}>
-      {mod.previewUrl && failedUrl !== mod.previewUrl ? (
-        <img
-          src={mod.previewUrl}
-          alt=""
-          loading="lazy"
-          draggable={false}
-          onError={() => setFailedUrl(mod.previewUrl)}
-        />
-      ) : (
-        <Icon name="image" size={16} />
-      )}
-    </span>
+    <img
+      className="mod-row-thumb"
+      src={mod.previewUrl}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      onError={() => setFailedUrl(mod.previewUrl)}
+    />
   );
 }
 
@@ -107,6 +105,10 @@ export function ModLibraryPanel({
   confirmConflictSelection,
   viewMode,
   characterName,
+  loaders,
+  loaderFilter,
+  setLoaderFilter,
+  loaderModCounts,
   activeAppearanceSectionName,
   exclusiveMode,
   toggleExclusiveMode,
@@ -264,6 +266,7 @@ export function ModLibraryPanel({
           onClick={() => {
             setModSearchQuery("");
             clearTagFilters();
+            setLoaderFilter("");
           }}
         >
           {t("mods.library.clearFilters")}
@@ -290,13 +293,22 @@ export function ModLibraryPanel({
         <h1 className="mod-view-title">
           <span>{characterName}</span>
         </h1>
-        <span className="mod-view-count" title={t("mods.library.enabledCount", { filterCount: enabledTotal })}>
-          <strong className={enabledTotal > 0 ? "is-lit" : ""}>{enabledTotal}</strong>
-          {" / "}
-          {displayMods.length}
-          {" "}
-          {t("common.status.enabled")}
-        </span>
+        {loaders.length > 0 ? (
+          <LoaderFilter
+            loaders={loaders}
+            value={loaderFilter}
+            onChange={setLoaderFilter}
+            counts={loaderModCounts}
+          />
+        ) : (
+          <span className="mod-view-count" title={t("mods.library.enabledCount", { filterCount: enabledTotal })}>
+            <strong className={enabledTotal > 0 ? "is-lit" : ""}>{enabledTotal}</strong>
+            {" / "}
+            {displayMods.length}
+            {" "}
+            {t("common.status.enabled")}
+          </span>
+        )}
         <div className="mod-view-titlebar-actions">
           <button
             className={`chip sort-option ${exclusiveMode ? "active" : ""}`}
@@ -780,14 +792,11 @@ export function ModLibraryPanel({
                     onClick={(e) => handleToggle(mod.name, mod.enabled, e)}
                   />
                 )}
-                <ModThumb mod={mod} />
+                {mod.loaderLabel && (
+                  <span className="mod-type-badge mod-row-loader">{mod.loaderLabel}</span>
+                )}
                 <div className="mod-row-info mod-mod-info" title={mod.originalName}>
                   <div className="mod-row-name">
-                    {!mod.arknightsScope && getModTypeLabels(mod).length > 0 && (
-                      <span className="mod-type-badge">
-                        {getModTypeLabels(mod).join(" · ")}
-                      </span>
-                    )}
                     <span className="mod-row-name-text">{mod.name}</span>
                     {mod.pinned && (
                       <span title={t("mods.status.pinned")} className="mod-pin-icon">
@@ -860,6 +869,7 @@ export function ModLibraryPanel({
                     <Icon name="bookmark" size={14} />
                   </button>
                 )}
+                <ModThumb mod={mod} />
                 {!batchMode && (
                   <button
                     type="button"

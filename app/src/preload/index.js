@@ -214,6 +214,7 @@ const api = {
   attachmentDownload: (payload) => electron.ipcRenderer.invoke("attachment:download", payload),
   attachmentTasks: () => electron.ipcRenderer.invoke("attachment:list"),
   attachmentControl: (payload) => electron.ipcRenderer.invoke("attachment:control", payload),
+  attachmentClear: (payload) => electron.ipcRenderer.invoke("attachment:clear", payload),
   attachmentOpen: (taskId) => electron.ipcRenderer.invoke("attachment:open", { taskId }),
   attachmentImportPaths: (taskId) => electron.ipcRenderer.invoke("attachment:importPaths", { taskId }),
   softwareUpdateState: () => electron.ipcRenderer.invoke('software-update:state'),
@@ -228,6 +229,7 @@ const api = {
   },
   megaRevivalTasks: () => electron.ipcRenderer.invoke("mega:revival-list"),
   megaRevivalControl: (payload) => electron.ipcRenderer.invoke("mega:revival-control", payload),
+  megaRevivalClear: (payload) => electron.ipcRenderer.invoke("mega:revival-clear", payload),
   megaRevivalOpen: (taskId) => electron.ipcRenderer.invoke("mega:revival-open", { taskId }),
   megaRevivalImportPaths: (taskId) => electron.ipcRenderer.invoke("mega:revival-importPaths", { taskId }),
   pawchiveListCreators: (options) => electron.ipcRenderer.invoke("pawchive:list-creators", options),
@@ -295,6 +297,7 @@ const api = {
   // Multi-Game Management
   gameList: () => electron.ipcRenderer.invoke("game:list"),
   gameAdd: (game) => electron.ipcRenderer.invoke("game:add", game),
+  gameSetLoaderEnabled: (payload) => electron.ipcRenderer.invoke("game:set-loader-enabled", payload),
   gameUpdate: (gameId, updates) => electron.ipcRenderer.invoke("game:update", { gameId, updates }),
   gameDelete: (gameId) => electron.ipcRenderer.invoke("game:delete", gameId),
   gameSwitch: (gameId) => electron.ipcRenderer.invoke("game:switch", gameId),

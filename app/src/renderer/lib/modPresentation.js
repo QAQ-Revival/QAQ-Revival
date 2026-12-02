@@ -1,7 +1,7 @@
 import { t } from "../../shared/i18n/index.mjs";
 
 export function getModTypeLabels(mod) {
-  if (mod.framework === "eff") return ["EFF"];
+  if (mod.loaderLabel) return [mod.loaderLabel];
   if (!mod.arknightsScope) return [];
   const translated = {
     static: t("mods.types.static"),

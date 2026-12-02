@@ -180,29 +180,11 @@ module.exports = async function testSortableOrder({ evaluate, waitFor, captureUI
   await waitFor(`document.querySelector('[data-game-visibility="${selectedGame}"]')?.checked === false`, 'hidden game recovery');
   await evaluate(`document.querySelector('#settings-game-visibility').scrollIntoView({ block: 'center' })`);
   await captureUI('game-visibility-settings.png');
-  await evaluate(`localStorage.setItem('qaqm.downloadSource', 'qaqm')`);
   await window.loadFile(require('node:path').join(process.resourcesPath, 'app/out/renderer/index.html'));
   await waitFor(`!!document.querySelector('.game-selector-trigger')`, 'visibility reload');
   await openGames();
   await expectOrder(game, reorderedVisible);
   await closeGames();
-  // The offline smoke suite uses a cache containing both visible and hidden games.
-  const fs = require('node:fs'), path = require('node:path');
-  const settings = require(path.join(process.resourcesPath, 'app/out/main/games/settings.cjs'));
-  const cachePath = settings.getModCachePath(visible[0]);
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-  fs.writeFileSync(cachePath, JSON.stringify({ schemaVersion: settings.CACHE_SCHEMA_VERSION,
-    lastSyncTimestamp: new Date().toISOString(), mods: [
-      { id: 'visible-game-fixture', name: 'Visible game fixture', gameId: visible[0], characterName: 'Fixture' },
-      { id: 'hidden-game-fixture', name: 'Hidden game fixture', gameId: selectedGame, characterName: 'Fixture' }
-    ] }));
-  await click('.nav-item[data-sort-id="modmarket"]');
-  await waitFor(`!!document.querySelector('.mod-market-select option[value="all"]')`, 'download game selector');
-  const marketOrder = () => evaluate(`[...document.querySelector('.mod-market-select').options].map(item => item.value).filter(id => id !== 'all')`);
-  assert.deepEqual(await marketOrder(), reorderedVisible);
-  await evaluate(`(() => { const select = document.querySelector('.mod-market-select'); select.value = 'all'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(`document.body.innerText.includes('Visible game fixture')`, 'cached visible game mods');
-  assert.equal(await evaluate(`document.body.innerText.includes('Hidden game fixture')`), false);
 
   await openSettings('general');
   await waitFor(`document.querySelector('[data-game-visibility="${selectedGame}"]')?.checked === false`, 'recovery survives reload');
@@ -220,9 +202,6 @@ module.exports = async function testSortableOrder({ evaluate, waitFor, captureUI
   await expectPersist(reorderedVisible);
   await evaluate(`window.api.gameSetHidden(${JSON.stringify(selectedGame)}, false)`);
   await expectPersist(fullOrder);
-  await click('.nav-item[data-sort-id="modmarket"]');
-  await waitFor(`document.querySelector('.mod-market-select')?.options.length === ${fullOrder.length + 1}`, 'download options restored');
-  assert.deepEqual(await marketOrder(), fullOrder);
   passed('Hiding the active game switches safely, removes open saved-state details and all game options, and survives reload; General restores the same shared order');
 
   await evaluate(`window.api.gameSwitch(${JSON.stringify(selectedGame)})`);

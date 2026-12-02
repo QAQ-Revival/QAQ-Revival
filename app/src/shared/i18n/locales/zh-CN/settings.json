@@ -203,13 +203,6 @@
     "directory": "下载目录",
     "description": "所有下载共用，修改后不移动已有文件"
   },
-  "server": {
-    "title": "Mod 市场",
-    "address": "服务地址",
-    "defaultHint": "默认：{{dEFAULT_SERVER}}",
-    "saved": "已保存",
-    "fillDefault": "填入默认"
-  },
   "overlay": {
     "title": "局内面板",
     "toggle": "显示 / 隐藏面板",
@@ -468,6 +461,7 @@
     "addToLibrary": "先将游戏免费添加到库",
     "waitingLogin": "等待登录",
     "client": "客户端",
+    "ready": "已就绪",
     "gamePathRequired": "先配置游戏程序路径",
     "version": "Steam 版本",
     "cacheAvailable": "缓存可用",
@@ -478,7 +472,7 @@
     "description": "记录 Steam 游玩时长；设置和撤回时会备份并重启 Steam",
     "openLibrary": "打开游戏库",
     "launchMode": "启动方式",
-    "launchDescription": "Steam 打开 QAQR 后，选择游戏并点「直接启动」",
+    "launchDescription": "Steam 打开 QAQR 后，选择游戏并启动",
     "launchModeLabel": "Steam 桥接启动方式",
     "currentManager": "使用管理器和配置",
     "officialLauncher": "官方启动器",
@@ -575,7 +569,7 @@
     "profilesPlan": "3.1 · DeviceProfiles 文件",
     "profilesDescription": "导入已有配置，自动备份并清除其他方案参数",
     "selectAndApply": "选择文件",
-    "restartHint": "应用前关闭鸣潮与 XXMI，保存后重启游戏；DX12 用「直接启动」"
+    "restartHint": "应用前关闭鸣潮与 XXMI，保存后重启游戏；DX12 请用「DX12 启动」"
   },
   "versions": {
     "variant": "版本",
@@ -598,14 +592,14 @@
     "forkDownloaded": "{{name}} 修复版 {{version}} 已下载"
   },
   "eff": {
-    "summary": "终末地资源替换框架，可以和 EFMI 同时用。它在游戏加载模型、材质和贴图时替换",
+    "summary": "终末地的 Mod 加载器，在游戏加载模型、材质和贴图时替换。和 EFMI 各自开关，可以只开一个，也可以都开",
     "checkUpdates": "检查更新",
     "openGameDirectory": "打开 EFF 数据目录",
     "upstreamInfo": "上游项目",
     "modManager": "EFF Mod Manager（修复旧 Mod）",
     "uninstall": "卸载 EFF",
     "toggle": "启用 EFF",
-    "description": "关掉后不加载 EFF，data\\EFF 里的配置和 Mod 保留。重启游戏生效",
+    "description": "关掉后启动游戏不加载 EFF。data\\EFF 里的配置和 Mod 保留，重启游戏生效",
     "toggleLabel": "终末地 EFF",
     "install": "安装 EFF",
     "installDescription": "运行库、配置和日志放在 data\\EFF，Mod 放在 data\\EFF\\Mods，游戏目录保持干净",
@@ -666,5 +660,11 @@
     "tuning": "进入游戏后按 Home，在 RenoDX 页调整峰值亮度、游戏亮度和 UI 亮度。峰值亮度应按显示器能力设置。",
     "openFolder": "打开组件目录",
     "source": "源码"
+  },
+  "loaders": {
+    "toggle": "启用 {{loader}}",
+    "description": "关掉后启动游戏不加载 {{loader}}，也不经过 XXMI。Mod 和设置保留，重启游戏生效",
+    "enabled": "已启用 {{loader}}，重启游戏生效",
+    "disabled": "已停用 {{loader}}，重启游戏生效"
   }
 }

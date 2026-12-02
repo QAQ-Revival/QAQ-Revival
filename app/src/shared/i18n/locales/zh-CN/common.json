@@ -154,5 +154,6 @@
   },
   "options": {
     "automatic": "自动"
-  }
+  },
+  "listSeparator": "、"
 }

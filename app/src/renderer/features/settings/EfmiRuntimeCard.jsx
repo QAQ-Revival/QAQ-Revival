@@ -221,6 +221,13 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
               )}
             >
               <MenuItem
+                icon={<Icon name="refresh" size={15} />}
+                disabled={busy}
+                onClick={() => run()}
+              >
+                {t("settings.efmiVulkan.detectAgain")}
+              </MenuItem>
+              <MenuItem
                 icon={<Icon name="folder" size={15} />}
                 disabled={!data.paths.mi}
                 onClick={() => window.api.openPathInExplorer(data.paths.mi)}
@@ -357,19 +364,18 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
             {updates.error}
           </p>
         )}
-        <Checks
-          title={t(
-            data.ready ? "settings.efmiVulkan.ready" : "settings.efmiVulkan.needsCheck",
-          )}
-          items={data.checks}
-          actions={
-            <Button small={true} ghost={true} disabled={busy} onClick={() => run()}>
-              {t("settings.efmiVulkan.detectAgain")}
-            </Button>
-          }
-        />
+        {data.checks.some((item) => !item.ok) && (
+          <Checks
+            title={t("settings.efmiVulkan.needsCheck")}
+            items={data.checks.filter((item) => !item.ok)}
+            actions={
+              <Button small={true} ghost={true} disabled={busy} onClick={() => run()}>
+                {t("settings.efmiVulkan.detectAgain")}
+              </Button>
+            }
+          />
+        )}
         {said}
-        <p>{t("settings.efmiVulkan.limits")}</p>
       </ComponentCard>
       {dialog}
     </React.Fragment>

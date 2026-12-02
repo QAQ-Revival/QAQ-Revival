@@ -1,18 +1,12 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import PawchiveView from "./PawchiveView.jsx";
-import ModMarketView from "../market/ModMarketView.jsx";
 import ModSiteView from "./ModSiteView.jsx";
 function getSources() {
   return [
-    ["qaqm", "QAQR"],
     ["kemono", "Kemono"],
     ["pawchive", "Pawchive"],
     ["gamebanana", t("downloads.sources.gamebanana")],
-    ["arca", t("downloads.sources.arca")],
-    ["loverslab", "LoversLab"],
-    ["huiyue", t("downloads.sources.hui")],
-    ["keke", t("downloads.sources.cocoa")],
   ];
 }
 function rememberedSource() {
@@ -22,7 +16,7 @@ function rememberedSource() {
   } catch {
     /* Storage is optional. */
   }
-  return "qaqm";
+  return "kemono";
 }
 function SourceTabs({ value, onChange }) {
   const sources = getSources();
@@ -64,18 +58,17 @@ function SourceTabs({ value, onChange }) {
 }
 function ModDownloadView({
   isActive = true,
-  marketKey,
   onQaqmActiveChange,
-  ...marketProps
+  activeGameId,
 }) {
   const [source, setSource] = React.useState(rememberedSource);
   const [visited, setVisited] = React.useState(() => new Set([source]));
-  const current = marketProps.pendingDetailMod ? "qaqm" : source;
+  const current = source;
   const restoreTabFocus = React.useRef(false);
   React.useEffect(() => {
-    onQaqmActiveChange?.(isActive && current === "qaqm");
+    onQaqmActiveChange?.(false);
     return () => onQaqmActiveChange?.(false);
-  }, [isActive, current, onQaqmActiveChange]);
+  }, [onQaqmActiveChange]);
   function selectSource(value) {
     setSource(value);
     setVisited((items) => new Set([...items, value]));
@@ -97,9 +90,6 @@ function ModDownloadView({
       .querySelector(`.mod-download-source-option[data-source="${current}"]`)
       ?.focus({ preventScroll: true });
   }, [current]);
-  React.useEffect(() => {
-    if (marketProps.pendingDetailMod) selectSource("qaqm");
-  }, [marketProps.pendingDetailMod]);
   const tabs = <SourceTabs value={current} onChange={chooseSource} />;
   return (
     <section
@@ -116,14 +106,7 @@ function ModDownloadView({
             hidden={current !== id}
             data-source={id}
           >
-            {id === "qaqm" ? (
-              <ModMarketView
-                {...marketProps}
-                key={marketKey}
-                isActive={isActive && current === id}
-                sourceTabs={current === id ? tabs : null}
-              />
-            ) : ["kemono", "pawchive"].includes(id) ? (
+            {["kemono", "pawchive"].includes(id) ? (
               <PawchiveView
                 source={id}
                 isActive={isActive && current === id}
@@ -131,9 +114,9 @@ function ModDownloadView({
               />
             ) : (
               <ModSiteView
-                key={`${id}:${marketProps.activeGameId}`}
+                key={`${id}:${activeGameId}`}
                 source={id}
-                gameId={marketProps.activeGameId}
+                gameId={activeGameId}
                 isActive={isActive && current === id}
                 sourceTabs={current === id ? tabs : null}
               />

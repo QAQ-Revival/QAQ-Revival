@@ -15,7 +15,7 @@ import {
 
 // One settings surface: the current game's pages and the general ones share a navigation.
 // `scope` comes from the tab that opened it and decides which group is showing.
-function SettingsView({ scope, activeGame, devMode = false, games = [], allGames = [] }) {
+function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   const gameId = activeGame?.id;
   const isGame = scope === "game";
   const categories = getCategories();
@@ -181,7 +181,6 @@ function SettingsView({ scope, activeGame, devMode = false, games = [], allGames
             <GeneralSettings
               category={category}
               active={!isGame}
-              devMode={devMode}
               games={games}
               allGames={allGames}
               notify={notify}

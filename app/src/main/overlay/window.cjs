@@ -31,6 +31,7 @@ const desktopWindows = require("../desktop/windows.cjs");
 const developerMarked = require("../developer/marked.cjs");
 const gamesEnvironment = require("../games/environment.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const overlayActivity = require("./activity.cjs");
 const overlayHelper = require("./helper.cjs");
 const overlayKeypress = require("./keypress.cjs");
@@ -393,7 +394,7 @@ function registerIpc() {
       } = modsPathStatus;
       const gameId2 = gamesSettings.getActiveGameScopeId();
       await overlayActivity.prepareOverlayActivity();
-      const characters = charactersDirectories.sortCharacterEntries(charactersDirectories.listCharacterDirectories(modsPath, gameId2), gameId2).map(entry => ({
+      const characters = charactersDirectories.sortCharacterEntries(modLoaders.withCounts(charactersDirectories.listCharacterDirectories(modsPath, gameId2), gameId2), gameId2).map(entry => ({
         name: entry.displayName,
         searchText: charactersCatalog.getCharacterAliasCandidates(entry.displayName, gameId2).join(" "),
         modCount: entry.modCount,

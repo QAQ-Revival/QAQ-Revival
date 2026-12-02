@@ -3,6 +3,7 @@ import { getCharacterUsageStorageKey } from "../../lib/batchImportPlan.js";
 import { useCharacterTools } from "./hooks/useCharacterTools.js";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
+import { withLoaderCounts } from "../../lib/modLoaders.js";
 import { useNevernessMode } from "./hooks/useNevernessMode.js";
 import { useCharacterOrganization } from "./hooks/useCharacterOrganization.js";
 import { useCharacterImport } from "./hooks/useCharacterImport.js";
@@ -31,12 +32,12 @@ import { pinyin, pinyinReady } from "./model/characterSearch.js";
 import { LegacyImportModal } from "./components/LegacyImportModal.jsx";
 import { ImageCropper } from "../../components/ImageCropper.jsx";
 import { Icon } from "../../components/Icon.jsx";
-import { Menu, MenuItem } from "../../components/Menu.jsx";
 function CharacterView({
   activeGame,
   initialCache,
   onCacheChange,
   onSelectCharacter,
+  loaderFilter,
   onOpenSettings,
   pendingBatchItems,
   pendingBatchPreferredCharacter,
@@ -272,10 +273,14 @@ function CharacterView({
     refreshNevernessDx12Status,
     fetchCharacters,
   });
+  // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
+  const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
   const visibleCharacters = React.useMemo(() => {
-    const modeFiltered = showAllCharacters
-      ? characters
-      : characters.filter((char) => Number(char?.modCount || 0) > 0);
+    const counted = withLoaderCounts(characters, activeLoader);
+    const modeFiltered =
+      showAllCharacters && !activeLoader
+        ? counted
+        : counted.filter((char) => Number(char?.modCount || 0) > 0);
     const filtered = normalizedSearchQuery
       ? modeFiltered.filter((char) => {
           const tokens = searchableCharacterIndex.get(char?.name) || [];
@@ -332,6 +337,7 @@ function CharacterView({
     }
     return filtered;
   }, [
+    activeLoader,
     characterUsageMap,
     characters,
     customOrderActive,
@@ -1104,61 +1110,61 @@ function CharacterView({
               : t("common.actions.refresh")}
           </span>
         </button>
-        <Menu
-          label={t("common.actions.more")}
-          minWidth={190}
-          trigger={({ props }) => (
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={t("common.actions.more")}
-              title={t("common.actions.more")}
-              {...props}
-            >
-              <Icon name="more" size={18} strokeWidth={2.4} />
-            </button>
-          )}
+        <button
+          type="button"
+          className="icon-btn"
+          title={t("characters.catalog.updateHint")}
+          onClick={handleUpdateCharacters}
+          disabled={busy}
         >
-          <MenuItem
-            icon={<Icon name="download" />}
-            title={t("characters.catalog.updateHint")}
-            onClick={handleUpdateCharacters}
-            disabled={busy}
-          >
+          <Icon name="download" size={16} />
+          <span className="sr-only">
             {updatingCharacters
               ? t("common.status.updating")
               : t("characters.catalog.update")}
-          </MenuItem>
-          <MenuItem
-            icon={<Icon name="folder" />}
-            title={t("characters.organization.previewHint")}
-            onClick={() => handleOrganizeCharacters()}
-            disabled={busy || missingPath}
-          >
+          </span>
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={t("characters.organization.previewHint")}
+          onClick={() => handleOrganizeCharacters()}
+          disabled={busy || missingPath}
+        >
+          <Icon name="folder" size={16} />
+          <span className="sr-only">
             {scanningOrganization
               ? t("common.status.scanning")
               : t("characters.organization.title")}
-          </MenuItem>
-          <MenuItem
-            icon={<Icon name="eye-off" />}
-            title={t("characters.hide.manageHint")}
-            onClick={() => setShowHiddenCharacters(true)}
-            disabled={hidingCharacter}
-          >
+          </span>
+        </button>
+        <button
+          type="button"
+          className="icon-btn character-hidden-btn"
+          title={t("characters.hide.manageHint")}
+          data-count={hiddenCharacterCount ? String(hiddenCharacterCount) : undefined}
+          onClick={() => setShowHiddenCharacters(true)}
+          disabled={hidingCharacter}
+        >
+          <Icon name="eye-off" size={16} />
+          <span className="sr-only">
             {t("characters.hide.buttonLabel", {
               status: hiddenCharacterCount ? ` (${hiddenCharacterCount})` : "",
             })}
-          </MenuItem>
-          <div className="menu-sep" />
-          <MenuItem
-            icon={<Icon name="wrench" />}
-            title={t("characters.fixer.openHint")}
-            onClick={() => handleFixAll("external")}
-            disabled={fixRunning}
-          >
+          </span>
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={t("characters.fixer.openHint")}
+          onClick={() => handleFixAll("external")}
+          disabled={fixRunning}
+        >
+          <Icon name="wrench" size={16} />
+          <span className="sr-only">
             {fixRunning ? t("common.status.opening") : t("characters.fixer.title")}
-          </MenuItem>
-        </Menu>
+          </span>
+        </button>
       </div>
     );
   }
@@ -1184,6 +1190,8 @@ function CharacterView({
         setSearchQuery={setSearchQuery}
         showAllCharacters={showAllCharacters}
         setShowAllCharacters={setShowAllCharacters}
+        loaderFilter={loaderFilter}
+        activeLoader={activeLoader}
         sortMethod={sortMethod}
         setSortMethod={setSortMethod}
         showReorderHint={showReorderHint}
@@ -1785,6 +1793,11 @@ function CharacterView({
           <CharacterGrid
             setShowAddModal={setShowAddModal}
             visibleCharacters={visibleCharacters}
+            emptyLoader={
+              normalizedSearchQuery
+                ? null
+                : loaderFilter.loaders.find((loader) => loader.id === activeLoader)
+            }
             pinnedCharacters={pinnedCharacters}
             draggingOver={draggingOver}
             dragOverChar={dragOverChar}

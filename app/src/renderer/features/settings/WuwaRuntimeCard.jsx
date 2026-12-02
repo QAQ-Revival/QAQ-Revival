@@ -280,6 +280,13 @@ function WuwaRuntimeCard({ dx11, locked = false, checkedTick = 0 }) {
                 )}
               >
                 <MenuItem
+                  icon={<Icon name="refresh" size={15} />}
+                  disabled={busy}
+                  onClick={() => act()}
+                >
+                  {t("settings.wuwaDx12.detectAgain")}
+                </MenuItem>
+                <MenuItem
                   icon={<Icon name="folder" size={15} />}
                   disabled={!data.paths.win64}
                   onClick={() => window.api.openPathInExplorer(data.paths.win64)}
@@ -297,29 +304,19 @@ function WuwaRuntimeCard({ dx11, locked = false, checkedTick = 0 }) {
             {failed}
           </p>
         )}
-        {runtime && (
+        {runtime && !data.ready && (
           <Checks
-            title={t(
-              data.ready ? "settings.wuwaDx12.ready" : "settings.wuwaDx12.needsCheck",
-            )}
-            items={data.checks.map((item) => ({
-              ...item,
-              message:
-                item.ok && ["wwmi", "addon"].includes(item.id)
-                  ? t("settings.steam.detected")
-                  : item.message,
-            }))}
+            title={t("settings.wuwaDx12.needsCheck")}
+            items={data.checks.filter((item) => !item.ok)}
             actions={
               <React.Fragment>
-                {!data.ready && (
-                  <Button
-                    small={true}
-                    disabled={busy || locked}
-                    onClick={() => toggle(true)}
-                  >
-                    {t("settings.wuwaDx12.installMissing")}
-                  </Button>
-                )}
+                <Button
+                  small={true}
+                  disabled={busy || locked}
+                  onClick={() => toggle(true)}
+                >
+                  {t("settings.wuwaDx12.installMissing")}
+                </Button>
                 <Button small={true} ghost={true} disabled={busy} onClick={() => act()}>
                   {t("settings.wuwaDx12.detectAgain")}
                 </Button>

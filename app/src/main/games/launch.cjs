@@ -22,6 +22,7 @@ const { resolveOfficialLauncherPath } = require("./official-launcher.cjs");
 const gamesWuwaServices = require("./wuwa/service.cjs");
 const installAdvice = require("../install/advice.cjs");
 const installPaths = require("../install/paths.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const systemWindows = require("../system/windows.cjs");
 let gameLaunchInProgress = false;
@@ -37,7 +38,7 @@ function registerIpc() {
     gameLaunchInProgress = true;
     let genshinPreparation = null,
       genshinLaunched = false;
-    let effPrepared = false, effLaunched = false;
+    let loadersPrepared = null, loadersLaunched = false;
     try {
       const activeGame = gamesSettings.getActiveGame();
       const {
@@ -49,7 +50,7 @@ function registerIpc() {
         error: i18n.t("backend.games.launch.gameChanged")
       };
       if (launchMode === "OFFICIAL") {
-        if (activeGame?.id === "endfield") gamesEndfieldServices.effService.cancelLaunch();
+        modLoaders.cancelLaunch(activeGame?.id);
         const launcherPath = resolveOfficialLauncherPath(activeGame, { gamePath });
         if (!launcherPath) return {
           success: false,
@@ -57,6 +58,23 @@ function registerIpc() {
         };
         // Official launch never prepares injectors, hotkey bridges, random copies or Mod arguments.
         return await systemWindows.windowsLauncher.launch(launcherPath, path.dirname(launcherPath), [], { requireElevation: false });
+      }
+      if ((launchMode === "DIRECT" || launchMode === void 0) && !modLoaders.primaryEnabled(activeGame?.id)) {
+        if (!gamePath || !fs.existsSync(gamePath)) return {
+          success: false,
+          error: i18n.t("backend.games.launch.gamePathNotSetOrInvalid")
+        };
+        // The loader the game's own launcher mode starts is off, so XXMI, its bridges and its HDR add-on stay out and
+        // keep their settings. The game starts by itself with the loaders that are on.
+        await modLoaders.prepareLaunch(activeGame.id);
+        loadersPrepared = activeGame.id;
+        coreLogger.logger.info("Launching Game without its primary Mod loader:", gamePath);
+        const result = await systemWindows.windowsLauncher.launch(gamePath, path.dirname(gamePath), [], { windowsHide: false });
+        loadersLaunched = !!result?.success;
+        return loadersLaunched && activeGame.id === "endfield" && gamesEndfieldServices.hdrService.nativeActive() ? {
+          ...result,
+          notice: i18n.t("backend.endfieldHdr.skipped")
+        } : result;
       }
       const resolvedLaunchMode = launchMode === "DIRECT" || launchMode === void 0 && activeGame?.id === "wuthering-waves" && activeGame.wuwaDx12Enabled === true ? getDirectLaunchMode(activeGame) : launchMode === void 0 ? activeGame?.launchMode || "VANILLA" : launchMode || "VANILLA";
       if (!resolvedLaunchMode) return {
@@ -118,12 +136,8 @@ function registerIpc() {
           }
         }
         coreLogger.logger.info("Launching Game (Vanilla):", vanillaGamePath);
-        if (activeGame?.id === "endfield") {
-          await gamesEndfieldServices.effService.prepareLaunch();
-          effPrepared = true;
-        }
+        await modLoaders.prepareLaunch(activeGame?.id);
         systemWindows.launchWindowsExecutableViaStart(vanillaGamePath);
-        effLaunched = effPrepared;
         return {
           success: true
         };
@@ -150,17 +164,15 @@ function registerIpc() {
             error: installAdvice.buildMissingXxmiLauncherLaunchError(resolvedLaunchMode, modLoaderPath)
           };
         }
-        if (activeGame?.id === "endfield") {
-          await gamesEndfieldServices.efmiVulkanService.prepareLaunch();
-          // EFF watches this executable and loads its DLL directly from data/EFF.
-          await gamesEndfieldServices.effService.prepareLaunch();
-          effPrepared = true;
-        }
+        if (activeGame?.id === "endfield") await gamesEndfieldServices.efmiVulkanService.prepareLaunch();
+        // The other loaders watch the game's executable and load from their own data folders.
+        await modLoaders.prepareLaunch(activeGame?.id);
+        loadersPrepared = activeGame?.id;
         const args = resolvedLaunchMode === "XXMI" ? [] : ["--nogui", "--xxmi", resolvedLaunchMode];
         args.push(...systemWindows.parseLaunchArgs(customLaunchArgs));
         coreLogger.logger.info("Launching Mod loader:", modLoaderPath, resolvedLaunchMode);
         const launchResult = await (genshinPreparation?.launcherPath ? systemWindows.launchElevated(genshinPreparation.launcherPath, path.dirname(modLoaderPath), args) : getRandomLaunchSettings(configStore.currentConfig).xxmi ? launchRandomExecutable(modLoaderPath, path.dirname(modLoaderPath), args, systemWindows.launchElevated) : systemWindows.launchElevated(modLoaderPath, path.dirname(modLoaderPath), args));
-        effLaunched = effPrepared && !!launchResult?.success;
+        loadersLaunched = !!launchResult?.success;
         if (launchResult?.success && genshinPreparation) {
           genshinLaunched = true;
           gamesGenshinServices.genshinAntiCrash.watchGameExit(genshinPreparation);
@@ -278,7 +290,7 @@ function registerIpc() {
         error: error.message
       };
     } finally {
-      if (effPrepared && !effLaunched) gamesEndfieldServices.effService.cancelLaunch();
+      if (loadersPrepared && !loadersLaunched) modLoaders.cancelLaunch(loadersPrepared);
       if (genshinPreparation && !genshinLaunched) {
         try {
           const result = await gamesGenshinServices.genshinAntiCrash.cleanup({

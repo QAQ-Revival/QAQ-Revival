@@ -24,9 +24,9 @@ const modsIniFiles = require("../mods/ini-files.cjs");
 const modsMetadata = require("../mods/metadata.cjs");
 const modPreviews = require("../mods/preview-gallery.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
-const modsEffRoutes = require("../mods/eff-routes.cjs");
-// The EFF Mod an action on the Mods page addresses, if that is what it names.
-const effRoute = (gameId, characterName, modName) => modsEffRoutes.route(gameId, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId));
+const modLoaders = require("../mods/loaders.cjs");
+// The Mod of another loader an action on the Mods page addresses, if that is what it names.
+const loaderRoute = (gameId, characterName, modName) => modLoaders.route(gameId, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId));
 const overlayWindow = require("../overlay/window.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
@@ -35,10 +35,10 @@ const systemPaths = require("../system/paths.cjs");
 function resolvePreviewMod(characterName, modName, gameId = gamesSettings.getActiveGameScopeId()) {
   charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
   charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
-  const eff = effRoute(gameId, characterName, modName);
-  const modPath = eff?.mod.path || modsAppearance.resolveExistingModDirectoryAnyMode(characterName, modName, gameId)?.modPath;
+  const companion = loaderRoute(gameId, characterName, modName);
+  const modPath = companion?.mod.path || modsAppearance.resolveExistingModDirectoryAnyMode(characterName, modName, gameId)?.modPath;
   if (!modPath) throw Error(i18n.t("backend.ipc.mods.modFolderNotFound"));
-  return { modPath, eff, options: eff ? modsEffRoutes.previewOptions(eff.mod) : undefined };
+  return { modPath, companion, options: companion ? modLoaders.previewOptions(companion) : undefined };
 }
 async function getPreviewGallery(modPath, options) {
   const gallery = await modPreviews.listImages(modPath, options);
@@ -73,7 +73,7 @@ async function listMods(characterName) {
       const addedAtAccessor = gamesSettings.createModAddedAtAccessor();
       const modDirectories = files.filter(dirent => dirent.isDirectory());
       const definitions = charactersSkins.getMergedAppearanceSectionDefinitions(characterName, gameId2);
-      const pinnedState = modsMetadata.applyPinnedStateToMods(characterName, modDirectories.map(dirent => ({ name: dirent.name.replace(/^DISABLED_/, "") })));
+      const loaderFields = modLoaders.primaryFields(gameId2);
       const resourceScopes = gameId2 === "arknights" ? await require("../games/arknights/appearance.cjs").inspectAppearances(modDirectories.map(dirent => path.join(charPath, dirent.name)), definitions) : null;
       let mods = modDirectories.map((dirent, index) => {
         const originalName = dirent.name;
@@ -120,8 +120,7 @@ async function listMods(characterName) {
           tags,
           notes,
           hotkeyAliases,
-          pinned: pinnedState[index].pinned,
-          pinnedIndex: pinnedState[index].pinnedIndex,
+          ...loaderFields,
           ...(resourceScopes ? { arknightsScope: resourceScopes[index] } : {}),
           appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
             characterName,
@@ -134,16 +133,17 @@ async function listMods(characterName) {
           })
         };
       });
-      // EFF Mods of the character sit in the same list, from data/EFF/Mods.
-      mods = mods.concat(modsEffRoutes.entries({
+      // The character's Mods of the game's other loaders sit in the same list, from their own data folders.
+      mods = mods.concat(modLoaders.entries({
         gameId: gameId2,
         characterName,
-        efmiCharacterPath: charPath,
+        primaryCharacterPath: charPath,
         taken: mods.map(mod => mod.name),
         addedAtAccessor,
-        pinnedState: list => modsMetadata.applyPinnedStateToMods(characterName, list),
         imageUrl: file => charactersImages.getLocalImageUrl(file)
       }));
+      // Once for the whole list: pins of names that are not in it are dropped for good.
+      mods = modsMetadata.applyPinnedStateToMods(characterName, mods);
       const modOrders = configStore.currentConfig.modOrders || {};
       const {
         value: customOrder
@@ -297,12 +297,12 @@ async function toggleMod(characterName, modName, enable, overlay = false) {
     modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
     if (typeof enable !== "boolean") throw Error("Invalid Mod state");
     if (enable) charactersHidden.assertCharacterVisible(context.characterName, context.gameId);
-    // EFF reads its Mods at game start, so there is nothing to queue, check for hash conflicts or reload.
-    const eff = effRoute(context.gameId, context.characterName, modName);
-    if (eff) {
-      eff.eff.setCharacterModEnabled(eff.mod, enable);
+    // Another loader reads its Mods at game start, so there is nothing to queue, check for hash conflicts or reload.
+    const companion = loaderRoute(context.gameId, context.characterName, modName);
+    if (companion) {
+      companion.service.setCharacterModEnabled(companion.mod, enable);
       desktopNotifications.notifyAllModWindowsChanged(context.characterName, { modName, reason: "toggle" });
-      return { success: true, enabled: enable, framework: "eff" };
+      return { success: true, enabled: enable, framework: companion.loader.id };
     }
     const result = await require("../mods/selection.cjs").request({ ...context, modName, enable });
     if (result.busy) return { ...result, error: i18n.t(result.enable ? "backend.ipc.mods.enableQueued" : "backend.ipc.mods.disableQueued") };
@@ -452,8 +452,8 @@ function registerIpc() {
       const gameId2 = gameId || gamesSettings.getActiveGameScopeId();
       const previewContext = resolvePreviewMod(characterName, modName, gameId2);
       const gallery = await getPreviewGallery(previewContext.modPath, previewContext.options);
-      // EFF keys are bound in its own Ins panel; the page shows them from the Mod entry.
-      if (previewContext.eff) return { success: true, ...gallery, hotkeys: [], hotkeyGroups: [] };
+      // Another loader binds its own keys; the page shows them from the Mod entry.
+      if (previewContext.companion) return { success: true, ...gallery, hotkeys: [], hotkeyGroups: [] };
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
         return {
           success: true,
@@ -571,10 +571,10 @@ function registerIpc() {
         };
       }
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      const eff = effRoute(gameId2, characterName, modName);
-      if (eff) {
-        const file = eff.eff.setCharacterModPreview(eff.mod, modsEffRoutes.pngBytes(fs.readFileSync(imagePath)));
-        modPreviews.selectImage(eff.mod.path, path.basename(file), modsEffRoutes.previewOptions(eff.mod));
+      const companion = loaderRoute(gameId2, characterName, modName);
+      if (companion) {
+        const file = companion.service.setCharacterModPreview(companion.mod, modLoaders.pngBytes(fs.readFileSync(imagePath)));
+        modPreviews.selectImage(companion.mod.path, path.basename(file), modLoaders.previewOptions(companion));
         return { ...notifyPreviewChanged(characterName, modName, gameId2, file, path.basename(file), true), newPath: file };
       }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
@@ -673,11 +673,11 @@ function registerIpc() {
       };
       const ext = extMap[mime] || ".png";
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      const eff = effRoute(gameId2, characterName, modName);
-      if (eff) {
-        const png = modsEffRoutes.pngBytes(Buffer.from(base64, "base64"));
-        const file = eff.eff.setCharacterModPreview(eff.mod, png);
-        modPreviews.selectImage(eff.mod.path, path.basename(file), modsEffRoutes.previewOptions(eff.mod));
+      const companion = loaderRoute(gameId2, characterName, modName);
+      if (companion) {
+        const png = modLoaders.pngBytes(Buffer.from(base64, "base64"));
+        const file = companion.service.setCharacterModPreview(companion.mod, png);
+        modPreviews.selectImage(companion.mod.path, path.basename(file), modLoaders.previewOptions(companion));
         return { ...notifyPreviewChanged(characterName, modName, gameId2, file, path.basename(file), true), newPath: file };
       }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
@@ -729,10 +729,10 @@ function registerIpc() {
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       oldName = charactersSkins.assertSafeAppearancePathSegment(oldName, i18n.t("backend.validation.oldModName"));
       newName = charactersSkins.assertSafeAppearancePathSegment(newName, i18n.t("backend.validation.newModName"));
-      const eff = effRoute(gameId2, characterName, oldName);
-      if (eff) {
-        const renamed = eff.eff.renameCharacterMod(eff.mod, newName);
-        modsEffRoutes.movePreviewSelection(eff.mod.path, renamed.path);
+      const companion = loaderRoute(gameId2, characterName, oldName);
+      if (companion) {
+        const renamed = companion.service.renameCharacterMod(companion.mod, newName);
+        modLoaders.movePreviewSelection(companion, renamed.path);
         const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
         if (currentPinned.includes(oldName)) modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.map(name => name === oldName ? newName : name));
         desktopNotifications.notifyCharacterListChanged(characterName, { modName: newName, previousModName: oldName, reason: "mod-renamed" });
@@ -911,9 +911,9 @@ function registerIpc() {
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
         return await modsNevernessPaks.deleteNevernessDx12PakMod(characterName, modName);
       }
-      const eff = effRoute(gameId2, characterName, modName);
-      if (eff) {
-        await eff.eff.removeCharacterMod(eff.mod);
+      const companion = loaderRoute(gameId2, characterName, modName);
+      if (companion) {
+        await companion.service.removeCharacterMod(companion.mod);
         const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
         if (currentPinned.includes(modName)) modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.filter(name => name !== modName));
         desktopNotifications.notifyCharacterListChanged(characterName, { modName, reason: "mod-deleted" });

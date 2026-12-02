@@ -14,8 +14,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   fs.writeFileSync(path.join(source, 'illust_char_4215_buddy_mh_2.png'), png);
   await call('game:switch', 'arknights');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('明日方舟')`, 'Arknights selected');
-  assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label')`), '启动游戏');
-  assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.textContent.trim()`), '启动游戏');
+  assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label')`), 'Mod 启动');
+  assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.textContent.trim()`), 'Mod 启动');
   const characters = await call('get-characters');
   assert(characters.characters.some(item => item.name === '罗德岛隐秘队'), JSON.stringify(characters).slice(0, 2000));
   assert(characters.characters.length > 400);
@@ -166,7 +166,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert.equal(cached.cached, true, 'Unchanged launch preparation must reuse its build');
   assert.equal(fs.readFileSync(windowGamePath, 'utf8'), 'Synthetic window setting fixture, never executed');
   passed('Launch preparation invokes the real worker and native verifier, reuses an unchanged build, and never starts the synthetic game');
-  await click('.game-settings-button');
+  await click('.topbar-game-settings');
   await waitFor(`!!document.querySelector('[data-section="arknights-input"]')`, 'Arknights settings pages');
   await click('[data-section="arknights-input"]');
   await waitFor(`!!document.querySelector('#settings-arknights-cursor [role="switch"]')`, 'system cursor setting');

@@ -1,6 +1,7 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
+import { LoaderFilter } from "../../../components/LoaderFilter.jsx";
 export function CharacterToolbar({
   visibleCharacters,
   characters,
@@ -21,6 +22,8 @@ export function CharacterToolbar({
   setSearchQuery,
   showAllCharacters,
   setShowAllCharacters,
+  loaderFilter,
+  activeLoader,
   sortMethod,
   setSortMethod,
   showReorderHint,
@@ -188,6 +191,13 @@ export function CharacterToolbar({
             </button>
           </div>
         </div>
+        {!pendingMoveMod && (
+          <LoaderFilter
+            loaders={loaderFilter.loaders}
+            value={activeLoader}
+            onChange={loaderFilter.setFilter}
+          />
+        )}
       </div>
       {showReorderHint && (
         <div className="notice character-toolbar-tip">

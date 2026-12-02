@@ -117,9 +117,6 @@
   "downloadStorage": {
     "title": "Download storage"
   },
-  "server": {
-    "title": "Market server"
-  },
   "overlay": {
     "title": "In-game panel"
   },
@@ -177,6 +174,9 @@
   "backend": {
     "working": "Working…"
   },
+  "steam": {
+    "ready": "Ready"
+  },
   "wuwaDx12": {
     "backendLabel": "Wuthering Waves rendering backend",
     "dx11Hint": "Loads Mods on DX11 through the d3d11.dll of XXMI",
@@ -229,14 +229,14 @@
     "forkDownloaded": "The {{name}} fix {{version}} was downloaded"
   },
   "eff": {
-    "summary": "Resource replacement framework for Endfield that works alongside EFMI. It swaps models, materials and textures as the game loads them.",
+    "summary": "A Mod loader for Endfield that replaces models, materials and textures as the game loads them. EFF and EFMI have their own switches: use either one or both.",
     "checkUpdates": "Check for updates",
     "openGameDirectory": "Open EFF data directory",
     "upstreamInfo": "Upstream project",
     "modManager": "EFF Mod Manager (repairs older Mods)",
     "uninstall": "Uninstall EFF",
     "toggle": "Enable EFF",
-    "description": "When off, EFF is not loaded. Settings and Mods remain in data\\EFF. Restart the game to apply.",
+    "description": "When off, the game launches without EFF. Settings and Mods remain in data\\EFF. Restart the game to apply.",
     "toggleLabel": "Endfield EFF",
     "install": "Install EFF",
     "installDescription": "Keeps the runtime, settings and logs in data\\EFF and Mods in data\\EFF\\Mods. The game directory stays clean.",
@@ -297,5 +297,11 @@
     "tuning": "Press Home in game and open RenoDX to adjust peak, game and UI brightness. Set peak brightness for your display.",
     "openFolder": "Open component folder",
     "source": "Source"
+  },
+  "loaders": {
+    "toggle": "Enable {{loader}}",
+    "description": "When off, the game launches without {{loader}} and without XXMI. Mods and settings are kept. Restart the game to apply.",
+    "enabled": "{{loader}} enabled. Restart the game to apply.",
+    "disabled": "{{loader}} disabled. Restart the game to apply."
   }
 }

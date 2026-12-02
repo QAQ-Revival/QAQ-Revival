@@ -189,3 +189,64 @@ test('shutdown finishes pending task deletion without removing downloaded files'
   assert.deepEqual(createMegaTaskManager(f.options).list().tasks, []);
   assert.equal(fs.readFileSync(downloaded, 'utf8'), 'downloaded data');
 });
+
+test('deleteFiles removes MEGA task directory for running and completed tasks and preserves task if locked', async t => {
+  let failDir = '';
+  const trashed = [];
+  const f = fixture(t, {
+    removePath: async target => {
+      if (target === failDir) throw new Error('directory busy');
+      trashed.push(target);
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  });
+  const { tasks: [t1, t2] } = await f.manager.download({ links: [file, folder] }); await tick();
+  fs.writeFileSync(path.join(t1.archivePath, 'a.zip'), 'data1');
+  fs.writeFileSync(path.join(t2.archivePath, 'b.zip'), 'data2');
+  f.children[0].progress({ status: 'completed', percent: 100 }); f.children[0].kill();
+
+  // Locked directory retains task
+  failDir = path.resolve(t1.archivePath);
+  await assert.rejects(() => f.manager.control({ taskId: t1.taskId, action: 'delete', deleteFiles: true }), /directory busy/);
+  assert.equal(f.manager.list().tasks.length, 2);
+  assert.equal(fs.existsSync(t1.archivePath), true);
+
+  // Unlocking removes directory and task
+  failDir = '';
+  await f.manager.control({ taskId: t1.taskId, action: 'delete', deleteFiles: true });
+  assert.equal(fs.existsSync(t1.archivePath), false);
+  assert.deepEqual(trashed, [path.resolve(t1.archivePath)]);
+
+  // Running task waits for worker exit before deleting directory
+  const pendingDelete = f.manager.control({ taskId: t2.taskId, action: 'delete', deleteFiles: true });
+  assert.deepEqual(f.children[1].requests.at(-1), { action: 'cancel' });
+  assert.equal(fs.existsSync(t2.archivePath), true);
+  f.children[1].kill();
+  await pendingDelete;
+  assert.equal(f.manager.list().tasks.length, 0);
+  assert.equal(fs.existsSync(t2.archivePath), false);
+});
+
+test('clear removes ended MEGA records with optional file deletion while keeping active tasks', async t => {
+  const f = fixture(t);
+  const { tasks: [t1, t2] } = await f.manager.download({ links: [file, folder] }); await tick();
+  fs.writeFileSync(path.join(t1.archivePath, 'done.zip'), 'keep');
+  fs.writeFileSync(path.join(t2.archivePath, 'partial.zip'), 'active');
+  f.children[0].progress({ status: 'completed', percent: 100 }); f.children[0].kill();
+  f.manager.control({ taskId: t2.taskId, action: 'pause' });
+
+  const recordsOnly = await f.manager.clear({ deleteFiles: false });
+  assert.deepEqual(recordsOnly, { removedIds: [t1.taskId], failed: [] });
+  assert.equal(fs.existsSync(path.join(t1.archivePath, 'done.zip')), true);
+  assert.deepEqual(f.manager.list().tasks.map(item => item.taskId), [t2.taskId]);
+
+  const { tasks: [t3] } = await f.manager.download({ links: [file] }); await tick();
+  fs.writeFileSync(path.join(t3.archivePath, 'gone.zip'), 'remove');
+  f.children[2].progress({ status: 'completed', percent: 100 }); f.children[2].kill();
+
+  const withFiles = await f.manager.clear({ deleteFiles: true });
+  assert.deepEqual(withFiles, { removedIds: [t3.taskId], failed: [] });
+  assert.equal(fs.existsSync(t3.archivePath), false);
+  assert.equal(fs.existsSync(path.join(t2.archivePath, 'partial.zip')), true);
+  assert.deepEqual(f.manager.list().tasks.map(item => item.taskId), [t2.taskId]);
+});

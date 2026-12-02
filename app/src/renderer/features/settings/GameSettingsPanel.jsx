@@ -19,6 +19,7 @@ import {
   Notice,
   Row,
   PathControl,
+  Switch,
   Page,
   PageHead,
   Section,
@@ -59,6 +60,8 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
     };
   }, [gameId, revision]);
   const reload = React.useCallback(() => setRevision((v) => v + 1), []);
+  // A loader can also be switched from the launch menu while this page is open.
+  React.useEffect(() => window.api.onGamesChanged?.(reload), [reload]);
   // The general pages can change what is shown here, so read again when coming back from them.
   const wasActive = React.useRef(active);
   React.useEffect(() => {
@@ -95,7 +98,8 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
       </div>
     );
   const game = data.game,
-    isNte = game.id === "neverness-to-everness";
+    isNte = game.id === "neverness-to-everness",
+    primaryLoader = game.modLoaders?.find((loader) => loader.primary);
   const consistency =
     data.xxmiImporterInfo?.supported && game.modFolderPath && game.modLoaderPath
       ? evaluateXxmiImporterPathConsistency({
@@ -171,6 +175,33 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
               </Button>
             }
           />
+          {primaryLoader?.switchable && (
+            <Section id="loader-switch">
+              <Row
+                title={t("settings.loaders.toggle", { loader: primaryLoader.label })}
+                description={t("settings.loaders.description", { loader: primaryLoader.label })}
+              >
+                <Switch
+                  label={`${game.shortName} ${primaryLoader.label}`}
+                  checked={primaryLoader.enabled}
+                  disabled={busy}
+                  onChange={(enabled) =>
+                    act(
+                      () =>
+                        window.api.gameSetLoaderEnabled({
+                          gameId: game.id,
+                          loaderId: primaryLoader.id,
+                          enabled,
+                        }),
+                      t(enabled ? "settings.loaders.enabled" : "settings.loaders.disabled", {
+                        loader: primaryLoader.label,
+                      }),
+                    )
+                  }
+                />
+              </Row>
+            </Section>
+          )}
           <Section id="loader-paths">
             {game.id !== "arknights" &&
               pathRow(

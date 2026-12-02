@@ -67,5 +67,6 @@
     "size": "Size",
     "path": "Path",
     "status": "Status"
-  }
+  },
+  "listSeparator": ", "
 }
