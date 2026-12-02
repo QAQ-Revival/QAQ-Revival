@@ -22,6 +22,91 @@ function fixture(t) {
 const reply = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 const branches = (tag = '7.2.0', preload = '7.3.0') => ({ retcode: 0, data: { game_branches: [{ game: { id: '1Z8W5NHUQb', biz: 'hk4e_cn' }, main: { tag }, pre_download: { tag: preload } }] } });
 
+function unityString(text) {
+  const bytes = Buffer.from(text, 'utf8');
+  const padded = (bytes.length + 3) & ~3;
+  const out = Buffer.alloc(4 + padded);
+  out.writeUInt32LE(bytes.length, 0);
+  bytes.copy(out, 4);
+  return out;
+}
+function unityAsset(objects) {
+  const types = [...new Set(objects.map(item => item.classId))];
+  const parts = [Buffer.from('2021.3.39f1\0', 'ascii')];
+  const header = Buffer.alloc(9);
+  header.writeInt32LE(19, 0);
+  header.writeUInt8(0, 4);
+  header.writeInt32LE(types.length, 5);
+  parts.push(header);
+  for (const classId of types) {
+    const entry = Buffer.alloc(classId === 114 ? 39 : 23);
+    entry.writeInt32LE(classId, 0);
+    entry.writeInt16LE(-1, 5);
+    parts.push(entry);
+  }
+  const count = Buffer.alloc(4);
+  count.writeInt32LE(objects.length, 0);
+  parts.push(count);
+  let metaLength = 48 + parts.reduce((sum, item) => sum + item.length, 0);
+  let offset = 0;
+  for (let index = 0; index < objects.length; index++) {
+    const pad = (4 - (metaLength % 4)) % 4;
+    if (pad) { parts.push(Buffer.alloc(pad)); metaLength += pad; }
+    const entry = Buffer.alloc(24);
+    entry.writeBigInt64LE(BigInt(index + 1), 0);
+    entry.writeBigInt64LE(BigInt(offset), 8);
+    entry.writeUInt32LE(objects[index].data.length, 16);
+    entry.writeInt32LE(types.indexOf(objects[index].classId), 20);
+    parts.push(entry);
+    metaLength += 24;
+    offset += objects[index].data.length;
+  }
+  const meta = Buffer.concat(parts);
+  const dataOffset = Math.max(4096, (48 + meta.length + 15) & ~15);
+  const body = Buffer.concat(objects.map(item => item.data));
+  const out = Buffer.alloc(dataOffset + body.length);
+  out.writeUInt32BE(22, 8);
+  out.writeUInt8(0, 16);
+  out.writeUInt32BE(meta.length, 20);
+  out.writeBigUInt64BE(BigInt(out.length), 24);
+  out.writeBigUInt64BE(BigInt(dataOffset), 32);
+  meta.copy(out, 48);
+  body.copy(out, dataOffset);
+  return out;
+}
+function arknightsGlobalOptions(udtVersion, auditCode, extra = Buffer.alloc(0)) {
+  return unityAsset([{
+    classId: 114,
+    data: Buffer.concat([
+      Buffer.alloc(28),
+      unityString('GlobalOptions'),
+      unityString(''),
+      unityString('Config/config'),
+      unityString(''),
+      Buffer.alloc(36),
+      extra,
+      unityString(udtVersion),
+      unityString(auditCode),
+      Buffer.from([1, 0, 0, 0]),
+    ]),
+  }]);
+}
+function unityPlayerSettings(company, product, bundleVersion) {
+  return unityAsset([{
+    classId: 129,
+    data: Buffer.concat([
+      Buffer.alloc(36),
+      unityString(company),
+      unityString(product),
+      Buffer.alloc(64),
+      unityString('public.app-category.games'),
+      Buffer.alloc(32),
+      unityString(bundleVersion),
+      Buffer.alloc(32),
+    ]),
+  }]);
+}
+
 test('version comparisons reject unknown versions and compare numeric segments', () => {
   assert.equal(compareVersions('7.10.0', '7.9.0'), 1);
   assert.equal(compareVersions('1.2', '1.2.0'), 0);
@@ -125,6 +210,57 @@ test('Hypergryph verifies matching manifests and never calls a mismatch an upgra
   const ak = { id: 'arknights', gamePath: write('Arknights/Arknights.exe', 'synthetic') };
   write('Arknights/game_files', Buffer.alloc(16));
   assert.equal(localClient(ak).manifestHash, '', 'an encrypted empty manifest is not version evidence');
+});
+
+test('Hypergryph reads local versions from Unity assets when config.ini is encrypted', async t => {
+  const { write } = fixture(t);
+  const encrypted = Buffer.from([0x09, 0x6d, 0xd2, 0x70, 0x00, 0xfe, 0x73, 0x87, 0xdb, 0x49, 0x14, 0xe9, 0x34, 0xf4, 0x59, 0x2b]);
+  const ak = { id: 'arknights', gamePath: write('Hypergryph Launcher/games/Arknights/Arknights.exe', 'synthetic') };
+  write('Hypergryph Launcher/games/Arknights/config.ini', encrypted);
+  write('Hypergryph Launcher/games/Arknights/game_files', Buffer.alloc(16));
+  write('Hypergryph Launcher/games/Arknights/Arknights_Data/sharedassets0.assets', arknightsGlobalOptions('79.0.0', 'V079abcd1234'));
+  const akLocal = localClient(ak);
+  assert.equal(akLocal.installed, '79.0.0');
+  assert.equal(akLocal.region, 'cn');
+  const akUpdate = await checkClient(ak, akLocal, async () => reply({ proxy_rsps: [{ get_latest_game_rsp: { version: '80.0.0', client_version: '2.8.01', pkg: { game_files_md5: 'b'.repeat(32) } } }] }));
+  assert.equal(akUpdate.state, 'available');
+  assert.equal(akUpdate.updateAvailable, true);
+  assert.equal(akUpdate.installed, '79.0.0');
+  assert.equal(akUpdate.latest, '80.0.0');
+
+  // Extra fields inserted before _udtVersion still resolve via the audit-code pair, and matching manifests upgrade hotfixes.
+  write('Hypergryph Launcher/games/Arknights/Arknights_Data/sharedassets0.assets', arknightsGlobalOptions('80.0.0', 'V080zsmx63ekt3k7fvnt', Buffer.alloc(12)));
+  const hotfixManifest = 'hotfix manifest payload exceeding sixteen bytes';
+  write('Hypergryph Launcher/games/Arknights/game_files', hotfixManifest);
+  const hotfixHash = crypto.createHash('md5').update(hotfixManifest).digest('hex');
+  assert.equal(localClient(ak).installed, '80.0.0');
+  const akHotfix = await checkClient(ak, localClient(ak), async () => reply({ proxy_rsps: [{ get_latest_game_rsp: { version: '80.0.1', client_version: '2.8.01', pkg: { game_files_md5: hotfixHash } } }] }));
+  assert.equal(akHotfix.state, 'current');
+  assert.equal(akHotfix.installed, '80.0.1');
+
+  // When GlobalOptions is unavailable, Arknights falls back to PlayerSettings.bundleVersion against client_version.
+  const akFallback = { id: 'arknights', gamePath: write('ArknightsFallback/Arknights.exe', 'synthetic') };
+  write('ArknightsFallback/game_files', 'outdated manifest payload exceeding sixteen bytes');
+  write('ArknightsFallback/Arknights_Data/globalgamemanagers', unityPlayerSettings('HyperGryph', 'Arknights', '2.7.91'));
+  const fbOutdated = await checkClient(akFallback, localClient(akFallback), async () => reply({ proxy_rsps: [{ get_latest_game_rsp: { version: '80.0.0', client_version: '2.8.01', pkg: { game_files_md5: 'c'.repeat(32) } } }] }));
+  assert.equal(fbOutdated.state, 'available');
+  assert.equal(fbOutdated.installed, '2.7.91');
+  assert.equal(fbOutdated.latest, '2.8.01');
+  write('ArknightsFallback/Arknights_Data/globalgamemanagers', unityPlayerSettings('HyperGryph', 'Arknights', '2.8.01'));
+  const fbMismatch = await checkClient(akFallback, localClient(akFallback), async () => reply({ proxy_rsps: [{ get_latest_game_rsp: { version: '80.0.1', client_version: '2.8.01', pkg: { game_files_md5: 'd'.repeat(32) } } }] }));
+  assert.equal(fbMismatch.state, 'verify');
+
+  // Endfield reads PlayerSettings.bundleVersion so outdated installs report available updates instead of unknown/verify.
+  const ef = { id: 'endfield', gamePath: write('Hypergryph Launcher/games/Arknights Endfield/Endfield.exe', 'synthetic') };
+  write('Hypergryph Launcher/games/Arknights Endfield/config.ini', encrypted);
+  write('Hypergryph Launcher/games/Arknights Endfield/game_files', 'previous endfield manifest payload');
+  write('Hypergryph Launcher/games/Arknights Endfield/Endfield_Data/globalgamemanagers', unityPlayerSettings('Hypergryph', 'Endfield', '1.7.2'));
+  assert.equal(localClient(ef).installed, '1.7.2');
+  const efUpdate = await checkClient(ef, localClient(ef), async () => reply({ proxy_rsps: [{ get_latest_game_rsp: { version: '1.7.3', client_version: '1.7.3', pkg: { game_files_md5: 'e'.repeat(32) } } }] }));
+  assert.equal(efUpdate.state, 'available');
+  assert.equal(efUpdate.updateAvailable, true);
+  assert.equal(efUpdate.installed, '1.7.2');
+  assert.equal(efUpdate.latest, '1.7.3');
 });
 
 test('unknown regions, unsupported channels, invalid replies and offline checks stay explicit', async t => {

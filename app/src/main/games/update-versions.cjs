@@ -33,8 +33,141 @@ function read(file, limit = 1024 * 1024) {
 function json(file) {
   try { return JSON.parse(read(file)?.toString("utf8").replace(/^\uFEFF/, "") || "null"); } catch { return null; }
 }
+function plaintext(buffer) {
+  if (!buffer?.length) return "";
+  for (let index = 0; index < buffer.length; index++) {
+    const byte = buffer[index];
+    if ((byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d) || byte === 0x7f) return "";
+  }
+  return buffer.toString("utf8");
+}
 function ini(text, name) {
   return new RegExp(`^\\s*${name}\\s*=\\s*([^\\r\\n;]*)`, "mi").exec(text)?.[1].trim() || "";
+}
+function unityString(buffer, offset, big) {
+  if (offset < 0 || offset + 4 > buffer.length) return null;
+  const length = big ? buffer.readUInt32BE(offset) : buffer.readUInt32LE(offset);
+  const aligned = offset + 4 + ((length + 3) & ~3);
+  if (length > 256 || aligned > buffer.length) return null;
+  for (let index = offset + 4 + length; index < aligned; index++) if (buffer[index] !== 0) return null;
+  return { value: buffer.toString("utf8", offset + 4, offset + 4 + length), next: aligned };
+}
+function unityObjects(buffer, targetClassId) {
+  if (!buffer || buffer.length < 48) return [];
+  const format = buffer.readUInt32BE(8), endian = buffer[16];
+  if (format < 17 || format > 30 || (endian !== 0 && endian !== 1)) return [];
+  const big = endian === 1;
+  const dataOffset = format >= 22 ? Number(buffer.readBigUInt64BE(32)) : buffer.readUInt32BE(12);
+  let pos = format >= 22 ? 48 : 20;
+  if (!Number.isSafeInteger(dataOffset) || dataOffset <= pos || dataOffset > buffer.length) return [];
+  const u32 = offset => big ? buffer.readUInt32BE(offset) : buffer.readUInt32LE(offset);
+  const i32 = offset => big ? buffer.readInt32BE(offset) : buffer.readInt32LE(offset);
+  const i16 = offset => big ? buffer.readInt16BE(offset) : buffer.readInt16LE(offset);
+  const zero = buffer.indexOf(0, pos);
+  if (zero < 0 || zero - pos > 64 || zero + 10 > buffer.length) return [];
+  pos = zero + 5;
+  const hasTree = buffer[pos++];
+  const typeCount = i32(pos);
+  pos += 4;
+  if (typeCount < 0 || typeCount > 100000) return [];
+  const types = [];
+  for (let index = 0; index < typeCount; index++) {
+    if (pos + 23 > buffer.length) return [];
+    const classId = i32(pos);
+    pos += 5;
+    const scriptIndex = i16(pos);
+    pos += 2 + (classId === 114 || scriptIndex >= 0 ? 32 : 16);
+    if (hasTree) {
+      if (pos + 8 > buffer.length) return [];
+      const nodes = i32(pos), stringBytes = i32(pos + 4);
+      pos += 8;
+      if (nodes < 0 || stringBytes < 0) return [];
+      pos += nodes * (format >= 19 ? 32 : 24) + stringBytes;
+      if (format >= 21) {
+        if (pos + 4 > buffer.length) return [];
+        const dependencies = i32(pos);
+        pos += 4 + Math.max(0, dependencies) * 4;
+      }
+    }
+    if (pos > buffer.length) return [];
+    types.push(classId);
+  }
+  if (pos + 4 > buffer.length) return [];
+  const objectCount = i32(pos);
+  pos += 4;
+  if (objectCount < 0 || objectCount > 500000) return [];
+  const result = [];
+  for (let index = 0; index < objectCount; index++) {
+    pos = (pos + 3) & ~3;
+    const entrySize = format >= 22 ? 24 : 20;
+    if (pos + entrySize > buffer.length) return result;
+    pos += 8;
+    const byteStart = format >= 22 ? Number(big ? buffer.readBigInt64BE(pos) : buffer.readBigInt64LE(pos)) : u32(pos);
+    pos += format >= 22 ? 8 : 4;
+    const byteSize = u32(pos);
+    const typeIndex = i32(pos + 4);
+    pos += 8;
+    if (typeIndex >= 0 && typeIndex < types.length && types[typeIndex] === targetClassId) {
+      const start = dataOffset + byteStart;
+      if (Number.isSafeInteger(start) && start >= dataOffset && start + byteSize <= buffer.length) {
+        result.push({ raw: buffer.subarray(start, start + byteSize), big });
+      }
+    }
+  }
+  return result;
+}
+function unityDataDirectories(game, root) {
+  const stem = path.basename(game.gamePath, path.extname(game.gamePath));
+  const fallback = game.id === "arknights" ? "Arknights_Data" : "Endfield_Data";
+  return [...new Set([stem ? `${stem}_Data` : "", fallback].filter(Boolean))].map(name => path.join(root, name));
+}
+function readArknightsVersion(game, root) {
+  for (const dataDir of unityDataDirectories(game, root)) {
+    const buffer = read(path.join(dataDir, "sharedassets0.assets"), 16 * 1024 * 1024);
+    if (!buffer) continue;
+    for (const { raw, big } of unityObjects(buffer, 114)) {
+      const name = unityString(raw, 28, big);
+      if (name?.value !== "GlobalOptions") continue;
+      // GlobalOptions stores the launcher package version (_udtVersion) right before _auditVersionCode.
+      const dev = unityString(raw, name.next, big);
+      const configPath = dev && unityString(raw, dev.next, big);
+      const cross = configPath && unityString(raw, configPath.next, big);
+      const udt = cross && unityString(raw, cross.next + 36, big);
+      const audit = udt && unityString(raw, udt.next, big);
+      if (version(udt?.value) && (configPath?.value === "Config/config" || /^V\d/i.test(audit?.value || ""))) {
+        return version(udt.value);
+      }
+      for (let offset = name.next; offset <= raw.length - 8; offset += 4) {
+        const candidate = unityString(raw, offset, big);
+        if (!version(candidate?.value)) continue;
+        const next = unityString(raw, candidate.next, big);
+        if (next && /^V\d+[A-Za-z0-9_-]{3,}$/.test(next.value)) return version(candidate.value);
+      }
+    }
+  }
+  return "";
+}
+function readUnityBundleVersion(game, root) {
+  for (const dataDir of unityDataDirectories(game, root)) {
+    const buffer = read(path.join(dataDir, "globalgamemanagers"), 16 * 1024 * 1024);
+    if (!buffer) continue;
+    for (const { raw, big } of unityObjects(buffer, 129)) {
+      if (raw.length < 64 || raw.length > 65536) continue;
+      let start = 0;
+      for (let offset = 0; offset <= raw.length - 8; offset += 4) {
+        const entry = unityString(raw, offset, big);
+        if (entry?.value.startsWith("public.app-category.")) { start = entry.next; break; }
+      }
+      const hits = [];
+      for (let offset = start; offset <= raw.length - 8; offset += 4) {
+        const entry = unityString(raw, offset, big);
+        if (entry && version(entry.value)) hits.push(entry.value);
+      }
+      if (start > 0 && hits.length) return hits[0];
+      if (hits.length === 1) return hits[0];
+    }
+  }
+  return "";
 }
 function ancestors(file) {
   const result = [];
@@ -105,8 +238,13 @@ function localClient(game, selectedRegion = "auto") {
     const index = kuroIndex(game, directories, selectedRegion === "auto" ? detected : selectedRegion);
     if (index) { base.source = index.source; detected ||= index.region; }
   } else if (["endfield", "arknights"].includes(game.id)) {
-    const config = read(path.join(root, "config.ini"))?.toString("utf8") || "";
-    base.installed = version(ini(config, "game_version"));
+    const config = plaintext(read(path.join(root, "config.ini")));
+    base.installed = version(ini(config, "game_version")) || version(ini(config, "version"))
+      || (game.id === "arknights" ? readArknightsVersion(game, root) : readUnityBundleVersion(game, root));
+    if (game.id === "arknights" && !base.installed) {
+      const clientVersion = readUnityBundleVersion(game, root);
+      if (clientVersion) base.clientVersion = clientVersion;
+    }
     const manifest = read(path.join(root, "game_files"), 16 * 1024 * 1024);
     // A 16-byte encrypted empty manifest carries no installed-version evidence (Arknights).
     if (manifest?.length > 16) base.manifestHash = crypto.createHash("md5").update(manifest).digest("hex");
@@ -130,9 +268,10 @@ async function fetchJson(fetchImpl, url, options = {}) {
 }
 async function checkClient(game, local, fetchImpl = globalThis.fetch) {
   const result = { ...local, latest: "", preDownload: "", updateAvailable: false, error: "", source: "" };
+  delete result.clientVersion;
   if (["unconfigured", "unsupported", "regionRequired", "incomplete"].includes(local.state)) return result;
   try {
-    let latest, preload, manifestHash;
+    let latest, preload, manifestHash, clientLatest;
     if (HOYO[game.id] && ["cn", "global"].includes(local.region)) {
       const host = local.region === "cn" ? "hyp-api.mihoyo.com" : "sg-hyp-api.hoyoverse.com";
       const launcher = local.region === "cn" ? "jGHBHlcOq1" : "VYTpXlbWo8";
@@ -157,6 +296,7 @@ async function checkClient(game, local, fetchImpl = globalThis.fetch) {
       const entry = response.proxy_rsps?.[0]?.get_latest_game_rsp;
       latest = entry?.version;
       manifestHash = entry?.pkg?.game_files_md5;
+      clientLatest = version(entry?.client_version);
     } else return { ...result, state: "unsupported" };
     result.latest = version(latest);
     result.preDownload = version(preload);
@@ -164,7 +304,15 @@ async function checkClient(game, local, fetchImpl = globalThis.fetch) {
     if (local.manifestHash && /^[a-f\d]{32}$/i.test(manifestHash || "")) {
       if (local.manifestHash === manifestHash.toLowerCase()) result.installed = result.latest;
       // A different manifest can also be a repaired or newer install; never claim it proves an update.
-      else if (!result.installed) return { ...result, state: "verify" };
+      else if (!result.installed) {
+        if (local.clientVersion && clientLatest && compareVersions(clientLatest, local.clientVersion) !== 0) {
+          result.installed = local.clientVersion;
+          result.latest = clientLatest;
+        } else return { ...result, state: "verify" };
+      }
+    } else if (!result.installed && local.clientVersion && clientLatest) {
+      result.installed = local.clientVersion;
+      result.latest = clientLatest;
     }
     const order = compareVersions(result.latest, result.installed);
     result.state = order === null ? "unknown" : order > 0 ? "available" : order < 0 ? "ahead" : "current";
