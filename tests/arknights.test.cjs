@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deploy, planDeployment, MARKER } = require('../app/src/main/games/arknights/deployment.cjs');
+const { deploy, planDeployment, fingerprint, MARKER } = require('../app/src/main/games/arknights/deployment.cjs');
 const files = require('../app/src/main/games/arknights/files.cjs');
 const root = path.resolve(__dirname, '../test-results');
 fs.mkdirSync(root, { recursive: true });
@@ -60,22 +60,75 @@ test('unchanged deployments survive a manager restart without copying or replaci
   assert.deepEqual(copied, [source]);
 });
 
-test('generated metadata detects edits, bindings and priority changes without reading texture bytes', t => {
+// What the file system records about a file. The tools remember a file's content by it, so a
+// deployment that touches a file it could have left alone makes them read the file again.
+const identity = file => { const stat = fs.statSync(file, { bigint: true }); return [stat.ino, stat.nlink, stat.mtimeNs, stat.ctimeNs].join(':'); };
+test('a deployment replaces the folders of the Mods that changed and leaves every other file as it was', t => {
+  const f = fixture(t), second = path.join(f.library, 'operator', 'second'), third = path.join(f.library, 'operator', 'third');
+  for (const [mod, name] of [[second, 'char_002_other.png'], [third, 'char_003_third.png']]) { fs.mkdirSync(mod); fs.writeFileSync(path.join(mod, name), 'image of ' + name); }
+  const entries = [...f.entries, { name: 'operator/second', path: second }, { name: 'operator/third', path: third }];
+  deploy({ ...f, entries });
+  const { modId } = require('../app/src/main/games/arknights/reload.cjs');
+  const deployed = (mod, name) => path.join(f.destination, modId(mod), name);
+  const kept = [deployed(f.mod, 'illust_char_4215_buddy_mh#2.png'), deployed(third, 'char_003_third.png')];
+  const before = kept.map(identity);
+  fs.writeFileSync(path.join(second, 'char_002_other.png'), 'edited image');
+  const copied = [];
+  const copy = (from, to) => { copied.push(path.basename(from)); fs.copyFileSync(from, to); };
+  deploy({ ...f, entries, copy });
+  assert.deepEqual(copied, ['char_002_other.png']);
+  assert.equal(fs.readFileSync(deployed(second, 'char_002_other.png'), 'utf8'), 'edited image');
+  assert.deepEqual(kept.map(identity), before);
+  // A Mod that is switched off leaves, one that is switched on arrives, and the rest stays.
+  deploy({ ...f, entries: entries.slice(0, 2), copy });
+  assert.equal(fs.existsSync(path.join(f.destination, modId(third))), false);
+  assert.deepEqual([copied.length, identity(kept[0])], [1, before[0]]);
+  deploy({ ...f, entries, copy });
+  assert.deepEqual([copied.slice(1), identity(kept[0])], [['char_003_third.png'], before[0]]);
+  assert.deepEqual(fs.readdirSync(path.dirname(f.destination)), [path.basename(f.destination)], 'Nothing is left beside the deployment');
+});
+test('a deployment that stopped halfway is completed by the next one, and an earlier whole copy is removed', t => {
+  const f = fixture(t), second = path.join(f.library, 'operator', 'second');
+  fs.mkdirSync(second); fs.writeFileSync(path.join(second, 'char_002_other.png'), 'image');
+  const entries = [...f.entries, { name: 'operator/second', path: second }];
+  deploy({ ...f, entries });
+  const { modId } = require('../app/src/main/games/arknights/reload.cjs');
+  const kept = path.join(f.destination, modId(f.mod), 'illust_char_4215_buddy_mh#2.png'), before = identity(kept);
+  fs.writeFileSync(path.join(second, 'char_002_other.png'), 'edited');
+  assert.throws(() => deploy({ ...f, entries, rename() { throw Object.assign(Error('stopped'), { code: 'EIO' }); } }), /stopped/);
+  // The marker no longer vouches for the Mod whose folder was taken away.
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(f.destination, MARKER), 'utf8')).sources), [path.join(modId(f.mod), 'illust_char_4215_buddy_mh#2.png')]);
+  const previous = path.join(path.dirname(f.destination), 'DISABLE_QAQR_previous');
+  fs.cpSync(f.destination, previous, { recursive: true });
+  const copied = [];
+  deploy({ ...f, entries, copy(from, to) { copied.push(path.basename(from)); fs.copyFileSync(from, to); } });
+  assert.deepEqual(copied, ['char_002_other.png']);
+  assert.equal(fs.readFileSync(path.join(f.destination, modId(second), 'char_002_other.png'), 'utf8'), 'edited');
+  assert.equal(identity(kept), before);
+  assert.equal(fs.existsSync(previous), false);
+});
+
+test('the fingerprint of a deployment follows edits, bindings and priority changes without looking at the deployed files', t => {
   const f = fixture(t);
+  assert.equal(fingerprint(f.destination), fingerprint(path.join(f.dir, 'missing')));
   deploy(f);
-  const options = { maxBytes: 64 * 1024 * 1024 * 1024 };
-  const first = files.metadataFingerprint(f.destination, options);
-  assert.equal(files.metadataFingerprint(f.destination, options), first);
+  const first = fingerprint(f.destination);
+  assert.notEqual(first, fingerprint(path.join(f.dir, 'missing')));
+  deploy(f);
+  assert.equal(fingerprint(f.destination), first, 'A deployment that changed nothing is the same one');
   const marker = path.join(f.destination, MARKER);
   const data = JSON.parse(fs.readFileSync(marker));
-  data.modOrder.reverse(); data.modOrder.push('changed-priority');
+  fs.writeFileSync(marker, JSON.stringify({ ...data, modOrder: [...data.modOrder, 'changed-priority'] }));
+  assert.notEqual(fingerprint(f.destination), first);
   fs.writeFileSync(marker, JSON.stringify(data));
-  assert.notEqual(files.metadataFingerprint(f.destination, options), first);
-  const resource = files.walk(f.destination)[0].path;
-  const stat = fs.statSync(resource);
-  const second = files.metadataFingerprint(f.destination, options);
-  fs.writeFileSync(resource, 'other'); fs.utimesSync(resource, stat.atime, stat.mtime);
-  assert.notEqual(files.metadataFingerprint(f.destination, options), second);
+  const source = path.join(f.mod, 'illust_char_4215_buddy_mh#2.png'), stat = fs.statSync(source);
+  fs.writeFileSync(source, 'other'); fs.utimesSync(source, stat.atime, stat.mtime);
+  deploy(f);
+  const edited = fingerprint(f.destination);
+  assert.notEqual(edited, first);
+  fs.writeFileSync(path.join(f.mod, files.RESOURCE_MANIFEST), JSON.stringify({ schemaVersion: 1, resources: [{ file: 'illust_char_4215_buddy_mh#2.png', target: 'illust_char_4215_buddy_mh#2.png', bundle: 'skinpack/char_4215_buddy.ab' }] }));
+  deploy(f);
+  assert.notEqual(fingerprint(f.destination), edited);
 });
 test('resource overlaps require confirmation of the exact content and never reuse an approval after a file changes', t => {
   const f = fixture(t), second = path.join(f.library, 'operator', 'second');

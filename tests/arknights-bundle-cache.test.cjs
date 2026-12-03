@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildGeneration, evaluate, record, leftoverBuilds, discard } = require('../app/src/main/games/arknights/bundle-cache.cjs');
+const { buildGeneration, evaluate, record, started, leftoverBuilds, discard } = require('../app/src/main/games/arknights/bundle-cache.cjs');
 
 const manifest = (sourceCommit, capabilities = ['current-pc-bundle-rebuild', 'incremental-bundle-build-v1']) => ({ protocol: 1, sourceCommit, capabilities, files: { 'loader/ArkLoader.exe': sourceCommit } });
 const gamePath = 'D:\\Games\\Arknights\\Arknights.exe';
@@ -54,4 +54,23 @@ test('a package without a build generation is keyed by its whole manifest', () =
   assert.deepEqual(evaluate(state, current('aaaa', [])), { reusable: true, unchanged: true });
   assert.deepEqual(evaluate(state, current('bbbb', [])), { reusable: false, unchanged: false });
   assert.deepEqual(evaluate(null, current('aaaa')), { reusable: false, unchanged: false });
+});
+
+test('a build that left Mods out is used as it is until the game has other bundles', () => {
+  const skippedMods = [{ mod: 'lost', missing: ['gone.png'], ambiguous: [] }];
+  const at = gameVersion => ({ ...current('aaaa'), gameVersion });
+  const state = record(at('26-11-22'), { bundleCount: 1, resourceCount: 1, skippedMods });
+  assert.deepEqual(evaluate(state, at('26-11-22')), { reusable: true, unchanged: true });
+  assert.deepEqual(evaluate(state, at('26-12-05')), { reusable: true, unchanged: false });
+  // Without a version to compare, and for builds recorded before versions were, it is tried again.
+  assert.deepEqual(evaluate(record(at(''), { bundleCount: 1, resourceCount: 1, skippedMods }), at('')), { reusable: true, unchanged: false });
+  assert.deepEqual(evaluate({ ...state, gameVersion: undefined }, at('26-11-22')), { reusable: true, unchanged: false });
+  // A build that left nothing out does not depend on the version: the loader compares its originals.
+  assert.deepEqual(evaluate(record(at('26-11-22'), { bundleCount: 1, resourceCount: 1 }), at('26-12-05')), { reusable: true, unchanged: true });
+});
+
+test('a directory being built in lends its bundles and is never launched from', () => {
+  const state = started(current('aaaa'));
+  assert.deepEqual(evaluate(state, current('bbbb')), { reusable: true, unchanged: false });
+  assert.deepEqual(evaluate(state, current('aaaa', ['incremental-bundle-build-v2'])), { reusable: false, unchanged: false });
 });

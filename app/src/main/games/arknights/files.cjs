@@ -121,8 +121,11 @@ function readBindings(root, { directoryEntries } = {}) {
   return { bindings, manifests };
 }
 function inspect(root) {
-  const files = walk(root);
-  const { bindings, manifests } = readBindings(root);
+  // One listing of each directory serves both passes: a library of thousands of Mods is
+  // inspected on every launch, and a second look at every file doubled that time.
+  const directoryEntries = new Map();
+  const files = walk(root, { directoryEntries });
+  const { bindings, manifests } = readBindings(root, { directoryEntries });
   const bundles = files.filter(file => BUNDLES.has(file.ext));
   const resources = files.filter(file => RESOURCES.has(file.ext));
   const collisions = [];
@@ -150,12 +153,6 @@ function inspect(root) {
 }
 function fingerprintFiles(root, options) {
   return [...walk(root, { ...options, includeDisabled: true }), ...readBindings(root).manifests].sort((a, b) => a.relative.localeCompare(b.relative));
-}
-function metadataFingerprint(root, options = {}) {
-  const entries = fingerprintFiles(root, options).map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]);
-  const marker = path.join(root, ".qaqr-m4a.json");
-  const deployment = fs.existsSync(marker) ? JSON.parse(fs.readFileSync(marker, "utf8")) : {};
-  return crypto.createHash("sha256").update(JSON.stringify([entries, deployment.modOrder, deployment.approvedResourcePairs])).digest("hex");
 }
 function fingerprint(root, options = {}) {
   const digest = crypto.createHash("sha256");
@@ -185,4 +182,4 @@ function renameDirectory(from, to, rename = fs.renameSync) {
   }
 }
 
-module.exports = { BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, metadataFingerprint, assertLoadable, renameDirectory };
+module.exports = { BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, assertLoadable, renameDirectory };

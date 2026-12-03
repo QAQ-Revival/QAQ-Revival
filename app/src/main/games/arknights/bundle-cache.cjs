@@ -24,16 +24,24 @@ function recordedGeneration(state) {
 }
 // reusable: the worker may take bundles from this build, also for a game that moved, since it
 // compares every original by content. unchanged: the build can be used as it is.
-function evaluate(state, { generation, gamePath, resourceFingerprint }) {
+// A build that left Mods out is tried again when the game's bundles are another version, since
+// only those decide which Mods fit. Trying on every launch made each one a build of its own.
+function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersion }) {
   const reusable = !!generation && recordedGeneration(state) === generation;
-  return { reusable, unchanged: reusable && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
+  const settled = !state?.skippedMods?.length || (!!gameVersion && state.gameVersion === gameVersion);
+  return { reusable, unchanged: reusable && settled && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
 }
-function record({ generation, gamePath, resourceFingerprint }, { bundleCount, resourceCount, skippedMods = [] }) {
-  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, bundleCount, resourceCount, skippedMods };
+function record({ generation, gamePath, resourceFingerprint, gameVersion }, { bundleCount, resourceCount, skippedMods = [] }) {
+  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, gameVersion, bundleCount, resourceCount, skippedMods };
+}
+// The state of a directory while it is built in: its bundles are of this generation and may be
+// taken over, but it is not a build to launch from.
+function started({ generation, gamePath }) {
+  return { schemaVersion: SCHEMA, buildGeneration: generation, gamePath, building: true };
 }
 
-// What a build leaves in the data root when it does not reach its end: the worker's stage when it
-// fails or is stopped, and a complete build the manager never moved into place.
+// What builds of earlier versions left in the data root when they did not reach their end. Those
+// worked in a directory of their own and moved it into place; their bundles are still taken over.
 const LEFTOVER = /^(?:\.qaqr-bundles-[a-z0-9_]{8}|bundle-build-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 function leftoverBuilds(root) {
   try {
@@ -48,4 +56,4 @@ function discard(directories) {
   }
 }
 
-module.exports = { buildGeneration, evaluate, record, leftoverBuilds, discard };
+module.exports = { buildGeneration, evaluate, record, started, leftoverBuilds, discard };

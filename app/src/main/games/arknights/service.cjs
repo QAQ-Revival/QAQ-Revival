@@ -20,6 +20,7 @@ const configStore = require("../../config/store.cjs");
 const GAME = "arknights";
 const BUILD_STATE = ".qaqr-build-state.json";
 const BINDING_CHECK = "binding-check.json";
+const HASH_STORE = "file-hashes.tsv";
 const BUILD_SILENCE_LIMIT = 15 * 60 * 1000;
 const workers = new Set();
 let lastSync = null;
@@ -125,7 +126,7 @@ function status() {
   return { success: true, ...p, ...sourceComponent.state(), sync: lastSync, migrationError: configStore.currentConfig.arknightsMigrationError || "" };
 }
 function generatedFingerprint(root) {
-  return files.metadataFingerprint(root, { maxBytes: 64 * 1024 * 1024 * 1024, maxFiles: 100000 });
+  return deployment.fingerprint(root);
 }
 function buildGeneration() {
   return bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
@@ -202,67 +203,73 @@ function checkBundles(manifest) {
   const changedOnly = sourceComponent.packageInfo().manifest.capabilities?.includes("incremental-bundle-validation-v1");
   return sourceComponent.runNative(["--check", "--manifest", manifest, ...(changedOnly ? ["--changed-only"] : [])]);
 }
+// The newest patches the running game took: they hold the bundles of the Mods changed since the
+// last launch, which the next build would otherwise make again.
+function reloadPatches(bundleRoot) {
+  const root = path.join(bundleRoot, "reloads");
+  try {
+    return fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => path.join(root, entry.name))
+      .map(directory => [directory, fs.statSync(directory).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([directory]) => directory);
+  } catch { return []; }
+}
+function writeJson(file, data) {
+  fs.writeFileSync(file + ".new", JSON.stringify(data));
+  fs.renameSync(file + ".new", file);
+}
+// The work of a launch follows what changed since the last one. Nothing changed: no file is read.
+// A Mod changed: its resources are copied, its bundles built and verified, and nothing else is
+// read, written or linked. Bundles are built in the directory that holds them for that reason;
+// a directory being built in has no manifest and its state says so, until the build is verified.
 async function prepareLoader() {
   const p = paths();
   if (!p.gamePath || !/^Arknights\.exe$/i.test(path.basename(p.gamePath)) || !fs.existsSync(p.gamePath)) throw Error(i18n.t("arknights.errors.gameMissing"));
   if ((await sourceComponent.runNative(["--status"])).running) throw Error(i18n.t("arknights.errors.gameRunning"));
   sync();
   const fingerprint = generatedFingerprint(p.destination);
-  const current = { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint };
-  const stage = path.join(p.root, `bundle-build-${crypto.randomUUID()}`);
+  const current = { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint, gameVersion: gameVersion(p.gamePath) };
   const previous = path.join(p.root, "PC-Bundles.previous");
-  files.assertOutsideGame(stage, p.gamePath);
   files.assertOutsideGame(p.bundleRoot, p.gamePath);
   files.assertOutsideGame(previous, p.gamePath);
   for (const dir of [p.bundleRoot, previous]) if (fs.existsSync(dir) && !fs.existsSync(path.join(dir, ".qaqr-generated"))) throw Error(i18n.t("arknights.errors.unowned"));
-  const cacheFile = path.join(p.bundleRoot, BUILD_STATE);
-  let cacheDirectory;
-  if (fs.existsSync(cacheFile)) {
-    try {
-      files.assertNoLinks(cacheFile);
-      const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
-      const { reusable, unchanged } = bundleCache.evaluate(cached, current);
-      if (reusable) cacheDirectory = p.bundleRoot;
-      // A build that left Mods out tries them again each time: the game may have changed since.
-      if (unchanged && !cached.skippedMods?.length) {
-        const manifest = path.join(p.bundleRoot, "manifest.tsv");
-        await checkBundles(manifest);
-        bundleCache.discard([previous, ...bundleCache.leftoverBuilds(p.root)]);
-        return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest, bundleCount: cached.bundleCount, resourceCount: cached.resourceCount, experimental: true, cached: true };
-      }
-    } catch { /* A stale cache is rebuilt from current PC originals. */ }
-  }
-  // A build that fails or is stopped keeps its finished bundles, and the next one takes them over;
-  // a large library is otherwise built from nothing again each time.
-  const resumable = sourceComponent.packageInfo().manifest.capabilities?.includes("resumable-bundle-build-v1") === true;
-  const leftovers = resumable ? bundleCache.leftoverBuilds(p.root) : [];
-  let moved = false, keepStage = false;
+  const stateFile = path.join(p.bundleRoot, BUILD_STATE);
+  const manifest = path.join(p.bundleRoot, "manifest.tsv");
+  const prepared = (state, extra) => {
+    const notice = skippedNotice(state.skippedMods);
+    return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest, bundleCount: state.bundleCount, resourceCount: state.resourceCount, skippedMods: state.skippedMods || [], ...(notice ? { notice } : {}), experimental: true, ...extra };
+  };
+  let cached = null;
   try {
-    const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: stage, cacheDirectory, skipUnboundMods: true, ...(resumable ? { resumeDirectories: leftovers } : {}), characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
-    // The stage holds everything the leftovers did. If a later step fails, it is the next leftover.
-    keepStage = resumable;
-    bundleCache.discard(leftovers);
-    if (generatedFingerprint(p.destination) !== fingerprint) throw Error(i18n.t("arknights.errors.changed"));
-    await checkBundles(path.join(stage, "manifest.tsv"));
-    const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
-    fs.writeFileSync(path.join(stage, "bundle-index.json"), JSON.stringify({ schemaVersion: 1, bundles: built.bundles, skippedMods }));
-    fs.rmSync(path.join(stage, "bundle-index.partial.jsonl"), { force: true });
-    fs.writeFileSync(path.join(stage, ".qaqr-generated"), "arknights-bundles-v1");
-    fs.writeFileSync(path.join(stage, BUILD_STATE), JSON.stringify(bundleCache.record(current, { ...built, skippedMods })));
-    if (fs.existsSync(previous)) fs.rmSync(previous, { recursive: true });
-    if (fs.existsSync(p.bundleRoot)) { files.renameDirectory(p.bundleRoot, previous); moved = true; }
-    files.renameDirectory(stage, p.bundleRoot);
-    // Reused bundles are hard links, so the old build only holds space for what was rebuilt.
-    bundleCache.discard([previous]);
-    try { recordBindingCheck(p, bindingSignature(p), skippedMods); } catch { /* The next check runs its own. */ }
-    const notice = skippedNotice(skippedMods);
-    return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest: path.join(p.bundleRoot, "manifest.tsv"), bundleCount: built.bundleCount, resourceCount: built.resourceCount, skippedMods, ...(notice ? { notice } : {}), experimental: true };
-  } catch (error) {
-    if (moved && !fs.existsSync(p.bundleRoot)) files.renameDirectory(previous, p.bundleRoot);
-    throw error;
-  } finally {
-    if (!keepStage && fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true });
+    files.assertNoLinks(stateFile);
+    cached = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  } catch { /* Nothing built yet. */ }
+  const { reusable, unchanged } = bundleCache.evaluate(cached, current);
+  if (unchanged) {
+    try {
+      await checkBundles(manifest);
+      bundleCache.discard([previous, ...bundleCache.leftoverBuilds(p.root)]);
+      return prepared(cached, { cached: true });
+    } catch { /* A game file or a bundle changed. The build below replaces what did. */ }
   }
+  if (!sourceComponent.packageInfo().manifest.capabilities?.includes("in-place-bundle-build-v1")) throw Error(i18n.t("arknights.errors.componentInvalid"));
+  // Bundles of another generation are of no use to this one.
+  if (!reusable && fs.existsSync(p.bundleRoot)) fs.rmSync(p.bundleRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  fs.mkdirSync(p.bundleRoot, { recursive: true });
+  fs.writeFileSync(path.join(p.bundleRoot, ".qaqr-generated"), "arknights-bundles-v1");
+  writeJson(stateFile, bundleCache.started(current));
+  const reloads = path.join(p.bundleRoot, "reloads");
+  const leftovers = bundleCache.leftoverBuilds(p.root);
+  const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
+  if (generatedFingerprint(p.destination) !== fingerprint) throw Error(i18n.t("arknights.errors.changed"));
+  const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
+  writeJson(path.join(p.bundleRoot, "bundle-index.json"), { schemaVersion: 1, bundles: built.bundles, skippedMods });
+  fs.rmSync(path.join(p.bundleRoot, "bundle-index.partial.jsonl"), { force: true });
+  // The loader reads the bundles this build added and remembers the others, which nothing touched.
+  await checkBundles(manifest);
+  const state = bundleCache.record(current, { ...built, skippedMods });
+  writeJson(stateFile, state);
+  bundleCache.discard([reloads, previous, ...leftovers]);
+  try { recordBindingCheck(p, bindingSignature(p), skippedMods); } catch { /* The next check runs its own. */ }
+  return prepared(state);
 }
 async function launch() {
   if (processing) throw Error(i18n.t("arknights.errors.busy"));
@@ -276,6 +283,8 @@ async function launch() {
 function runWorker(payload) {
   const executable = workerPath();
   if (!executable) return Promise.reject(Error(i18n.t("arknights.errors.workerMissing")));
+  // Every build compares files by content and reads only those it has not met in this state.
+  if (payload.action === "build-bundles") payload = { hashStore: path.join(paths().root, HASH_STORE), ...payload };
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { windowsHide: true, shell: false, cwd: path.dirname(executable), stdio: ["pipe", "pipe", "pipe"] });
     const chunks = [];
@@ -284,10 +293,11 @@ function runWorker(payload) {
     let failed = false;
     const fail = error => { if (!failed) { failed = true; clearTimeout(timeout); child.kill(); reject(error); } };
     const expire = () => fail(Error(i18n.t("arknights.errors.timeout")));
-    // A resumable build reports every bundle on stderr. It has no overall limit, since a large
-    // library takes longer than any fixed one on a slow machine; it is stopped when it falls silent.
-    const reporting = payload.action === "build-bundles" && Array.isArray(payload.resumeDirectories);
-    let timeout = setTimeout(expire, reporting ? BUILD_SILENCE_LIMIT : payload.action === "build-bundles" ? 60 * 60 * 1000 : 180000);
+    // A build of the library, dry or not, reports every bundle on stderr. It has no overall limit,
+    // since a large library takes longer than any fixed one on a slow machine; it is stopped when
+    // it falls silent. A patch for the running game concerns a few bundles.
+    const reporting = payload.action === "build-bundles" && !payload.scopeSource && !payload.scopeSources;
+    let timeout = setTimeout(expire, reporting ? BUILD_SILENCE_LIMIT : 180000);
     workers.add(child);
     child.on("error", fail);
     child.stdin.on("error", fail);
