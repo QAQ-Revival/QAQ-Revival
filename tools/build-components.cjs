@@ -8,7 +8,7 @@ function buildComponent(target, { test = false, output, work } = {}) {
   const component = Object.values(components).find(entry => Object.hasOwn(entry.targets, target));
   if (!component) throw Error('Unknown native build target: ' + target);
   const options = { ...component.targets[target], test };
-  for (const key of ['output', 'testOutput', 'work', 'upstream', 'shader']) if (options[key]) options[key] = path.join(root, options[key]);
+  for (const key of ['output', 'testOutput', 'work', 'upstream']) if (options[key]) options[key] = path.join(root, options[key]);
   if (output) options.output = output;
   if (work) options.work = work;
   if (options.upstream && component.dependencies?.length === 1) {

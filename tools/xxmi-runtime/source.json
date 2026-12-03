@@ -3,7 +3,7 @@
   "license": "GPL-3.0",
   "activityProtocol": 1,
   "changes": [
-    "Preserve upstream COPY fixes with QAQR boundary guards and legacy REF compatibility",
+    "Preserve upstream COPY fixes with QAQR boundary guards",
     "Track net changes and append only changed persistent values",
     "Atomically compact the journal during configuration reload",
     "Publish activity through CPU shared memory without persistent variables"

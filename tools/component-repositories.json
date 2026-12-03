@@ -152,8 +152,7 @@
     "targets": {
       "xxmi-runtime-vulkan": {
         "output": "local-components/xxmi-runtime-vulkan",
-        "work": "build/xxmi-runtime-vulkan",
-        "shader": "native/efmi-package/EFMI/Core/EFMI/Shaders/MergedSkeleton_InstanceConfigOverrider_ConstantBuffer.hlsl"
+        "work": "build/xxmi-runtime-vulkan"
       }
     }
   },
@@ -178,8 +177,7 @@
     "targets": {
       "xxmi-runtime": {
         "output": "local-components/xxmi-runtime",
-        "work": "build/xxmi-runtime",
-        "shader": "native/efmi-package/EFMI/Core/EFMI/Shaders/MergedSkeleton_InstanceConfigOverrider_ConstantBuffer.hlsl"
+        "work": "build/xxmi-runtime"
       }
     }
   },
