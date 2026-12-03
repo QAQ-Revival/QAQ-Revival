@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
-const { createPlan, ensureCheckout, synchronize, deploy, acceptOfficialRuntime, mergeUpstream, mergeOptional, fetchVersionTags, publishVersionTags } = require('../tools/sync.cjs');
+const { createPlan, ensureCheckout, synchronize, deploy, acceptOfficialRuntime, mergeUpstream, mergeOptional, fetchVersionTags, publishVersionTags, versionTagPattern } = require('../tools/sync.cjs');
 const { checkoutConfig } = require('../tools/github-app-client.cjs');
 
 // Git keeps its objects read-only, and fs.rmSync on Windows does not remove those by itself.
@@ -64,11 +64,42 @@ test('a release tag added after its code was merged updates the build version wi
   publishVersionTags(f.git, f.directory, refs);
   assert.equal(f.git(origin, ['rev-parse', 'v1.2.3']).stdout, head);
   assert.doesNotThrow(() => publishVersionTags(f.git, f.directory, fetchVersionTags(f.git, f.directory, 'upstream')));
+  // The Vulkan runtime's upstream holds the v1.x tags above beside its own, in both forms it has used.
   f.git(upstream, ['tag', 'v1.2.3-nhd.32', head]);
+  f.git(upstream, ['tag', 'v2.0.0', head]);
   const vulkan = fetchVersionTags(f.git, f.directory, 'upstream', 'XXMI-Libs-Vulkan');
-  assert.deepEqual(vulkan, [[head, 'refs/tags/v1.2.3-nhd.32']]);
+  assert.deepEqual(vulkan, [[head, 'refs/tags/v1.2.3-nhd.32'], [head, 'refs/tags/v2.0.0']]);
   publishVersionTags(f.git, f.directory, vulkan);
   assert.equal(f.git(origin, ['rev-parse', 'v1.2.3-nhd.32']).stdout, head);
+  assert.equal(f.git(origin, ['rev-parse', 'v2.0.0']).stdout, head);
+  // `status` asks by the full name of the upstream and of the fork.
+  for (const repository of ['myparsleycat/XXMI-Libs-Package-Forked', 'QAQ-Revival/XXMI-Libs-Vulkan']) {
+    const pattern = versionTagPattern(repository);
+    assert.deepEqual(['v1.3.4-nhd.44', 'v2.0.0', 'v10.1.2', 'v1.4.0', 'v2.0.0-rc.1', 'v2.0'].filter(tag => pattern.test('refs/tags/' + tag)), ['v1.3.4-nhd.44', 'v2.0.0', 'v10.1.2'], repository);
+  }
+  assert.equal(versionTagPattern('SpectrumQT/XXMI-Libs-Package').test('refs/tags/v1.4.0'), true);
+});
+
+test('the Vulkan build numbers itself after the newest upstream release it contains, in either tag form', t => {
+  const { qaqrVersion } = require('../native/xxmi-runtime-vulkan/qaqr/version.cjs');
+  const f = fixture(t), version = () => qaqrVersion(f.run);
+  const upstream = file => { f.save(file, file); f.run(['add', '--all']); f.run(['commit', '--author=Upstream <upstream@example.org>', '-m', 'Add upstream work']); };
+  f.run(['checkout', 'upstream']); upstream('a.txt'); f.run(['tag', 'v1.3.4-nhd.44']);
+  f.run(['checkout', 'main']); f.run(['merge', '--no-ff', '-m', 'Merge upstream', 'upstream']);
+  f.save('fix-1.txt', 'fix'); f.commit(); f.save('fix-2.txt', 'fix'); f.commit();
+  assert.equal(version(), '1.3.4-nhd.44.2');
+  // A release of the project the upstream forked, merged later and nearer to HEAD, is not a release of this runtime.
+  upstream('mainline.txt'); f.run(['tag', 'v1.4.0']);
+  assert.equal(version(), '1.3.4-nhd.44.2');
+  f.run(['checkout', 'upstream']); upstream('b.txt'); f.run(['tag', 'v2.0.0']);
+  f.run(['checkout', 'main']);
+  assert.equal(version(), '1.3.4-nhd.44.2', 'a release that is not merged yet changes nothing');
+  f.run(['merge', '--no-ff', '-m', 'Merge upstream', 'upstream']);
+  assert.equal(version(), '2.0.0.2');
+  f.save('fix-3.txt', 'fix'); f.commit();
+  assert.equal(version(), '2.0.0.3');
+  f.run(['checkout', '--detach', 'HEAD~2']);
+  assert.equal(version(), '1.3.4-nhd.44.2', 'a build of an older commit keeps its number');
 });
 
 test('version tag synchronization rejects a different existing tag instead of replacing it', t => {

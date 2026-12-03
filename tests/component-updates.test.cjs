@@ -81,6 +81,10 @@ test('versions compare by their numbers, upstream suffixes included', () => {
   assert.equal(compareVersions('1.3.4.2', '1.3.3.40'), 1);
   assert.equal(compareVersions('1.3.3.9', '1.3.3.10'), -1);
   assert.equal(compareVersions('1.2.2-nhd.31.1', '1.2.2-nhd.30.13'), 1);
+  // The Vulkan runtime's upstream dropped the suffix when it took its own numbers from 2.0.0.
+  assert.equal(compareVersions('2.0.0.77', '1.3.4-nhd.44.76'), 1);
+  assert.equal(compareVersions('1.3.4-nhd.44.76', '2.0.0.0'), -1);
+  assert.equal(compareVersions('2.0.1.77', '2.0.0.90'), 1);
   assert.equal(compareVersions('1.3.3.14', '1.3.3.14'), 0);
 });
 

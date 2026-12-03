@@ -57,10 +57,16 @@ function createPlan(manifest, base = root, url = repository => `https://github.c
   return plan;
 }
 
-function fetchVersionTags(git, directory, remote, repository) {
-  const pattern = repository === 'XXMI-Libs-Vulkan'
-    ? /^refs\/tags\/v\d+\.\d+\.\d+-nhd\.\d+$/
+// The Vulkan runtime's upstream keeps the v1.x tags of the project it forked beside its own releases:
+// vX.Y.Z-nhd.N while they followed that project's versions, vX.Y.Z since they took their own from 2.0.0.
+function versionTagPattern(repository = '') {
+  return ['XXMI-Libs-Vulkan', 'XXMI-Libs-Package-Forked'].includes(repository.split('/').pop())
+    ? /^refs\/tags\/v(?:\d+\.\d+\.\d+-nhd\.\d+|(?:[2-9]|[1-9]\d+)\.\d+\.\d+)$/
     : /^refs\/tags\/v\d+\.\d+\.\d+(?:\.\d+)?$/;
+}
+
+function fetchVersionTags(git, directory, remote, repository) {
+  const pattern = versionTagPattern(repository);
   const refs = git(directory, ['ls-remote', '--tags', '--refs', remote]).stdout.split(/\r?\n/)
     .map(line => line.split(/\s+/)).filter(([, ref]) => pattern.test(ref || ''));
   const missing = [];
@@ -356,7 +362,7 @@ async function status({ plan, api, owner }) {
   };
   const recorded = async node => (await api(`/repos/${owner}/${node.parent.name}/contents/${relative(node.parent.directory, node.directory)}?ref=${node.parent.branch}`)).sha;
   const versionTags = async repository => {
-    const pattern = repository.endsWith('/XXMI-Libs-Vulkan') || repository.endsWith('/XXMI-Libs-Package-Forked') ? /^refs\/tags\/v\d+\.\d+\.\d+-nhd\.\d+$/ : /^refs\/tags\/v\d+\.\d+\.\d+(?:\.\d+)?$/;
+    const pattern = versionTagPattern(repository);
     const tags = new Map();
     for (let page = 1; page < 10; page++) {
       const refs = await api(`/repos/${repository}/git/matching-refs/tags/v?per_page=100&page=${page}`);
@@ -546,4 +552,4 @@ async function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { createPlan, ensureCheckout, synchronize, status, deploy, mergeUpstream, mergeOptional, fetchVersionTags, publishVersionTags, acceptOfficialRuntime, hashTree };
+module.exports = { createPlan, ensureCheckout, synchronize, status, deploy, mergeUpstream, mergeOptional, fetchVersionTags, publishVersionTags, versionTagPattern, acceptOfficialRuntime, hashTree };

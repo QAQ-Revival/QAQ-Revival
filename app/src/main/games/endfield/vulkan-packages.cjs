@@ -20,7 +20,11 @@ const PINNED = {
   }
 };
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const number = version => /^(\d+)\.(\d+)\.(\d+)-nhd\.(\d+)$/.exec(version)?.slice(1).map(Number) || null;
+// The upstream numbers its releases on their own from 2.0.0. Before that a release carried the version
+// of the project it built on and its own count: 1.3.4-nhd.44.
+const TAG = 'v\\d+\\.\\d+\\.\\d+(?:-nhd\\.\\d+)?';
+const tagged = name => new RegExp(`^${TAG}$`).test(name || '');
+const number = version => /^(\d+)\.(\d+)\.(\d+)(?:-nhd\.(\d+))?$/.exec(version)?.slice(1).map(part => Number(part || 0)) || null;
 function newer(a, b) {
   const left = number(a), right = number(b);
   for (let i = 0; i < 4; i++) if (left[i] !== right[i]) return left[i] > right[i];
@@ -29,12 +33,13 @@ function newer(a, b) {
 function validate(info) {
   if (!info || !number(info.version) || !info.files || !/^[a-f0-9]{64}$/.test(info.files['d3d11.dll'] || '')) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
   const names = Object.keys(info.files);
-  if (names.length > 17 || names.some(name => !/^[A-Za-z0-9._-]+\.dll$/.test(name) || name === 'd3dcompiler_47.dll' || !/^[a-f0-9]{64}$/.test(info.files[name]))) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
+  // The loader and the compiler are the Launcher's own. A release has them as assets from 2.0.0, and may still not list them.
+  if (names.length > 17 || names.some(name => !/^[A-Za-z0-9._-]+\.dll$/.test(name) || ['3dmloader.dll', 'd3dcompiler_47.dll'].includes(name.toLowerCase()) || !/^[a-f0-9]{64}$/.test(info.files[name]))) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
   return { version: info.version, files: { ...info.files } };
 }
 // What a launcher takes from a release, per the upstream's docs/runtime-dependencies.md.
 function releaseFiles(release, dependencies) {
-  if (!release || release.draft || !/^v\d+\.\d+\.\d+-nhd\.\d+$/.test(release.tag_name || '')) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
+  if (!release || release.draft || !tagged(release.tag_name)) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
   const assets = new Map((release.assets || []).map(asset => [asset.name, asset]));
   const listed = dependencies.schema === 1 && Array.isArray(dependencies.files) && dependencies.files.length <= 16 ? dependencies.files.map(file => file.name) : ['dxcompiler.dll', 'dxil.dll'];
   const files = {};
@@ -55,7 +60,7 @@ async function releasePage(fetchImpl, signal) {
   }
   // Newest first, pre-releases included: QAQR takes a pre-release as soon as it is out.
   const latest = await text(`https://github.com/${REPOSITORY}/releases`);
-  const tag = /\/releases\/expanded_assets\/(v\d+\.\d+\.\d+-nhd\.\d+)["']/.exec(latest)?.[1];
+  const tag = new RegExp(`/releases/expanded_assets/(${TAG})["']`).exec(latest)?.[1];
   if (!tag) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
   const rows = [...(await text(`https://github.com/${REPOSITORY}/releases/expanded_assets/${tag}`)).matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(match => match[1]);
   const prefix = `/${REPOSITORY}/releases/download/${tag}/`;
@@ -137,7 +142,7 @@ function createEfmiVulkanPackages({
         });
         if (!response.ok) throw Error(i18n.t("backend.efmiVulkan.updateCheckFailed", { status: response.status }));
         const releases = await response.json();
-        release = Array.isArray(releases) ? releases.find(item => !item?.draft && /^v\d+\.\d+\.\d+-nhd\.\d+$/.test(item?.tag_name || '')) : null;
+        release = Array.isArray(releases) ? releases.find(item => !item?.draft && tagged(item?.tag_name)) : null;
         if (!release) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
       } catch {
         release = await releasePage(fetchImpl, controller.signal);

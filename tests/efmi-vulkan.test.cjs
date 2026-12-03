@@ -206,6 +206,33 @@ test('a release is read per the runtime dependency contract', () => {
   assert.throws(() => releaseFiles({ ...release, tag_name: 'latest' }, manifest));
   assert.throws(() => releaseFiles(release, { schema: 1, files: [{ name: 'missing.dll' }] }));
   assert.throws(() => releaseFiles(release, { schema: 1, files: [{ name: '..\\evil.dll' }] }));
+  // From 2.0.0 a release is tagged with its own number and also carries the loader and the compiler,
+  // which stay the Launcher's: they are not installed, and a manifest that lists one is refused.
+  const whole = { tag_name: 'v2.0.0', assets: [...assets, ...['3dmloader.dll', 'd3dcompiler_47.dll', 'd3dx.ini'].map(name => ({ name, size: 10, digest: 'sha256:' + digest }))] };
+  assert.deepEqual(releaseFiles(whole, manifest), { version: '2.0.0', files: { 'd3d11.dll': digest, 'SPIRV-Tools-shared.dll': digest } });
+  for (const name of ['3dmloader.dll', 'd3dcompiler_47.dll', 'D3DCompiler_47.dll']) assert.throws(() => releaseFiles({ ...whole, assets: [...whole.assets, { name, size: 10, digest: 'sha256:' + digest }] }, { schema: 1, files: [{ name }] }), name);
+  assert.throws(() => releaseFiles({ ...whole, tag_name: 'v2.0.0-rc.1' }, manifest));
+});
+
+test('a release numbered on its own is newer than every release numbered after the project it built on', async t => {
+  const { createEfmiVulkanPackages, PINNED } = require('../app/src/main/games/endfield/vulkan-packages.cjs');
+  const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-vulkan-packages-'));
+  t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
+  const asset = name => ({ name, size: 10, digest: 'sha256:' + '2'.repeat(64) });
+  let releases;
+  const fetch = async url => String(url).startsWith('https://api.github.com/') ? Response.json(releases) : new Response('', { status: 404 });
+  const create = () => createEfmiVulkanPackages({ bundledDir: path.join(root, 'bundled'), cacheDir: path.join(root, 'cache'), fetch });
+  const packages = create();
+  releases = [{ tag_name: 'v1.3.4-nhd.44', assets: ['d3d11.dll', 'dxcompiler.dll', 'dxil.dll'].map(asset) }];
+  assert.deepEqual([(await packages.checkUpdates()).available, packages.state().updateAvailable], ['1.3.4-nhd.44', true]);
+  packages.commit(packages.pending());
+  assert.equal(packages.state().updateAvailable, false);
+  releases = [{ tag_name: 'v2.0.0', assets: ['d3d11.dll', '3dmloader.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll'].map(asset) }, ...releases];
+  assert.deepEqual([(await packages.checkUpdates()).available, packages.state().updateAvailable], ['2.0.0', true]);
+  assert.deepEqual(Object.keys(packages.pending().files), ['d3d11.dll', 'dxcompiler.dll', 'dxil.dll']);
+  packages.commit(packages.pending());
+  // What was chosen is read back from disk the next time the manager starts.
+  assert.deepEqual([create().selected().version, create().state().updateAvailable, PINNED.version], ['2.0.0', false, '1.2.2-nhd.27']);
 });
 
 test('a rate-limited API falls back to the release page for the same assets and digests', async () => {
