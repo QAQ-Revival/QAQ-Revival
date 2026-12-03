@@ -118,8 +118,10 @@ function mergeOptional(git, directory, upstreamRef, verify, message, managed) {
   }
 }
 
+// Every caller checks before it changes the repository, and what the check finds is someone's
+// unfinished work: a run that stops here must not reset it away.
 function requireClean(git, directory) {
-  if (git(directory, ['status', '--porcelain', '--ignore-submodules=all']).stdout) throw Error('Uncommitted changes in ' + directory);
+  if (git(directory, ['status', '--porcelain', '--ignore-submodules=all']).stdout) throw Object.assign(Error('Uncommitted changes in ' + directory), { untouched: true });
 }
 
 function setRemote(git, directory, name, url) {
@@ -326,7 +328,7 @@ async function synchronize({ plan, git, api, push = true, log = console.log, ver
       state.revision = head(git, node.directory);
     } catch (error) {
       state.held = error.message.split(/\r?\n/)[0];
-      if (state.before) {
+      if (state.before && !error.untouched) {
         restore(git, node.directory, state.before);
         // Children go back to what this parent records; their own results are published by revision.
         if (node.kind !== 'root' && fs.existsSync(path.join(node.directory, '.gitmodules'))) git(node.directory, ['submodule', 'update', '--init', '--recursive'], { allowed: [0, 1] });

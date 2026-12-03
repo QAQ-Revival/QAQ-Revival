@@ -250,6 +250,19 @@ test('a run merges the fork, advances the unmodified dependency, records both in
   assert.deepEqual(checked, ['lib']);
 });
 
+test('unfinished work in a checkout holds that repository back and is left exactly as it is', async t => {
+  const f = tree(t);
+  f.commit(f.upstream, 'feature.txt', 'new feature\n'); f.publish(f.upstream);
+  fs.writeFileSync(path.join(f.lib, 'lib.txt'), 'being edited\n');
+  fs.writeFileSync(path.join(f.root, 'notes.txt'), 'not committed yet\n');
+  f.git(f.root, ['add', 'notes.txt']);
+  const report = await f.run();
+  assert.match(report.find(row => row.name === 'lib').held, /Uncommitted changes/);
+  assert.match(report.find(row => row.name === 'Root').held, /Uncommitted changes/);
+  assert.equal(fs.readFileSync(path.join(f.lib, 'lib.txt'), 'utf8'), 'being edited\n');
+  assert.equal(fs.readFileSync(path.join(f.root, 'notes.txt'), 'utf8'), 'not committed yet\n');
+});
+
 test('a fork whose check fails is left as it was while the rest of the run is recorded and published', async t => {
   const f = tree(t);
   const before = f.git(f.lib, ['rev-parse', 'HEAD']).stdout;
