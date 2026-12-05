@@ -702,16 +702,18 @@ export function ModLibraryPanel({
                       type="button"
                       role="switch"
                       aria-checked={!!lit}
-                      aria-disabled={queued !== undefined || undefined}
+                      aria-disabled={queued !== undefined || mod.dormant || undefined}
                       aria-label={`${queued !== undefined ? queuedLabel(queued) : mod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${mod.name}`}
-                      className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} mod-gallery-card-toggle`}
+                      className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} ${mod.dormant ? "dormant" : ""} mod-gallery-card-toggle`}
                       onClick={(e) => handleToggle(mod.name, mod.enabled, e)}
                       title={
                         queued !== undefined
                           ? queuedLabel(queued)
-                          : mod.enabled
-                            ? t("mods.library.disableHint")
-                            : t("mods.library.enableHint")
+                          : mod.dormant
+                            ? t("mods.loaders.dormantHint", { loader: mod.loaderLabel })
+                            : mod.enabled
+                              ? t("mods.library.disableHint")
+                              : t("mods.library.enableHint")
                       }
                     />
                     <ModContentTypes mod={mod} />
@@ -782,12 +784,18 @@ export function ModLibraryPanel({
                   />
                 ) : (
                   <button
-                    className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} mod-toggle-wrap`}
+                    className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} ${mod.dormant ? "dormant" : ""} mod-toggle-wrap`}
                     type="button"
                     role="switch"
                     aria-checked={!!lit}
-                    aria-disabled={queued !== undefined || undefined}
-                    title={queued !== undefined ? queuedLabel(queued) : undefined}
+                    aria-disabled={queued !== undefined || mod.dormant || undefined}
+                    title={
+                      queued !== undefined
+                        ? queuedLabel(queued)
+                        : mod.dormant
+                          ? t("mods.loaders.dormantHint", { loader: mod.loaderLabel })
+                          : undefined
+                    }
                     aria-label={`${queued !== undefined ? queuedLabel(queued) : mod.pendingEnabled ? t("mods.conflicts.cancelPending") : mod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${mod.name}`}
                     onClick={(e) => handleToggle(mod.name, mod.enabled, e)}
                   />

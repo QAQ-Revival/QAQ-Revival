@@ -978,6 +978,7 @@ function App() {
                 <CharacterRail
                   gameId={activeGame?.id}
                   loaderFilter={loaderFilter.filter}
+                  loaders={loaderFilter.loaders}
                   cache={currentCharacterViewCache}
                   onCacheChange={handleCharacterCacheChange}
                   selected={selectedCharacter}

@@ -476,6 +476,9 @@
     "allHint": "显示所有类型的 Mod",
     "onlyHint": "只看 {{loader}} 的 Mod",
     "countHint": "{{loader}}：已启用 {{enabled}} / 共 {{total}}",
-    "offHint": "{{loader}} 已关闭，启动时不加载"
+    "offHint": "{{loader}} 已关闭，启动时不加载",
+    "allOffHint": "{{loaders}} 已关闭，它的 Mod 不算已启用",
+    "dormant": "{{loader}} 已关闭",
+    "dormantHint": "{{loader}} 已关闭，启动时不加载这个 Mod。到「{{loader}}」里切换它，或在启动菜单打开 {{loader}}"
   }
 }

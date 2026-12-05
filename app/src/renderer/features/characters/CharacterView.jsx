@@ -276,7 +276,7 @@ function CharacterView({
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
   const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
   const visibleCharacters = React.useMemo(() => {
-    const counted = withLoaderCounts(characters, activeLoader);
+    const counted = withLoaderCounts(characters, activeLoader, loaderFilter.loaders);
     const modeFiltered =
       showAllCharacters && !activeLoader
         ? counted
@@ -338,6 +338,7 @@ function CharacterView({
     return filtered;
   }, [
     activeLoader,
+    loaderFilter.loaders,
     characterUsageMap,
     characters,
     customOrderActive,

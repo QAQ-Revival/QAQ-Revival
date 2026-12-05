@@ -42,7 +42,8 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   await call('character:refresh').catch(() => {});
   await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '刷新').click()`);
   const card = name => `document.querySelector('.character-card[aria-label^="${name}，"] .card-stats-badge')?.textContent.replace(/\\s+/g, '')`;
-  await waitFor(`${card('佩丽卡')} === '2/5' && ${card('别礼')} === '1/1'`, 'a card counts the Mods of all loaders');
+  // EFF is off: its enabled Mod counts on its own page, never under 全部.
+  await waitFor(`${card('佩丽卡')} === '1/5' && ${card('别礼')} === '1/1'`, 'a card counts the Mods of all loaders, enabled as a launch loads them');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.character-toolbar-controls .loader-filter button')].map(button => button.textContent.trim())`), ['全部', 'EFF', 'EFMI']);
   await captureUI('loaders-characters.png');
   await press('.character-toolbar-controls .loader-filter button', 'EFF');
@@ -62,13 +63,13 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
 
   // The Mod page shares the choice.
   await evaluate(`document.querySelector('.character-card[aria-label^="佩丽卡，"]').click()`);
-  await counts(['全部2/5', 'EFF1/2', 'EFMI1/3']);
+  await counts(['全部1/5', 'EFF1/2', 'EFMI1/3']);
   await rows(efmiMods);
   const rail = `document.querySelector('.character-rail-item[title="佩丽卡"] .character-rail-count')?.textContent.replace(/\\s+/g, '')`;
   await waitFor(`${rail} === '1/3'`, 'the rail counts what is on view');
   await press('.mod-view-titlebar .loader-filter button', '全部');
   await rows([...efmiMods, ...effMods]);
-  await waitFor(`${rail} === '2/5'`, 'the rail follows');
+  await waitFor(`${rail} === '1/5'`, 'the rail follows');
   assert.equal(await evaluate(text('.mod-row[data-mod-name="泳装"] .mod-row-loader')), 'EFF');
   assert.equal(await evaluate(text('.mod-row[data-mod-name="日常"] .mod-row-loader')), 'EFMI');
   const measure = name => evaluate(`(() => { const row = document.querySelector('.mod-row[data-mod-name="${name}"]'), image = row.querySelector('.mod-row-thumb'), r = row.getBoundingClientRect(); if (!image) return null; const i = image.getBoundingClientRect(); return { row: r.height, height: i.height, width: i.width, ratio: image.naturalWidth / image.naturalHeight, right: r.right - i.right, after: i.left > row.querySelector('.mod-row-info').getBoundingClientRect().left }; })()`);
@@ -85,23 +86,31 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   assert.equal(await measure('无预览'), null);
   await captureUI('loaders-mods.png');
 
-  // Switching a Mod of either loader moves the counts at once.
+  // Under 全部 the Mods of EFF, which is off, show as off and are switched on EFF's own page.
+  const toggleOf = name => `document.querySelector('.mod-row[data-mod-name="${name}"] .mod-toggle-wrap')`;
+  await waitFor(`${toggleOf('泳装')}?.matches('.dormant[aria-checked="false"]') && ${toggleOf('日常')}?.matches(':not(.dormant)[aria-checked="true"]')`, 'EFF Mods are dormant under 全部');
   await press('.mod-row[data-mod-name="礼服"] .mod-toggle-wrap');
-  await counts(['全部3/5', 'EFF2/2', 'EFMI1/3']);
-  await waitFor(`${rail} === '3/5'`, 'rail after an EFF switch');
+  await waitFor(`document.querySelector('.toast-info')?.textContent.includes('EFF 已关闭')`, 'a dormant switch says why');
+  assert.ok(fs.existsSync(path.join(eff.mods, '佩丽卡/礼服/mod.ini.effmm-disabled')), 'a dormant switch changes nothing');
+  await counts(['全部1/5', 'EFF1/2', 'EFMI1/3']);
+  // Switching a Mod of either loader moves the counts at once.
   await press('.mod-row[data-mod-name="无预览"] .mod-toggle-wrap');
-  await counts(['全部4/5', 'EFF2/2', 'EFMI2/3']);
+  await counts(['全部2/5', 'EFF1/2', 'EFMI2/3']);
+  await waitFor(`${rail} === '2/5'`, 'rail after an EFMI switch');
   await press('.mod-view-titlebar .loader-filter button', 'EFF');
   await rows(effMods);
+  await waitFor(`${rail} === '1/2' && ${toggleOf('泳装')}?.matches(':not(.dormant)[aria-checked="true"]')`, 'EFF shows its own switches');
+  await press('.mod-row[data-mod-name="礼服"] .mod-toggle-wrap');
+  await counts(['全部2/5', 'EFF2/2', 'EFMI2/3']);
   await waitFor(`${rail} === '2/2' && document.querySelector('.mod-row.selected')?.dataset.modName && document.querySelector('.appearance-section-tab-stats')?.textContent.replace(/\\s+/g, '') === '2/2'`, 'sections and the rail follow EFF');
   await press('.mod-row[data-mod-name="泳装"] .mod-toggle-wrap');
-  await counts(['全部3/5', 'EFF1/2', 'EFMI2/3']);
+  await counts(['全部2/5', 'EFF1/2', 'EFMI2/3']);
   // A Mod that arrives while another loader is on view is not hidden from the person who added it.
   write(path.join(efmi, '佩丽卡/新来的/mod.ini'), ini());
   await evaluate(`window.api.getCharacters()`);
   for (const target of electron.BrowserWindow.getAllWindows()) target.webContents.send('mods-changed', { characterName: '佩丽卡', gameId: 'endfield' });
   await rows([...efmiMods, ...effMods, '新来的']);
-  await counts(['全部4/6', 'EFF1/2', 'EFMI3/4']);
+  await counts(['全部3/6', 'EFF1/2', 'EFMI3/4']);
   await resize(1000, 720);
   await inside('.mod-view-titlebar > *, .mod-row-thumb, .mod-row-more');
   await captureUI('loaders-mods-narrow.png');
@@ -141,9 +150,12 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     await press(toggle('eff'));
     await switches(true, true);
     assert.equal(fs.existsSync(disabled), false);
+    await counts(['全部4/6', 'EFF1/2', 'EFMI3/4']);
+    await waitFor(`!document.querySelector('.mod-toggle-wrap.dormant')`, 'EFF Mods wake under 全部');
     await captureUI('loaders-launch-both.png');
     await press(toggle('efmi'));
     await switches(true, false);
+    await counts(['全部1/6', 'EFF1/2', 'EFMI3/4']);
     await modes('OFFICIAL');
     assert.equal(await evaluate(text(direct)), 'EFF 启动');
     assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar [data-loader="efmi"]').classList.contains('is-off') && !document.querySelector('.mod-view-titlebar [data-loader="eff"]').classList.contains('is-off')`), true, 'the Mod page follows');

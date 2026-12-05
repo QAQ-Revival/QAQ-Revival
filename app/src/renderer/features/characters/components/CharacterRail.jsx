@@ -45,15 +45,15 @@ function matchesQuery(character, query) {
 }
 
 // Stays beside the Mod list so moving between characters never leaves the workspace.
-function CharacterRail({ gameId, loaderFilter = "", cache, onCacheChange, selected, onSelect, onBack }) {
+function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
   const [collapsed, setCollapsed] = React.useState(readCollapsed);
   const [query, setQuery] = React.useState("");
   const [, setPinyinLoaded] = React.useState(!!pinyin);
   const list = React.useRef(null);
   const cached = cache?.characters;
   const characters = React.useMemo(
-    () => withLoaderCounts(Array.isArray(cached) ? cached : [], loaderFilter),
-    [cached, loaderFilter],
+    () => withLoaderCounts(Array.isArray(cached) ? cached : [], loaderFilter, loaders),
+    [cached, loaderFilter, loaders],
   );
   const covers = cache?.characterCovers || {};
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.

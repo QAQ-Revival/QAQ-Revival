@@ -322,6 +322,13 @@ select option {
   cursor: not-allowed;
 }
 
+/* A Mod of a loader that is off, seen under "all": off for the launch, and switched on its loader's own page. Still
+   takes clicks so it can say why. */
+.toggle-switch-refined.dormant {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Segmented control */
 .segmented {
   display: inline-flex;

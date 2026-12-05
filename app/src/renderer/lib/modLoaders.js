@@ -25,17 +25,34 @@ function getLaunchLoaders(game) {
 // A filter is the id of a loader, or "" for the Mods of all of them.
 const matchesLoader = (mod, filter) => !filter || mod?.loader === filter;
 
-// The counts of a character entry that a filter leaves.
-function loaderCounts(character, filter) {
-  const counts = filter ? character?.loaders?.[filter] : character;
-  return {
-    modCount: Number(counts?.modCount || 0),
-    enabledCount: Number(counts?.enabledCount || 0),
-  };
+// "All" lists every Mod but shows what a launch loads: a Mod of a loader that is off counts as off there, whatever
+// its own switch says. A loader's own filter shows its Mods' own state.
+const offLoaders = (loaders) =>
+  new Set(loaders.filter((loader) => loader.enabled === false).map((loader) => loader.id));
+
+// The Mods as a filter shows them. In "all", those of a loader that is off are dormant: off, and not to be switched
+// there.
+function shownMods(mods, loaders, filter) {
+  const off = filter ? null : offLoaders(loaders);
+  if (!off?.size) return mods;
+  return mods.map((mod) =>
+    off.has(mod?.loader) ? { ...mod, enabled: false, pendingEnabled: false, dormant: true } : mod,
+  );
 }
-const withLoaderCounts = (characters, filter) =>
-  filter
-    ? characters.map((character) => ({ ...character, ...loaderCounts(character, filter) }))
+
+// The counts a filter leaves of an entry with counts in total and per loader (a character, or a page of Mods).
+function loaderCounts(entry, filter, loaders = NONE) {
+  if (filter) {
+    const own = entry?.loaders?.[filter];
+    return { modCount: Number(own?.modCount || 0), enabledCount: Number(own?.enabledCount || 0) };
+  }
+  let enabledCount = Number(entry?.enabledCount || 0);
+  for (const id of offLoaders(loaders)) enabledCount -= Number(entry?.loaders?.[id]?.enabledCount || 0);
+  return { modCount: Number(entry?.modCount || 0), enabledCount };
+}
+const withLoaderCounts = (characters, filter, loaders = NONE) =>
+  filter || offLoaders(loaders).size
+    ? characters.map((character) => ({ ...character, ...loaderCounts(character, filter, loaders) }))
     : characters;
 
 // The same counts from a character's Mods: in total and per loader.
@@ -92,6 +109,8 @@ export {
   getModLoaders,
   loaderCounts,
   matchesLoader,
+  offLoaders,
+  shownMods,
   useLoaderFilter,
   withLoaderCounts,
 };

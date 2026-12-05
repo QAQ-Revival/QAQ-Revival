@@ -85,6 +85,9 @@
     "allHint": "Show Mods of every type",
     "onlyHint": "Show only {{loader}} Mods",
     "countHint": "{{loader}}: {{enabled}} of {{total}} enabled",
-    "offHint": "{{loader}} is off and will not load at launch"
+    "offHint": "{{loader}} is off and will not load at launch",
+    "allOffHint": "{{loaders}} is off; its Mods do not count as enabled",
+    "dormant": "{{loader}} is off",
+    "dormantHint": "{{loader}} is off, so this Mod will not load at launch. Switch it under {{loader}}, or turn {{loader}} on in the launch menu"
   }
 }

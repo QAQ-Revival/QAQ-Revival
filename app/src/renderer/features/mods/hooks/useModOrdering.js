@@ -187,7 +187,11 @@ export function useModOrdering({
         customOrderRef.current.set(mod.name, index),
       );
       setSortedMods(reorderedVisibleMods);
-      setMods(mergedOrder);
+      // `mods` may be the page's view of them; the state keeps its own entries, in the new order.
+      setMods((previous) => {
+        const own = new Map(previous.map((mod) => [mod.name, mod]));
+        return mergedOrder.map((mod) => own.get(mod.name) || mod);
+      });
       setSortMethod("custom");
       try {
         const orderArray = mergedOrder.map((m) => m.name);

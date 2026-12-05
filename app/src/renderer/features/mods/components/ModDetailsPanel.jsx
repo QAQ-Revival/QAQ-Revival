@@ -143,9 +143,9 @@ export function ModDetailsPanel({
               </div>}
             <div className="mod-detail-state">
               <span className={`mod-status-badge ${selectedMod.enabled ? "is-enabled" : ""}`}>
-                {selectedMod.enabled ? t("common.status.enabled") : t("common.status.disabled")}
+                {selectedMod.dormant ? t("mods.loaders.dormant", { loader: selectedMod.loaderLabel }) : selectedMod.enabled ? t("common.status.enabled") : t("common.status.disabled")}
               </span>
-              <button type="button" role="switch" aria-checked={selectedLit} aria-disabled={selectedQueued !== undefined || undefined} title={selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
+              <button type="button" role="switch" aria-checked={selectedLit} aria-disabled={selectedQueued !== undefined || selectedMod.dormant || undefined} title={selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.dormant ? t("mods.loaders.dormantHint", { loader: selectedMod.loaderLabel }) : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""} ${selectedMod.dormant ? "dormant" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
             </div>
           </header>
           <div className={`image-drop-zone mod-detail-preview ${previewImage ? "has-image" : "is-empty"} ${isDragging ? "dragging" : ""} `} style={{
