@@ -121,6 +121,22 @@ function registerIpc() {
       return { success: false, error: error.message };
     }
   });
+  // In-game keys of a game's Mod loaders: `loader` is "xxmi" (d3dx.ini) or "eff".
+  electron.ipcMain.handle("game:hotkeys", async (_, { gameId, loader } = {}) => {
+    try {
+      return { success: true, ...require("../games/loader-hotkeys.cjs").status(gamesSettings.getSettingsGame(gameId).id, loader) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  // `key` is { code, ctrl, alt, shift } from a keydown, or null to restore the loader's own key.
+  electron.ipcMain.handle("game:set-hotkey", async (_, { gameId, loader, id, key } = {}) => {
+    try {
+      return { success: true, ...(await require("../games/loader-hotkeys.cjs").set(gamesSettings.getSettingsGame(gameId).id, loader, id, key ?? null)) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
   electron.ipcMain.handle("game:update", async (_, {
     gameId: gameId2,
     updates

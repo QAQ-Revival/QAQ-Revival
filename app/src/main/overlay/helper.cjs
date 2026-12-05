@@ -68,7 +68,12 @@ async function triggerOverlayReload() {
   const cmd = (configStore.currentConfig.overlayAutoReloadCommand || "").trim();
   if (!cmd) return;
   if (overlayHelperPaths.isManagedOverlayHelperCommand(cmd, "press_f10")) {
-    const handled = await runManagedOverlayHelper("reload");
+    // The reload key may have been changed from F10 in the loader's key settings.
+    const custom = require("../games/loader-hotkeys.cjs").customReloadKeys();
+    const payload = custom && overlayHotkeyExpression.resolveHotkeyApplyPayload([custom]);
+    const handled = payload && overlayHotkeyExpression.canAutoApplyHotkeyPayload(payload)
+      ? await runManagedOverlayHelper("hotkey", Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url"))
+      : await runManagedOverlayHelper("reload");
     if (handled) return;
   }
   return new Promise(resolve => {

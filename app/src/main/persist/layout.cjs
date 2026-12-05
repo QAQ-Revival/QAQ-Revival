@@ -11,6 +11,9 @@ const PERSIST_ACTIVE_INCLUDE_FILE = "qaqm_persist_active.ini";
 const QAQR_BRIDGE_DIR = "qaqm";
 const QAQR_INCLUDER_FILE = "qaqm_includer.ini";
 const QAQR_KEYPRESS_FILE = "qaqm_keypress.ini";
+// Key bindings changed in QAQR; included after d3dx.ini, so they override its values.
+const QAQR_HOTKEYS_FILE = "qaqm_hotkeys.ini";
+const QAQR_HOTKEYS_SECTION = "IncludeHotkeys";
 const PERSIST_BRIDGE_STATE_DIR = "cache";
 const PERSIST_BRIDGE_SEED_FILES = [{
   filename: "qaqm_state_laevatain_2bfall.ini",
@@ -33,6 +36,16 @@ include = ${includeTarget}
   return trimmed ? `${trimmed}
 
 ${block}` : block;
+}
+function removeIncludeEntry(content, sectionName) {
+  const lines = String(content || "").replace(/\r\n/g, "\n").split("\n"), kept = [];
+  let skipping = false;
+  for (const line of lines) {
+    if (/^\s*\[.*\]\s*$/.test(line)) skipping = line.trim().toLowerCase() === `[${sectionName}]`.toLowerCase();
+    if (!skipping) kept.push(line);
+  }
+  const text = kept.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+  return text ? `${text}\n` : "";
 }
 function getQaqmBridgeDir(root) {
   return path.join(root, QAQR_BRIDGE_DIR);
@@ -203,6 +216,7 @@ function readPersistBridgeStateFilesFromInclude(filePath) {
 module.exports = {
   escapeRegExp,
   ensureIncludeEntry,
+  removeIncludeEntry,
   getQaqmBridgeDir,
   ensureQaqmBridgeDir,
   getQaqmBridgeFilePath,
@@ -221,5 +235,7 @@ module.exports = {
   PERSIST_ACTIVE_INCLUDE_FILE,
   QAQR_BRIDGE_DIR,
   QAQR_INCLUDER_FILE,
-  QAQR_KEYPRESS_FILE
+  QAQR_KEYPRESS_FILE,
+  QAQR_HOTKEYS_FILE,
+  QAQR_HOTKEYS_SECTION
 };

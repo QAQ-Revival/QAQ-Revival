@@ -290,7 +290,54 @@
     "overview": "概览",
     "components": "组件",
     "componentsTitle": "{{name}} 组件",
+    "hotkeys": "按键",
     "loaderSummary": "Mod 加载器的位置和它读取的 Mods 文件夹"
+  },
+  "hotkeys": {
+    "title": "{{name}} 按键",
+    "description": "游戏里用的按键。键盘上没有这些键时，可以换成别的键",
+    "change": "修改",
+    "changeNamed": "修改「{{name}}」的按键",
+    "restoreNamed": "「{{name}}」恢复默认按键",
+    "record": "按下新按键",
+    "recordHint": "可以加 Ctrl、Alt、Shift；按 Esc 取消",
+    "pressKey": "按下按键",
+    "defaultValue": "默认 {{value}}",
+    "saved": "已保存。游戏开着时按一次原来的重载键生效，否则下次启动生效",
+    "restored": "已恢复默认。游戏开着时按一次原来的重载键生效，否则下次启动生效",
+    "xxmiFootnote": "改过的按键写在 {{path}}，覆盖 d3dx.ini 里的同名按键，d3dx.ini 本身不改",
+    "effFootnote": "按键保存在 {{path}}",
+    "xxmiMissing": "没有找到 d3dx.ini。先在概览里设置 Mods 文件夹",
+    "effMissing": "EFF 还没安装",
+    "debug": "调试与 Mod 制作",
+    "showDebug": "展开 {{count}} 项",
+    "hideDebug": "收起",
+    "huntingOff": "d3dx.ini 没开搜寻模式（hunting = 0），标了「开启搜寻模式后生效」的按键暂时不起作用",
+    "huntingOnly": "开启搜寻模式后生效",
+    "rows": {
+      "reload": "重新加载 Mod",
+      "wipe": "重载并清空 Mod 记住的选项",
+      "input": "暂停或恢复 Mod 按键",
+      "showOriginal": "按住时显示原版",
+      "toggleHunting": "开关搜寻模式",
+      "analyseFrame": "帧分析",
+      "monitorPerformance": "性能监视",
+      "freezePerformance": "冻结性能监视",
+      "gui": "打开 EFF 控制面板",
+      "toggle_mods": "暂停或恢复全部 Mod"
+    },
+    "hints": {
+      "xxmi": {
+        "reload": "开了「切换后自动刷新」时，QAQR 也按这个键",
+        "wipe": "清空 d3dx_user.ini 里各 Mod 记住的选项，再重新加载",
+        "input": "暂停后 Mod 自己的按键都不响应"
+      },
+      "eff": {
+        "reload": "重新读取全部 EFF Mod 和 eff.ini",
+        "gui": "Mod 的显隐、参数和按键开关都在这个面板里",
+        "toggle_mods": "临时恢复原版外观，只在本次游戏中有效"
+      }
+    }
   },
   "range": {
     "valueLabel": "{{label}}数值",

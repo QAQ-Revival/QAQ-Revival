@@ -61,6 +61,10 @@ async function ensureKeypressBridgeForActiveGame() {
       }
       let nextIncluderContent = persistLayout.ensureIncludeEntry(existingIncluderContent, "IncludeKeypress", persistLayout.QAQR_KEYPRESS_FILE);
       nextIncluderContent = persistLayout.ensureIncludeEntry(nextIncluderContent, "IncludePersistBridgeActive", persistLayout.PERSIST_ACTIVE_INCLUDE_FILE);
+      // Key bindings changed in QAQR; an include of a missing file would show a warning in game.
+      nextIncluderContent = fs.existsSync(persistLayout.getQaqmBridgeFilePath(root, persistLayout.QAQR_HOTKEYS_FILE))
+        ? persistLayout.ensureIncludeEntry(nextIncluderContent, persistLayout.QAQR_HOTKEYS_SECTION, persistLayout.QAQR_HOTKEYS_FILE)
+        : persistLayout.removeIncludeEntry(nextIncluderContent, persistLayout.QAQR_HOTKEYS_SECTION);
       if (existingIncluderContent.replace(/\r\n/g, "\n").trim() !== nextIncluderContent.trim()) {
         fs.writeFileSync(includerPath, nextIncluderContent, "utf-8");
       }

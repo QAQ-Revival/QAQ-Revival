@@ -140,7 +140,54 @@
     "overview": "Overview",
     "components": "Components",
     "componentsTitle": "{{name}} components",
+    "hotkeys": "Keys",
     "loaderSummary": "Where the Mod loader is and the Mods folder it reads"
+  },
+  "hotkeys": {
+    "title": "{{name}} keys",
+    "description": "Keys used in game. If your keyboard lacks one, pick another key",
+    "change": "Change",
+    "changeNamed": "Change the key for {{name}}",
+    "restoreNamed": "Restore the default key for {{name}}",
+    "record": "Press the new key",
+    "recordHint": "Ctrl, Alt and Shift can be added; Esc cancels",
+    "pressKey": "Press a key",
+    "defaultValue": "Default {{value}}",
+    "saved": "Saved. With the game open, press the old reload key once; otherwise it applies at next launch",
+    "restored": "Default restored. With the game open, press the old reload key once; otherwise it applies at next launch",
+    "xxmiFootnote": "Changed keys are written to {{path}} and override the same keys in d3dx.ini, which stays unchanged",
+    "effFootnote": "Keys are saved in {{path}}",
+    "xxmiMissing": "d3dx.ini was not found. Set the Mods folder in Overview first",
+    "effMissing": "EFF is not installed",
+    "debug": "Debugging and Mod authoring",
+    "showDebug": "Show {{count}}",
+    "hideDebug": "Hide",
+    "huntingOff": "Hunting is off in d3dx.ini (hunting = 0), so keys marked as needing hunting do nothing for now",
+    "huntingOnly": "Works with hunting on",
+    "rows": {
+      "reload": "Reload Mods",
+      "wipe": "Reload and clear options Mods remember",
+      "input": "Pause or resume Mod keys",
+      "showOriginal": "Show original while held",
+      "toggleHunting": "Toggle hunting",
+      "analyseFrame": "Frame analysis",
+      "monitorPerformance": "Performance monitor",
+      "freezePerformance": "Freeze performance monitor",
+      "gui": "Open the EFF control panel",
+      "toggle_mods": "Pause or resume all Mods"
+    },
+    "hints": {
+      "xxmi": {
+        "reload": "QAQR presses this key too when reload after toggling is on",
+        "wipe": "Clears the options each Mod remembers in d3dx_user.ini, then reloads",
+        "input": "While paused, Mods' own keys do nothing"
+      },
+      "eff": {
+        "reload": "Reads all EFF Mods and eff.ini again",
+        "gui": "Mod visibility, parameters and key switches are in this panel",
+        "toggle_mods": "Shows original appearances for this game session only"
+      }
+    }
   },
   "range": {
     "valueLabel": "{{label}} value",

@@ -38,7 +38,11 @@ function getGameModules(gameId) {
       label: loaderName(gameId),
       pages: [
         ["loader-overview", "grid", t("settings.game.overview")],
-        ...when(usesXxmi(gameId), ["loader-components", "box", t("settings.game.components")]),
+        ...when(
+          usesXxmi(gameId),
+          ["loader-components", "box", t("settings.game.components")],
+          ["loader-hotkeys", "keyboard", t("settings.game.hotkeys")],
+        ),
         ...when(
           gameId === "genshin-impact",
           ["genshin-anticrash", "shield", t("settings.game.antiError")],
@@ -58,6 +62,7 @@ function getGameModules(gameId) {
       pages: [
         ["eff", "grid", t("settings.game.overview")],
         ["eff-components", "box", t("settings.game.components")],
+        ["eff-hotkeys", "keyboard", t("settings.game.hotkeys")],
       ].map(page),
     }),
   ];

@@ -1368,6 +1368,15 @@
     "storageReadFailed": "读取版本记录失败",
     "alreadyCurrent": "已经是最新版本"
   },
+  "hotkeys": {
+    "unsupportedKey": "这个键不能用作快捷键，换一个试试",
+    "unknownKey": "没有这个按键项",
+    "unknownLoader": "这个游戏没有该加载器的按键设置",
+    "xxmiMissing": "没有找到 d3dx.ini，先设置 Mods 文件夹",
+    "effMissing": "EFF 还没安装",
+    "conflict": "和「{{name}}」用的是同一个键",
+    "effConflict": "和「{{name}}」用了同一个键。EFF 的这几个按键要用不同的键，只是加 Ctrl、Alt、Shift 不算"
+  },
   "eff": {
     "gameTitle": "游戏",
     "gameRequired": "先设置 Endfield.exe 路径",

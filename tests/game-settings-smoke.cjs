@@ -71,6 +71,39 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.equal(await evaluate(`!!document.querySelector('#settings-wuwa-tuning')`), false);
   await waitFor(`document.querySelector('#settings-genshin-compatibility').textContent.includes('检查结果')`, 'Genshin built-in diagnostics');
   await captureUI('genshin-game-settings.png');
+
+  const efmi = path.join(process.env.QAQR_DATA_DIR, 'XXMI/EFMI'), effIni = path.join(process.env.QAQR_DATA_DIR, 'EFF/eff.ini');
+  write(path.join(efmi, 'd3dx.ini'), '[Include]\ninclude = qaqm\\qaqm_includer.ini\n\n[Hunting]\nhunting = 0\nreload_fixes = no_modifiers VK_F10\nreload_config = no_modifiers VK_F10\nwipe_user_config = ctrl alt no_shift VK_F10\nnext_pixelshader = no_modifiers NO_VK_DECIMAL VK_NUMPAD2\n');
+  write(path.join(efmi, 'qaqm/qaqm_includer.ini'), '[IncludeKeypress]\ninclude = qaqm_keypress.ini\n');
+  fs.mkdirSync(path.join(efmi, 'Mods'), { recursive: true });
+  write(effIni, '[Hotkeys]\nreload=F10\ngui=INSERT\n');
+  assert.equal((await call('game:update', { gameId: 'endfield', updates: { modFolderPath: path.join(efmi, 'Mods') } })).success, true);
+  await click('.game-selector-trigger');
+  await waitFor(`!!document.querySelector('.game-selector-option[data-sort-id="endfield"]')`, 'Endfield choice');
+  await click('.game-selector-option[data-sort-id="endfield"]');
+  const record = async (pageId, rowId, code) => {
+    await page(pageId);
+    const scope = `.settings-page[data-page="${pageId}"]`;
+    await waitFor(`!!document.querySelector('${scope} [data-hotkey="${rowId}"]')`, pageId + ' rows');
+    await evaluate(`document.querySelector('${scope} [data-hotkey="${rowId}"]').parentElement.querySelector('button').click()`);
+    await waitFor(`!!document.querySelector('${scope} input[aria-label="按下新按键"]')`, 'key recorder');
+    await evaluate(`document.querySelector('${scope} input[aria-label="按下新按键"]').dispatchEvent(new KeyboardEvent('keydown', { code: '${code}', key: '${code}', bubbles: true }))`);
+    await evaluate(`document.querySelector('${scope} .btn-primary').click()`);
+    await waitFor(`!document.querySelector('${scope} input[aria-label="按下新按键"]')`, pageId + ' saved');
+    return scope;
+  };
+  const efmiScope = await record('loader-hotkeys', 'reload', 'F9');
+  assert.equal(await evaluate(`document.querySelector('${efmiScope} [data-hotkey="reload"]').textContent`), 'F9');
+  assert.match(fs.readFileSync(path.join(efmi, 'qaqm/qaqm_hotkeys.ini'), 'utf8'), /reload_config = no_modifiers VK_F9\nreload_fixes = no_modifiers VK_F9/);
+  await click(`${efmiScope} #settings-xxmi-hotkeys-debug .settings-section-actions button`);
+  await waitFor(`!!document.querySelector('${efmiScope} [data-hotkey="next_pixelshader"]')`, 'debug keys');
+  await captureUI('efmi-hotkeys.png');
+  const effScope = await record('eff-hotkeys', 'gui', 'Home');
+  assert.equal(await evaluate(`document.querySelector('${effScope} [data-hotkey="gui"]').textContent`), 'Home');
+  assert.equal(fs.readFileSync(effIni, 'utf8'), '[Hotkeys]\nreload=F10\ngui=HOME\n');
+  await captureUI('eff-hotkeys.png');
+  passed('EFMI and EFF keys are recorded from a keydown: XXMI beside d3dx.ini, EFF in eff.ini');
+
   await click('.topbar-game-settings');
   assert.equal(await evaluate(`document.querySelector('.topbar-game-settings').getAttribute('aria-current')`), 'page');
   await click('.topbar-settings');

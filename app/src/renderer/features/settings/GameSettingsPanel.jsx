@@ -12,6 +12,7 @@ import {
   ArknightsSettings,
 } from "../arknights/ArknightsTools.jsx";
 import { GameVersionSettings } from "./GameVersionSettings.jsx";
+import { LoaderHotkeysSettings } from "./LoaderHotkeysSettings.jsx";
 import { loaderName } from "./gamePages.js";
 import {
   check,
@@ -267,6 +268,9 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
           onPathsChanged={reload}
         />
       ))}
+      {pageOf("loader-hotkeys", () => (
+        <LoaderHotkeysSettings gameId={game.id} loader="xxmi" name={loaderName(game.id)} />
+      ))}
       {pageOf("arknights-input", () => (
         <ArknightsInputSettings notify={notify} gamePath={game.gamePath} />
       ))}
@@ -282,6 +286,9 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
       {pageOf("endfield-hdr", () => <EndfieldHdrSettings />)}
       {pageOf("eff", () => <EffSettings part="overview" />)}
       {pageOf("eff-components", () => <EffSettings part="components" />)}
+      {pageOf("eff-hotkeys", () => (
+        <LoaderHotkeysSettings gameId={game.id} loader="eff" name="EFF" />
+      ))}
       {pageOf("wuwa-tuning", () => (
         <WuwaTuningSettings />
       ))}

@@ -301,6 +301,15 @@
     "storageReadFailed": "Could not read the version record",
     "alreadyCurrent": "Already up to date"
   },
+  "hotkeys": {
+    "unsupportedKey": "This key cannot be used as a shortcut; try another one",
+    "unknownKey": "No such key setting",
+    "unknownLoader": "This game has no key settings for that loader",
+    "xxmiMissing": "d3dx.ini was not found; set the Mods folder first",
+    "effMissing": "EFF is not installed",
+    "conflict": "Already used by {{name}}",
+    "effConflict": "Already used by {{name}}. EFF needs a different key for each of these; adding Ctrl, Alt or Shift does not count"
+  },
   "eff": {
     "gameTitle": "Game",
     "gameRequired": "Set the path to Endfield.exe first",
