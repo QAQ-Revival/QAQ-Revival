@@ -13,7 +13,8 @@ const previews = require("./preview-gallery.cjs");
 //   installed(), isEnabled(), setEnabled(enabled), characterMods(character), resolveCharacterMod(character, name, suffix),
 //   setCharacterModEnabled(mod, enabled), removeCharacterMod(mod), renameCharacterMod(mod, name),
 //   setCharacterModPreview(mod, png), adoptImported(character, dir, name), describeMod(mod),
-//   prepareLaunch(), which does nothing while it is off, and cancelLaunch().
+//   prepareLaunch(startGame), which does nothing while it is off and may start the game itself when offered
+//   (returning { gameStarted: true }), and cancelLaunch().
 const services = new Map();
 const serviceKey = (gameId, loaderId) => `${gameId}/${loaderId}`;
 function register(gameId, loaderId, service) {
@@ -194,17 +195,21 @@ function adoptImported(gameId, characterName, directory, name) {
   return null;
 }
 // Every other loader that is on joins the launch; one that cannot leaves none of them waiting for the game.
-async function prepareLaunch(gameId) {
+// `startGame` is offered until a loader reports that it started the game itself ({ gameStarted: true }).
+async function prepareLaunch(gameId, startGame = null) {
   const prepared = [];
+  let gameStarted = false;
   try {
     for (const loader of companions(gameId)) {
-      await loader.service.prepareLaunch();
+      const result = await loader.service.prepareLaunch(gameStarted || !startGame ? undefined : startGame);
+      gameStarted ||= result?.gameStarted === true;
       prepared.push(loader);
     }
   } catch (error) {
     for (const loader of prepared) loader.service.cancelLaunch();
     throw error;
   }
+  return { gameStarted };
 }
 function cancelLaunch(gameId) {
   for (const loader of companions(gameId)) loader.service.cancelLaunch();

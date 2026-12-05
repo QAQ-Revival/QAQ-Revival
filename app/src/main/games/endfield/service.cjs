@@ -91,8 +91,10 @@ function initialize() {
     backupDir: path.join(effRoot, "backup"),
     legacyStateFile: path.join(legacyEffRoot, "state.json"),
     legacyBackupDir: path.join(legacyEffRoot, "backup"),
-    startLoader: async ({ executable, gamePath, dll, request, storageRoot }) => {
-      const result = await systemWindows.launchElevated(executable, storageRoot, ["--game", gamePath, "--dll", dll, "--request", request]);
+    startLoader: async ({ executable, gamePath, dll, request, storageRoot, launchParent }) => {
+      // With launchParent the loader starts the game itself, under the official launcher's Games.exe.
+      const args = ["--game", gamePath, "--dll", dll, "--request", request, ...(launchParent ? ["--launch", launchParent] : [])];
+      const result = await systemWindows.launchElevated(executable, storageRoot, args);
       if (!result?.success) throw Error(result?.error || i18n.t("backend.eff.loaderFailed", { code: "start" }));
       const deadline = Date.now() + 8000;
       while (Date.now() < deadline) {

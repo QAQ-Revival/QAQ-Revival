@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { isOfficialLauncherPath, resolveOfficialLauncherPath } = require('../app/src/main/games/official-launcher.cjs');
+const { isOfficialLauncherPath, resolveOfficialLauncherPath, resolveEndfieldLaunchParent } = require('../app/src/main/games/official-launcher.cjs');
 
 function fixture(t) {
   const directory = path.resolve(__dirname, '../test-results');
@@ -100,4 +100,16 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
   assert.equal((await handler({}, { launchMode: 'OFFICIAL' })).error, launchResult.error);
   launchResult = { success: true };
   assert.equal((await handler({}, { launchMode: 'OFFICIAL' })).success, true, 'release the launch lock after failure');
+});
+
+test('Endfield starts under the newest Games.exe of its official launcher; the Steam build needs none', t => {
+  const { root, write } = fixture(t);
+  write('Hypergryph Launcher/Launcher.exe');
+  write('Hypergryph Launcher/1.9.0/Games.exe');
+  const newest = write('Hypergryph Launcher/1.10.0/Games.exe');
+  write('Hypergryph Launcher/Cache/readme.txt');
+  const game = { id: 'endfield', gamePath: write('Hypergryph Launcher/games/Arknights Endfield/Endfield.exe') };
+  assert.equal(resolveEndfieldLaunchParent(game, { roots: [root] }), newest);
+  assert.equal(resolveEndfieldLaunchParent({ ...game, gamePath: write('steamapps/common/Endfield/Endfield.exe') }, { roots: [root] }), '');
+  assert.equal(resolveEndfieldLaunchParent({ id: 'arknights', gamePath: game.gamePath }, { roots: [root] }), '');
 });

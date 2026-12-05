@@ -18,7 +18,7 @@ const gamesGenshinServices = require("./genshin/service.cjs");
 const gamesNevernessLaunch = require("./neverness/paths.cjs");
 const gamesNevernessLoader = require("./neverness/loader.cjs");
 const gamesSettings = require("./settings.cjs");
-const { resolveOfficialLauncherPath } = require("./official-launcher.cjs");
+const { resolveOfficialLauncherPath, resolveEndfieldLaunchParent } = require("./official-launcher.cjs");
 const gamesWuwaServices = require("./wuwa/service.cjs");
 const installAdvice = require("../install/advice.cjs");
 const installPaths = require("../install/paths.cjs");
@@ -26,6 +26,25 @@ const modLoaders = require("../mods/loaders.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const systemWindows = require("../system/windows.cjs");
 let gameLaunchInProgress = false;
+// Starts the game when no XXMI launcher does. The GRYPHLINK build of Endfield refuses a direct start ("open the
+// game through the official launcher"), so a loader that is on starts it under the launcher's Games.exe, as the
+// XXMI Launcher does; with no such loader the official launcher is opened instead and the loaders keep watching.
+async function startWithoutPrimaryLoader(activeGame, gamePath, startDirectly, onPrepared = () => {}) {
+  const launchParent = resolveEndfieldLaunchParent(activeGame, { gamePath });
+  const prepared = await modLoaders.prepareLaunch(activeGame?.id, launchParent ? { launchParent } : null);
+  onPrepared();
+  if (prepared?.gameStarted) {
+    coreLogger.logger.info("Game started by a Mod loader under the official launcher process:", launchParent);
+    return { success: true };
+  }
+  if (launchParent) {
+    const launcherPath = resolveOfficialLauncherPath(activeGame, { gamePath });
+    coreLogger.logger.info("Opening the official launcher, the game must start under it:", launcherPath);
+    return await systemWindows.windowsLauncher.launch(launcherPath, path.dirname(launcherPath), [], { requireElevation: false });
+  }
+  coreLogger.logger.info("Launching Game without its primary Mod loader:", gamePath);
+  return await startDirectly();
+}
 function registerIpc() {
   electron.ipcMain.handle("launch-game", async (_, {
     launchMode,
@@ -66,10 +85,8 @@ function registerIpc() {
         };
         // The loader the game's own launcher mode starts is off, so XXMI, its bridges and its HDR add-on stay out and
         // keep their settings. The game starts by itself with the loaders that are on.
-        await modLoaders.prepareLaunch(activeGame.id);
-        loadersPrepared = activeGame.id;
-        coreLogger.logger.info("Launching Game without its primary Mod loader:", gamePath);
-        const result = await systemWindows.windowsLauncher.launch(gamePath, path.dirname(gamePath), [], { windowsHide: false });
+        const result = await startWithoutPrimaryLoader(activeGame, gamePath, () =>
+          systemWindows.windowsLauncher.launch(gamePath, path.dirname(gamePath), [], { windowsHide: false }), () => { loadersPrepared = activeGame.id; });
         loadersLaunched = !!result?.success;
         return loadersLaunched && activeGame.id === "endfield" && gamesEndfieldServices.hdrService.nativeActive() ? {
           ...result,
@@ -136,11 +153,10 @@ function registerIpc() {
           }
         }
         coreLogger.logger.info("Launching Game (Vanilla):", vanillaGamePath);
-        await modLoaders.prepareLaunch(activeGame?.id);
-        systemWindows.launchWindowsExecutableViaStart(vanillaGamePath);
-        return {
-          success: true
-        };
+        return await startWithoutPrimaryLoader(activeGame, vanillaGamePath, () => {
+          systemWindows.launchWindowsExecutableViaStart(vanillaGamePath);
+          return { success: true };
+        });
       }
       if ([...installPaths.BUNDLED_GAME_IMPORTERS, "XXMI"].includes(resolvedLaunchMode)) {
         if (resolvedLaunchMode !== "XXMI" && getDirectLaunchMode(activeGame) !== resolvedLaunchMode) {

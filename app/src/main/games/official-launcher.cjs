@@ -53,4 +53,23 @@ function resolveOfficialLauncherPath(game, { gamePath = game?.gamePath, roots } 
   return candidates.find(candidate => isOfficialLauncherPath(game, candidate)) || "";
 }
 
-module.exports = { isOfficialLauncherPath, resolveOfficialLauncherPath };
+// The GRYPHLINK build of Endfield only starts under the launcher's Games.exe (<launcher>/<version>/Games.exe,
+// newest version wins, as the XXMI Launcher picks it). The Steam build has no such check.
+function resolveEndfieldLaunchParent(game, { gamePath = game?.gamePath, roots } = {}) {
+  if (game?.id !== "endfield" || !gamePath || /[\\/]steamapps[\\/]/i.test(gamePath)) return "";
+  const launcher = resolveOfficialLauncherPath(game, { gamePath, roots });
+  if (!launcher) return "";
+  const root = path.dirname(launcher);
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return ""; }
+  const version = name => name.split(/[^\d]+/).filter(Boolean).map(Number);
+  const newer = (a, b) => {
+    const left = version(a), right = version(b);
+    for (let i = 0; i < Math.max(left.length, right.length); i++) if ((left[i] || 0) !== (right[i] || 0)) return (left[i] || 0) - (right[i] || 0);
+    return 0;
+  };
+  const found = entries.filter(entry => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "Games.exe"))).map(entry => entry.name);
+  return found.length ? path.join(root, found.sort(newer).at(-1), "Games.exe") : "";
+}
+
+module.exports = { isOfficialLauncherPath, resolveOfficialLauncherPath, resolveEndfieldLaunchParent };

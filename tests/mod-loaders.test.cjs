@@ -34,7 +34,11 @@ const service = (overrides = {}) => ({
   isEnabled() { return this.on; },
   async setEnabled(enabled) { this.on = enabled; },
   characterMods: () => [], resolveCharacterMod: () => null, adoptImported: () => null,
-  async prepareLaunch() { if (this.on) this.calls.push('prepare'); },
+  async prepareLaunch(startGame) {
+    if (!this.on) return undefined;
+    this.calls.push(startGame ? 'prepare ' + startGame.launchParent : 'prepare');
+    return startGame ? { gameStarted: true } : {};
+  },
   cancelLaunch() { this.calls.push('cancel'); },
   ...overrides
 });
@@ -133,7 +137,7 @@ test('every loader of a game with several switches on and off the same way, and 
 });
 
 // The real launch handler with the machine around it replaced.
-function launcher(t, { loaders, gamePath, launch, calls, hdr = {} }) {
+function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {} }) {
   const unexpected = name => new Proxy({}, { get: (_, key) => () => assert.fail(`${name}.${String(key)} must stay out of this launch`) });
   let handler;
   const dependencies = {
@@ -145,6 +149,10 @@ function launcher(t, { loaders, gamePath, launch, calls, hdr = {} }) {
     '../config/store.cjs': {},
     '../install/paths.cjs': { BUNDLED_GAME_IMPORTERS: ['EFMI'] },
     '../mods/loaders.cjs': loaders,
+    './official-launcher.cjs': {
+      resolveOfficialLauncherPath: () => official.launcher || '',
+      resolveEndfieldLaunchParent: () => official.parent || ''
+    },
     './settings.cjs': { getActiveGame: () => ({ id: 'endfield', launchArgs: '--xxmi-only' }), getResolvedActiveGamePaths: () => ({ gamePath, modLoaderPath: gamePath }) },
     './endfield/service.cjs': {
       hdrService: { prepareLaunch: async mode => { calls.push('hdr ' + mode); }, nativeActive: () => hdr.native },
@@ -205,4 +213,29 @@ test('a launch loads exactly the loaders that are on, in every combination', asy
   eff.prepareLaunch = async () => { throw Error('game running'); };
   assert.equal((await launch('DIRECT')).error, 'game running');
   assert.deepEqual([calls, eff.calls], [[], []], 'a refused launch leaves one already on its way alone');
+});
+
+test('the GRYPHLINK build starts under the launcher: by EFF when it is on, else through the official launcher', async t => {
+  const { loaders, write } = fixture(t);
+  const eff = service(), calls = [], gamePath = write('game/Endfield.exe');
+  const official = { launcher: write('launcher/Launcher.exe'), parent: write('launcher/1.6.0/Games.exe') };
+  loaders.register('endfield', 'eff', eff);
+  let started;
+  const launch = launcher(t, { loaders, gamePath, calls, official, launch: (...args) => { started = args; return { success: true }; } });
+  await loaders.setEnabled('endfield', 'efmi', false);
+
+  assert.equal((await launch('DIRECT')).success, true);
+  assert.deepEqual([calls, eff.calls], [[], ['prepare ' + official.parent]], 'EFF starts the game itself under Games.exe');
+
+  eff.calls.length = calls.length = 0;
+  await loaders.setEnabled('endfield', 'eff', false);
+  started = null;
+  assert.equal((await launch('DIRECT')).success, true);
+  assert.deepEqual(calls, ['game']);
+  assert.equal(started[0], official.launcher, 'with no loader to start it, the official launcher opens instead of the game');
+
+  official.parent = '';
+  started = null;
+  await launch('DIRECT');
+  assert.equal(started[0], gamePath, 'the Steam build still starts directly');
 });

@@ -347,7 +347,9 @@ function createEffService({
     packages.commit(info);
     return status();
   });
-  async function prepareLaunch() {
+  // launchParent: the official launcher's Games.exe. The loader then starts the game under it, which the
+  // GRYPHLINK build requires when no other loader starts it.
+  async function prepareLaunch({ launchParent } = {}) {
     return locked(async () => {
       const result = await syncStorage();
       const { root } = gameRoot(), local = inspect(root);
@@ -357,9 +359,9 @@ function createEffService({
       await assertStopped();
       const request = crypto.randomUUID();
       fs.writeFileSync(at(".launch-request"), request);
-      try { await startLoader({ executable: at(LOADER), gamePath: gameRoot().gamePath, dll: at("eff.dll"), request, storageRoot }); }
+      try { await startLoader({ executable: at(LOADER), gamePath: gameRoot().gamePath, dll: at("eff.dll"), request, storageRoot, launchParent }); }
       catch (error) { cancelLaunch(); throw error; }
-      return { ...result, watching: true };
+      return { ...result, watching: true, gameStarted: !!launchParent };
     });
   }
   function modsDir() { return at("Mods"); }
