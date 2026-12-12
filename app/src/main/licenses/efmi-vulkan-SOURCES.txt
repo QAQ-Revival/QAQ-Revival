@@ -11,4 +11,5 @@ Its license, notices and source archive are in local-components/xxmi-runtime-vul
 
 EF-Vulkan-Libs, native NVIDIA Vulkan preview (MIT)
 https://github.com/QAQ-Revival/EF-Vulkan-Libs
-The runtime license and notices for Vulkan-Headers and MinHook are in local-components/ef-vulkan-libs.
+The runtime license and notices for Vulkan-Headers, MinHook, glslang, SPIRV-Reflect,
+SPIRV-Tools and SPIRV-Headers are in local-components/ef-vulkan-libs.

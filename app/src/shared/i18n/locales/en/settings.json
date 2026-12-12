@@ -239,7 +239,7 @@
     "nativeHint": "Use the game's Vulkan device directly on NVIDIA GPUs",
     "nativeTag": "Vulkan preview",
     "nativeRow": "Native NVIDIA build",
-    "nativeDescription": "Supports static mesh replacement and draw skipping. Use Vulkan over DX12 for merged skeletons, ShapeKeys, textures and scripted menus.",
+    "nativeDescription": "Uses Vulkan directly for meshes, skeletons, ShapeKeys and textures. Switch back to Vulkan over DX12 if a Mod renders incorrectly.",
     "olderNative": "Older native runtime",
     "nativeUpdated": "Updated the native Vulkan runtime. Restart the game to apply.",
     "nativeDownloaded": "Downloaded the native Vulkan runtime. The active backend is unchanged.",

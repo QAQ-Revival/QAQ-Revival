@@ -583,7 +583,7 @@
     "nativeHint": "在 NVIDIA 显卡上直接使用游戏的 Vulkan 设备",
     "nativeTag": "Vulkan 实验版",
     "nativeRow": "NVIDIA 原生版",
-    "nativeDescription": "仅支持静态网格替换和跳过绘制。合并骨架、ShapeKey、贴图和脚本菜单请用 Vulkan over DX12",
+    "nativeDescription": "直接用 Vulkan 处理模型、骨架、形态键和贴图。Mod 显示异常时可切回 Vulkan over DX12",
     "olderNative": "旧版原生运行库",
     "nativeUpdated": "已更新 Vulkan 原生版，重启游戏生效",
     "nativeDownloaded": "已下载 Vulkan 原生版，当前后端保持不变",
