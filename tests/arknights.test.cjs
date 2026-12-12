@@ -60,6 +60,40 @@ test('unchanged deployments survive a manager restart without copying or replaci
   assert.deepEqual(copied, [source]);
 });
 
+test('a verified launch can skip staged files, but a rebuild repairs missing copies by directory', t => {
+  const f = fixture(t);
+  const { modId } = require('../app/src/main/games/arknights/reload.cjs');
+  const nested = path.join(f.mod, 'nested');
+  fs.mkdirSync(nested);
+  for (const name of ['a.png', 'b.png', 'c.png']) fs.writeFileSync(path.join(nested, name), name);
+  deploy(f);
+  const original = fingerprint(f.destination);
+  const staged = path.join(f.destination, modId(f.mod), 'nested');
+  const missing = path.join(staged, 'c.png');
+  fs.unlinkSync(missing);
+  const readdir = fs.readdirSync, exists = fs.existsSync;
+  let listings = 0;
+  t.mock.method(fs, 'readdirSync', (dir, ...args) => {
+    if (dir === staged) listings++;
+    return readdir(dir, ...args);
+  });
+  t.mock.method(fs, 'existsSync', file => {
+    assert.notEqual(path.dirname(file), staged, 'Deployment checked a file individually');
+    return exists(file);
+  });
+  const canReuseBuild = value => value === original;
+  deploy({ ...f, canReuseBuild, copy: () => assert.fail('A cached launch copied resources') });
+  assert.equal(listings, 0);
+  assert.equal(exists(missing), false);
+  deploy(f);
+  assert.equal(listings, 1);
+  assert.equal(fs.readFileSync(missing, 'utf8'), 'c.png');
+  fs.writeFileSync(path.join(nested, 'a.png'), 'edited');
+  deploy({ ...f, canReuseBuild });
+  assert.notEqual(fingerprint(f.destination), original);
+  assert.equal(fs.readFileSync(path.join(staged, 'a.png'), 'utf8'), 'edited');
+});
+
 // What the file system records about a file. The tools remember a file's content by it, so a
 // deployment that touches a file it could have left alone makes them read the file again.
 const identity = file => { const stat = fs.statSync(file, { bigint: true }); return [stat.ino, stat.nlink, stat.mtimeNs, stat.ctimeNs].join(':'); };

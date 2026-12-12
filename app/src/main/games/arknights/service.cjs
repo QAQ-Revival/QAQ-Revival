@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
+const { Worker } = require("node:worker_threads");
 const electron = require("electron");
 const i18n = require("../../../shared/i18n/core.cjs");
 const files = require("./files.cjs");
@@ -64,12 +65,14 @@ function enabledEntries(extra = null) {
   validateLibrary(p.library);
   if (!fs.existsSync(p.library)) return [];
   const entries = [];
-  for (const character of directories.listCharacterDirectories(p.library, GAME)) {
+  const listings = new Map(), checkedRoots = new Set();
+  for (const character of directories.listCharacterDirectories(p.library, GAME, listings)) {
     if (hidden.isCharacterHidden(character.displayName, GAME)) continue;
-    files.assertNoLinks(character.characterRootPath);
-    for (const mod of fs.readdirSync(character.characterRootPath, { withFileTypes: true })) {
+    files.assertNoLinks(character.characterRootPath, checkedRoots);
+    const ids = characterIds(character.displayName);
+    for (const mod of listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true })) {
       if (!mod.isDirectory() || files.DISABLED.test(mod.name) || mod.name.startsWith(".")) continue;
-      entries.push({ path: path.join(character.characterRootPath, mod.name), name: `${character.displayName}/${mod.name}`, characterIds: characterIds(character.displayName) });
+      entries.push({ path: path.join(character.characterRootPath, mod.name), name: `${character.displayName}/${mod.name}`, characterIds: ids });
     }
   }
   if (extra && !entries.some(entry => entry.path === extra.path)) entries.push(extra);
@@ -132,10 +135,10 @@ function buildGeneration() {
   return bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
 }
 // Mods the last build left out because the current game has no unambiguous place for them.
-function skippedNotice(skipped, key = "arknights.skippedMods") {
+function skippedNotice(skipped, key = "arknights.skippedMods", entries) {
   if (!Array.isArray(skipped) || !skipped.length) return "";
   let names = new Map();
-  try { names = new Map(enabledEntries().map(entry => [modId(entry.path), entry.name])); } catch { /* Fall back to the Mod identities. */ }
+  try { names = new Map((entries || enabledEntries()).map(entry => [modId(entry.path), entry.name])); } catch { /* Fall back to the Mod identities. */ }
   const labels = skipped.map(item => names.get(item.mod) || item.mod);
   const shown = labels.slice(0, 3).join(i18n.t("common.listSeparator")) + (labels.length > 3 ? "…" : "");
   return i18n.t(key, { count: labels.length, names: shown });
@@ -216,17 +219,37 @@ function writeJson(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data));
   fs.renameSync(file + ".new", file);
 }
+async function syncForLaunch(p, entries, current, cached) {
+  lastSignature = "";
+  try {
+    const workerData = { ...p, entries, approvedConflictIds: conflictApprovals().ids, current, cached };
+    const { fingerprint, summary } = await new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, "deployment-worker.cjs"), { workerData });
+      worker.once("message", resolve);
+      worker.once("error", reject);
+      worker.once("exit", code => { if (code) reject(Error(i18n.t("arknights.errors.workerExited", { code }))); });
+    });
+    const latest = paths();
+    if (pendingSync || latest.library !== p.library || latest.root !== p.root || latest.gamePath !== p.gamePath) throw Error(i18n.t("arknights.errors.changed"));
+    lastSync = { success: true, ...summary };
+    return fingerprint;
+  } catch (error) {
+    lastSync = { success: false, error: error.message };
+    throw error;
+  }
+}
 // The work of a launch follows what changed since the last one. Nothing changed: no file is read.
 // A Mod changed: its resources are copied, its bundles built and verified, and nothing else is
 // read, written or linked. Bundles are built in the directory that holds them for that reason;
 // a directory being built in has no manifest and its state says so, until the build is verified.
-async function prepareLoader() {
+function prepareLoader() { return prepare(); }
+async function prepare(launchCached) {
   const p = paths();
   if (!p.gamePath || !/^Arknights\.exe$/i.test(path.basename(p.gamePath)) || !fs.existsSync(p.gamePath)) throw Error(i18n.t("arknights.errors.gameMissing"));
   if ((await sourceComponent.runNative(["--status"])).running) throw Error(i18n.t("arknights.errors.gameRunning"));
-  sync();
-  const fingerprint = generatedFingerprint(p.destination);
-  const current = { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint, gameVersion: gameVersion(p.gamePath) };
+  initialize();
+  const entries = enabledEntries();
+  const current = { generation: buildGeneration(), gamePath: p.gamePath, gameVersion: gameVersion(p.gamePath) };
   const previous = path.join(p.root, "PC-Bundles.previous");
   files.assertOutsideGame(p.bundleRoot, p.gamePath);
   files.assertOutsideGame(previous, p.gamePath);
@@ -234,7 +257,7 @@ async function prepareLoader() {
   const stateFile = path.join(p.bundleRoot, BUILD_STATE);
   const manifest = path.join(p.bundleRoot, "manifest.tsv");
   const prepared = (state, extra) => {
-    const notice = skippedNotice(state.skippedMods);
+    const notice = skippedNotice(state.skippedMods, "arknights.skippedMods", entries);
     return { success: true, path: sourceComponent.resolveFile("loader/ArkLoader.exe"), manifest, bundleCount: state.bundleCount, resourceCount: state.resourceCount, skippedMods: state.skippedMods || [], ...(notice ? { notice } : {}), experimental: true, ...extra };
   };
   let cached = null;
@@ -242,13 +265,24 @@ async function prepareLoader() {
     files.assertNoLinks(stateFile);
     cached = JSON.parse(fs.readFileSync(stateFile, "utf8"));
   } catch { /* Nothing built yet. */ }
+  current.resourceFingerprint = await syncForLaunch(p, entries, current, cached);
   const { reusable, unchanged } = bundleCache.evaluate(cached, current);
   if (unchanged) {
+    // --launch verifies the same manifest as --check. New loaders distinguish
+    // a failed validation (safe to rebuild) from an error after launch began.
+    const combined = launchCached && sourceComponent.packageInfo().manifest.capabilities?.includes("manifest-error-v1");
+    let result;
     try {
-      await checkBundles(manifest);
+      result = await (combined ? launchCached(manifest) : checkBundles(manifest));
+    } catch (error) {
+      if (combined && error.code !== "INVALID_MANIFEST") throw error;
+      // The worker now needs Resources, including any missing deployed copies.
+      current.resourceFingerprint = await syncForLaunch(p, entries, current, null);
+    }
+    if (result) {
       bundleCache.discard([previous, ...bundleCache.leftoverBuilds(p.root)]);
-      return prepared(cached, { cached: true });
-    } catch { /* A game file or a bundle changed. The build below replaces what did. */ }
+      return prepared(cached, { cached: true, ...(combined ? { launched: result } : {}) });
+    }
   }
   if (!sourceComponent.packageInfo().manifest.capabilities?.includes("in-place-bundle-build-v1")) throw Error(i18n.t("arknights.errors.componentInvalid"));
   // Bundles of another generation are of no use to this one.
@@ -258,8 +292,8 @@ async function prepareLoader() {
   writeJson(stateFile, bundleCache.started(current));
   const reloads = path.join(p.bundleRoot, "reloads");
   const leftovers = bundleCache.leftoverBuilds(p.root);
-  const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
-  if (generatedFingerprint(p.destination) !== fingerprint) throw Error(i18n.t("arknights.errors.changed"));
+  const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] });
+  if (pendingSync || generatedFingerprint(p.destination) !== current.resourceFingerprint) throw Error(i18n.t("arknights.errors.changed"));
   const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
   writeJson(path.join(p.bundleRoot, "bundle-index.json"), { schemaVersion: 1, bundles: built.bundles, skippedMods });
   fs.rmSync(path.join(p.bundleRoot, "bundle-index.partial.jsonl"), { force: true });
@@ -275,8 +309,9 @@ async function launch() {
   if (processing) throw Error(i18n.t("arknights.errors.busy"));
   processing = true;
   try {
-    const prepared = await prepareLoader();
-    const result = await sourceComponent.runNative(["--launch", "--manifest", prepared.manifest, ...windowService.launchArguments(), ...mouseService.launchArguments()]);
+    const start = manifest => sourceComponent.runNative(["--launch", "--manifest", manifest, ...windowService.launchArguments(), ...mouseService.launchArguments()]);
+    const prepared = await prepare(start);
+    const result = prepared.launched || await start(prepared.manifest);
     return prepared.notice && result?.success ? { ...result, notice: prepared.notice } : result;
   } finally { finishProcessing(); }
 }

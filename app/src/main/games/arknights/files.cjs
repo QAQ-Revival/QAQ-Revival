@@ -15,10 +15,12 @@ function inside(file, root) {
   const relative = path.relative(path.resolve(root), path.resolve(file));
   return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
 }
-function assertNoLinks(file) {
+function assertNoLinks(file, checked) {
   let current = path.resolve(file);
   for (;;) {
+    if (checked?.has(current)) break;
     if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error(i18n.t("arknights.errors.link"));
+    checked?.add(current);
     const parent = path.dirname(current);
     if (current === parent) break;
     current = parent;
@@ -28,8 +30,8 @@ function assertOutsideGame(file, gamePath) {
   assertNoLinks(file);
   if (gamePath && inside(file, path.dirname(gamePath))) throw Error(i18n.t("arknights.errors.gameWrite"));
 }
-function walk(root, { includeDisabled = false, maxBytes = 2 * 1024 * 1024 * 1024, maxFiles = 20000, includeStats = true, directoryEntries } = {}) {
-  assertNoLinks(root);
+function walk(root, { includeDisabled = false, maxBytes = 2 * 1024 * 1024 * 1024, maxFiles = 20000, includeStats = true, directoryEntries, checkedRoots } = {}) {
+  assertNoLinks(root, checkedRoots);
   const files = [];
   let bytes = 0;
   function visit(directory, depth) {
@@ -120,11 +122,11 @@ function readBindings(root, { directoryEntries } = {}) {
   visit(root);
   return { bindings, manifests };
 }
-function inspect(root) {
+function inspect(root, checkedRoots) {
   // One listing of each directory serves both passes: a library of thousands of Mods is
   // inspected on every launch, and a second look at every file doubled that time.
   const directoryEntries = new Map();
-  const files = walk(root, { directoryEntries });
+  const files = walk(root, { directoryEntries, checkedRoots });
   const { bindings, manifests } = readBindings(root, { directoryEntries });
   const bundles = files.filter(file => BUNDLES.has(file.ext));
   const resources = files.filter(file => RESOURCES.has(file.ext));
@@ -165,8 +167,8 @@ function fingerprint(root, options = {}) {
   }
   return digest.digest("hex");
 }
-function assertLoadable(root) {
-  const result = inspect(root);
+function assertLoadable(root, checkedRoots) {
+  const result = inspect(root, checkedRoots);
   if (result.bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
   if (!result.resources.length) throw Error(i18n.t("arknights.errors.noResources"));
   if (result.collisions.length) throw Error(i18n.t("arknights.errors.collision", { name: result.collisions[0].key }));

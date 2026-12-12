@@ -44,11 +44,12 @@ function mergeCharacterDirectoryStats(primaryStats, secondaryStats) {
   };
 }
 const CHARACTER_DIRECTORY_STATS_CACHE = new Map();
-function getCharacterDirectoryStats(characterRootPath) {
+function getCharacterDirectoryStats(characterRootPath, directoryEntries) {
   try {
     const entries = fs.readdirSync(characterRootPath, {
       withFileTypes: true
     });
+    directoryEntries?.set(characterRootPath, entries);
     const stat = fs.statSync(characterRootPath);
     const cacheKey = `${gamesSettings.getActiveGameScopeId()}|${characterRootPath}|${stat.mtimeMs}|${entries.length}|${gamesNevernessLoader.isNevernessDx12Mode() ? "dx12" : "std"}`;
     if (CHARACTER_DIRECTORY_STATS_CACHE.has(cacheKey)) return CHARACTER_DIRECTORY_STATS_CACHE.get(cacheKey);
@@ -95,7 +96,7 @@ function compareCharacterDirectoryEntries(left, right) {
   const rightKey = charactersCatalog.normalizeCharacterFolderKey(right.diskName);
   return rightKey.localeCompare(leftKey);
 }
-function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
+function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGameScopeId(), directoryEntries) {
   const characterBasePath = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId2);
   if (!characterBasePath || !fs.existsSync(characterBasePath)) return [];
   const entries = fs.readdirSync(characterBasePath, {
@@ -110,7 +111,8 @@ function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGam
     const disabledCharacterPath = nevernessDx12Paths ? modsNevernessPaks.getNevernessDx12DisabledCharacterPath(mappingEntry?.displayName || entry.name, nevernessDx12Paths, {
       gameId: gameId2
     }) : "";
-    const stats = disabledCharacterPath && fs.existsSync(disabledCharacterPath) ? mergeCharacterDirectoryStats(getCharacterDirectoryStats(characterRootPath), getCharacterDirectoryStats(disabledCharacterPath)) : getCharacterDirectoryStats(characterRootPath);
+    const primary = getCharacterDirectoryStats(characterRootPath, directoryEntries);
+    const stats = disabledCharacterPath && fs.existsSync(disabledCharacterPath) ? mergeCharacterDirectoryStats(primary, getCharacterDirectoryStats(disabledCharacterPath)) : primary;
     const characterEntry = {
       displayName: mappingEntry?.displayName || entry.name,
       diskName: entry.name,

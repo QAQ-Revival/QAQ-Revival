@@ -43,7 +43,11 @@ function runNative(args) {
     execFile(executable, args, { cwd: path.dirname(executable), windowsHide: true, timeout: ["--check", "--launch"].includes(args[0]) ? 10 * 60 * 1000 : 90000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
       try {
         const result = JSON.parse(stdout);
-        if (error || !result.success) throw Error(result.error || i18n.t("arknights.errors.workerFailed"));
+        if (error || !result.success) {
+          const failure = Error(result.error || i18n.t("arknights.errors.workerFailed"));
+          if (result.code === "INVALID_MANIFEST") failure.code = result.code;
+          throw failure;
+        }
         resolve(result);
       } catch (parseError) { reject(parseError); }
     });

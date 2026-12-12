@@ -22,8 +22,9 @@ function digest(file) {
 function inspectEntries(entries) {
   const keys = new Map();
   const conflicts = [];
+  const checkedRoots = new Set();
   const planned = entries.map(entry => {
-    const report = files.assertLoadable(entry.path);
+    const report = files.assertLoadable(entry.path, checkedRoots);
     for (const identity of report.identities) {
       const previous = keys.get(identity.key) || [];
       for (const other of previous) {
@@ -56,7 +57,26 @@ function prepareDeployment(entries, { approvedConflictIds = [] } = {}) {
   validatePlan(inspected, approvedConflictIds);
   return inspected;
 }
-function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, copy = fs.copyFileSync, rename = fs.renameSync }) {
+// A build needs the deployed copies. Check them by directory, once per listing,
+// instead of asking Windows about every file in the deployment separately.
+function present(root, entry) {
+  const directories = new Map();
+  for (const file of [...entry.resources, ...entry.manifests]) {
+    const parent = path.dirname(file.relative);
+    if (!directories.has(parent)) {
+      try {
+        const children = fs.readdirSync(path.join(root, parent), { withFileTypes: true });
+        directories.set(parent, new Set(children.filter(child => child.isFile()).map(child => child.name)));
+      } catch (error) {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+        throw error;
+      }
+    }
+    if (!directories.get(parent).has(path.basename(file.relative))) return false;
+  }
+  return true;
+}
+function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync }) {
   files.assertOutsideGame(destination, gamePath);
   files.assertOutsideGame(library, gamePath);
   if (files.inside(destination, library) || files.inside(library, destination)) throw Error(i18n.t("arknights.errors.overlap"));
@@ -65,43 +85,56 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   const approvedResourcePairs = inspected.conflicts.map(conflict => conflict.files.map(file => ({ file: path.join(modId(file.modPath), path.relative(file.modPath, file.path)).split(path.sep).join("/"), sha256: file.sha256 })));
   const parent = path.dirname(destination);
   const remove = dir => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  function owned(dir) {
-    files.assertNoLinks(dir);
-    try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), "utf8")).owner === OWNER; } catch { return false; }
+  function readOwned(dir) {
+    const marker = path.join(dir, MARKER);
+    files.assertNoLinks(marker);
+    try {
+      const data = JSON.parse(fs.readFileSync(marker, "utf8"));
+      if (data?.owner === OWNER) return data;
+    } catch { /* An unreadable marker cannot establish ownership. */ }
+    throw Error(i18n.t("arknights.errors.unowned"));
   }
   // Earlier versions replaced the whole deployment and kept the one before it.
   const previous = path.join(parent, "DISABLE_QAQR_previous");
-  if (!fs.existsSync(destination) && fs.existsSync(previous) && owned(previous)) files.renameDirectory(previous, destination);
-  if (fs.existsSync(destination) && !owned(destination)) throw Error(i18n.t("arknights.errors.unowned"));
+  let old = fs.existsSync(destination) ? readOwned(destination) : null;
   if (fs.existsSync(previous)) {
-    if (!owned(previous)) throw Error(i18n.t("arknights.errors.unowned"));
-    remove(previous);
+    const backup = readOwned(previous);
+    if (old) remove(previous);
+    else { files.renameDirectory(previous, destination); old = backup; }
   }
-  const old = fs.existsSync(destination) ? JSON.parse(fs.readFileSync(path.join(destination, MARKER), "utf8")) : {};
+  old ||= {};
   const oldSources = old.sources || {};
   const sources = {};
   const mods = new Map();
   let count = 0;
   for (const entry of planned) {
-    const own = {};
-    for (const file of [...entry.resources, ...entry.manifests]) own[path.join(modId(entry.path), file.relative)] = [file.path, file.size, file.mtimeMs, file.ctimeMs];
+    const id = modId(entry.path), own = {};
+    for (const file of [...entry.resources, ...entry.manifests]) own[path.join(id, file.relative)] = [file.path, file.size, file.mtimeMs, file.ctimeMs];
     Object.assign(sources, own);
-    mods.set(modId(entry.path), { entry, own });
+    mods.set(id, { entry, own });
     count += entry.resources.length;
   }
   const modOrder = [...mods.keys()];
-  const present = own => Object.keys(own).every(relative => fs.existsSync(path.join(destination, relative)));
-  if (!force && !changedModPath && JSON.stringify([sources, modOrder, approvedResourcePairs]) === JSON.stringify([oldSources, old.modOrder, old.approvedResourcePairs]) && present(sources)) return old;
+  const unchanged = !force && !changedModPath && JSON.stringify([sources, modOrder, approvedResourcePairs]) === JSON.stringify([oldSources, old.modOrder, old.approvedResourcePairs]);
+  // The game uses PC-Bundles alone. Only a worker that will consume Resources
+  // needs missing deployed files repaired, including after a failed validation.
+  if (unchanged && canReuseBuild?.(markerFingerprint(old))) return old;
   // Each Mod has a folder of its own, and only the folders of Mods that changed are replaced.
   // What stays is not touched at all, not even linked: the tools know a file's content by what
   // the file system records about it, and would read every file of the library again.
   const folder = relative => relative.split(path.sep)[0];
   const oldMods = new Map();
-  for (const [relative, signature] of Object.entries(oldSources)) {
-    if (!oldMods.has(folder(relative))) oldMods.set(folder(relative), {});
-    oldMods.get(folder(relative))[relative] = signature;
+  if (!unchanged) for (const [relative, signature] of Object.entries(oldSources)) {
+    const id = folder(relative);
+    if (!oldMods.has(id)) oldMods.set(id, {});
+    oldMods.get(id)[relative] = signature;
   }
-  const replaced = [...mods].filter(([id, { entry, own }]) => force || entry.path === changedModPath || JSON.stringify(own) !== JSON.stringify(oldMods.get(id)) || !present(own));
+  const replaced = [...mods].filter(([id, { entry, own }]) => {
+    if (force || entry.path === changedModPath) return true;
+    if (!unchanged && JSON.stringify(own) !== JSON.stringify(oldMods.get(id))) return true;
+    return !present(path.join(destination, id), entry);
+  });
+  if (unchanged && !replaced.length) return old;
   const write = (directory, data) => {
     fs.writeFileSync(path.join(directory, MARKER + ".new"), JSON.stringify(data));
     fs.renameSync(path.join(directory, MARKER + ".new"), path.join(directory, MARKER));
@@ -141,7 +174,10 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
 function fingerprint(destination) {
   let marker = {};
   try { marker = JSON.parse(fs.readFileSync(path.join(destination, MARKER), "utf8")); } catch { /* Nothing is deployed. */ }
+  return markerFingerprint(marker);
+}
+function markerFingerprint(marker) {
   return crypto.createHash("sha256").update(JSON.stringify([marker.sources, marker.modOrder, marker.approvedResourcePairs])).digest("hex");
 }
 
-module.exports = { planDeployment, prepareDeployment, findConflicts, deploy, fingerprint, MARKER };
+module.exports = { planDeployment, prepareDeployment, findConflicts, deploy, fingerprint, markerFingerprint, MARKER };

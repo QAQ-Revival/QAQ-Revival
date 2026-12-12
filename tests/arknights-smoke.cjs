@@ -166,6 +166,34 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert.equal(cached.cached, true, 'Unchanged launch preparation must reuse its build');
   assert.equal(fs.readFileSync(windowGamePath, 'utf8'), 'Synthetic window setting fixture, never executed');
   passed('Launch preparation invokes the real worker and native verifier, reuses an unchanged build, and never starts the synthetic game');
+  // Only the start operation is simulated. The rebuild and the checks run on
+  // the isolated game fixture, including recovery from a rejected manifest.
+  const loaderService = runtimeRequire('./out/main/games/arknights/service.cjs');
+  const component = runtimeRequire('./out/main/games/arknights/component.cjs');
+  const runNative = component.runNative;
+  const calls = [];
+  let failure = null;
+  component.runNative = async args => {
+    calls.push(args[0]);
+    if (args[0] !== '--launch') return runNative(args);
+    if (failure) {
+      const error = failure;
+      failure = null;
+      throw error;
+    }
+    return { success: true, pid: 123 };
+  };
+  try {
+    assert.equal((await loaderService.launch()).pid, 123);
+    assert.deepEqual(calls.splice(0), ['--status', '--launch']);
+    failure = Error('launch already attempted');
+    await assert.rejects(loaderService.launch(), /launch already attempted/);
+    assert.deepEqual(calls.splice(0), ['--status', '--launch']);
+    failure = Object.assign(Error('stale manifest'), { code: 'INVALID_MANIFEST' });
+    assert.equal((await loaderService.launch()).pid, 123);
+    assert.deepEqual(calls.splice(0), ['--status', '--launch', '--check', '--launch']);
+  } finally { component.runNative = runNative; }
+  passed('A cached launch verifies once and retries only a pre-launch manifest rejection');
   await click('.topbar-game-settings');
   await waitFor(`!!document.querySelector('[data-section="arknights-input"]')`, 'Arknights settings pages');
   await click('[data-section="arknights-input"]');
