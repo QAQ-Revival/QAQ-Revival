@@ -7,10 +7,10 @@ const { localClient, checkClient } = require("./update-versions.cjs");
 const INTERVAL = 60 * 60 * 1000;
 const REGIONS = new Set(["auto", "cn", "global", "bilibili"]);
 
-function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fetch: fetchImpl = globalThis.fetch, now = Date.now, onChange = () => {} }) {
+function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, extraSources = () => ({}), fetch: fetchImpl = globalThis.fetch, now = Date.now, onChange = () => {} }) {
   const file = path.join(userData, "game-updates.json");
   let saved = { games: {} }, storageError = false;
-  const running = new Map(), revisions = new Map();
+  const running = new Map();
   try {
     const data = readJsonFileSync(file);
     if (!data?.games || typeof data.games !== "object" || Array.isArray(data.games)) throw Error("Invalid game update preferences");
@@ -22,7 +22,8 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fet
     const record = Object.hasOwn(saved.games, gameId) ? saved.games[gameId] : {};
     const region = REGIONS.has(record.region) ? record.region : "auto";
     const local = localClient(game, region);
-    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([game.gamePath, game.modLoaderPath, game.officialLauncherPath, region, local, revisions.get(gameId) || 0])).digest("hex");
+    // Keep the old zero in the fingerprint for existing profiles. Toggling the timer does not change the installation.
+    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([game.gamePath, game.modLoaderPath, game.officialLauncherPath, region, local, 0])).digest("hex");
     return { game, record, region, local, fingerprint };
   }
   function state(gameId) {
@@ -31,7 +32,8 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fet
     return { success: true, gameId, enabled: record.enabled !== false, region, checking: running.has(gameId), storageError,
       lastCheckedAt: valid ? record.lastCheckedAt || 0 : 0,
       client: valid && record.client ? record.client : { ...local, state: local.state === "unknown" ? "unchecked" : local.state, latest: "", updateAvailable: false },
-      components: valid ? record.components || [] : [], miError: valid ? record.miError || "" : "" };
+      components: valid ? record.components || [] : [], miError: valid ? record.miError || "" : "",
+      failedSources: valid ? record.failedSources || [] : [] };
   }
   function persist(gameId, record) {
     if (storageError) throw Error("Game update settings could not be read");
@@ -42,8 +44,8 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fet
   function configure({ gameId, enabled, region }) {
     const { record } = context(gameId);
     if (typeof enabled !== "boolean" || !REGIONS.has(region)) throw Error("Invalid game update preferences");
-    revisions.set(gameId, (revisions.get(gameId) || 0) + 1);
-    persist(gameId, { ...record, enabled, region, fingerprint: "", lastAttemptAt: 0 });
+    const changed = region !== (record.region || "auto");
+    persist(gameId, { ...record, enabled, region, ...(changed && { fingerprint: "", lastAttemptAt: 0 }) });
     onChange(state(gameId));
     return state(gameId);
   }
@@ -52,14 +54,17 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fet
   async function refreshMi(gameId) {
     if (!getGame(gameId)) return;
     const { record, fingerprint } = context(gameId);
+    const snapshots = {};
     if (!storageError && record.fingerprint === fingerprint && supportsMi(gameId)) {
       const mi = await Promise.resolve().then(() => readMi(gameId)).catch(() => null);
       const latest = context(gameId);
       if (mi && mi.success !== false && !mi.busy && Array.isArray(mi.components) && latest.record.fingerprint === fingerprint && latest.fingerprint === fingerprint) {
-        try { persist(gameId, { ...latest.record, components: mi.components }); } catch { /* the next check writes it */ }
+        const components = mergeInstalled(latest.record.components, mi.components);
+        snapshots.mi = { ...mi, components };
+        try { persist(gameId, { ...latest.record, components }); } catch { /* the next check writes it */ }
       }
     }
-    onChange(state(gameId));
+    onChange({ ...state(gameId), snapshots });
   }
   async function check({ gameId, manual = false }) {
     if (running.has(gameId)) {
@@ -73,25 +78,64 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, fet
     if (storageError || (!manual && record.enabled === false)) return state(gameId);
     const age = now() - (record.lastAttemptAt || 0);
     if (!manual && record.fingerprint === fingerprint && age >= 0 && age < INTERVAL) return state(gameId);
+    // Each service keeps its own verified release catalog. Publish their live views with
+    // the completed check, without writing paths or machine diagnostics into the preferences.
+    const snapshots = {};
     const task = Promise.resolve().then(async () => {
-      const [client, mi] = await Promise.allSettled([
+      const sources = Object.entries(extraSources(gameId));
+      const [client, mi, ...others] = await Promise.allSettled([
         checkClient(game, local, fetchImpl),
-        supportsMi(gameId) && game.modLoaderPath ? checkMi(gameId) : Promise.resolve(null),
+        supportsMi(gameId) ? Promise.resolve().then(() => checkMi(gameId, manual)) : null,
+        ...sources.map(([, source]) => Promise.resolve().then(() => source.checkUpdates({ force: manual }))),
       ]);
-      if (context(gameId).fingerprint !== fingerprint) return;
+      const latest = context(gameId);
+      if (latest.fingerprint !== fingerprint) return;
       const miState = mi.status === "fulfilled" ? mi.value : null;
-      persist(gameId, { ...record, fingerprint, lastAttemptAt: now(), lastCheckedAt: now(),
+      const failedSources = [];
+      others.forEach((result, index) => {
+        const [key] = sources[index];
+        if (result.status === "fulfilled" && result.value?.success) snapshots[key] = result.value;
+        else failedSources.push(key);
+      });
+      if (miState?.success && !miState.busy) snapshots.mi = miState;
+      const previous = latest.record.fingerprint === fingerprint ? latest.record.components : [];
+      persist(gameId, { ...latest.record, fingerprint, lastAttemptAt: now(), lastCheckedAt: now(),
         client: client.status === "fulfilled" ? client.value : { ...local, state: "error", error: "connection", updateAvailable: false },
-        components: miState?.components || [],
-        miError: mi.status === "rejected" || miState?.success === false || miState?.busy ? "checkFailed" : "" });
+        components: snapshots.mi?.components || previous || [], failedSources,
+        miError: mi.status === "rejected" || miState?.success === false || miState?.busy || miState?.workerError ? "checkFailed" : "" });
     });
     running.set(gameId, task);
     onChange(state(gameId));
     try { await task; }
-    finally { running.delete(gameId); onChange(state(gameId)); }
+    finally { running.delete(gameId); onChange({ ...state(gameId), snapshots }); }
     return state(gameId);
   }
   return { state, check, configure, refreshMi };
+}
+
+// A disk read can be partial, or finish with empty upstream fields after a check.
+// Keep the checked rows and only replace the installed side on the rows that were read.
+function mergeInstalled(previous = [], local) {
+  const { compareVersions } = require("./update-versions.cjs");
+  const rows = new Map(previous.map(item => [item.id, item]));
+  for (const item of local) {
+    const checked = rows.get(item.id);
+    if (checked?.latest) {
+      rows.set(item.id, { ...checked, ...item, latest: checked.latest, ...(checked.error && { error: checked.error }),
+        updateAvailable: checked.installed === item.installed ? checked.updateAvailable
+          : !!item.installed && compareVersions(checked.latest, item.installed) > 0 });
+    } else rows.set(item.id, item);
+  }
+  return [...rows.values()];
+}
+
+function extraSources(gameId) {
+  if (gameId === "endfield") {
+    const { efmiVulkanService, effService, hdrService } = require("./endfield/service.cjs");
+    return { vulkan: efmiVulkanService, eff: effService, hdr: hdrService };
+  }
+  if (gameId === "wuthering-waves") return { dx12: require("./wuwa/service.cjs").wuwaDx12Service };
+  return {};
 }
 
 let service;
@@ -99,7 +143,8 @@ function registerIpc() {
   const electron = require("electron"), settings = require("./settings.cjs"), xxmi = require("../install/xxmi.cjs");
   const { IMPORTERS } = require("../runtime/data-paths.cjs");
   service = createGameUpdates({ userData: electron.app.getPath("userData"), getGame: id => settings.getGameById(id),
-    checkMi: id => xxmi.status(id, "check"), readMi: id => xxmi.status(id), supportsMi: id => Object.hasOwn(IMPORTERS, id),
+    checkMi: (id, manual) => xxmi.status(id, "check", { force: manual }), readMi: id => xxmi.status(id),
+    supportsMi: id => Object.hasOwn(IMPORTERS, id), extraSources,
     onChange: value => {
       for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("game-updates:changed", value);
     } });
@@ -115,4 +160,4 @@ function checkedComponents(gameId) {
   try { return service?.state(gameId).components || []; }
   catch { return []; }
 }
-module.exports = { createGameUpdates, registerIpc, checkedComponents, refreshMi: async gameId => service?.refreshMi(gameId) };
+module.exports = { createGameUpdates, registerIpc, checkedComponents, mergeInstalled, refreshMi: async gameId => service?.refreshMi(gameId) };

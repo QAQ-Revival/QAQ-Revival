@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
 import {
@@ -17,7 +18,8 @@ import {
   forkRelease,
   ForkUpdateButton,
   forkUpdateNotice,
-  check,
+  UpdateCheckButton,
+  lastChecked,
 } from "./SettingsControls.jsx";
 const UPSTREAM = "https://github.com/ssice-a/EFF";
 const QAQR_FORK = "https://github.com/QAQ-Revival/EFF";
@@ -25,52 +27,9 @@ const MOD_MANAGER = "https://github.com/ssice-a/EFF-Mod-Manager";
 // The EFF module of Endfield's settings. `overview` installs and switches it, `components` holds its versions;
 // its Mods are on the Mods page with the character they belong to.
 function EffSettings({ part = "overview" }) {
-  const [data, setData] = React.useState(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [notice, setNotice] = React.useState("");
+  const { data, error, run, busy, notice, updates: controller } = useUpdateSource("eff");
   const [uninstalling, setUninstalling] = React.useState(false);
-  const alive = React.useRef(true),
-    inFlight = React.useRef(false);
-  async function refresh() {
-    const result = check(await window.api.effStatus());
-    if (alive.current) setData(result);
-  }
-  // Every action ends on what the disk says, including one that failed part way.
-  async function run(action, done) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (action) {
-        const result = check(await action());
-        if (alive.current && done) setNotice(typeof done === "function" ? done(result) : done);
-      }
-    } catch (e) {
-      if (alive.current) setError(e.message);
-    } finally {
-      try {
-        await refresh();
-      } catch (e) {
-        if (alive.current) setError(e.message);
-      }
-      inFlight.current = false;
-      if (alive.current) setBusy(false);
-    }
-  }
-  React.useEffect(() => {
-    alive.current = true;
-    run();
-    const off = window.api.onXxmiChanged(() => {
-      if (!inFlight.current) refresh().catch(() => {});
-    });
-    return () => {
-      alive.current = false;
-      off();
-    };
-  }, []);
+  const loading = !data && !error;
   const open = (url) => window.api.openExternalUrl(url);
   const messages = (
     <React.Fragment>
@@ -117,13 +76,9 @@ function EffSettings({ part = "overview" }) {
       <React.Fragment>
         <PageHead
           title={t("settings.game.componentsTitle", { name: "EFF" })}
-          actions={
-            <Button disabled={busy || !data} onClick={() => run(() => window.api.effCheckUpdates())}>
-              {t("settings.eff.checkUpdates")}
-            </Button>
-          }
+          description={lastChecked(controller.state)}
+          actions={<UpdateCheckButton />}
         />
-        {data && (
           <Section id="eff-components" plain>
             <ComponentCard
               data-eff-component="runtime"
@@ -131,7 +86,7 @@ function EffSettings({ part = "overview" }) {
               tag={t("settings.eff.runtimeTag")}
               description={t("settings.eff.runtimeDescription")}
               badge={
-                <span className={`badge ${data.enabled ? "badge-success" : ""}`.trim()}>
+                data && <span className={`badge ${data.enabled ? "badge-success" : ""}`.trim()}>
                   {t(
                     !data.installed
                       ? "settings.mi.notInstalled"
@@ -159,10 +114,12 @@ function EffSettings({ part = "overview" }) {
                     />
                   )}
                   <VersionRow
+                    updateId="eff-official"
+                    loading={loading}
                     channel="official"
                     name={t("settings.mi.fork.kinds.official")}
                     inUse={channel === "official"}
-                    local={channel === "official" ? data.version : data.sources.official.version}
+                    local={channel === "official" ? data.version : data?.sources.official.version}
                     latest={updates?.available}
                     status={
                       updates?.error
@@ -176,20 +133,14 @@ function EffSettings({ part = "overview" }) {
                     actions={
                       <React.Fragment>
                         {useButton("official")}
-                        {(!updates?.available || updates.updateAvailable || updates.error) && (
+                        {updates?.updateAvailable && (
                           <Button
                             small={true}
                             data-action="update"
                             primary={!!updates?.updateAvailable}
                             disabled={busy}
                             aria-label={t("settings.eff.updateAria")}
-                            onClick={() =>
-                              run(async () => {
-                                const checked = check(await window.api.effCheckUpdates());
-                                if (checked.updates?.error) throw Error(checked.updates.error);
-                                return checked.updates?.updateAvailable ? window.api.effUpdate() : checked;
-                              })
-                            }
+                            onClick={() => run(() => window.api.effUpdate())}
                           >
                             {t("settings.mi.update")}
                           </Button>
@@ -197,13 +148,15 @@ function EffSettings({ part = "overview" }) {
                       </React.Fragment>
                     }
                   />
-                  {fork && (
+                  {(fork || loading || release.released) && (
                     <VersionRow
+                      updateId="eff-fork"
+                      loading={loading}
                       channel="fork"
                       name={t("settings.mi.fork.kinds.fork")}
                       inUse={channel === "fork"}
-                      local={fork.version || fork.build}
-                      build={fork.version ? fork.build : undefined}
+                      local={fork?.version || fork?.build}
+                      build={fork?.version ? fork.build : undefined}
                       latest={release.latest}
                       status={release.status}
                       actions={
@@ -228,8 +181,8 @@ function EffSettings({ part = "overview" }) {
                 </React.Fragment>
               }
             >
-              {!data.sources.official.externalData && <p className="settings-footnote">{t("settings.eff.externalRequired")}</p>}
-              {!fork && <p className="settings-warning-text">{t("settings.eff.forkMissing")}</p>}
+              {data && !data.sources.official.externalData && <p className="settings-footnote">{t("settings.eff.externalRequired")}</p>}
+              {data && !fork && <p className="settings-warning-text">{t("settings.eff.forkMissing")}</p>}
               {updates?.error && (
                 <p className="settings-error" role="status">
                   {updates.error}
@@ -238,7 +191,6 @@ function EffSettings({ part = "overview" }) {
             </ComponentCard>
             {messages}
           </Section>
-        )}
       </React.Fragment>
     );
   }

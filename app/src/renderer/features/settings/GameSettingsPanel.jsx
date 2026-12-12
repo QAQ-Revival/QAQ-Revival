@@ -26,7 +26,7 @@ import {
   Section,
 } from "./SettingsControls.jsx";
 
-function GameSettings({ gameId, page, active = true, updates, notify }) {
+function GameSettings({ gameId, initialGame, page, active = true, updates, notify }) {
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -91,18 +91,19 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
         <Button onClick={reload}>{t("common.actions.reload")}</Button>
       </div>
     );
-  if (!data)
+  // Version cards already know their rows and do not depend on the paths form.
+  if (!data && !["game-updates", "loader-components", "eff-components", "endfield-hdr"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
         {t("settings.game.loading")}
       </div>
     );
-  const game = data.game,
+  const game = data?.game || initialGame,
     isNte = game.id === "neverness-to-everness",
     primaryLoader = game.modLoaders?.find((loader) => loader.primary);
   const consistency =
-    data.xxmiImporterInfo?.supported && game.modFolderPath && game.modLoaderPath
+    data?.xxmiImporterInfo?.supported && game.modFolderPath && game.modLoaderPath
       ? evaluateXxmiImporterPathConsistency({
           modsPath: game.modFolderPath,
           importerPath: data.xxmiImporterInfo.importerPath,
@@ -121,7 +122,7 @@ function GameSettings({ gameId, page, active = true, updates, notify }) {
     </Row>
   );
   const pageOf = (id, render) =>
-    visited.current.has(id) && (
+    visited.current.has(id) && (data || id === page) && (
       <Page key={id} id={id} active={page === id}>
         {render()}
       </Page>

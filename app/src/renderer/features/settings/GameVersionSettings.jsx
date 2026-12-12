@@ -11,6 +11,8 @@ import {
   Section,
   Switch,
   VersionRow,
+  UpdateCheckButton,
+  lastChecked,
   check as checkResult,
 } from "./SettingsControls.jsx";
 
@@ -28,9 +30,8 @@ export function GameVersionSettings({
   notify,
   onPathsChanged,
 }) {
-  const { state, error, check, configure } = updates;
+  const { state, error, configure } = updates;
   const [opening, setOpening] = React.useState(false);
-  const [checkedTick, setCheckedTick] = React.useState(0);
   const loader = part === "loader";
   const hasXxmi = usesXxmi(gameId) && loader;
   const client = state?.client;
@@ -47,10 +48,6 @@ export function GameVersionSettings({
       setOpening(false);
     }
   }
-  async function checkAll() {
-    await check(true);
-    setCheckedTick((value) => value + 1);
-  }
   return (
     <React.Fragment>
       <PageHead
@@ -59,24 +56,8 @@ export function GameVersionSettings({
             ? t("settings.game.componentsTitle", { name: gameName })
             : t("settings.game.gameUpdate")
         }
-        description={
-          state?.lastCheckedAt > 0
-            ? t("games.updates.lastChecked", {
-                time: new Date(state.lastCheckedAt).toLocaleString(),
-              })
-            : t("games.updates.states.unchecked")
-        }
-        actions={
-          <Button
-            data-action="check-updates"
-            disabled={!state || state.checking}
-            onClick={checkAll}
-          >
-            {t(
-              state?.checking ? "games.updates.checking" : "settings.mi.check",
-            )}
-          </Button>
-        }
+        description={lastChecked(state)}
+        actions={<UpdateCheckButton />}
       />
       {!loader && <Section id="game-updates" title={t("settings.game.gameSection")} plain>
         {(error || state?.storageError) && (
@@ -90,13 +71,15 @@ export function GameVersionSettings({
           tag={t("games.updates.client")}
           rows={
             <VersionRow
+              updateId="client"
+              loading={!state && !error}
               channel="client"
               name={
                 client?.region
                   ? t(`games.updates.regions.${client.region}`)
                   : t("settings.versions.official")
               }
-              local={client?.installed || t("games.updates.unknown")}
+              local={client && (client.installed || t("games.updates.unknown"))}
               latest={client?.latest}
               status={CLIENT_STATUS[clientState]}
               actions={
@@ -136,8 +119,6 @@ export function GameVersionSettings({
           gameId={gameId}
           notify={notify}
           onPathsChanged={onPathsChanged}
-          checkedTick={checkedTick}
-          checkedAt={state?.lastCheckedAt || 0}
           checkFailed={!!state?.miError}
         />
       )}

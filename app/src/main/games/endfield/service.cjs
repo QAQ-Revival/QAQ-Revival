@@ -33,8 +33,8 @@ function runPowerShell(script) {
 }
 function initialize() {
   const installRoot = electron.app.isPackaged ? path.dirname(process.execPath) : path.resolve(runtimePaths.mainDir, "../../..");
-  const notify = () => {
-    for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:changed", { gameId: "endfield" });
+  const notify = source => () => {
+    for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:changed", { gameId: "endfield", source });
     gamesSettings.notifyGamesChanged();
   };
   const resolveInstallation = () => {
@@ -50,7 +50,7 @@ function initialize() {
     resolveInstallation,
     preferences: createWindowsHdrPreferences(),
     assertStopped: paths => assertStopped({ launcher: paths.launcherRoot }),
-    notifyChanged: notify
+    notifyChanged: notify("hdr")
   });
   efmiVulkanService = createEfmiVulkanService({
     packages: createEfmiVulkanPackages({
@@ -64,7 +64,7 @@ function initialize() {
     readPresent: readPresentMethod,
     assertStopped,
     resolveInstallation,
-    notifyChanged: notify
+    notifyChanged: notify("vulkan")
   });
   const effRoot = getLoaderDataRoot(gamesDefinitions.getGameLoader("endfield", "eff").dataRoot);
   const legacyEffRoot = path.join(electron.app.getPath("userData"), "eff");
@@ -110,7 +110,7 @@ function initialize() {
     },
     trash: target => systemFiles.movePathToRecycleBin(target, "eff-mod"),
     extract: (archive, target) => archivesExtract.extractArchiveWithExternalTool(archive, target, { flatten: false }),
-    notifyChanged: notify
+    notifyChanged: notify("eff")
   });
   modLoaders.register("endfield", "eff", effService);
   effService.sync().catch(error => logger.warn("[EFF] Managed data migration pending:", error.message));
@@ -120,7 +120,6 @@ function registerIpc() {
     "endfield:hdr-status": () => hdrService.status(),
     "endfield:hdr-set-mode": mode => hdrService.setMode(mode),
     "endfield:hdr-install": () => hdrService.install(),
-    "endfield:hdr-check-updates": () => hdrService.checkUpdates(),
     "endfield:hdr-update-fork": () => hdrService.updateFork(),
     "efmi:vulkan-status": () => efmiVulkanService.status(),
     "efmi:vulkan-set-enabled": async ({ enabled, confirmed } = {}) => {
@@ -128,14 +127,12 @@ function registerIpc() {
       return result;
     },
     "efmi:vulkan-set-channel": target => efmiVulkanService.setChannel(target),
-    "efmi:vulkan-check-updates": () => efmiVulkanService.checkUpdates(),
     "efmi:vulkan-update": () => efmiVulkanService.update(),
     "efmi:vulkan-update-fork": () => efmiVulkanService.updateFork(),
     "eff:status": () => effService.status(),
     "eff:set-installed": installed => effService.setInstalled(installed === true),
     "eff:set-enabled": enabled => effService.setEnabled(enabled),
     "eff:set-channel": target => effService.setChannel(target),
-    "eff:check-updates": () => effService.checkUpdates(),
     "eff:update": () => effService.update(),
     "eff:update-fork": () => effService.updateFork()
   })) {

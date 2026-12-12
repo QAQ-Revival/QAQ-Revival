@@ -415,14 +415,9 @@ function createWuwaDx12Service({
       };
     });
   }
-  async function checkUpdates() {
-    return locked(async () => {
-      const [result] = await Promise.all([packages.checkUpdates(), forkPackage?.check()]);
-      return {
-        ...(await status()),
-        message: Object.keys(result.errors).length ? i18n.t("backend.wuwaDx12.componentChecksFailed") : i18n.t("backend.wuwaDx12.componentChecksComplete")
-      };
-    });
+  async function checkUpdates(options) {
+    await Promise.all([packages.checkUpdates(), forkPackage?.check(options)]);
+    return status();
   }
   // Takes the add-on the fork released last. One that is installed is replaced with it, so the game has
   // to be closed before anything is downloaded; an installed official add-on is left in place.

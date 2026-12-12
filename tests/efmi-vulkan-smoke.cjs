@@ -36,8 +36,9 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   // The backend is switched at the head of the XXMI-Libs card, which lists the runtime of the one in use.
   const card = `document.querySelector('#settings-mi-forks [data-component="runtime"]')`;
   const backend = value => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-backend-switch] [data-value="${value}"]')`;
-  const inUse = value => `${backend(value)}?.getAttribute('aria-pressed') === 'true' && !${backend(value)}.disabled && ${card}.dataset.backend === '${value}'`;
-  await waitFor(inUse('dx11'), 'the runtime card reads its backend');
+  const inUse = value => `${backend(value)}?.getAttribute('aria-pressed') === 'true' && ${card}.querySelector('[data-active-backend]')?.dataset.activeBackend === '${value}' && !${card}.querySelector('.backend-switch .spinner') && ${card}.dataset.backend === '${value}'`;
+  const apply = `${card}.querySelector('[data-action="apply-backend"]')`;
+  await waitFor(`${inUse('dx11')} && !!${card}.querySelector('[data-channel="official"].is-active')`, 'the runtime card reads its backend');
   assert.equal((await call('efmi:vulkan-status')).enabled, false);
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), official, 'opening settings never installs');
   assert.equal(await evaluate(`!!document.querySelector('[data-section="efmi-vulkan"]')`), false, 'Vulkan has no page of its own');
@@ -49,6 +50,11 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await captureUI('efmi-backend-dx11.png');
 
   await evaluate(`${backend('vulkan')}.click()`);
+  await waitFor(`${apply} && !${apply}.disabled`, 'Vulkan preview ready');
+  assert.equal(argument(), '-force-d3d11');
+  assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), official, 'preview leaves the active DLL alone');
+  await captureUI('efmi-vulkan-preview.png');
+  await evaluate(`${apply}.click()`);
   await waitFor(inUse('vulkan'), 'Vulkan turns on');
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(path.join(forkDir, 'd3d11.dll')));
   assert.equal(argument(), '');
@@ -75,6 +81,10 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   assert.equal(argument(), '');
 
   await evaluate(`${backend('dx11')}.click()`);
+  await waitFor(`${apply} && !${apply}.disabled && !!${card}.querySelector('[data-channel="official"] [data-action="update"]')`, 'inactive DX11 has its own available actions');
+  assert.equal(argument(), '');
+  assert.equal(await evaluate(`!!${card}.querySelector('.is-active, [data-action="use"]')`), false);
+  await evaluate(`${apply}.click()`);
   await waitFor(`${inUse('dx11')} && !!${card}.querySelector('[data-channel="official"]')`, 'Vulkan turns off');
   await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'DX11 启动'`, 'topbar launch label returns to DX11 启动');
   assert.equal(argument(), '-force-d3d11');
@@ -85,4 +95,17 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await evaluate(moveTo);
   await captureUI('efmi-backend-dx11-again.png');
   passed('Endfield switches between DX11 and Vulkan from the XXMI-Libs card and between both Vulkan builds, moving the Launcher argument with the DLL and leaving Mods and preferences alone');
+
+  const gameId = 'endfield';
+  await call('game-updates:configure', { gameId, enabled: true, region: 'auto' });
+  const checked = await call('game-updates:check', { gameId });
+  assert.ok(checked.lastCheckedAt);
+  await waitFor(`document.querySelector('[data-section="eff-components"] .settings-category-count')?.textContent === '1'`, 'automatic Endfield check includes EFF before the page is opened');
+  await evaluate(`document.querySelector('.topbar-update-button').click()`);
+  await waitFor(`!!document.querySelector('[data-update="eff-official"] [data-action="details"]')`, 'EFF update in the top bar');
+  await evaluate(`document.querySelector('[data-update="eff-official"] [data-action="details"]').click()`);
+  await waitFor(`document.querySelector('#settings-eff-components [data-channel="official"] .version-latest')?.textContent.includes('99.0.1')`, 'EFF immediately shows the previously checked version');
+  assert.equal((await call('game-updates:state', gameId)).lastCheckedAt, checked.lastCheckedAt);
+  await call('game-updates:configure', { gameId, enabled: false, region: 'auto' });
+  passed('Automatic Endfield check covers inactive EFF and opens its checked version from the top bar');
 };

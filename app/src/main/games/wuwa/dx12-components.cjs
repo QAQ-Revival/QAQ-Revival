@@ -301,7 +301,6 @@ function createWuwaDx12Packages({
     Object.keys(PACKAGES).forEach((kind, index) => {
       if (results[index].status === 'fulfilled') next.available[kind] = results[index].value;else {
         next.errors[kind] = results[index].reason?.message || i18n.t("backend.wuwaDx12Components.checkFailed");
-        delete next.available[kind];
       }
     });
     writeJsonFileSync(catalogFile, next);

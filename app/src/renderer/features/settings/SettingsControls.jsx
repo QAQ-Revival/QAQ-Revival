@@ -2,6 +2,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import ReactDOM from "react-dom";
 import { Icon } from "../../components/Icon.jsx";
+import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 
 function Button({
   children,
@@ -112,8 +113,25 @@ function ComponentCard({
   );
 }
 
-// `latest` is what the source offers; `status` says how the local copy compares to it.
+function UpdateCheckButton() {
+  const { state, busy, check } = useGameUpdates();
+  return (
+    <Button data-action="check-updates" disabled={!state || busy} onClick={() => check(true)}>
+      {t(state?.checking ? "games.updates.checking" : "settings.mi.check")}
+    </Button>
+  );
+}
+
+function lastChecked(state) {
+  return state?.lastCheckedAt
+    ? t("games.updates.lastChecked", { time: new Date(state.lastCheckedAt).toLocaleString() })
+    : t("games.updates.states.unchecked");
+}
+
+// Keep the row in place and animate only the fields still waiting for a value.
 function VersionRow({
+  updateId,
+  loading = false,
   channel,
   name,
   inUse = false,
@@ -123,17 +141,33 @@ function VersionRow({
   status,
   actions,
 }) {
+  const { state, target, setTarget } = useGameUpdates();
+  const checking = state?.checking && latest !== "—";
+  const row = React.useRef(null);
+  React.useEffect(() => {
+    if (!updateId || target?.id !== updateId) return;
+    const frame = requestAnimationFrame(() => {
+      row.current?.scrollIntoView({ block: "center" });
+      row.current?.focus({ preventScroll: true });
+      setTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [updateId, target, setTarget]);
   const marks = {
     current: ["check", t("settings.versions.current")],
     update: ["arrow-up", t("settings.versions.updateAvailable")],
     error: ["alert", t("settings.versions.checkFailed")],
   };
-  const mark = marks[status];
+  const mark = !loading && !checking && marks[status];
+  const pending = <span className="spinner" role="status" aria-label={t("settings.mi.loading")} />;
   return (
     <div
+      ref={row}
+      tabIndex={-1}
+      data-update-id={updateId}
       className={`version-row${inUse ? " is-active" : ""}`}
       data-channel={channel}
-      data-status={status}
+      data-status={loading ? undefined : status}
       role="row"
     >
       <div className="version-name" role="cell">
@@ -143,7 +177,7 @@ function VersionRow({
         )}
       </div>
       <div className="version-local" role="cell">
-        <span className="version-number">{local || "—"}</span>
+        {loading && !local ? pending : <span className="version-number">{local || "—"}</span>}
         {build && (
           <span className="version-build" title={t("settings.versions.build")}>
             {build}
@@ -151,11 +185,12 @@ function VersionRow({
         )}
       </div>
       <div className="version-latest" role="cell">
-        {(latest || status !== "error") && (
+        {(latest || (!loading && !checking && status !== "error")) && (
           <span className="version-number">
             {latest || t("settings.versions.unchecked")}
           </span>
         )}
+        {(checking || (loading && !latest)) && pending}
         {mark && (
           <span className="version-status">
             <Icon name={mark[0]} size={12} />
@@ -164,17 +199,21 @@ function VersionRow({
         )}
       </div>
       <div className="version-actions" role="cell">
-        {actions}
+        {!loading && actions}
       </div>
     </div>
   );
 }
 
-// The last columns of a fork line. Once the fork has released a later fix than the one QAQR holds,
-// that release is what the line offers; `status` is what it showed before releases were asked.
+// A bundled version alone tells us nothing about the latest online release.
 function forkRelease(updates, held, status = "current") {
   if (updates?.updateAvailable) return { released: true, latest: updates.latest, status: "update" };
-  return { released: false, latest: held, status: updates?.error && status === "current" ? "error" : status };
+  if (status === "update") return { released: false, latest: held, status };
+  return {
+    released: false,
+    latest: updates?.latest,
+    status: updates?.error ? "error" : updates?.latest ? status : undefined,
+  };
 }
 
 // Downloads the released fix. One in use is replaced with it; the official variant stays as it is.
@@ -320,23 +359,32 @@ function Choices({ label, value, options, onChange, disabled }) {
   );
 }
 
-// The renderer a game's Mods load through, switched from the head of its runtime card.
-// The one in use is lit, and the card lists the variants of that one.
-function BackendSwitch({ label, value, options, onChange, busy = false, disabled = false }) {
+// The selected tab is a preview. Only Apply changes the files and launch mode.
+function BackendSwitch({ label, options, onApply, disabled = false }) {
+  const { backend, activeBackend, setPreview, working, busy } = useGameUpdates();
+  const name = options.find(option => option.value === backend)?.label;
+  const current = options.find(option => option.value === activeBackend)?.label;
   return (
-    <div className="backend-switch" data-backend-switch={value}>
-      {busy && (
+    <div className="backend-switch" data-backend-switch={backend} data-active-backend={activeBackend}>
+      {["vulkan", "dx12"].includes(working) && (
         <span className="spinner" role="status" aria-label={t("settings.backend.working")} />
       )}
       <Choices
         label={label}
-        value={value}
-        options={options}
-        disabled={disabled || busy}
-        onChange={(next) => {
-          if (next !== value) onChange(next);
-        }}
+        value={backend}
+        options={options.map(option => option.value === activeBackend
+          ? { ...option, desc: t("games.updates.activeBackend", { name: current }) }
+          : option)}
+        onChange={setPreview}
       />
+      {backend !== activeBackend && (
+        <Button small primary data-action="apply-backend" disabled={disabled || busy}
+          aria-label={t("games.updates.applyBackend", { name })}
+          title={t("games.updates.activeBackend", { name: current })}
+          onClick={() => onApply(backend)}>
+          {t("common.actions.apply")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -549,6 +597,8 @@ export {
   Section,
   ComponentCard,
   VersionRow,
+  UpdateCheckButton,
+  lastChecked,
   forkRelease,
   ForkUpdateButton,
   forkUpdateNotice,

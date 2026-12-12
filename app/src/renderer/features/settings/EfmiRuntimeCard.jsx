@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
 import {
@@ -13,69 +14,16 @@ import {
   forkRelease,
   ForkUpdateButton,
   forkUpdateNotice,
-  check,
 } from "./SettingsControls.jsx";
 const QAQR_FORK = "https://github.com/QAQ-Revival/XXMI-Libs-Vulkan";
 const UPSTREAM = "https://github.com/myparsleycat/XXMI-Libs-Package-Forked";
 
-// Endfield's XXMI-Libs card. DX11 and Vulkan are builds of the same d3d11.dll, so the card switches
-// between them at its head and lists the variants of the one on disk.
-// `dx11` renders the DX11 card and is absent while the MI folder cannot be read; `dx11Kind` is what
-// that side last found on disk. `checkedTick` moves when the user asks the page for a check.
-function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
-  const [data, setData] = React.useState(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [notice, setNotice] = React.useState("");
+// The DX11 and Vulkan builds share one DLL. Browsing the inactive build only
+// exposes its package updates. Applying it goes through the existing checks.
+function EfmiRuntimeCard({ dx11, locked }) {
+  const { data, busy, error, notice, run, updates: controller } = useUpdateSource("vulkan");
   const [confirming, setConfirming] = React.useState(false);
-  const alive = React.useRef(true),
-    inFlight = React.useRef(false);
-  async function refresh() {
-    const result = check(await window.api.efmiVulkanStatus());
-    if (alive.current) setData(result);
-  }
-  // Every action ends on what the disk says, including one that failed part way.
-  async function run(action, done) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (action) {
-        const result = check(await action());
-        if (alive.current && done) setNotice(typeof done === "function" ? done(result) : done);
-      }
-    } catch (e) {
-      if (alive.current) setError(e.message);
-    } finally {
-      try {
-        await refresh();
-      } catch (e) {
-        if (alive.current) setError(e.message);
-      }
-      inFlight.current = false;
-      if (alive.current) setBusy(false);
-    }
-  }
-  React.useEffect(() => {
-    alive.current = true;
-    run();
-    const off = window.api.onXxmiChanged(() => {
-      if (!inFlight.current) refresh().catch(() => {});
-    });
-    return () => {
-      alive.current = false;
-      off();
-    };
-  }, []);
-  // The page's check asks upstream about the MI components; the Vulkan packages are asked here.
-  const seenTick = React.useRef(checkedTick);
-  React.useEffect(() => {
-    if (checkedTick === seenTick.current) return;
-    seenTick.current = checkedTick;
-    if (data?.enabled) run(() => window.api.efmiVulkanCheckUpdates());
-  }, [checkedTick]);
+  const preview = controller.backend !== controller.activeBackend;
   function toggle(enabled, confirmed = false) {
     if (enabled && data?.confirmReplace && !confirmed) {
       setConfirming(true);
@@ -87,19 +35,15 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
       t(enabled ? "settings.efmiVulkan.enabled" : "settings.efmiVulkan.disabled"),
     );
   }
-  // Until the Vulkan side has answered, the DX11 side knows which build is on disk.
-  const vulkan = data ? data.enabled : dx11Kind === "vulkan";
   const switcher = (
     <BackendSwitch
       label={t("settings.efmiVulkan.backendLabel")}
-      value={data || dx11Kind ? (vulkan ? "vulkan" : "dx11") : undefined}
       options={[
         { value: "dx11", label: "DX11", desc: t("settings.efmiVulkan.dx11Hint") },
         { value: "vulkan", label: "Vulkan", desc: t("settings.efmiVulkan.vulkanHint") },
       ]}
-      busy={busy}
       disabled={locked || !data}
-      onChange={(next) => toggle(next === "vulkan")}
+      onApply={(next) => toggle(next === "vulkan")}
     />
   );
   const said = (notice || error) && (
@@ -133,35 +77,19 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
       }
     />
   );
-  if (!vulkan && dx11 && dx11Kind !== "vulkan")
+  if (controller.backend === "dx11")
     return (
       <React.Fragment>
-        {dx11({ switcher, locked: locked || busy, children: said || null })}
+        {dx11({ switcher, preview, locked: locked || !data, children: said || null })}
         {dialog}
       </React.Fragment>
     );
-  // Nothing to list yet: one side has not been read, or the MI folder is not set up.
-  if (!vulkan || !data)
-    return (
-      <React.Fragment>
-        <ComponentCard
-          data-component="runtime"
-          data-backend={data || dx11Kind ? (vulkan ? "vulkan" : "dx11") : undefined}
-          name="XXMI-Libs"
-          tag={t("settings.mi.fork.runtime.tag")}
-          description={t("settings.mi.fork.runtime.description")}
-          actions={switcher}
-        >
-          {said || null}
-        </ComponentCard>
-        {dialog}
-      </React.Fragment>
-    );
-  const updates = data.updates;
-  const channel = data.channel;
-  const fork = data.sources.fork;
+  const loading = !data && !error;
+  const updates = data?.updates;
+  const channel = data?.channel;
+  const fork = data?.sources.fork;
   const release = forkRelease(
-    data.forkUpdates,
+    data?.forkUpdates,
     fork?.version || fork?.build,
     channel === "outdated" ? "update" : "current",
   );
@@ -177,7 +105,7 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
       ),
     );
   const useButton = (target) =>
-    channel !== target && (
+    data && !preview && channel !== target && (
       <Button
         small={true}
         data-action="use"
@@ -229,7 +157,7 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
               </MenuItem>
               <MenuItem
                 icon={<Icon name="folder" size={15} />}
-                disabled={!data.paths.mi}
+                disabled={!data?.paths.mi}
                 onClick={() => window.api.openPathInExplorer(data.paths.mi)}
               >
                 {t("settings.efmiVulkan.openMiDirectory")}
@@ -254,10 +182,12 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
               />
             )}
             <VersionRow
+              updateId="vulkan-official"
+              loading={loading}
               channel="official"
               name={t("settings.mi.fork.kinds.official")}
               inUse={channel === "official"}
-              local={data.sources.official.version}
+              local={data?.sources.official.version}
               latest={updates?.available}
               status={
                 updates?.error
@@ -271,8 +201,7 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
               actions={
                 <React.Fragment>
                   {useButton("official")}
-                  {/* Nothing to update once the check found this version current */}
-                  {(!updates?.available || updates.updateAvailable || updates.error) && <Button
+                  {updates?.updateAvailable && <Button
                     small={true}
                     data-action="update"
                     primary={!!updates?.updateAvailable}
@@ -283,36 +212,27 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
                         : undefined
                     }
                     aria-label={t("settings.efmiVulkan.updateAria")}
-                    onClick={() =>
-                      run(async () => {
-                        const checked = check(
-                          await window.api.efmiVulkanCheckUpdates(),
-                        );
-                        if (checked.updates?.error)
-                          throw Error(checked.updates.error);
-                        return checked.updates?.updateAvailable
-                          ? window.api.efmiVulkanUpdate()
-                          : checked;
-                      })
-                    }
+                    onClick={() => run(() => window.api.efmiVulkanUpdate())}
                   >
                     {t("settings.mi.update")}
                   </Button>}
                 </React.Fragment>
               }
             />
-            {fork && (
+            {(fork || loading || release.released) && (
               <VersionRow
+                updateId="vulkan-fork"
+                loading={loading}
                 channel="fork"
                 name={t("settings.mi.fork.kinds.fork")}
                 inUse={["fork", "outdated"].includes(channel)}
                 local={
                   channel === "outdated"
                     ? t("settings.efmiVulkan.kinds.outdated")
-                    : fork.version || fork.build
+                    : fork?.version || fork?.build
                 }
                 build={
-                  channel === "outdated" || !fork.version ? undefined : fork.build
+                  channel === "outdated" || !fork?.version ? undefined : fork.build
                 }
                 latest={release.latest}
                 status={release.status}
@@ -354,7 +274,7 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
           </React.Fragment>
         }
       >
-        {!fork && (
+        {data && !fork && (
           <p className="settings-warning-text">
             {t("settings.efmiVulkan.forkMissing")}
           </p>
@@ -364,7 +284,7 @@ function EfmiRuntimeCard({ dx11, dx11Kind, locked = false, checkedTick = 0 }) {
             {updates.error}
           </p>
         )}
-        {data.checks.some((item) => !item.ok) && (
+        {data?.checks.some((item) => !item.ok) && (
           <Checks
             title={t("settings.efmiVulkan.needsCheck")}
             items={data.checks.filter((item) => !item.ok)}

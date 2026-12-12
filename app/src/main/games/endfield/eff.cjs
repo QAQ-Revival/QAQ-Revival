@@ -328,7 +328,10 @@ function createEffService({
     if (!installed() && !legacy(requireGame())) throw fail("notInstalled");
     return install(target);
   });
-  const checkUpdates = () => locked(async () => { await Promise.all([packages.checkUpdates(), forkPackage?.check()]); return status(); });
+  async function checkUpdates(options) {
+    await Promise.all([packages.checkUpdates(), forkPackage?.check(options)]);
+    return status();
+  }
   // Takes the fix the fork released last. An installed fix is replaced with it, so the game has to be
   // closed before anything is downloaded; an installed official build is left in place.
   const updateFork = () => locked(async () => {

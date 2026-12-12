@@ -438,13 +438,33 @@ input.toggle-switch-refined {
   margin-right: 4px;
 }
 
-.backend-switch .spinner {
+.backend-switch .spinner,
+.version-row .spinner {
   width: 12px;
   height: 12px;
+  align-self: center;
 }
 
 .backend-switch .segmented > button {
   height: calc(var(--control-h-sm) - 4px);
+}
+
+.backend-switch[data-active-backend="dx11"] [data-value="dx11"]::before,
+.backend-switch[data-active-backend="vulkan"] [data-value="vulkan"]::before,
+.backend-switch[data-active-backend="dx12"] [data-value="dx12"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.version-row:focus {
+  background: var(--accent-soft);
+  outline: none;
 }
 
 /* One grid for the whole table, so every line shares the same columns. */

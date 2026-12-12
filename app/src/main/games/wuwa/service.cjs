@@ -117,7 +117,6 @@ function registerIpc() {
     "wuwa:dx12-status": () => wuwaDx12Service.status(),
     "wuwa:dx12-set-enabled": enabled => wuwaDx12Service.setEnabled(enabled),
     "wuwa:dx12-set-channel": target => wuwaDx12Service.setChannel(target),
-    "wuwa:dx12-check-updates": () => wuwaDx12Service.checkUpdates(),
     "wuwa:dx12-update-component": kind => wuwaDx12Service.updateComponent(kind),
     "wuwa:dx12-update-fork": () => wuwaDx12Service.updateFork()
   })) {

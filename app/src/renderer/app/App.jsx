@@ -25,6 +25,7 @@ import { ThemeProvider } from "./ThemeProvider.jsx";
 import { TopBar } from "../components/TopBar.jsx";
 import { CharacterRail } from "../features/characters/components/CharacterRail.jsx";
 import { useGameOrder } from "../hooks/useGameOrder.js";
+import { GameUpdatesProvider } from "../hooks/useGameUpdates.js";
 import { countMods, useLoaderFilter } from "../lib/modLoaders.js";
 import { FloatingDownloadOrb } from "../features/downloads/FloatingDownloadOrb.jsx";
 import { openSettings } from "../features/settings/settingsPreferences.js";
@@ -935,6 +936,7 @@ function App() {
             {dropError}
           </div>
         )}
+        <GameUpdatesProvider game={activeGame}>
         <TopBar
           activeTab={activeTab}
           setActiveTab={handleNavigate}
@@ -1043,6 +1045,7 @@ function App() {
             )}
           </React.Suspense>
         </div>
+        </GameUpdatesProvider>
         {marketNewMods.length > 0 && (
           <React.Suspense fallback={null}>
             <MarketUpdateToast

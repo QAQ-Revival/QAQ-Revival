@@ -33,7 +33,7 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   // Each group loads the first time it is shown and then stays, so switching groups keeps its state.
   const opened = React.useRef({});
   opened.current[isGame ? "game" : "general"] = true;
-  const updates = useGameUpdates(gameId);
+  const updates = useGameUpdates();
   const category =
     categories.find((item) => item.id === categoryId) || categories[0];
   const page =
@@ -102,13 +102,7 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
                 </div>
                 <div className="settings-categories">
                   {module.pages.map((item) => {
-                    // The client's update shows on the game's page, the loader's components on its own.
-                    const count =
-                      item.id === "game-updates"
-                        ? updates.clientCount
-                        : item.id === "loader-components"
-                          ? updates.componentCount
-                          : 0;
+                    const count = updates.counts[item.id] || 0;
                     return (
                       <button
                         key={item.id}
@@ -166,6 +160,7 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
               <GameSettingsPanel
                 key={gameId}
                 gameId={gameId}
+                initialGame={activeGame}
                 page={page.id}
                 active={isGame}
                 updates={updates}

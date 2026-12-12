@@ -151,10 +151,10 @@ function createEfmiVulkanPackages({
       next.available = releaseFiles(release, manifest ? JSON.parse(manifest.toString('utf8')) : {});
     } catch (error) {
       next.error = error.message;
-      next.available = null;
     } finally {
       clearTimeout(timer);
     }
+    next.selected = catalog.selected;
     writeJsonFileSync(catalogFile, next);
     catalog = next;
     return state();

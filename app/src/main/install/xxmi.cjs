@@ -25,14 +25,10 @@ const componentPackages = createComponentPackages({ roots: componentRoots, store
 const runtimeUpdates = componentPackages("xxmi-runtime"), coreUpdates = componentPackages("efmi-core");
 // The lines under Settings that a fork release can move, by the id the fork service gives them.
 const forkUpdates = { runtime: runtimeUpdates, core: coreUpdates };
-// The other components of a game that its forks release. Their own cards and pages show them; the
-// periodic check asks for these as well, so they open on what was last found.
-const alongside = { endfield: ["xxmi-runtime-vulkan", "eff", "endfield-hdr"], "wuthering-waves": ["wwmi-dx12-qaqr"] };
 const maintained = createMiForksService({ bundleRoots: componentRoots, resolveInstallation, runtimeBundle: () => runtimeUpdates.active(), coreBundle: () => coreUpdates.active() });
 const cache = new Map();
 let operation = null;
-// An operation moved what is installed. What the last check found upstream still holds, so it stays in
-// `cache` and in the saved record, and only the installed side is read again.
+// After an operation, only the installed side needs to be read again.
 async function finished(gameId) {
   operation = null;
   try { await require("../games/updates.cjs").refreshMi(gameId); } catch { /* the next check rewrites the record */ }
@@ -109,27 +105,22 @@ function runWorker(payload, onProgress = () => {}) {
     child.stdin.end(JSON.stringify(payload));
   });
 }
-async function status(gameId, action = "status") {
+async function status(gameId, action = "status", options) {
   const resolved = paths(gameId);
   if (operation) return { success: true, ...resolved, ...cache.get(gameId), busy: true };
   const fork = maintained.status(gameId);
   const released = (fork.components || []).filter(item => forkUpdates[item.id] && item.switchable !== false);
   // The forks' releases are asked along with the official versions; offline, what is on disk goes on being used.
-  const asked = action === "check" ? [...released.map(item => forkUpdates[item.id].check()), ...(alongside[gameId] || []).map(name => componentPackages(name).check())] : [];
-  const [worked] = await Promise.all([runWorker({ ...resolved, action }), ...asked]);
+  const asked = action === "check" ? released.map(item => forkUpdates[item.id].check(options)) : [];
+  // A broken Launcher must not hide independent fork releases or the local MI files.
+  const [worked] = await Promise.all([runWorker({ ...resolved, action }).catch(error => ({
+    success: true, workerError: error.message, components: [],
+  })), ...asked]);
   for (const item of released) item.forkUpdates = forkUpdates[item.id].state(item.fork?.version);
   const result = { ...worked, fork };
-  if (action === "status") {
-    // After a restart nothing has been checked in this run yet, so fall back to what the last saved check found.
-    const previous = cache.get(gameId)?.components || require("../games/updates.cjs").checkedComponents(gameId);
-    for (const component of result.components || []) {
-      const checked = previous.find(item => item.id === component.id);
-      if (checked?.latest) {
-        component.latest = checked.latest;
-        component.updateAvailable = !!component.installed && require("../games/update-versions.cjs").compareVersions(component.latest, component.installed) > 0;
-        component.error = checked.error;
-      }
-    }
+  if (action === "status" || worked.workerError) {
+    const updates = require("../games/updates.cjs");
+    result.components = updates.mergeInstalled(updates.checkedComponents(gameId), result.components || []);
   }
   for (const component of fork.components || []) {
     const checked = result.components?.find(item => item.id === (component.id === "runtime" ? "XXMI" : resolved.importer));
@@ -141,6 +132,7 @@ async function status(gameId, action = "status") {
 async function install({ gameId } = {}) {
   if (operation) throw Error(i18n.t("settings.mi.busy"));
   const resolved = paths(gameId);
+  const newInstall = !fs.existsSync(path.join(resolved.root, "Resources/Bin/XXMI Launcher.exe"));
   operation = { gameId };
   try {
     const result = await runWorker({ ...resolved, action: "install" }, progress => {
@@ -152,7 +144,8 @@ async function install({ gameId } = {}) {
     next.managedXxmiRoot = resolved.root;
     if (!config.saveConfig(next)) throw Error(i18n.t("settings.mi.saveFailed"));
     config.currentConfig = next;
-    result.preferredForks = maintained.preferForks(gameId, { runtimeEnabled: game.wuwaDx12Enabled !== true });
+    // Only a new installation chooses defaults. Updating Launcher must leave the selected variants alone.
+    if (newInstall) result.preferredForks = maintained.preferForks(gameId, { runtimeEnabled: game.wuwaDx12Enabled !== true });
     settings.notifyGamesChanged();
     return result;
   } finally {
@@ -216,7 +209,7 @@ async function updateOfficial({ gameId, component } = {}) {
   }
 }
 function registerIpc() {
-  for (const [channel, action] of [["xxmi:status", gameId => status(gameId)], ["xxmi:check", gameId => status(gameId, "check")], ["xxmi:install", install], ["xxmi:fork-switch", changeFork], ["xxmi:fork-update", updateFork], ["xxmi:update-official", updateOfficial]]) {
+  for (const [channel, action] of [["xxmi:status", gameId => status(gameId)], ["xxmi:install", install], ["xxmi:fork-switch", changeFork], ["xxmi:fork-update", updateFork], ["xxmi:update-official", updateOfficial]]) {
     electron.ipcMain.handle(channel, async (_, payload) => {
       try { return await action(payload); }
       catch (error) { return { success: false, error: error.message }; }

@@ -9,7 +9,8 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   // The backend is switched at the head of the runtime card, which lists the runtime of the one in use.
   const card = `document.querySelector('#settings-mi-forks [data-component="runtime"]')`;
   const backend = value => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-backend-switch] [data-value="${value}"]')`;
-  const inUse = value => `${backend(value)}?.getAttribute('aria-pressed') === 'true' && !${backend(value)}.disabled && ${card}.dataset.backend === '${value}'`;
+  const inUse = value => `${backend(value)}?.getAttribute('aria-pressed') === 'true' && ${card}.querySelector('[data-active-backend]')?.dataset.activeBackend === '${value}' && !${card}.querySelector('.backend-switch .spinner') && ${card}.dataset.backend === '${value}'`;
+  const apply = `${card}.querySelector('[data-action="apply-backend"]')`;
   const moveTo = `(() => { const pane = document.querySelector('.game-settings-view .system-settings-pane'), section = document.querySelector('#settings-mi-forks'); pane.style.scrollBehavior = 'auto'; pane.scrollTop += section.getBoundingClientRect().top - pane.getBoundingClientRect().top; })()`;
   await waitFor(inUse('dx11'), 'the runtime card reads its backend');
   assert.equal(await evaluate(`!!document.querySelector('[data-section="wuwa-dx12"]')`), false, 'DX12 has no page of its own');
@@ -19,7 +20,21 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   assert.equal(fs.existsSync(path.join(win64, 'dxgi.dll')), false, 'opening settings never installs');
   await evaluate(moveTo);
   await captureUI('wuwa-backend-dx11.png');
-  await evaluate(`${backend('dx12')}.click()`);
+  await click('.settings-page[data-page="loader-components"] [data-action="check-updates"]');
+  await waitFor(`document.querySelector('.topbar-update-button .topbar-download-count')?.textContent === '2'`, 'both inactive DX12 components are counted', 60000);
+  await click('.topbar-update-button');
+  await waitFor(`!!document.querySelector('.qaqm-update-panel [data-update="addon-official"]')`, 'inactive backend update in the menu');
+  await captureUI('wuwa-pending-updates.png');
+  await click('[data-update="addon-official"] [data-action="details"]');
+  await waitFor(`${apply} && !${apply}.disabled && ${card}.dataset.backend === 'dx12'`, 'DX12 details open as a preview');
+  assert.equal((await call('wuwa:dx12-status')).enabled, false);
+  assert.equal(fs.existsSync(path.join(win64, 'dxgi.dll')), false);
+  await captureUI('wuwa-backend-preview.png');
+  await click('[aria-label="更新 wwmi-dx12 本地原版"]');
+  await waitFor(`document.querySelector('.topbar-update-button .topbar-download-count')?.textContent === '1' && !${apply}.disabled`, 'updating the inactive add-on preserves the pending ReShade update');
+  assert.equal((await call('wuwa:dx12-status')).enabled, false);
+  assert.equal(fs.existsSync(path.join(win64, 'wwmi_dx12.addon64')), false);
+  await evaluate(`${apply}.click()`);
   await waitFor(inUse('dx12'), 'DX12 built-in installation');
   assert.equal(await evaluate(`${card}.dataset.dx12Component === 'addon' && ${card}.nextElementSibling.dataset.dx12Component === 'reshade' && !${card}.querySelector('.settings-checks')`), true, 'on DX12 the add-on takes the runtime card cleanly when ready, and ReShade follows it');
   let state = await call('wuwa:dx12-status');
@@ -28,11 +43,7 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   const configFile = path.join(root, 'AppData/QAQ-Revival/config.json');
   assert.equal(JSON.parse(fs.readFileSync(configFile)).games.find(game => game.id === 'wuthering-waves').wuwaDx12Enabled, true, 'DX12 switch is saved on disk');
   await waitFor(`document.querySelector('[data-launch-mode="DIRECT"]')?.getAttribute('aria-label') === 'DX12 启动'`, 'DX12 launch label');
-  // The page's one check also asks about the DX12 components.
-  await click('.settings-page[data-page="loader-components"] [data-action="check-updates"]');
-  await waitFor(`document.querySelector('[data-dx12-component="addon"] [data-channel="official"]')?.dataset.status === 'update' && !document.querySelector('[aria-label="更新 wwmi-dx12 本地原版"]').disabled`, 'official updater available', 60000);
   assert.equal(await evaluate(`document.querySelector('[aria-label="更新 ReShade 本地原版"]').disabled`), false);
-  await click('[aria-label="更新 wwmi-dx12 本地原版"]');
   await waitFor(`${inUse('dx12')} && document.querySelector('[data-dx12-component="addon"] [data-channel="official"] .version-local').textContent.includes('2026.11.1')`, 'component update installed');
   // A new installation takes the QAQR build, so the upstream update is only kept ready until that build is chosen.
   const updated = () => fs.readFileSync(path.join(win64, 'wwmi_dx12.addon64')).includes(Buffer.from('smoke component update'));
@@ -72,11 +83,16 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   assert.deepEqual(launchRequests.at(-1).args, []);
   // A user-supplied replacement has no matching ownership hash and must survive disable.
   fs.appendFileSync(path.join(win64, 'dxgi.dll'), '\nuser replacement');
-  await evaluate(`[...${card}.querySelectorAll('button')].find(b => b.textContent === '重新检测').click()`);
+  await evaluate(`${card}.querySelector('.component-actions [aria-haspopup="menu"]').click()`);
+  await waitFor(`[...document.querySelectorAll('[role="menuitem"]')].some(b => b.textContent === '重新检测')`, 'component menu');
+  await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === '重新检测').click()`);
   await waitFor(`document.querySelector('[data-dx12-component="reshade"]').textContent.includes('用户安装') && ${inUse('dx12')}`, 'the replacement is labelled as user-installed');
   await evaluate(moveTo);
   await captureUI('wuwa-backend-dx12-mixed.png');
   await evaluate(`${backend('dx11')}.click()`);
+  await waitFor(`${apply} && !${apply}.disabled`, 'DX11 preview ready');
+  assert.equal((await call('wuwa:dx12-status')).enabled, true);
+  await evaluate(`${apply}.click()`);
   await waitFor(inUse('dx11'), 'DX12 deactivated');
   state = await call('wuwa:dx12-status');
   assert.equal(state.sources.reshade.source, 'user'); assert.equal(state.sources.addon.source, 'managed'); assert.equal(state.sources.addon.active, false);

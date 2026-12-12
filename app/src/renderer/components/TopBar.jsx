@@ -6,8 +6,7 @@ import { LaunchControls } from "./LaunchControls.jsx";
 import { WindowControls } from "./WindowControls.jsx";
 import { Icon } from "./Icon.jsx";
 import { useSortableOrder } from "../hooks/useSortableOrder.js";
-import { useGameUpdates } from "../hooks/useGameUpdates.js";
-import { openSettings } from "../features/settings/settingsPreferences.js";
+import { GameUpdateButton } from "./GameUpdateButton.jsx";
 
 const TopBar = React.memo(function TopBar({
   activeTab,
@@ -17,11 +16,6 @@ const TopBar = React.memo(function TopBar({
   onGameSwitch,
   onHome,
 }) {
-  const updates = useGameUpdates(activeGame?.id);
-  const updateLabel =
-    updates.count > 0
-      ? t("games.updates.availableCount", { count: updates.count })
-      : t(updates.state?.checking ? "games.updates.checking" : "games.updates.check");
   const menuItems = [
     {
       id: "characters",
@@ -106,32 +100,7 @@ const TopBar = React.memo(function TopBar({
       )}
       <div className="topbar-actions">
         <DownloadManagerButton />
-        <button
-          type="button"
-          className={`icon-btn topbar-update-button${updates.count > 0 ? " has-updates" : ""}`}
-          aria-label={updateLabel}
-          title={updateLabel}
-          disabled={!activeGame?.id || updates.state?.checking}
-          onClick={() => {
-            if (updates.count > 0) {
-              openSettings({
-                section: updates.clientCount ? "game-updates" : "loader-components",
-              });
-            } else {
-              updates.check(true);
-              openSettings({ section: "game-updates" });
-            }
-          }}
-        >
-          <Icon
-            name="refresh"
-            size={17}
-            className={updates.state?.checking ? "is-spinning" : ""}
-          />
-          {updates.count > 0 && (
-            <span className="topbar-download-count">{updates.count}</span>
-          )}
-        </button>
+        <GameUpdateButton key={activeGame?.id} game={activeGame} />
         <button
           type="button"
           className={`icon-btn topbar-settings ${activeTab === "settings" ? "is-active" : ""}`}

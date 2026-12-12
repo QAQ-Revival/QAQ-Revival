@@ -1,4 +1,5 @@
 import React from "react";
+import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { t } from "../../../shared/i18n/index.mjs";
 import {
   Button,
@@ -12,67 +13,19 @@ import {
   VersionRow,
   forkRelease,
   ForkUpdateButton,
-  check,
+  UpdateCheckButton,
 } from "./SettingsControls.jsx";
 
 function EndfieldHdrSettings() {
-  const [data, setData] = React.useState(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [notice, setNotice] = React.useState("");
-  const alive = React.useRef(true),
-    inFlight = React.useRef(false);
-  async function refresh() {
-    const result = check(await window.api.endfieldHdrStatus());
-    if (alive.current) setData(result);
-  }
-  async function run(action, done = t("settings.endfieldHdr.saved")) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (action) {
-        const result = check(await action());
-        if (alive.current && done) setNotice(typeof done === "function" ? done(result) : done);
-      }
-    } catch (failure) {
-      if (alive.current) setError(failure.message);
-    } finally {
-      try {
-        await refresh();
-      } catch (failure) {
-        if (alive.current) setError(failure.message);
-      }
-      inFlight.current = false;
-      if (alive.current) setBusy(false);
-    }
-  }
-  React.useEffect(() => {
-    alive.current = true;
-    run();
-    const off = window.api.onXxmiChanged(() => {
-      if (!inFlight.current) refresh().catch(() => {});
-    });
-    return () => {
-      alive.current = false;
-      off();
-    };
-  }, []);
-  const choose = (mode) => run(() => window.api.endfieldHdrSetMode(mode));
-  // A release later than the build QAQR holds takes over the last column; nothing is marked before that.
-  const release = forkRelease(data?.forkUpdates, data?.available?.version, null);
+  const { data, error, busy, notice, run, updates } = useUpdateSource("hdr");
+  const choose = (mode) => run(() => window.api.endfieldHdrSetMode(mode), t("settings.endfieldHdr.saved"));
+  const release = forkRelease(data?.forkUpdates, data?.available?.version);
   return (
     <React.Fragment>
       <PageHead
         title="HDR"
         description={t("settings.endfieldHdr.summary")}
-        actions={
-          <Button disabled={busy} onClick={() => run(() => window.api.endfieldHdrCheckUpdates(), null)}>
-            {t("settings.endfieldHdr.refresh")}
-          </Button>
-        }
+        actions={<UpdateCheckButton />}
       />
       <Section id="endfield-hdr">
         <Row
@@ -113,14 +66,13 @@ function EndfieldHdrSettings() {
             {error}
           </Notice>
         )}
-        {busy && (
+        {updates.working === "hdr" && (
           <span className="settings-busy" role="status">
             <span className="spinner" />
             {t("settings.endfieldHdr.processing")}
           </span>
         )}
       </Section>
-      {data && (
         <Section
           id="endfield-hdr-components"
           title={t("settings.endfieldHdr.components")}
@@ -131,11 +83,11 @@ function EndfieldHdrSettings() {
             description={t("settings.endfieldHdr.componentDescription")}
             actions={
               <Button
-                disabled={busy || !data.available}
-                onClick={() => run(() => window.api.endfieldHdrInstall())}
+                disabled={busy || !data?.available}
+                onClick={() => run(() => window.api.endfieldHdrInstall(), t("settings.endfieldHdr.saved"))}
               >
                 {t(
-                  data.installed
+                  data?.installed
                     ? "settings.endfieldHdr.reinstall"
                     : "settings.endfieldHdr.install",
                 )}
@@ -144,12 +96,14 @@ function EndfieldHdrSettings() {
             rows={
               <VersionRow
                 name={t("settings.endfieldHdr.bundled")}
+                updateId="hdr"
+                loading={!data && !error}
                 channel="fork"
-                local={data.local?.version}
-                build={data.local?.build}
+                local={data?.local?.version || data?.available?.version}
+                build={data?.local?.build || data?.available?.build}
                 latest={release.latest}
                 status={release.status}
-                inUse={data.native && data.installed}
+                inUse={data?.native && data.installed}
                 actions={
                   release.released && (
                     <ForkUpdateButton
@@ -174,13 +128,13 @@ function EndfieldHdrSettings() {
               />
             }
           >
-            {!data.available && (
+            {data && !data.available && (
               <p className="settings-warning-text">
                 {t("settings.endfieldHdr.bundleMissing")}
               </p>
             )}
           </ComponentCard>
-          {data.checks.some((item) => !item.ok) && (
+          {data?.checks.some((item) => !item.ok) && (
             <Checks
               title={t("settings.endfieldHdr.requirements")}
               items={data.checks.filter((item) => !item.ok)}
@@ -189,7 +143,7 @@ function EndfieldHdrSettings() {
           <Button
             small
             ghost
-            disabled={busy || !data.installed}
+            disabled={busy || !data?.installed}
             onClick={() => window.api.openPathInExplorer(data.paths.root)}
           >
             {t("settings.endfieldHdr.openFolder")}
@@ -206,7 +160,6 @@ function EndfieldHdrSettings() {
             {t("settings.endfieldHdr.source")}
           </Button>
         </Section>
-      )}
     </React.Fragment>
   );
 }

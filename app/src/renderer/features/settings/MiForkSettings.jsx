@@ -1,5 +1,6 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
+import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { EfmiRuntimeCard } from "./EfmiRuntimeCard.jsx";
 import { WuwaRuntimeCard } from "./WuwaRuntimeCard.jsx";
@@ -11,11 +12,11 @@ import {
   Notice,
   Section,
   VersionRow,
-  check,
+  forkRelease,
 } from "./SettingsControls.jsx";
 
 // Games whose Mods can load through another renderer than DX11. Their runtime card carries the switch
-// and shows the runtime of the backend in use; on DX11 that is the card below.
+// and can preview either runtime. On DX11 that is the card below.
 const RUNTIME_CARDS = {
   endfield: EfmiRuntimeCard,
   "wuthering-waves": WuwaRuntimeCard,
@@ -28,6 +29,8 @@ function MiComponentCard({
   note,
   locked,
   switcher,
+  preview = false,
+  loading = false,
   children,
   onChoose,
   onUpdate,
@@ -38,11 +41,11 @@ function MiComponentCard({
   const switchable = component.switchable !== false;
   const outdated = local.kind === "outdated";
   // The fork released a later fix than the one QAQR holds, bundled or downloaded.
-  const released = !!forkUpdates?.updateAvailable;
+  const release = forkRelease(forkUpdates, fork?.version, fork && outdated ? "update" : "current");
   // Once a check found the official version current there is nothing for Update to do.
   const current = !!updates?.latest && !updates.updateAvailable && !updates.error;
   const useButton = (target, allowed) =>
-    local.kind !== target && (
+    !preview && local.kind !== target && (
       <Button
         small={true}
         data-action="use"
@@ -58,7 +61,7 @@ function MiComponentCard({
     );
   const rows = [];
   // A file that is neither variant still gets its own line, so what is on disk is never hidden.
-  if (["other", "vulkan"].includes(local.kind))
+  if (!preview && ["other", "vulkan"].includes(local.kind))
     rows.push(
       <VersionRow
         key="local"
@@ -72,9 +75,11 @@ function MiComponentCard({
   rows.push(
     <VersionRow
       key="official"
+      updateId={id + "-official"}
+      loading={loading}
       channel="official"
       name={t("settings.mi.fork.kinds.official")}
-      inUse={switchable && local.kind === "official"}
+      inUse={!preview && switchable && local.kind === "official"}
       local={local.kind === "official" ? local.version : official?.version}
       latest={updates?.latest}
       status={
@@ -112,23 +117,17 @@ function MiComponentCard({
     rows.push(
       <VersionRow
         key="fork"
+        updateId={id + "-fork"}
+        loading={loading}
         channel="fork"
         name={t("settings.mi.fork.kinds.fork")}
-        inUse={local.kind === "fork" || outdated}
+        inUse={!preview && (local.kind === "fork" || outdated)}
         local={outdated ? local.version : fork?.version}
         build={outdated ? undefined : fork?.build}
-        latest={released ? forkUpdates.latest : fork?.version || "—"}
-        status={
-          released || (fork && outdated)
-            ? "update"
-            : !fork
-              ? undefined
-              : forkUpdates?.error
-                ? "error"
-                : "current"
-        }
+        latest={release.latest}
+        status={release.status}
         actions={
-          released ? (
+          release.released ? (
             // Downloads the released fix. One in use is replaced with it; the official variant stays as it is.
             <React.Fragment>
               {!outdated && useButton("fork", component.canUseFork)}
@@ -175,26 +174,26 @@ function MiComponentCard({
       actions={
         <React.Fragment>
           {switcher}
-          <Button
+          {component.source && <Button
             ghost={true}
             small={true}
             onClick={() => window.api.openExternalUrl(component.source)}
           >
             <Icon name="external" size={13} />
             {t("settings.mi.fork.source")}
-          </Button>
+          </Button>}
         </React.Fragment>
       }
       rows={rows}
     >
-      {component.reason && (
+      {component.reason && !preview && (
         <p className="settings-warning-text">{component.reason}</p>
       )}
       {note && <p role="status">{note}</p>}
       {updates?.error && (
         <p className="settings-error">{t("games.updates.failed")}</p>
       )}
-      {component.needsApproval && (
+      {component.needsApproval && !preview && (
         <Notice kind="warning">
           <p>{t("settings.mi.fork.approvalHint")}</p>
           <Button small={true} disabled={locked} onClick={onOpenLauncher}>
@@ -207,40 +206,45 @@ function MiComponentCard({
   );
 }
 
-// `state` is missing when the Launcher could not be read; a backend switch does not depend on it and stays.
-// `checkedTick` moves when the user asks the page for a check, which the backends answer for their own packages.
+// Until the worker reports local versions, the importer's known rows are already visible.
+function initialRows(gameId, checked) {
+  const importer = loaderName(gameId);
+  return ["runtime", "core"].map(id => {
+    const runtime = id === "runtime";
+    const updates = checked?.find(row => row.id === (runtime ? "XXMI" : importer));
+    return {
+      id, name: runtime ? "XXMI-Libs" : importer + "-Package",
+      local: {}, official: { version: updates?.installed }, updates,
+      switchable: runtime ? ["EFMI", "WWMI", "GIMI"].includes(importer) : importer === "EFMI",
+    };
+  });
+}
 export function MiForkSettings({
   state,
   gameId,
   busy,
   notify,
-  onChanged,
   onOpenLauncher,
-  checkedTick = 0,
+  loading,
 }) {
-  const [working, setWorking] = React.useState(false);
+  const updates = useGameUpdates();
   const [error, setError] = React.useState("");
   const [confirming, setConfirming] = React.useState(null);
   // What a switch had to say about the pair it made, kept under that component until the next action.
   const [note, setNote] = React.useState(null);
   const RuntimeCard = RUNTIME_CARDS[gameId];
-  if (!state?.supported && !RuntimeCard) return null;
-  const locked = busy || working;
+  const locked = busy;
   async function change({ component, target }, confirmed = false) {
     setConfirming(null);
-    setWorking(true);
     setError("");
     setNote(null);
     try {
-      check(
-        await window.api.xxmiForkSwitch({
+      await updates.perform("mi", () => window.api.xxmiForkSwitch({
           gameId,
           component: component.id,
           target,
           confirmed,
-        }),
-      );
-      await onChanged();
+      }));
       if (component.note) setNote({ id: component.id, text: component.note });
       notify(
         "success",
@@ -256,32 +260,25 @@ export function MiForkSettings({
       );
     } catch (failure) {
       setError(failure.message);
-    } finally {
-      setWorking(false);
     }
   }
   async function update(component) {
     if (locked) return;
-    setWorking(true);
     setError("");
     setNote(null);
     try {
-      const result = check(await window.api.xxmiUpdateOfficial({ gameId, component: component.id }));
+      const result = await updates.perform("mi", () => window.api.xxmiUpdateOfficial({ gameId, component: component.id }));
       notify("success", t("settings.mi.fork.officialUpdated", { name: component.name, version: result.version }));
     } catch (failure) {
       setError(failure.message);
-    } finally {
-      try { await onChanged(); } catch (failure) { setError(failure.message); }
-      setWorking(false);
     }
   }
   async function updateFork(component) {
     if (locked) return;
-    setWorking(true);
     setError("");
     setNote(null);
     try {
-      const result = check(await window.api.xxmiForkUpdate({ gameId, component: component.id }));
+      const result = await updates.perform("mi", () => window.api.xxmiForkUpdate({ gameId, component: component.id }));
       notify(
         "success",
         t(result.applied ? "settings.versions.forkUpdated" : "settings.versions.forkDownloaded", {
@@ -289,13 +286,8 @@ export function MiForkSettings({
           version: result.version,
         }),
       );
-      // Downloaded, but the copy in use could not be replaced: Unsafe Mode is off, or the game holds the file.
-      if (result.pending) setError(result.pending);
     } catch (failure) {
       setError(failure.message);
-    } finally {
-      try { await onChanged(); } catch (failure) { setError(failure.message); }
-      setWorking(false);
     }
   }
   function choose(component, target) {
@@ -303,12 +295,18 @@ export function MiForkSettings({
     if (component.confirmReplace) setConfirming({ component, target });
     else change({ component, target });
   }
-  const components = state?.components || [];
+  const components = state?.components || initialRows(gameId, updates.state?.components);
   const runtime = components.find((component) => component.id === "runtime");
   const card = (component, extra) => (
     <MiComponentCard
       key={component.id}
-      component={component}
+      component={{
+        ...component,
+        updates: updates.state?.components?.find(item =>
+          item.id === (component.id === "runtime" ? "XXMI" : loaderName(gameId))
+        ) || component.updates,
+      }}
+      loading={loading}
       note={note?.id === component.id ? note.text : null}
       locked={locked}
       onChoose={choose}
@@ -335,10 +333,8 @@ export function MiForkSettings({
       {state?.error && <Notice kind="warning">{state.error}</Notice>}
       {RuntimeCard && (
         <RuntimeCard
-          dx11={runtime ? (extra) => card(runtime, extra) : null}
-          dx11Kind={runtime?.local.kind}
-          locked={locked}
-          checkedTick={checkedTick}
+          dx11={(extra) => card(runtime, { ...extra, locked: locked || extra.locked })}
+          locked={updates.busy}
         />
       )}
       {components

@@ -43,7 +43,7 @@ function EmbeddedVerification({ source, gameId, url, onFinish, onCancel }) {
       frame = requestAnimationFrame(() => {
         if (disposed || !opened) return;
         const visible = !document.querySelector(
-          ".menu:not([hidden]), .game-selector-menu, .qaqm-download-panel, .modal-backdrop",
+          ".menu:not([hidden]), .game-selector-menu, .qaqm-download-panel, .qaqm-update-panel, .modal-backdrop",
         );
         const bounds = geometry(),
           serialized = JSON.stringify({

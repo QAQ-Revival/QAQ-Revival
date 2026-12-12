@@ -120,8 +120,9 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
   async function install() {
     return locked(async () => { const ctx = context(); await assertStopped(ctx); installFiles(); return status(); });
   }
-  async function checkUpdates() {
-    return locked(async () => { await forkPackage?.check(); return status(); });
+  async function checkUpdates(options) {
+    await forkPackage?.check(options);
+    return status();
   }
   // Takes the build the fork released last. Installed files are replaced with it, so the game has to be
   // closed before anything is downloaded.

@@ -215,11 +215,9 @@ function createEfmiVulkanService({
       return { success: true, channel: target, restartRequired: true };
     });
   }
-  async function checkUpdates() {
-    return locked(async () => {
-      await Promise.all([packages.checkUpdates(), forkPackage?.check()]);
-      return status();
-    });
+  async function checkUpdates(options) {
+    await Promise.all([packages.checkUpdates(), forkPackage?.check(options)]);
+    return status();
   }
   // Takes the fix the fork released last. One that is in use is replaced with it, so the game has to be
   // closed before anything is downloaded; the official runtime is left in place.

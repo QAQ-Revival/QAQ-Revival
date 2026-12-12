@@ -139,10 +139,10 @@ function createEffPackages({ cacheDir, fetch: fetchImpl }) {
       next.available = found;
     } catch (error) {
       next.error = error.message;
-      next.available = null;
     } finally {
       clearTimeout(timer);
     }
+    next.selected = catalog.selected;
     writeJsonFileSync(catalogFile, next);
     catalog = next;
     return state();

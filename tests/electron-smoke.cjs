@@ -137,6 +137,9 @@ const characterImageRequests = [];
 const characterImageBytes = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
 let characterImagesOffline = false;
 electron.net.fetch = async (address, options = {}) => {
+  if (String(address) === 'https://api.github.com/repos/ssice-a/EFF/releases?per_page=10') {
+    return Response.json([{ tag_name: 'v99.0.1', assets: [{ name: 'EFF_v99.0.1_dll.zip', digest: 'sha256:' + 'b'.repeat(64), size: 1 }] }]);
+  }
   // Later than any ReShade the manager ships, so the update stays on offer whatever is bundled.
   if (String(address) === 'https://reshade.me/') return new Response('<a href="/downloads/ReShade_Setup_99.0.0_Addon.exe">Full add-on support</a>');
   if (String(address).startsWith('https://api.github.com/repos/lekarsenten/wwmi-dx12/') || String(address) === 'https://github.com/lekarsenten/wwmi-dx12/releases/download/v2026.11.1/wwmi-dx12-2026.11.1.zip') {
@@ -382,6 +385,12 @@ async function main() {
   delete process.env.QAQM_USER_DATA;
   if (process.env.QAQR_SMOKE_SCOPE === 'persist') require('./persist-smoke.cjs').watchStartup(mods);
   runtimeRequire('./out/main/index.js');
+  // The Python worker uses its own network stack. Keep local inspection real but
+  // do not ask it to contact GitHub in the game-wide update fixtures.
+  if (['xxmi', 'game-settings'].includes(process.env.QAQR_SMOKE_SCOPE)) {
+    const mi = runtimeRequire('./out/main/install/xxmi.cjs'), status = mi.status;
+    mi.status = id => status(id);
+  }
   assert.equal(app.getPath('userData'), profile);
   assert.equal(app.getPath('sessionData'), profile);
   await delay(800);

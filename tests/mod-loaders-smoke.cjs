@@ -132,6 +132,10 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   }, 20);
   const direct = '.launch-button-direct';
   const toggle = id => `.launch-loader[data-loader="${id}"] input`;
+  const openSwitches = async () => {
+    await press('.launch-menu-trigger');
+    await waitFor(`document.querySelector('.launch-menu-trigger').getAttribute('aria-expanded') === 'true' && document.querySelector('${toggle('eff')}').getBoundingClientRect().width > 0`, 'launch menu visible before pressing a switch');
+  };
   const switches = async (effOn, efmiOn) => waitFor(`document.querySelector('${toggle('eff')}')?.checked === ${effOn} && document.querySelector('${toggle('efmi')}')?.checked === ${efmiOn} && !document.querySelector('${toggle('eff')}').disabled`, `switches EFF ${effOn}, EFMI ${efmiOn}`);
   const modes = async expected => waitFor(`[...document.querySelectorAll('.launch-actions .menu [data-launch-mode]')].map(item => item.dataset.launchMode).join() === '${expected}'`, 'launch modes ' + expected);
   const launched = async expected => {
@@ -143,7 +147,7 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   };
   try {
     assert.equal(await evaluate(text(direct)), 'DX11 启动');
-    await press('.launch-menu-trigger');
+    await openSwitches();
     await switches(false, true);
     assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar [data-loader="eff"]').classList.contains('is-off')`), true, 'the Mod page shows that EFF is off');
     await modes('XXMI,OFFICIAL');
@@ -163,13 +167,13 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     await press('.mod-view-title');
     const alone = await launched(['EFFLoader.exe', 'Endfield.exe']);
     assert.deepEqual([alone[1].file, alone[1].args, alone[1].options], [game.gamePath, [], { windowsHide: false }]);
-    await press('.launch-menu-trigger');
+    await openSwitches();
     await press(toggle('eff'));
     await switches(false, false);
     assert.equal(await evaluate(text(direct)), '无 Mod 启动');
     await press('.mod-view-title');
     await launched(['Endfield.exe']);
-    await press('.launch-menu-trigger');
+    await openSwitches();
     await press(toggle('eff'));
     await switches(true, false);
     await press(toggle('efmi'));

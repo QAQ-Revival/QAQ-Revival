@@ -19,8 +19,14 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   fs.writeFileSync(officialDll, 'Synthetic official runtime, never executed');
   fs.writeFileSync(path.join(path.dirname(officialDll), 'Manifest.json'), JSON.stringify({ version: '1.2.2' }));
   fs.writeFileSync(path.join(xxmi, 'XXMI Launcher Config.json'), JSON.stringify({ Importers: { WWMI: { Importer: { importer_folder: path.dirname(mods) } } } }));
+  // Hold the local worker reply until the first paint, independent of machine speed.
+  const originalStatus = handlers.get('xxmi:status');
+  let showVersions;
+  const versions = new Promise(resolve => { showVersions = resolve; });
+  electron.ipcMain.removeHandler('xxmi:status');
+  electron.ipcMain.handle('xxmi:status', async (_, gameId) => gameId === 'wuthering-waves' ? versions : originalStatus(_, gameId));
   assert.equal((await call('game:update', { gameId: 'wuthering-waves', updates: { modLoaderPath: loader, modFolderPath: mods } })).success, true);
-  const state = await call('xxmi:status', 'wuthering-waves');
+  const state = await originalStatus({}, 'wuthering-waves');
   assert.equal(state.success, true, JSON.stringify(state));
   assert.equal(state.root, xxmi);
   assert.equal(state.components.length, 3);
@@ -35,6 +41,11 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   const page = async id => { await waitFor(`!!document.querySelector('[data-section="${id}"]')`, 'settings page link ' + id); await evaluate(`document.querySelector('[data-section="${id}"]').click()`); await waitFor(`!!document.querySelector('.settings-page[data-page="${id}"]:not([hidden])')`, 'settings page ' + id); };
   await evaluate(`document.querySelector('.topbar-game-settings').click()`);
   await page('loader-components');
+  await waitFor(`document.querySelectorAll('[data-page="loader-components"] .component-card .version-local .spinner').length === 4`, 'Launcher, both runtime variants and Core render before versions arrive');
+  await captureUI('xxmi-settings-loading.png');
+  electron.ipcMain.removeHandler('xxmi:status');
+  electron.ipcMain.handle('xxmi:status', originalStatus);
+  showVersions(state);
   await waitFor(`document.querySelector('#settings-xxmi-installer')?.textContent.includes('打开 Launcher')`, 'Launcher settings renders its installed version and open action');
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="更新 WWMI-Package 本地原版"]') && !!document.querySelector('[aria-label="更新 XXMI-Libs 本地原版"]')`), true);
   assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="loader-components"] [data-action="check-updates"]').textContent`), '检查更新');
@@ -56,7 +67,6 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
   await waitFor(`${variant('fork')}.classList.contains('is-active')`, 'files changed outside QAQR are read back from disk');
   passed('XXMI-Libs switches between the Launcher official DLL and the packaged fix, shows what is on disk, and keeps Launcher preferences');
   await require('./component-release-smoke.cjs')({ electron, runtimeRequire, handlers, root, xxmi, runtimeBundle, launcherConfig, evaluate, waitFor, captureUI, passed });
-  const originalStatus = handlers.get('xxmi:status');
   let installing = true;
   electron.ipcMain.removeHandler('xxmi:status');
   electron.ipcMain.handle('xxmi:status', async () => ({ ...state, busy: installing }));
