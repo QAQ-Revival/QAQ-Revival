@@ -42,6 +42,11 @@ export function gameUpdateItems(gameId, state, views) {
       forkUpdates?.updateAvailable ? forkUpdates.latest : fork?.version, action, component === "runtime" ? dx11 : null);
   }
   const { vulkan, eff, hdr, dx12 } = views;
+  if (vulkan?.nativeUpdates?.updateAvailable || vulkan?.nativeOutdated)
+    add("ef-vulkan-libs", "vulkan", "EF-Vulkan-Libs", null,
+      vulkan.nativeOutdated ? t("settings.efmiVulkan.olderNative") : vulkan.sources.native?.version,
+      vulkan.nativeUpdates?.updateAvailable ? vulkan.nativeUpdates.latest : vulkan.sources.native?.version,
+      () => window.api.efmiVulkanUpdateNative(), "vulkan-native");
   if (vulkan?.updates.updateAvailable)
     add("vulkan-official", "vulkan", "XXMI-Libs", "official", vulkan.sources.official.version,
       vulkan.updates.available, () => window.api.efmiVulkanUpdate(), "vulkan");

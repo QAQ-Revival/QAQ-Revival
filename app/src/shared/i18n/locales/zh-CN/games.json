@@ -4,6 +4,7 @@
     "dx11": "DX11 启动",
     "dx12": "DX12 启动",
     "vulkan": "Vulkan 启动",
+    "vulkanBridge": "Vulkan over DX12 启动",
     "mod": "Mod 启动",
     "directDx12": "DX12 启动",
     "xxmi": "XXMI 启动",

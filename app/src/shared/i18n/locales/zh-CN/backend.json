@@ -1337,6 +1337,8 @@
     "storageReadFailed": "读取修复版的版本记录失败"
   },
   "efmiVulkan": {
+    "nativeGpu": "未检测到 NVIDIA 显卡，无法启用原生 Vulkan 运行库",
+    "nativeMissing": "缺少可用的 EF-Vulkan-Libs 组件包，请先检查更新",
     "gameTitle": "游戏",
     "gameRequired": "先设置 Endfield.exe 路径",
     "miTitle": "EFMI",

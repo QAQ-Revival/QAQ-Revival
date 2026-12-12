@@ -11,7 +11,7 @@ const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const vulkanMark = Buffer.from('extended_rendering', 'utf16le');
 const forkMark = Buffer.from('QAQ-Revival/XXMI-Libs-Package', 'utf16le');
 const dll = (name, ...marks) => Buffer.concat([Buffer.from(name), ...marks]);
-function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-force-d3d11' } = {}) {
+function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-force-d3d11', native = false } = {}) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-efmi-vulkan-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
   const launcherRoot = path.join(root, 'launcher'), miRoot = path.join(launcherRoot, 'EFMI'), app = path.join(root, 'app');
@@ -55,9 +55,20 @@ function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-
   };
   let running = false, presentState = present;
   const resolveInstallation = () => ({ launcherRoot, miRoot, gamePath });
+  const nativeFile = path.join(app, 'native/d3d11.dll');
+  const nativeDll = dll('native', Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le'));
+  let revision = 1;
+  if (native) write(nativeFile, nativeDll);
+  const nativePackage = native ? {
+    active: () => ({ files: { 'd3d11.dll': nativeFile }, manifest: { version: '0.1.0.' + revision,
+      sourceCommit: 'd'.repeat(40), files: { 'd3d11.dll': sha(fs.readFileSync(nativeFile)) } } }),
+    state: () => ({ updateAvailable: revision === 1, latest: '0.1.0.2' }),
+    check: async () => {},
+    update: async () => { revision++; write(nativeFile, Buffer.concat([nativeDll, Buffer.from('next')])); }
+  } : null;
   const miForks = createMiForksService({ bundleRoots: [app], resolveInstallation, userName });
   const service = createEfmiVulkanService({
-    resolveInstallation, packages, miForks, userName, bundleRoots: [app],
+    resolveInstallation, packages, miForks, userName, bundleRoots: [app], nativePackage,
     readPresent: async () => presentState,
     assertStopped: async () => { if (running) throw Error('game running'); }
   });
@@ -68,6 +79,58 @@ function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-
   return { root, miRoot, launcherRoot, configFile, service, miForks, packages, write, runtime, onDisk, launcher, argumentNow, official, dx11Fork, forkDll, upstreamDll, info,
     downloads: () => downloads, setRunning: value => { running = value; }, setPresent: value => { presentState = value; }, setPending: value => { pending = value; } };
 }
+
+test('the native Vulkan package has its own identity, update channel and GPU check', async t => {
+  const f = fixture(t, { native: true, present: { vendor: 'nvidia', value: 0 }, argument: '-force-d3d11 -popupwindow' });
+  await f.service.setBackend('vulkan');
+  assert.equal((await f.service.status()).backend, 'vulkan');
+  f.setRunning(true);
+  assert.equal((await f.service.updateNative()).applied, false);
+  assert.deepEqual(f.onDisk(), f.forkDll);
+  await assert.rejects(f.service.setBackend('vulkan-native'), /game running/);
+  f.setRunning(false);
+  f.write(path.join(f.miRoot, 'private.dll'), 'keep');
+  await f.service.setBackend('vulkan-native');
+  const state = await f.service.status();
+  assert.equal(state.backend, 'vulkan-native');
+  assert.equal(state.channel, 'native');
+  assert.equal(state.ready, true);
+  assert.equal(state.checks.some(check => check.id === 'present'), false);
+  assert.equal(state.bridgeChecks.find(check => check.id === 'present').ok, false);
+  assert.equal(state.sources.native.version, '0.1.0.2');
+  assert.equal(f.runtime().local.kind, 'vulkan');
+  assert.equal(f.argumentNow(), '-popupwindow');
+  assert.equal(fs.existsSync(path.join(f.miRoot, 'dxcompiler.dll')), false);
+  assert.equal(fs.readFileSync(path.join(f.miRoot, 'private.dll'), 'utf8'), 'keep');
+  const installed = f.onDisk();
+  await assert.rejects(f.service.setChannel('fork'));
+  assert.deepEqual(await f.service.prepareLaunch(), { vulkan: true });
+  assert.deepEqual(f.onDisk(), installed);
+  await f.service.setBackend('vulkan');
+  assert.deepEqual(f.onDisk(), f.forkDll);
+  await f.service.setBackend('vulkan-native');
+  await f.service.setBackend('dx11');
+  assert.deepEqual(f.onDisk(), f.dx11Fork);
+  assert.equal(f.argumentNow(), '-force-d3d11 -popupwindow');
+});
+
+test('an unavailable native backend never substitutes the bridge, and native updates respect the game lock', async t => {
+  const missing = fixture(t);
+  await assert.rejects(missing.service.setBackend('vulkan-native'), /EF-Vulkan-Libs/);
+  assert.deepEqual(missing.onDisk(), missing.official);
+  const f = fixture(t, { native: true, present: { vendor: 'other' } });
+  await assert.rejects(f.service.setBackend('vulkan-native'), /NVIDIA/);
+  assert.deepEqual(f.onDisk(), f.official);
+  f.setPresent({ vendor: 'nvidia', value: 0 });
+  await f.service.setBackend('vulkan-native');
+  const before = f.onDisk();
+  f.setRunning(true);
+  await assert.rejects(f.service.updateNative(), /game running/);
+  f.setRunning(false);
+  assert.equal((await f.service.updateNative()).applied, true);
+  assert.notDeepEqual(f.onDisk(), before);
+  assert.equal((await f.service.status()).nativeOutdated, false);
+});
 
 test('the renderer argument moves alone and keeps whatever else the field holds', () => {
   assert.equal(rendererArgument('-force-d3d11', true), '');

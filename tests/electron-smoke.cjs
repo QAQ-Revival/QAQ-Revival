@@ -267,7 +267,7 @@ if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') {
   runtimeRequire.cache[vulkanPath].exports = { ...vulkan,
     // An Endfield the person at this machine is playing has nothing to do with the fixture.
     assertEndfieldStopped: async () => {},
-    createEfmiVulkanService: options => vulkan.createEfmiVulkanService({ ...options, assertStopped: async paths => {
+    createEfmiVulkanService: options => vulkan.createEfmiVulkanService({ ...options, readPresent: async () => ({ vendor: 'nvidia', value: 1 }), assertStopped: async paths => {
       // These executables are fixture files; real games do not use this installation.
       for (const file of [paths.mi, paths.game, paths.launcher]) {
         const relative = path.relative(root, file);

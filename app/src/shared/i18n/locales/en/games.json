@@ -4,6 +4,7 @@
     "dx11": "DX11 Launch",
     "dx12": "DX12 Launch",
     "vulkan": "Vulkan Launch",
+    "vulkanBridge": "Vulkan over DX12 Launch",
     "mod": "Mod Launch",
     "directDx12": "DX12 Launch",
     "xxmi": "XXMI Launch",

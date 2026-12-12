@@ -270,6 +270,8 @@
     "storageReadFailed": "Could not read the saved versions of the fix"
   },
   "efmiVulkan": {
+    "nativeGpu": "The native Vulkan runtime requires a detected NVIDIA GPU.",
+    "nativeMissing": "No valid EF-Vulkan-Libs package was found. Check for updates first.",
     "gameTitle": "Game",
     "gameRequired": "Set the Endfield.exe path first",
     "miTitle": "EFMI",

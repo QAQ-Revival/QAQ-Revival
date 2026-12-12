@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const i18n = require("../../../shared/i18n/core.cjs");
-const { loadBundle, replaceFiles, VULKAN_MARK } = require("../../install/mi-forks.cjs");
+const { loadBundle, replaceFiles, runtimeBackend } = require("../../install/mi-forks.cjs");
 const { autoHdrAllowed, withAutoHdr } = require("./hdr-windows.cjs");
 const DLL = "dxgi.dll", ADDON = "renodx-endfield.addon64";
 const MODES = ["off", "auto", "native"];
@@ -35,7 +35,7 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
     const config = configFile && fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, "utf8").replace(/^\uFEFF/, "")) : null;
     const importer = config?.Importers?.EFMI?.Importer;
     const runtime = found.miRoot && path.join(found.miRoot, "d3d11.dll");
-    const vulkan = !!runtime && fs.existsSync(runtime) && fs.readFileSync(runtime).includes(VULKAN_MARK);
+    const vulkan = !!runtime && fs.existsSync(runtime) && runtimeBackend(fs.readFileSync(runtime)) !== "dx11";
     const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")) : null;
     if (state && state.protocol !== 1) throw failure("invalidState");
     return { ...found, configFile, config, importer, runtime, vulkan, state };

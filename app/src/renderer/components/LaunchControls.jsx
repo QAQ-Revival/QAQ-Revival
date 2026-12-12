@@ -37,6 +37,12 @@ function getDirectLaunchInfo(activeGame) {
       hint: t("games.launch.plainHint"),
     };
   if (id === "endfield") {
+    if (activeGame.efmiBackend === "vulkan") {
+      return {
+        label: t("games.launch.vulkanBridge"),
+        hint: t("settings.efmiVulkan.vulkanHint"),
+      };
+    }
     if (activeGame.efmiVulkanEnabled === true) {
       return {
         label: t("games.launch.vulkan"),

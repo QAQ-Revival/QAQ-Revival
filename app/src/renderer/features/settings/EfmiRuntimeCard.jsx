@@ -16,23 +16,26 @@ import {
   forkUpdateNotice,
 } from "./SettingsControls.jsx";
 const QAQR_FORK = "https://github.com/QAQ-Revival/XXMI-Libs-Vulkan";
+const NATIVE_SOURCE = "https://github.com/QAQ-Revival/EF-Vulkan-Libs";
 const UPSTREAM = "https://github.com/myparsleycat/XXMI-Libs-Package-Forked";
 
-// The DX11 and Vulkan builds share one DLL. Browsing the inactive build only
+// All three backends use the same importer slot. Browsing the inactive build only
 // exposes its package updates. Applying it goes through the existing checks.
 function EfmiRuntimeCard({ dx11, locked }) {
   const { data, busy, error, notice, run, updates: controller } = useUpdateSource("vulkan");
   const [confirming, setConfirming] = React.useState(false);
   const preview = controller.backend !== controller.activeBackend;
-  function toggle(enabled, confirmed = false) {
-    if (enabled && data?.confirmReplace && !confirmed) {
-      setConfirming(true);
+  const native = controller.backend === "vulkan-native";
+  const checks = native ? data?.nativeChecks : data?.bridgeChecks;
+  function toggle(backend, confirmed = false) {
+    if (backend !== "dx11" && data?.confirmReplace && !confirmed) {
+      setConfirming(backend);
       return;
     }
     setConfirming(false);
     run(
-      () => window.api.efmiVulkanSetEnabled({ enabled, confirmed }),
-      t(enabled ? "settings.efmiVulkan.enabled" : "settings.efmiVulkan.disabled"),
+      () => window.api.efmiSetBackend({ backend, confirmed }),
+      t("settings.efmiVulkan.switched", { target: { dx11: "DX11", vulkan: "Vulkan over DX12", "vulkan-native": "Vulkan" }[backend] }),
     );
   }
   const switcher = (
@@ -40,10 +43,11 @@ function EfmiRuntimeCard({ dx11, locked }) {
       label={t("settings.efmiVulkan.backendLabel")}
       options={[
         { value: "dx11", label: "DX11", desc: t("settings.efmiVulkan.dx11Hint") },
-        { value: "vulkan", label: "Vulkan", desc: t("settings.efmiVulkan.vulkanHint") },
+        { value: "vulkan", label: "Vulkan over DX12", desc: t("settings.efmiVulkan.vulkanHint") },
+        { value: "vulkan-native", label: "Vulkan", desc: t("settings.efmiVulkan.nativeHint") },
       ]}
-      disabled={locked || !data}
-      onApply={(next) => toggle(next === "vulkan")}
+      disabled={locked || !data || (native && (!data.sources.native || checks?.some(item => item.id === "gpu" && !item.ok)))}
+      onApply={toggle}
     />
   );
   const said = (notice || error) && (
@@ -70,7 +74,7 @@ function EfmiRuntimeCard({ dx11, locked }) {
           <Button onClick={() => setConfirming(false)}>
             {t("common.actions.cancel")}
           </Button>
-          <Button danger={true} onClick={() => toggle(true, true)}>
+          <Button danger={true} onClick={() => toggle(confirming, true)}>
             {t("settings.efmiVulkan.confirmAction")}
           </Button>
         </React.Fragment>
@@ -85,6 +89,8 @@ function EfmiRuntimeCard({ dx11, locked }) {
       </React.Fragment>
     );
   const loading = !data && !error;
+  const nativeBuild = data?.sources.native;
+  const nativeRelease = forkRelease(data?.nativeUpdates, nativeBuild?.version, data?.nativeOutdated ? "update" : "current");
   const updates = data?.updates;
   const channel = data?.channel;
   const fork = data?.sources.fork;
@@ -123,14 +129,14 @@ function EfmiRuntimeCard({ dx11, locked }) {
     <React.Fragment>
       <ComponentCard
         data-component="runtime"
-        data-backend="vulkan"
-        name="XXMI-Libs"
-        tag={t("settings.efmiVulkan.runtimeTag")}
-        description={t("settings.efmiVulkan.runtimeDescription")}
+        data-backend={controller.backend}
+        name={native ? "EF-Vulkan-Libs" : "XXMI-Libs"}
+        tag={t(native ? "settings.efmiVulkan.nativeTag" : "settings.efmiVulkan.runtimeTag")}
+        description={t(native ? "settings.efmiVulkan.nativeDescription" : "settings.efmiVulkan.runtimeDescription")}
         actions={
           <React.Fragment>
             {switcher}
-            <Button ghost={true} small={true} onClick={() => open(QAQR_FORK)}>
+            <Button ghost={true} small={true} onClick={() => open(native ? NATIVE_SOURCE : QAQR_FORK)}>
               <Icon name="external" size={13} />
               {t("settings.mi.fork.source")}
             </Button>
@@ -162,16 +168,35 @@ function EfmiRuntimeCard({ dx11, locked }) {
               >
                 {t("settings.efmiVulkan.openMiDirectory")}
               </MenuItem>
-              <MenuItem
+              {!native && <MenuItem
                 icon={<Icon name="external" size={15} />}
                 onClick={() => open(UPSTREAM)}
               >
                 {t("settings.efmiVulkan.upstreamInfo")}
-              </MenuItem>
+              </MenuItem>}
             </Menu>
           </React.Fragment>
         }
-        rows={
+        rows={native ? (
+          <VersionRow
+            updateId="ef-vulkan-libs"
+            loading={loading}
+            channel="native"
+            name={t("settings.efmiVulkan.nativeRow")}
+            inUse={!preview}
+            local={data?.nativeOutdated ? t("settings.efmiVulkan.olderNative") : nativeBuild?.version}
+            build={data?.nativeOutdated ? undefined : nativeBuild?.build}
+            latest={nativeRelease.latest}
+            status={nativeRelease.status}
+            actions={(nativeRelease.released || data?.nativeOutdated) && (
+              <Button small primary data-action="update" disabled={busy || locked}
+                onClick={() => run(() => window.api.efmiVulkanUpdateNative(), (result) =>
+                  t(result.applied ? "settings.efmiVulkan.nativeUpdated" : "settings.efmiVulkan.nativeDownloaded"))}>
+                {t("settings.mi.update")}
+              </Button>
+            )}
+          />
+        ) : (
           <React.Fragment>
             {channel === "other" && (
               <VersionRow
@@ -272,22 +297,23 @@ function EfmiRuntimeCard({ dx11, locked }) {
               />
             )}
           </React.Fragment>
-        }
+        )}
       >
-        {data && !fork && (
+        {native && data && !nativeBuild && <p className="settings-warning-text">{t("backend.efmiVulkan.nativeMissing")}</p>}
+        {!native && data && !fork && (
           <p className="settings-warning-text">
             {t("settings.efmiVulkan.forkMissing")}
           </p>
         )}
-        {updates?.error && (
+        {(native ? data?.nativeUpdates?.error : updates?.error) && (
           <p className="settings-error" role="status">
-            {updates.error}
+            {native ? data.nativeUpdates.error : updates.error}
           </p>
         )}
-        {data?.checks.some((item) => !item.ok) && (
+        {checks?.some((item) => !item.ok) && (
           <Checks
             title={t("settings.efmiVulkan.needsCheck")}
-            items={data.checks.filter((item) => !item.ok)}
+            items={checks.filter((item) => !item.ok)}
             actions={
               <Button small={true} ghost={true} disabled={busy} onClick={() => run()}>
                 {t("settings.efmiVulkan.detectAgain")}

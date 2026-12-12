@@ -4,7 +4,7 @@ import { t } from "../../shared/i18n/index.mjs";
 import { useGameUpdates } from "../hooks/useGameUpdates.js";
 import { Icon } from "./Icon.jsx";
 
-const backends = { dx11: "DX11", dx12: "DX12", vulkan: "Vulkan" };
+const backends = { dx11: "DX11", dx12: "DX12", vulkan: "Vulkan over DX12", "vulkan-native": "Vulkan" };
 
 export function GameUpdateButton({ game }) {
   const { state, check, items, partial, error, perform, working, busy, details } = useGameUpdates();

@@ -6,5 +6,9 @@ Release: https://github.com/myparsleycat/XXMI-Libs-Package-Forked/releases/tag/v
 The release's SPIRV-Tools-shared.dll, dxcompiler.dll and dxil.dll are installed next to it, as that project documents.
 
 XXMI DLL, QAQR fixed build (GPL-3.0)
-Project and corresponding source: https://github.com/QAQ-Revival/XXMI-Libs-Package/tree/vulkan
+Project and corresponding source: https://github.com/QAQ-Revival/XXMI-Libs-Vulkan
 Its license, notices and source archive are in local-components/xxmi-runtime-vulkan.
+
+EF-Vulkan-Libs, native NVIDIA Vulkan preview (MIT)
+https://github.com/QAQ-Revival/EF-Vulkan-Libs
+The runtime license and notices for Vulkan-Headers and MinHook are in local-components/ef-vulkan-libs.

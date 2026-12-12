@@ -153,7 +153,7 @@ export function GameUpdatesProvider({ game, children }) {
   const counts = {};
   for (const item of items) counts[item.section] = (counts[item.section] || 0) + 1;
   const activeBackend = gameId === "endfield"
-    ? (views.vulkan?.enabled ?? game?.efmiVulkanEnabled) ? "vulkan" : "dx11"
+    ? views.vulkan?.backend ?? game?.efmiBackend ?? (game?.efmiVulkanEnabled ? "vulkan" : "dx11")
     : (views.dx12?.enabled ?? game?.wuwaDx12Enabled) ? "dx12" : "dx11";
   const details = (item) => {
     if (item?.backend) setPreview(item.backend);
@@ -162,7 +162,7 @@ export function GameUpdatesProvider({ game, children }) {
   };
   const partial = !!(state?.miError || views.mi?.workerError || state?.failedSources?.length || state?.client?.state === "error" ||
     state?.components?.some(item => item.error) || Object.values(errors).some(Boolean) ||
-    Object.values(views).some(view => view.updates?.error || view.forkUpdates?.error ||
+    Object.values(views).some(view => view.updates?.error || view.forkUpdates?.error || view.nativeUpdates?.error ||
       Object.keys(view.updates?.errors || {}).length || view.channel?.forkUpdates?.error ||
       view.fork?.components?.some(item => item.forkUpdates?.error)));
   const value = {

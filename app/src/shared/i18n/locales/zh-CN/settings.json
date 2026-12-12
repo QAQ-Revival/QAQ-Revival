@@ -579,10 +579,17 @@
   "efmiVulkan": {
     "backendLabel": "终末地渲染后端",
     "dx11Hint": "换回 DX11 对应的 d3d11.dll，并加上启动参数 -force-d3d11",
-    "vulkanHint": "实验性：换上带 Vulkan 后端的 d3d11.dll，并去掉启动参数 -force-d3d11",
+    "vulkanHint": "用 D3D12 处理 Mod，游戏通过 Vulkan 绘制。需要 DXGI 呈现",
+    "nativeHint": "在 NVIDIA 显卡上直接使用游戏的 Vulkan 设备",
+    "nativeTag": "Vulkan 实验版",
+    "nativeRow": "NVIDIA 原生版",
+    "nativeDescription": "仅支持静态网格替换和跳过绘制。合并骨架、ShapeKey、贴图和脚本菜单请用 Vulkan over DX12",
+    "olderNative": "旧版原生运行库",
+    "nativeUpdated": "已更新 Vulkan 原生版，重启游戏生效",
+    "nativeDownloaded": "已下载 Vulkan 原生版，当前后端保持不变",
     "official": "原版",
     "fork": "QAQR 修复版",
-    "runtimeDescription": "带 Vulkan 后端的 d3d11.dll，修复版在上游发布之上合入 QAQR 修复",
+    "runtimeDescription": "游戏使用 Vulkan 绘制，Mod 由 D3D12 处理。需要 DXGI 呈现",
     "forkMissing": "这个版本没有打包修复版",
     "kinds": {
       "outdated": "旧版修复",
@@ -601,7 +608,7 @@
     "enabled": "已切到 Vulkan，重启游戏生效",
     "disabled": "已切回 DX11，重启游戏生效",
     "switched": "已切换到{{target}}，重启游戏生效",
-    "runtimeTag": "Vulkan 运行库"
+    "runtimeTag": "Vulkan over DX12"
   },
   "wuwaTuning": {
     "importedProfiles": "导入的 DeviceProfiles",

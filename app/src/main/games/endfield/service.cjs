@@ -11,7 +11,7 @@ const { createEffPackages } = require("./eff-packages.cjs");
 const { createEffService } = require("./eff.cjs");
 const { createEndfieldHdrService } = require("./hdr.cjs");
 const { createWindowsHdrPreferences } = require("./hdr-windows.cjs");
-const { VULKAN_MARK } = require("../../install/mi-forks.cjs");
+const { runtimeBackend } = require("../../install/mi-forks.cjs");
 const archivesExtract = require("../../archives/extract.cjs");
 const systemFiles = require("../../system/files.cjs");
 const fs = require("fs");
@@ -61,6 +61,7 @@ function initialize() {
     miForks: installXxmi.miForks,
     bundleRoots: installXxmi.componentRoots,
     forkPackage: installXxmi.componentPackages("xxmi-runtime-vulkan"),
+    nativePackage: installXxmi.componentPackages("ef-vulkan-libs"),
     readPresent: readPresentMethod,
     assertStopped,
     resolveInstallation,
@@ -81,7 +82,7 @@ function initialize() {
     efmiVulkanActive: () => {
       const { miRoot } = installXxmi.resolveInstallation("endfield") || {};
       try {
-        return !!miRoot && fs.readFileSync(path.join(miRoot, "d3d11.dll")).includes(VULKAN_MARK);
+        return !!miRoot && runtimeBackend(fs.readFileSync(path.join(miRoot, "d3d11.dll"))) !== "dx11";
       } catch {
         return false;
       }
@@ -122,6 +123,8 @@ function registerIpc() {
     "endfield:hdr-install": () => hdrService.install(),
     "endfield:hdr-update-fork": () => hdrService.updateFork(),
     "efmi:vulkan-status": () => efmiVulkanService.status(),
+    "efmi:set-backend": ({ backend, confirmed } = {}) => efmiVulkanService.setBackend(backend, { confirmed: confirmed === true }),
+    "efmi:vulkan-update-native": () => efmiVulkanService.updateNative(),
     "efmi:vulkan-set-enabled": async ({ enabled, confirmed } = {}) => {
       const result = await efmiVulkanService.setEnabled(enabled, { confirmed: confirmed === true });
       return result;

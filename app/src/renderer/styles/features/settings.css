@@ -451,6 +451,7 @@ input.toggle-switch-refined {
 
 .backend-switch[data-active-backend="dx11"] [data-value="dx11"]::before,
 .backend-switch[data-active-backend="vulkan"] [data-value="vulkan"]::before,
+.backend-switch[data-active-backend="vulkan-native"] [data-value="vulkan-native"]::before,
 .backend-switch[data-active-backend="dx12"] [data-value="dx12"]::before {
   content: "";
   display: inline-block;

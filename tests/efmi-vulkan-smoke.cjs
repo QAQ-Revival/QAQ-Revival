@@ -65,8 +65,8 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   const useButton = channel => `document.querySelector('#settings-mi-forks [data-component="runtime"][data-backend="vulkan"] [data-channel="${channel}"] [data-action="use"]')`;
   await waitFor(`${variant('fork')}?.classList.contains('is-active') && !!${useButton('official')} && !${useButton('official')}.disabled`, 'the QAQR build is the default channel');
   assert.equal(await evaluate(`document.querySelectorAll('#settings-mi-forks [data-component="runtime"]').length`), 1, 'one runtime card, whichever backend is in use');
-  assert.equal(await evaluate(`${card}.textContent.includes('Vulkan 运行库') && !${card}.querySelector('[data-channel="vulkan"]') && !${card}.querySelector('.settings-checks')`), true, 'on Vulkan the card lists the Vulkan runtime cleanly without redundant checks when ready');
-  await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'topbar launch label switches to Vulkan 启动');
+  assert.equal(await evaluate(`${card}.textContent.includes('Vulkan over DX12') && !${card}.querySelector('[data-channel="vulkan"]') && !${card}.querySelector('.settings-checks')`), true, 'the former Vulkan backend is the DX12 bridge');
+  await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan over DX12 启动'`, 'topbar identifies the bridge');
   await evaluate(moveTo);
   await captureUI('efmi-backend-vulkan.png');
 
@@ -79,6 +79,19 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(forkDll));
   assert.equal((await call('efmi:vulkan-status')).channel, 'fork');
   assert.equal(argument(), '');
+
+  await evaluate(`${backend('vulkan-native')}.click()`);
+  await waitFor(`${apply} && !${apply}.disabled && ${card}.textContent.includes('EF-Vulkan-Libs')`, 'native Vulkan preview');
+  assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(forkDll), 'preview keeps the bridge');
+  assert.equal(await evaluate(`!!${card}.querySelector('[data-channel="fork"],[data-channel="official"]')`), false);
+  await evaluate(`${apply}.click()`);
+  await waitFor(`${inUse('vulkan-native')} && ${card}.querySelector('[data-channel="native"].is-active')`, 'native Vulkan active');
+  await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'native launch label');
+  const nativeDll = path.join(path.dirname(process.execPath), 'local-components/ef-vulkan-libs/d3d11.dll');
+  assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(nativeDll));
+  assert.equal(argument(), '');
+  await evaluate(moveTo);
+  await captureUI('efmi-backend-native.png');
 
   await evaluate(`${backend('dx11')}.click()`);
   await waitFor(`${apply} && !${apply}.disabled && !!${card}.querySelector('[data-channel="official"] [data-action="update"]')`, 'inactive DX11 has its own available actions');
@@ -94,7 +107,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   assert.equal(onDisk.includes(Buffer.from('extended_rendering', 'utf16le')), false, 'the DX11 build is back');
   await evaluate(moveTo);
   await captureUI('efmi-backend-dx11-again.png');
-  passed('Endfield switches between DX11 and Vulkan from the XXMI-Libs card and between both Vulkan builds, moving the Launcher argument with the DLL and leaving Mods and preferences alone');
+  passed('Endfield switches DX11, Vulkan over DX12 and native Vulkan independently, preserving Mods and launcher preferences');
 
   const gameId = 'endfield';
   await call('game-updates:configure', { gameId, enabled: true, region: 'auto' });

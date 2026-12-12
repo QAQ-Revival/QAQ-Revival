@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { createComponentPackages, PACKAGES } = require('../app/src/main/install/component-packages.cjs');
-const { FORK_MARK, VULKAN_MARK } = require('../app/src/main/install/mi-forks.cjs');
+const { FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK } = require('../app/src/main/install/mi-forks.cjs');
 const { createZip } = require('../tools/publish-component.cjs');
 const components = require('../tools/component-repositories.json');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -13,6 +13,7 @@ const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 // The least each package holds to be taken for its component, with the number it ships under and a later one.
 // The Vulkan runtime's pair crosses its upstream's change from 1.3.4-nhd.N to numbers of its own.
 const SAMPLES = {
+  'ef-vulkan-libs': { files: { 'd3d11.dll': NATIVE_VULKAN_MARK }, extra: { backend: 'vulkan-native', vendor: 'nvidia' }, versions: ['0.1.0.1', '0.1.0.2'] },
   'efmi-core': { files: { 'Core/EFMI/MergedSkeleton.ini': 'ini' }, extra: { official: { version: '1.5.0', files: [] }, compatibleFiles: {} }, versions: ['1.5.0.4', '1.5.0.5'] },
   'xxmi-runtime-vulkan': { files: { 'd3d11.dll': Buffer.concat([Buffer.from('vulkan runtime'), FORK_MARK, VULKAN_MARK]), 'dxcompiler.dll': 'dxc' }, extra: { backend: 'vulkan' }, versions: ['1.3.4-nhd.44.76', '2.0.0.77'] },
   'wwmi-dx12-qaqr': { files: { 'wwmi_dx12.addon64': 'add-on', 'wwmi_dx12/dxc/dxil.dll': 'dxil' }, extra: {}, versions: ['2026.11.2.5', '2026.11.3.1'] },
@@ -96,6 +97,8 @@ test('a download that is not the component it claims to be never replaces the bu
   };
   // A DX11 build under the Vulkan runtime's name, and one that is not a build of the fork at all.
   await refused('xxmi-runtime-vulkan', pack('xxmi-runtime-vulkan', '2.0.0.77', 'b'.repeat(40), { files: { 'd3d11.dll': Buffer.concat([Buffer.from('dx11'), FORK_MARK]) } }), 'invalidPackage');
+  await refused('ef-vulkan-libs', pack('ef-vulkan-libs', '0.1.0.2', 'e'.repeat(40), { files: SAMPLES['xxmi-runtime-vulkan'].files }), 'invalidPackage');
+  await refused('xxmi-runtime-vulkan', pack('xxmi-runtime-vulkan', '2.0.0.79', 'f'.repeat(40), { files: SAMPLES['ef-vulkan-libs'].files }), 'invalidPackage');
   await refused('xxmi-runtime-vulkan', pack('xxmi-runtime-vulkan', '2.0.0.78', 'c'.repeat(40), { files: { 'd3d11.dll': Buffer.concat([Buffer.from('upstream'), VULKAN_MARK]) } }), 'invalidPackage');
   await refused('eff', pack('eff', '2.0.15.1', 'b'.repeat(40), { files: { 'plugin/eff.dll': 'eff alone' } }), 'invalidPackage');
   await refused('endfield-hdr', pack('endfield-hdr', '0.1.0.4', 'b'.repeat(40), { files: { 'dxgi.dll': 'ReShade alone' } }), 'invalidPackage');

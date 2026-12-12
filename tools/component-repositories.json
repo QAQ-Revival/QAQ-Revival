@@ -143,6 +143,19 @@
       }
     }
   },
+  "ef-vulkan-libs": {
+    "source": "native/ef-vulkan-libs",
+    "repository": "QAQ-Revival/EF-Vulkan-Libs",
+    "branch": "main",
+    "build": "build.cjs",
+    "release": true,
+    "targets": {
+      "ef-vulkan-libs": {
+        "output": "local-components/ef-vulkan-libs",
+        "work": "build/ef-vulkan-libs"
+      }
+    }
+  },
   "xxmi-runtime-vulkan": {
     "source": "native/xxmi-runtime-vulkan",
     "repository": "QAQ-Revival/XXMI-Libs-Vulkan",
