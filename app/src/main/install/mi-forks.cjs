@@ -285,4 +285,4 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
   return { status, change, dx11Runtime, preferForks };
 }
 
-module.exports = { createMiForksService, hasUnsafeApproval, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, runtimeBackend };
+module.exports = { createMiForksService, hasUnsafeApproval, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, runtimeBackend, peVersion, writeAtomic };

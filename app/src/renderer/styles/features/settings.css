@@ -610,6 +610,36 @@ input.toggle-switch-refined {
   border-bottom: 0;
 }
 
+.efmi-uid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.efmi-uid-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px 16px;
+  margin-bottom: 2px;
+}
+
+.efmi-uid-options > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.efmi-uid-options .segmented {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.efmi-uid-options .segmented > button {
+  flex: 1 0 auto;
+}
+
 /* Range */
 .settings-range {
   display: grid;

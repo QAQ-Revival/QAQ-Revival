@@ -1339,6 +1339,10 @@
   "efmiVulkan": {
     "nativeGpu": "未检测到 NVIDIA 显卡，无法启用原生 Vulkan 运行库",
     "nativeMissing": "缺少可用的 EF-Vulkan-Libs 组件包，请先检查更新",
+    "uidUnavailable": "UID 设置需要已启用的原生 Vulkan 运行库 0.1.0.89 或更高版本",
+    "uidProtected": "已保留原文件。请检查 ef-vulkan-uid.ini 的权限和 [uid] 下的三项设置。文件须为 UTF-8，含 BOM 在内最多 4096 字节。",
+    "uidTooLarge": "修改后 ef-vulkan-uid.ini 将超过 4096 字节，未保存。请先缩短文件中的注释。",
+    "uidWriteFailed": "无法保存 ef-vulkan-uid.ini，请检查 EFMI 目录的写入权限",
     "gameTitle": "游戏",
     "gameRequired": "先设置 Endfield.exe 路径",
     "miTitle": "EFMI",

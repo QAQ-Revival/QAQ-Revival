@@ -84,6 +84,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await waitFor(`${apply} && !${apply}.disabled && ${card}.textContent.includes('EF-Vulkan-Libs')`, 'native Vulkan preview');
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(forkDll), 'preview keeps the bridge');
   assert.equal(await evaluate(`!!${card}.querySelector('[data-channel="fork"],[data-channel="official"]')`), false);
+  assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'preview has no active UID controls');
   await evaluate(`${apply}.click()`);
   await waitFor(`${inUse('vulkan-native')} && ${card}.querySelector('[data-channel="native"].is-active')`, 'native Vulkan active');
   await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'native launch label');
@@ -93,8 +94,28 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await evaluate(moveTo);
   await captureUI('efmi-backend-native.png');
 
+  const uidFile = path.join(efmi, 'ef-vulkan-uid.ini');
+  assert.equal(fs.existsSync(uidFile), false, 'opening the native card leaves UID overrides unset');
+  if ((await call('efmi:vulkan-status')).uid) {
+    const option = value => `${card}.querySelector('[data-uid-field="menu"] [data-value="${value}"]')`;
+    const reset = `${card}.querySelector('[data-action="uid-inherit-all"]')`;
+    const inherited = `${card}.querySelectorAll('[data-uid-field] [data-value="inherit"][aria-pressed="true"]').length === 3 && !${reset}`;
+    await waitFor(`${inherited} && !${option('hide')}.disabled`, 'three independent UID defaults');
+    await evaluate(`${option('hide')}.click()`);
+    await waitFor(`${option('hide')}?.getAttribute('aria-pressed') === 'true' && ${reset} && !${reset}.disabled`, 'menu UID saved');
+    assert.equal(fs.readFileSync(uidFile, 'utf8').replace(/\r/g, ''), '[uid]\nwatermark=inherit\nmenu=hide\ncard=inherit\n');
+    await captureUI('efmi-native-uid.png');
+    await evaluate(`${reset}.click()`);
+    await waitFor(`${inherited} && !${backend('dx11')}.disabled`, 'all UID fields returned to the old rules');
+    assert.equal(fs.readFileSync(uidFile, 'utf8').replace(/\r/g, ''), '[uid]\nwatermark=inherit\nmenu=inherit\ncard=inherit\n');
+    passed('Native Vulkan saves the menu UID independently and restores all three fields together');
+  } else {
+    assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'older runtime has no UID controls');
+  }
+
   await evaluate(`${backend('dx11')}.click()`);
   await waitFor(`${apply} && !${apply}.disabled && !!${card}.querySelector('[data-channel="official"] [data-action="update"]')`, 'inactive DX11 has its own available actions');
+  assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false);
   assert.equal(argument(), '');
   assert.equal(await evaluate(`!!${card}.querySelector('.is-active, [data-action="use"]')`), false);
   await evaluate(`${apply}.click()`);

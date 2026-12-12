@@ -272,6 +272,10 @@
   "efmiVulkan": {
     "nativeGpu": "The native Vulkan runtime requires a detected NVIDIA GPU.",
     "nativeMissing": "No valid EF-Vulkan-Libs package was found. Check for updates first.",
+    "uidUnavailable": "UID settings require the active native Vulkan runtime to be version 0.1.0.89 or later.",
+    "uidProtected": "The file is unchanged. Check permissions and the three settings under [uid] in ef-vulkan-uid.ini. Use UTF-8 with at most 4096 bytes, including any BOM.",
+    "uidTooLarge": "This change would make ef-vulkan-uid.ini exceed 4096 bytes. Nothing was saved. Shorten the comments first.",
+    "uidWriteFailed": "Could not save ef-vulkan-uid.ini. Check write access to the EFMI folder.",
     "gameTitle": "Game",
     "gameRequired": "Set the Endfield.exe path first",
     "miTitle": "EFMI",

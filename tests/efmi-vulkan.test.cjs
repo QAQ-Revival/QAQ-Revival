@@ -11,6 +11,14 @@ const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const vulkanMark = Buffer.from('extended_rendering', 'utf16le');
 const forkMark = Buffer.from('QAQ-Revival/XXMI-Libs-Package', 'utf16le');
 const dll = (name, ...marks) => Buffer.concat([Buffer.from(name), ...marks]);
+function nativeBuild(revision) {
+  const info = Buffer.alloc(24);
+  info.writeUInt32LE(0xfeef04bd);
+  info.writeUInt32LE(0x10000, 4);
+  info.writeUInt32LE(1, 8);
+  info.writeUInt32LE(revision, 12);
+  return dll('native', Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le'), info);
+}
 function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-force-d3d11', native = false } = {}) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-efmi-vulkan-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
@@ -130,6 +138,124 @@ test('an unavailable native backend never substitutes the bridge, and native upd
   assert.equal((await f.service.updateNative()).applied, true);
   assert.notDeepEqual(f.onDisk(), before);
   assert.equal((await f.service.status()).nativeOutdated, false);
+});
+
+test('UID settings follow the deployed native DLL and save only explicit changes, including during play', async t => {
+  const f = fixture(t, { native: true });
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-uid.ini');
+  const defaults = { watermark: 'inherit', menu: 'inherit', card: 'inherit' };
+  const set = (field, value) => f.service.setUid({ field, value });
+  for (const bytes of [f.official, f.forkDll, dll('missing version', Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le')), nativeBuild(88)]) {
+    f.write(runtime, bytes);
+    assert.equal((await f.service.status()).uid, null);
+    await assert.rejects(set('card', 'hide'), /0\.1\.0\.89/);
+    assert.equal(fs.existsSync(file), false);
+  }
+  f.write(runtime, nativeBuild(89));
+  f.setRunning(true);
+  const config = fs.readFileSync(f.configFile);
+  const state = await f.service.status();
+  assert.equal(state.nativeVersion, '0.1.0.89');
+  assert.notEqual(state.nativeVersion, state.sources.native.version);
+  assert.deepEqual(state.uid, defaults);
+  await set('menu', 'inherit');
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual((await set('watermark', 'hide')).uid, { ...defaults, watermark: 'hide' });
+  await set('menu', 'show');
+  await set('card', 'hide');
+  assert.equal(fs.readFileSync(file, 'utf8'), '[uid]\r\nwatermark=hide\r\nmenu=show\r\ncard=hide\r\n');
+  assert.deepEqual(f.onDisk(), nativeBuild(89));
+  assert.deepEqual(fs.readFileSync(f.configFile), config);
+  assert.equal(fs.readFileSync(path.join(f.miRoot, 'Mods/kept.ini'), 'utf8'), 'keep mod');
+  f.write(runtime, nativeBuild(100));
+  for (const key of Object.keys(defaults)) await set(key, 'inherit');
+  assert.deepEqual((await f.service.status()).uid, defaults);
+  assert.deepEqual(fs.readdirSync(f.miRoot).filter(name => name.includes('ef-vulkan-uid')), ['ef-vulkan-uid.ini']);
+});
+
+test('UID edits preserve other fields and refuse unknown, malformed or externally changed files', async t => {
+  const f = fixture(t);
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-uid.ini');
+  const edit = () => f.service.setUid({ field: 'menu', value: 'hide' });
+  f.write(runtime, nativeBuild(89));
+  for (const change of [undefined, { field: 'name', value: 'hide' }, { field: 'menu', value: 'yes' }]) {
+    await assert.rejects(f.service.setUid(change));
+  }
+  assert.equal(fs.existsSync(file), false);
+  const manual = '\uFEFF[uid]\n; preserved\ncard = show\nmenu = inherit\nwatermark = hide\n';
+  f.write(file, manual);
+  assert.deepEqual((await f.service.status()).uid, { card: 'show', menu: 'inherit', watermark: 'hide' });
+  f.write(file, manual.replace('card = show', 'card = hide'));
+  await edit();
+  assert.equal(fs.readFileSync(file, 'utf8'), manual.replace('card = show', 'card = hide').replace('menu = inherit', 'menu = hide'));
+  for (const source of [
+    '', manual + 'unknown=inherit\n', manual + '[other]\n', manual + 'card=show\n',
+    manual.replace('menu = inherit', ''), manual.replace('inherit', 'unknown'),
+    Buffer.from(manual, 'utf16le'), Buffer.concat([Buffer.from(manual + ';'), Buffer.from([0xff])])
+  ]) {
+    f.write(file, source);
+    assert.deepEqual((await f.service.status()).uid, { readOnly: true });
+    await assert.rejects(edit(), /ef-vulkan-uid\.ini/);
+    assert.deepEqual(fs.readFileSync(file), Buffer.from(source));
+  }
+  f.write(file, manual);
+  await f.service.status();
+  f.write(runtime, f.forkDll);
+  await assert.rejects(edit(), /0\.1\.0\.89/);
+  assert.equal(fs.readFileSync(file, 'utf8'), manual);
+});
+
+test('UID inherit-all uses one atomic replacement and honours file and parameter safeguards', async t => {
+  const f = fixture(t);
+  const file = path.join(f.miRoot, 'ef-vulkan-uid.ini');
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(89));
+  const reset = () => f.service.setUid({ field: 'all', value: 'inherit' });
+  const writes = [], rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === file) writes.push(fs.readFileSync(from, 'utf8'));
+    return rename(from, to);
+  });
+  await reset();
+  assert.equal(fs.existsSync(file), false);
+  const manual = '\uFEFF[uid]\r\n# keep hide and show\r\ncard = show\nmenu=hide\n; keep\nwatermark = hide';
+  f.write(file, manual);
+  for (const change of [{ field: 'all', value: 'show' }, { field: 'all', value: 'hide' },
+    { field: 'all', value: 'inherit', extra: true }]) await assert.rejects(f.service.setUid(change));
+  assert.deepEqual((await reset()).uid, { watermark: 'inherit', menu: 'inherit', card: 'inherit' });
+  const expected = '\uFEFF[uid]\r\n# keep hide and show\r\ncard = inherit\nmenu=inherit\n; keep\nwatermark = inherit';
+  assert.equal(fs.readFileSync(file, 'utf8'), expected);
+  await reset();
+  for (const source of [manual + '\nother=show', manual + '\n;' + 'x'.repeat(4096 - Buffer.byteLength(manual) - 2)]) {
+    f.write(file, source);
+    await assert.rejects(reset(), /ef-vulkan-uid\.ini/);
+    assert.equal(fs.readFileSync(file, 'utf8'), source);
+  }
+  assert.deepEqual(writes, [expected]);
+});
+
+test('the UID limit counts UTF-8 bytes including the BOM and protects files that would grow past 4096', async t => {
+  const f = fixture(t);
+  const file = path.join(f.miRoot, 'ef-vulkan-uid.ini');
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(89));
+  const prefix = '\uFEFF[uid]\r\nwatermark=inherit\r\nmenu=hide\r\ncard=show\r\n# 保留注释\r\n;';
+  const sized = size => prefix + 'x'.repeat(size - Buffer.byteLength(prefix));
+  const grow = () => f.service.setUid({ field: 'menu', value: 'inherit' });
+
+  f.write(file, sized(4093));
+  assert.equal((await grow()).uid.menu, 'inherit');
+  assert.equal(fs.statSync(file).size, 4096);
+  assert.equal(fs.readFileSync(file, 'utf8'), sized(4093).replace('menu=hide', 'menu=inherit'));
+
+  f.write(file, sized(4094));
+  await assert.rejects(grow(), /4096/);
+  assert.equal(fs.readFileSync(file, 'utf8'), sized(4094));
+
+  f.write(file, sized(4097));
+  assert.deepEqual((await f.service.status()).uid, { readOnly: true });
+  await assert.rejects(f.service.setUid({ field: 'watermark', value: 'hide' }), /4096/);
+  assert.equal(fs.readFileSync(file, 'utf8'), sized(4097));
 });
 
 test('the renderer argument moves alone and keeps whatever else the field holds', () => {

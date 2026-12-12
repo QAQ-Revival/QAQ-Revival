@@ -3,14 +3,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
+const { compareVersions } = require('../../install/component-updates.cjs');
+const { uidSettings, setUidSetting } = require('./native-uid.cjs');
 const {
   hasUnsafeApproval,
   loadBundle,
+  peVersion,
   replaceFiles,
   FORK_MARK,
   runtimeBackend
 } = require("../../install/mi-forks.cjs");
 const RUNTIME = 'd3d11.dll';
+const supportsUid = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.89') >= 0;
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
   try {
@@ -100,7 +104,8 @@ function createEfmiVulkanService({
     const backend = runtimeBackend(bytes);
     if (backend === 'dx11') return { backend, enabled: false, channel: null };
     if (backend === 'vulkan-native') return {
-      backend, enabled: true, channel: 'native', nativeOutdated: !!native && current !== native.manifest.files[RUNTIME]
+      backend, enabled: true, channel: 'native', nativeVersion: peVersion(bytes),
+      nativeOutdated: !!native && current !== native.manifest.files[RUNTIME]
     };
     if (fork && fork.manifest.files[RUNTIME] === current) return { backend, enabled: true, channel: 'fork' };
     if (packages.selected().files[RUNTIME] === current || packages.pending()?.files[RUNTIME] === current) return { backend, enabled: true, channel: 'official' };
@@ -143,6 +148,7 @@ function createEfmiVulkanService({
     return {
       success: true,
       ...local,
+      uid: supportsUid(local) ? uidSettings(miRoot) : null,
       ready: activeChecks.every(item => item.ok),
       checks: activeChecks,
       bridgeChecks,
@@ -169,6 +175,17 @@ function createEfmiVulkanService({
     } finally {
       busy = false;
     }
+  }
+  function setUid(change) {
+    return locked(() => {
+      // A downloaded update or a preview tab says nothing about the DLL in use.
+      const { miRoot } = installation();
+      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsUid(readLocal(miRoot))) {
+        throw Error(i18n.t('backend.efmiVulkan.uidUnavailable'));
+      }
+      setUidSetting(miRoot, change);
+      return status();
+    });
   }
   async function vulkanFiles(channel, fork, info) {
     if (channel === 'fork') {
@@ -321,6 +338,7 @@ function createEfmiVulkanService({
   return {
     status,
     setBackend,
+    setUid,
     updateNative,
     setEnabled,
     setChannel,
