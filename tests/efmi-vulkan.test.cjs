@@ -140,6 +140,25 @@ test('an unavailable native backend never substitutes the bridge, and native upd
   assert.equal((await f.service.status()).nativeOutdated, false);
 });
 
+test('the native runtime inspection stays on the active importer and returns only its latest numeric summary', async t => {
+  const f = fixture(t, { native: true });
+  const file = path.join(f.miRoot, 'ef-vulkan.log');
+  f.write(file, 'EF-Vulkan-Libs ready 0.1.0.90 2cbd8fc161c2\nprivate test data\n' +
+    'UID controls requested=7 hidden=7\nUID scripts verified=1 unrecognised=0\n' +
+    'scripts=7553 instructions=1 selectors=2 callbacks=3 compute_family=2 nativeEntries=26 fallbackPacks=0\n' +
+    'UID controls active confirmed=1\n');
+  assert.deepEqual(await f.service.runtime(), { success: false });
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(110));
+  const result = await f.service.runtime();
+  assert.equal(result.success, true);
+  assert.equal(result.runtime.comparison, 'versionMismatch');
+  assert.equal(result.runtime.uid.confirmed, 1);
+  assert.equal(result.runtime.uid.hiddenReadback, null);
+  assert.equal(result.runtime.scripts.nativeEntries, 26);
+  assert.ok(!JSON.stringify(result).includes('private test data'));
+  assert.ok(!JSON.stringify(result).includes('ef-vulkan.log'));
+});
+
 test('UID settings follow the deployed native DLL and save only explicit changes, including during play', async t => {
   const f = fixture(t, { native: true });
   const runtime = path.join(f.miRoot, 'd3d11.dll');

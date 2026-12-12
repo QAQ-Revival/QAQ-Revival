@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const { compareVersions } = require('../../install/component-updates.cjs');
 const { uidSettings, setUidSetting } = require('./native-uid.cjs');
+const { createRuntimeReader } = require('./native-runtime-reader.cjs');
 const {
   hasUnsafeApproval,
   loadBundle,
@@ -42,6 +43,7 @@ function createEfmiVulkanService({
   userName = os.userInfo().username
 }) {
   let busy = false;
+  const inspectRuntime = createRuntimeReader();
   const roots = () => typeof bundleRoots === 'function' ? bundleRoots() : bundleRoots;
   function forkBundle() {
     const bundle = forkPackage ? forkPackage.active() : loadBundle(roots(), 'xxmi-runtime-vulkan', 'XXMI-Libs-Vulkan');
@@ -174,6 +176,18 @@ function createEfmiVulkanService({
       return result;
     } finally {
       busy = false;
+    }
+  }
+  async function runtime() {
+    try {
+      const { miRoot } = installation();
+      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini'))) return { success: false };
+      const native = nativeBundle();
+      const local = readLocal(miRoot, null, native);
+      const summary = await inspectRuntime(miRoot, local, native?.manifest, { complete: true });
+      return summary ? { success: true, runtime: summary } : { success: false };
+    } catch {
+      return { success: false };
     }
   }
   function setUid(change) {
@@ -337,6 +351,7 @@ function createEfmiVulkanService({
   }
   return {
     status,
+    runtime,
     setBackend,
     setUid,
     updateNative,

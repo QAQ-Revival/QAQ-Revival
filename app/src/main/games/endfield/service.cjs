@@ -123,6 +123,7 @@ function registerIpc() {
     "endfield:hdr-install": () => hdrService.install(),
     "endfield:hdr-update-fork": () => hdrService.updateFork(),
     "efmi:vulkan-status": () => efmiVulkanService.status(),
+    "efmi:vulkan-runtime": () => efmiVulkanService.runtime(),
     "efmi:set-backend": ({ backend, confirmed } = {}) => efmiVulkanService.setBackend(backend, { confirmed: confirmed === true }),
     "efmi:vulkan-update-native": () => efmiVulkanService.updateNative(),
     "efmi:vulkan-set-uid": change => efmiVulkanService.setUid(change),

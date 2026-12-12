@@ -85,6 +85,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(forkDll), 'preview keeps the bridge');
   assert.equal(await evaluate(`!!${card}.querySelector('[data-channel="fork"],[data-channel="official"]')`), false);
   assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'preview has no active UID controls');
+  assert.equal(await evaluate(`!!${card}.querySelector('.efmi-runtime-status')`), false);
   await evaluate(`${apply}.click()`);
   await waitFor(`${inUse('vulkan-native')} && ${card}.querySelector('[data-channel="native"].is-active')`, 'native Vulkan active');
   await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'native launch label');
@@ -93,6 +94,24 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   assert.equal(argument(), '');
   await evaluate(moveTo);
   await captureUI('efmi-backend-native.png');
+
+  const details = `${card}.querySelector('.efmi-runtime-status')`;
+  const logFile = path.join(efmi, 'ef-vulkan.log');
+  write(logFile, 'EF-Vulkan-Libs ready 0.1.0.90 2cbd8fc161c2\nUID controls requested=7 hidden=7\n' +
+    'UID scripts verified=1 unrecognised=0\nscripts=7553 nativeEntries=26 fallbackPacks=0\nUID controls active confirmed=1\n');
+  assert.equal(await evaluate(`${details}.open`), false);
+  await evaluate(`${details}.querySelector('summary').click()`);
+  await waitFor(`${details}.textContent.includes('2cbd8fc161c2') && ${details}.textContent.includes('26 个原生入口')`, 'last loaded runtime and entry count');
+  assert.equal(await evaluate(`${details}.textContent.includes('已核实隐藏设置')`), false);
+  write(logFile, 'EF-Vulkan-Libs ready 0.1.0.109 7fd445eff015\nUID controls requested=7 hidden=7\n' +
+    'UID scripts verified=1 unrecognised=0\nscripts=7553 nativeEntries=26 fallbackPacks=0\n' +
+    'UID controls active confirmed=1 seen=7 hiddenReadback=7 restored=0\n');
+  await evaluate(`${details}.querySelector('button').click()`);
+  await waitFor(`${details}.textContent.includes('已核实隐藏设置') && ${details}.textContent.includes('7fd445eff015')`, 'UID readback on explicit refresh');
+  await evaluate(`${details}.scrollIntoView({block:"center"})`);
+  await captureUI('efmi-native-runtime.png');
+  await evaluate(`${details}.querySelector('summary').click()`);
+  passed('The native runtime inspector distinguishes installed and last loaded builds and refreshes UID history');
 
   const uidFile = path.join(efmi, 'ef-vulkan-uid.ini');
   assert.equal(fs.existsSync(uidFile), false, 'opening the native card leaves UID overrides unset');

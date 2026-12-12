@@ -62,6 +62,7 @@ const api = {
   wuwaDx12SetChannel: (target) => electron.ipcRenderer.invoke("wuwa:dx12-set-channel", target),
   wuwaDx12UpdateFork: () => electron.ipcRenderer.invoke("wuwa:dx12-update-fork"),
   efmiVulkanStatus: () => electron.ipcRenderer.invoke("efmi:vulkan-status"),
+  efmiVulkanRuntime: () => electron.ipcRenderer.invoke("efmi:vulkan-runtime"),
   efmiSetBackend: (opts) => electron.ipcRenderer.invoke("efmi:set-backend", opts),
   efmiVulkanUpdateNative: () => electron.ipcRenderer.invoke("efmi:vulkan-update-native"),
   efmiVulkanSetUid: (change) => electron.ipcRenderer.invoke("efmi:vulkan-set-uid", change),

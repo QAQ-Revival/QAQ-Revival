@@ -1,0 +1,116 @@
+'use strict';
+
+// Only the numeric fields from supported runtime records cross into the UI.
+const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'scripts=']
+  .map(text => Buffer.from(text));
+const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
+const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
+const HEADER = /^EF-Vulkan-Libs ready ((?:\d{1,5}\.){3}\d{1,5}) (local|[a-f\d]{12})$/i;
+const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?$/;
+const REQUEST = /^UID controls requested=([0-7]) hidden=([0-7])$/;
+const LEGACY = /^UID scripts verified=(\d{1,9}) unrecognised=(\d{1,9})$/;
+const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|external controller|waiting for canvas|active) confirmed=([0-7])(?: seen=([0-7]) hiddenReadback=([0-7]) restored=([0-7]))?$/;
+
+function identity(version, commit) {
+  if (typeof version !== 'string' || !VERSION.test(version) || version.split('.').some(n => Number(n) > 65535)) return null;
+  const build = typeof commit === 'string' && COMMIT.test(commit) ? commit.slice(0, 12).toLowerCase() : null;
+  return { version, build };
+}
+
+function blank() {
+  return { loaded: null, scripts: null, request: null, legacy: null, sample: null, next: {} };
+}
+
+function consume(state, line) {
+  if (line.startsWith('EF-Vulkan-Libs ready ')) {
+    const header = HEADER.exec(line);
+    Object.assign(state, blank(), { loaded: header && identity(header[1], header[2]) });
+    return;
+  }
+  if (!state.loaded) return;
+  let match;
+  if ((match = REQUEST.exec(line))) {
+    const requested = Number(match[1]), hidden = Number(match[2]);
+    // The same three targets can switch from hide to show on F10.
+    state.next.request = (hidden & ~requested) ? null : requested | (hidden << 3);
+  } else if ((match = LEGACY.exec(line))) {
+    state.next.legacy = { verified: Number(match[1]), review: Number(match[2]) > 0 };
+  } else if ((match = SCRIPTS.exec(line))) {
+    // These two optional lines precede the initial script summary and every
+    // F10 summary. An omitted record must not inherit an older conflict.
+    const next = state.next.request ?? null;
+    if (next === null || next !== state.request) state.sample = null;
+    state.request = next;
+    state.legacy = state.next.legacy ?? null;
+    state.scripts = { nativeEntries: Number(match[1]), fallbackPacks: Number(match[2]) };
+    state.next = {};
+  } else if ((match = SAMPLE.exec(line))) {
+    const confirmed = Number(match[1]);
+    const [seen, hiddenReadback, restored] = match.slice(2).map(value => value === undefined ? null : Number(value));
+    if (seen !== null && ((confirmed & ~seen) || (hiddenReadback & ~seen))) return;
+    if (state.request !== null && (((seen ?? confirmed) & ~(state.request & 7)) ||
+        (hiddenReadback !== null && (hiddenReadback & ~(state.request >> 3))))) return;
+    // A release to inherit can restore a field outside the new request mask.
+    state.sample = { confirmed, seen, hiddenReadback, restored };
+  }
+}
+
+// The final line may still be in flight. Re-read from its start on append.
+// The returned cursor holds no bytes from the input.
+function scan(bytes, previous = null) {
+  const state = previous ? { ...previous.state, next: { ...previous.state.next } } : blank();
+  let skip = previous?.skip || false, start = 0;
+  while (start < bytes.length) {
+    const end = bytes.indexOf(10, start);
+    if (end < 0) {
+      if (skip || bytes.length - start > 512) {
+        skip = true;
+        start = bytes.length;
+      }
+      break;
+    }
+    if (!skip && end - start <= 512 && PREFIXES.some(prefix =>
+      bytes[start] === prefix[0] && end - start >= prefix.length &&
+      bytes.compare(prefix, 0, prefix.length, start, start + prefix.length) === 0)) {
+      const finish = bytes[end - 1] === 13 ? end - 1 : end;
+      consume(state, bytes.toString('latin1', start, finish));
+    }
+    skip = false;
+    start = end + 1;
+  }
+  return { state, skip, offset: (previous?.offset || 0) + start };
+}
+
+// Input is readLocal(...) plus the manifest already used to check the DLL
+// digest. Never infer the installed commit from an unrelated downloaded build.
+function snapshot(local, manifest, cursor, partial = false) {
+  const same = local.nativeOutdated === false && local.nativeVersion === manifest?.version;
+  const installed = identity(local.nativeVersion, same ? manifest?.sourceCommit : null);
+  const state = cursor?.state;
+  const loaded = state?.loaded ?? null;
+  let comparison = 'unknown';
+  if (installed && loaded) {
+    if (installed.version !== loaded.version) comparison = 'versionMismatch';
+    else if (!installed.build || !loaded.build) comparison = 'versionOnly';
+    else comparison = installed.build === loaded.build ? 'match' : 'buildMismatch';
+  }
+  const result = { installed, loaded, comparison, partial, scripts: null, uid: null };
+  if (!loaded || partial) return result;
+  // Do not mix a half-written reload with the preceding script summary.
+  if (Object.keys(state.next).length) return { ...result, partial: true };
+  result.scripts = state.scripts;
+  if (state.legacy || state.request !== null || state.sample) {
+    result.uid = {
+      requested: state.request === null ? null : state.request & 7,
+      verified: state.legacy?.verified ?? null,
+      review: state.legacy?.review ?? null,
+      confirmed: state.sample?.confirmed ?? null,
+      seen: state.sample?.seen ?? null,
+      hiddenReadback: state.sample?.hiddenReadback ?? null,
+      restored: state.sample?.restored ?? null,
+    };
+  }
+  return result;
+}
+
+module.exports = { scan, snapshot };

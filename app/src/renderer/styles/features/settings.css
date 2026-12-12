@@ -610,6 +610,34 @@ input.toggle-switch-refined {
   border-bottom: 0;
 }
 
+.efmi-runtime-status summary {
+  color: var(--fg);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.efmi-runtime-status dl {
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.efmi-runtime-status dd {
+  margin: 0;
+  color: var(--fg);
+}
+
+.efmi-runtime-status code {
+  color: var(--fg-2);
+}
+
+.efmi-runtime-status p {
+  margin: 5px 0;
+}
+
 .efmi-uid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
