@@ -130,6 +130,7 @@ function registerIpc() {
           success: false,
           error: i18n.t("backend.games.launch.wuwaDx12Only")
         };
+        await require("../persist/service.cjs").prepare(activeGame.id);
         return await gamesWuwaServices.wuwaDx12Service.launch(systemWindows.parseLaunchArgs(customLaunchArgs));
       }
       // The XXMI launcher GUI starts the same game root, so it needs the bridges too.

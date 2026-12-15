@@ -687,7 +687,7 @@ export function ModLibraryPanel({
                               {getModTypeLabels(mod).join(" · ")}
                             </span>
                           )}
-                        {mod.name}
+                        {mod.displayName || mod.name}
                         {mod.hasConflict && lit && (
                           <span
                             className="mod-conflict-icon"
@@ -805,7 +805,7 @@ export function ModLibraryPanel({
                 )}
                 <div className="mod-row-info mod-mod-info" title={mod.originalName}>
                   <div className="mod-row-name">
-                    <span className="mod-row-name-text">{mod.name}</span>
+                    <span className="mod-row-name-text">{mod.displayName || mod.name}</span>
                     {mod.pinned && (
                       <span title={t("mods.status.pinned")} className="mod-pin-icon">
                         <Icon name="pin" size={12} />

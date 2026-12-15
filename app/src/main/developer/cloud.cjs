@@ -144,7 +144,6 @@ function registerIpc() {
       const filled = [];
       const skipped = [];
       const errors = [];
-      const previewNames = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "preview.gif", "Cover.png", "Cover.jpg", "Cover.jpeg", "Cover.webp", "Cover.gif", "cover.png", "cover.jpg", "cover.jpeg", "cover.webp", "cover.gif"];
       for (const mod of modsWithoutImage) {
         const folderPath = modIdToPath[mod.id];
         if (!folderPath) {
@@ -155,20 +154,7 @@ function registerIpc() {
           });
           continue;
         }
-        let previewPath = null;
-        for (const name of previewNames) {
-          const p = path.join(folderPath, name);
-          if (fs.existsSync(p)) {
-            previewPath = p;
-            break;
-          }
-        }
-        if (!previewPath) {
-          try {
-            const imgFile = fs.readdirSync(folderPath).find(f => /\.(png|jpg|jpeg|webp|gif)$/i.test(f));
-            if (imgFile) previewPath = path.join(folderPath, imgFile);
-          } catch {}
-        }
+        const previewPath = charactersImages.findModPreviewImageFile(folderPath);
         if (!previewPath) {
           skipped.push({
             id: mod.id,
@@ -178,8 +164,9 @@ function registerIpc() {
           continue;
         }
         try {
-          const imageBuffer = fs.readFileSync(previewPath);
-          const filename = path.basename(previewPath);
+          const embedded = previewPath.match(/^data:image\/(\w+);base64,(.+)$/);
+          const imageBuffer = embedded ? Buffer.from(embedded[2], "base64") : fs.readFileSync(previewPath);
+          const filename = embedded ? "preview." + embedded[1] : path.basename(previewPath);
           const mimeType = charactersImages.getImageMimeTypeFromExt(path.extname(filename));
           const formData = new FormData();
           formData.append("image", new Blob([imageBuffer], {

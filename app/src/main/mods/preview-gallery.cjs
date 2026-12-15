@@ -2,7 +2,8 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const crypto = require("node:crypto");
+const store = require("./store.cjs");
+const CUSTOM = ":custom";
 const IMAGE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const STATE_FILE = ".qaqr-preview.json";
 
@@ -20,10 +21,30 @@ function imagePath(root, id) {
     return fs.statSync(file).isFile() ? file : null;
   } catch { return null; }
 }
-const statePath = (root, options) => options?.stateFile || path.join(root, STATE_FILE);
+function customUrl(root) {
+  const owner = store.owner(root);
+  const mime = store.get(owner, "mime");
+  if (!mime) return null;
+  const bytes = store.get(owner, "image");
+  return bytes && "data:image/" + mime + ";base64," + Buffer.from(bytes).toString("base64");
+}
+function customImage(root, bytes, ext) {
+  if (!IMAGE.test(ext) || !bytes.length) throw Error("Unsupported image");
+  const key = store.owner(root);
+  store.transaction(() => {
+    store.set(key, "image", bytes);
+    store.set(key, "mime", ext.slice(1).toLowerCase().replace(/^jpg$/, "jpeg"));
+    store.set(key, "selection", CUSTOM);
+  });
+  return customUrl(root);
+}
 function selectedImage(root, options) {
+  const choice = store.get(store.owner(root), "selection");
+  if (choice) return choice === CUSTOM ? customUrl(root) : imagePath(root, choice);
+  const legacy = options?.stateFile || path.join(root, STATE_FILE);
+  if (!fs.existsSync(legacy)) return null;
   try {
-    const state = JSON.parse(fs.readFileSync(statePath(root, options), "utf8"));
+    const state = JSON.parse(fs.readFileSync(legacy, "utf8"));
     return state.version === 1 ? imagePath(root, state.image) : null;
   } catch { return null; }
 }
@@ -59,22 +80,16 @@ async function listImages(root, options) {
       } else if (child.isFile() && IMAGE.test(child.name)) images.push({ id: path.relative(root, file).split(path.sep).join("/"), path: file });
     }
   }
+  const custom = customUrl(root);
+  if (custom) images.unshift({ id: CUSTOM, path: custom });
   const selected = selectedImage(root, options);
   return { images, selectedImageId: images.find(image => image.path === selected)?.id || images[0]?.id || null };
 }
-function selectImage(root, id, options) {
-  const file = imagePath(root, id);
+function selectImage(root, id) {
+  const file = id === CUSTOM ? customUrl(root) : imagePath(root, id);
   if (!file) throw Error("Preview image is missing or outside the Mod folder");
-  const target = statePath(root, options);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const temp = path.join(path.dirname(target), `.qaqr-preview-${crypto.randomUUID()}.tmp`);
-  try {
-    fs.writeFileSync(temp, JSON.stringify({ version: 1, image: id }) + "\n", { flag: "wx" });
-    fs.renameSync(temp, target);
-  } finally {
-    if (fs.existsSync(temp)) fs.unlinkSync(temp);
-  }
+  store.set(store.owner(root), "selection", id);
   return file;
 }
 
-module.exports = { STATE_FILE, imagePath, findPreviewImageFile, listImages, selectImage };
+module.exports = { STATE_FILE, CUSTOM, customImage, imagePath, findPreviewImageFile, listImages, selectImage };

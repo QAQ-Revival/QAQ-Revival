@@ -22,14 +22,15 @@ const importsLocal = require("./local.cjs");
 const installManaged = require("../install/managed.cjs");
 const installPaths = require("../install/paths.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
-const modsBackups = require("../mods/backups.cjs");
+const stage = require("./stage.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
-const persistMigration = require("../persist/migration.cjs");
+const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemWindows = require("../system/windows.cjs");
+const preparedFolders = new Set();
 function registerIpc() {
   electron.ipcMain.handle("batch:scan-folder", async () => {
     try {
@@ -341,6 +342,7 @@ function registerIpc() {
           multiModCount: multiModStats.count || 0,
           multiModNames: multiModStats.names || []
         });
+        preparedFolders.add(tmpDir);
         results.push({
           originalPath: filePath,
           tempPath: tmpDir,
@@ -436,7 +438,7 @@ function registerIpc() {
       } = item;
       let characterName = String(item.characterName || "").trim();
       let modName = String(item.modName || (item.expectedIntegratedPackage ? "整合包" : "")).replace(/^DISABLED_/i, "").trim();
-      let targetPath = null;
+      let targetPath = null, work;
       try {
         const installTarget = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2, {
           ensure: false
@@ -463,14 +465,6 @@ function registerIpc() {
               gameId: gameId2,
               notify: false
             });
-            if (item.tempPath && fs.existsSync(item.tempPath)) {
-              try {
-                fs.rmSync(item.tempPath, {
-                  recursive: true,
-                  force: true
-                });
-              } catch (_) {}
-            }
             results.push({
               modName,
               characterName,
@@ -492,7 +486,6 @@ function registerIpc() {
         const integratedSourcePath = shouldInstallIntegrated ? preparedPath || (item.expectedIntegratedPackage && filePath && fs.existsSync(filePath) ? filePath : null) : null;
         if (integratedSourcePath) {
           const integratedResult = await importsIntegrated.installIntegratedModsPackageIfPresent(integratedSourcePath, {
-            cleanupSource: !!preparedPath,
             gameId: gameId2,
             appearanceRequest: item,
             appearanceCharacterName: characterName,
@@ -520,14 +513,6 @@ function registerIpc() {
           }
         }
         if (shouldInstallIntegrated) {
-          if (preparedPath && fs.existsSync(preparedPath)) {
-            try {
-              fs.rmSync(preparedPath, {
-                recursive: true,
-                force: true
-              });
-            } catch (_) {}
-          }
           results.push({
             modName: modName || "整合包",
             characterName: "__all__",
@@ -558,11 +543,8 @@ function registerIpc() {
             });
             continue;
           }
-          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, {
-            moveSource: !!preparedPath
-          });
+          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2);
           for (const entry of installed) {
-            await modsBackups.restorePersistBakFilesAsync(entry.targetPath);
             const appearance2 = modsAppearance.assignInstalledModAppearance({
               characterName,
               modName: entry.modName,
@@ -575,14 +557,6 @@ function registerIpc() {
             if (gameId2 === "arknights") entry.targetPath = require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath);
             modsConflicts.clearConflictCache(characterName, gameId2);
             installedPaths.push(entry.targetPath);
-          }
-          if (preparedPath && fs.existsSync(preparedPath)) {
-            try {
-              await fs.promises.rm(preparedPath, {
-                recursive: true,
-                force: true
-              });
-            } catch (_) {}
           }
           results.push({
             modName: modName || `${installed.length} Mods`,
@@ -633,12 +607,13 @@ function registerIpc() {
           });
           continue;
         }
+        const destination = targetPath;
+        work = stage.create(gamesSettings.getModsPath(gameId2));
+        targetPath = work.payload;
         const tempPath = item.tempPath || null;
         if (tempPath && fs.existsSync(tempPath)) {
           systemFiles.assertDirectoryHasAnyFile(tempPath, "Prepared mod import");
-          await systemFiles.movePathWithFallbackAsync(tempPath, targetPath, true, {
-            countFiles: false
-          });
+          await fs.promises.cp(tempPath, targetPath, { recursive: true, verbatimSymlinks: true });
         } else {
           const ext = path.extname(filePath).toLowerCase();
           const sourceStat = await fs.promises.stat(filePath);
@@ -679,42 +654,10 @@ function registerIpc() {
             continue;
           }
         }
-        if (shouldInstallIntegrated) {
-          const integratedResult = await importsIntegrated.installIntegratedModsPackageIfPresent(targetPath, {
-            cleanupSource: true,
-            gameId: gameId2,
-            appearanceRequest: item,
-            appearanceCharacterName: characterName,
-            onProgress: progress => {
-              sendBatchItemProgress(idx, progress.current, progress.total, {
-                ...progress,
-                success: null,
-                integratedPackage: true
-              });
-            }
-          });
-          if (integratedResult?.success) {
-            targetPath = null;
-            installedPaths.push(...(integratedResult.installedModDirs || []));
-            results.push({
-              ...integratedResult,
-              modName: modName || "整合包",
-              success: true
-            });
-            completeBatchItem(idx, {
-              modName: i18n.t("backend.imports.batch.integratedInstallComplete"),
-              success: true,
-              integratedPackage: true
-            }, integratedResult.totalItems || integratedResult.modCount || null);
-            continue;
-          }
-        }
         systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
         modsConflicts.clearConflictCache(characterName, gameId2);
-        const batchRestoredCount = await modsBackups.restorePersistBakFilesAsync(targetPath);
-        if (batchRestoredCount > 0) {
-          coreLogger.logger.info(`Restored ${batchRestoredCount} .qaqm-persistbak file(s) in ${targetPath}`);
-        }
+        stage.publish(targetPath, destination);
+        targetPath = destination;
         const appearance = modsAppearance.assignInstalledModAppearance({
           characterName,
           modName,
@@ -736,14 +679,6 @@ function registerIpc() {
           success: true
         });
       } catch (e) {
-        if (targetPath) {
-          try {
-            await fs.promises.rm(targetPath, {
-              recursive: true,
-              force: true
-            });
-          } catch (_) {}
-        }
         results.push({
           modName,
           characterName,
@@ -757,6 +692,11 @@ function registerIpc() {
           modName,
           success: false
         });
+      } finally {
+        work?.close();
+        if (preparedFolders.delete(item.tempPath)) {
+          await fs.promises.rm(item.tempPath, { recursive: true, force: true }).catch(() => {});
+        }
       }
     }
     if (gamesNevernessLoader.isNevernessGame(gameId2) && results.some(item => item.success && item.modMode === "pak")) {
@@ -765,7 +705,7 @@ function registerIpc() {
     try {
       const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
       if (env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
-        await persistMigration.ensurePersistBridgeMigrationForModDirsAsync(env.root, installedPaths);
+        await persistService.prepare(gameId2, { dirs: installedPaths });
       }
       if (gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();
     } catch (_) {}

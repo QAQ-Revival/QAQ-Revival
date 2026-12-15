@@ -1,6 +1,6 @@
 {
   "actions": {
-    "rename": "重命名 Mod",
+    "rename": "修改 Mod 显示名",
     "open": "打开 Mod",
     "openSource": "文件夹",
     "copyPath": "复制路径",
@@ -198,16 +198,16 @@
     "saveException": "标签保存失败: {{message}}"
   },
   "rollback": {
-    "confirmTitle": "回滚 {{name}} 的修复备份？",
-    "description": "用「{{label}}」备份覆盖 {{fileCount}} 个文件，成功后删除此备份记录",
-    "confirm": "回滚",
-    "action": "回滚修复备份",
+    "confirmTitle": "导出 {{name}} 的备份？",
+    "description": "将「{{label}}」的 {{fileCount}} 个文件导出为 ZIP。现用 Mod 和原备份保持原样。",
+    "confirm": "导出",
+    "action": "导出脚本备份",
     "loading": "正在读取备份…",
-    "empty": "暂无可回滚备份",
+    "empty": "暂无脚本备份",
     "backupOption": "{{label}} · {{fileCount}} 个文件",
     "readFailed": "读取备份失败",
-    "failed": "回滚失败",
-    "completed": "已回滚 {{name}} 的 {{restoredCount}} 个文件，按 F10 重载"
+    "failed": "导出失败",
+    "completed": "已导出 {{name}} 的 {{restoredCount}} 个文件"
   },
   "collections": {
     "namedHeading": "合集：{{name}}",
@@ -242,9 +242,9 @@
     "cleared": "已清除所有标记"
   },
   "ini": {
-    "resetSuccess": "已重置 {{name}} ini，还原 {{restoredCount}} 个文件",
-    "resetFailed": "重置失败: {{message}}",
-    "reset": "重置 Mod ini"
+    "resetSuccess": "已为 {{name}} 重新索引 {{restoredCount}} 份状态",
+    "resetFailed": "重新索引失败，{{message}}",
+    "reset": "重新索引 Mod 状态"
   },
   "details": {
     "chooseModHint": "选择一个 Mod 查看详情",
@@ -259,8 +259,8 @@
     "batchToggled": "已{{status}} {{count}} 个 Mod",
     "accessoriesRestored": "已恢复 {{modName}} 的配件状态",
     "movingDirectory": "正在移动 Mod 目录，请稍候…",
-    "renamed": "已重命名为「{{nextName}}」",
-    "renamedMod": "Mod 已重命名为: {{newName}}"
+    "renamed": "显示名已改为「{{nextName}}」",
+    "renamedMod": "显示名已改为「{{newName}}」"
   },
   "preview": {
     "previous": "上一张，并设为默认预览",

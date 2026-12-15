@@ -5,7 +5,7 @@
     "saveFailed": "Could not save preview: {{error}}"
   },
   "actions": {
-    "rename": "Rename Mod",
+    "rename": "Change Mod display name",
     "copyPath": "Copy path"
   },
   "search": {

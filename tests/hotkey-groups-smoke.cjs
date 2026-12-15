@@ -23,9 +23,7 @@ module.exports = async ({ electron, root, profile, mods, handlers, passed, runOv
   assert.equal(result.hotkeys.length, 4, 'Legacy manager list stays compatible');
   assert.equal(result.hotkeyGroups[2].hotkeys[0].isMenu, true, 'Menu sorting remains inside its own group');
   assert.deepEqual((await details('GroupedMod')).hotkeyGroups, result.hotkeyGroups, 'Repeated reads preserve groups');
-  const saved = JSON.parse(fs.readFileSync(path.join(profile, 'hotkeys.json'), 'utf8'))['安可/GroupedMod'];
-  assert.equal(saved.version, 9, 'Old merged cache is rescanned automatically');
-  assert.deepEqual(saved.hotkeyGroups, result.hotkeyGroups);
+  assert.notDeepEqual(JSON.parse(fs.readFileSync(path.join(profile, 'hotkeys.json'), 'utf8'))['安可/GroupedMod']?.hotkeyGroups, result.hotkeyGroups, 'No whole-cache rewrite on details');
   assert.ok(result.hotkeyGroups.every(group => !path.isAbsolute(group.relativePath)));
 
   const openGroupedMod = async () => {
@@ -129,8 +127,8 @@ module.exports = async ({ electron, root, profile, mods, handlers, passed, runOv
   assert.equal((await details('GroupedMod')).hotkeyGroups[0].hotkeys.length, 1, 'Deleted INI disappears on next read');
   write('ScopedEdit/A/mod.ini', key('same', 'F1'));
   write('ScopedEdit/B/mod.ini', key('same', 'F2') + '[CommandListOther]\nkey = untouched\n');
-  assert.equal((await handlers.get('save-hotkey')({}, { characterName: '安可', modName: 'ScopedEdit', sectionName: 'same', newKey: 'F8', relativePath: 'B' })).success, true);
+  assert.equal((await handlers.get('save-hotkey')({}, { characterName: '安可', modName: 'ScopedEdit', sectionName: 'same', newKey: 'F8', relativePath: 'B' })).success, false);
   assert.match(fs.readFileSync(path.join(mods, '安可/ScopedEdit/A/mod.ini'), 'utf8'), /key = F1/);
-  assert.match(fs.readFileSync(path.join(mods, '安可/ScopedEdit/B/mod.ini'), 'utf8'), /key = F8[\s\S]*key = untouched/);
-  passed('New Shift+F3/F4 INI, same-size edits, deletion, grouped manager layout, both refresh buttons, character refresh/update propagation and scoped editing');
+  assert.match(fs.readFileSync(path.join(mods, '安可/ScopedEdit/B/mod.ini'), 'utf8'), /key = F2[\s\S]*key = untouched/);
+  passed('New Shift+F3/F4 INI, same-size edits, deletion, grouped manager layout, both refresh buttons, character refresh/update propagation and read-only key bindings');
 };

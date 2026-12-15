@@ -66,7 +66,7 @@ async function run({ evaluate, waitFor, captureUI, window, profile, mods, endfie
   assert.equal((await call('persist-bridge-set-enabled', { gameId: 'wuthering-waves', enabled: false })).success, true);
   assert.deepEqual(snapshot(), saved);
   assert.equal((await call('persist-bridge-list', 'endfield')).game.enabled, true);
-  assert.equal(fs.readFileSync(include, 'utf8'), '');
+  assert.equal((fs.readFileSync(include, 'utf8').match(/^include\s*=/gm) || []).length, 208, 'old dependencies remain declared when recording is off');
   assert.equal((await call('persist-bridge-set-enabled', { gameId: 'wuthering-waves', enabled: true })).success, true);
   await click('[aria-label="XXMI 启动"]');
   await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'bridge re-enabled');
@@ -114,13 +114,22 @@ async function run({ evaluate, waitFor, captureUI, window, profile, mods, endfie
   assert.ok(fs.existsSync(path.join(stateDir, targetId.slice('bridge:'.length))), 'confirmation does not delete');
   await evaluate(`[...document.querySelectorAll('.persist-confirm button')].find(b => b.textContent === '确认删除').click()`);
   await waitFor(`!document.querySelector('.persist-confirm') && document.querySelector('.persist-manager')?.getAttribute('aria-busy') === 'false'`, 'manual deletion complete');
-  assert.equal(fs.existsSync(path.join(stateDir, targetId.slice('bridge:'.length))), false);
+  assert.deepEqual(snapshot(), saved);
   assert.ok(fs.readFileSync(otherFile).equals(otherSaved));
   const userConstants = fs.readFileSync(path.join(path.dirname(mods), 'd3dx_user.ini'), 'utf8');
   assert.ok(!userConstants.includes('Bridge_'));
   assert.ok(userConstants.includes('$\\Keep\\value = 123'));
-  assert.ok(fs.readFileSync(path.join(mods, '安可/DISABLED_测试模组/mod.ini'), 'utf8').includes('global persist $dress = 0'));
-  assert.ok(fs.readdirSync(path.join(profile, 'persist-state-backups')).length > 0);
+  assert.ok(fs.readFileSync(path.join(mods, '安可/DISABLED_测试模组/mod.ini'), 'utf8').includes('Persisted state is hosted by'));
+  assert.ok(!fs.existsSync(path.join(profile, 'persist-state-backups')));
+  assert.ok(fs.existsSync(path.join(process.env.QAQR_DATA_DIR, 'Manager/mods.sqlite')));
+  await evaluate("document.querySelectorAll('.persist-breadcrumbs button')[1].click()");
+  await waitFor("!!document.querySelector('[data-persist-backups]')", 'recoverable backup in state browser');
+  await click('[data-persist-backups] summary');
+  await click('[data-persist-backups] button');
+  await evaluate("[...document.querySelectorAll('.persist-confirm button')].find(b => b.textContent === '恢复备份').click()");
+  await waitFor("!document.querySelector('.persist-confirm') && !!document.querySelector('.persist-manager [role=status]')", 'restore complete');
+  assert.match(fs.readFileSync(path.join(path.dirname(mods), 'd3dx_user.ini'), 'utf8'), /Bridge_/);
+  assert.deepEqual(snapshot(), saved);
   passed('Game → character → Mod navigation, scoped reads, and bidirectional detail links preserve the target across game switches; confirmed deletion stays scoped');
   assert.equal((await call('persist-bridge-clear-cache', 'wuthering-waves')).success, true);
   assert.equal((await call('persist-bridge-list', 'wuthering-waves')).entries.length, 0);
@@ -132,8 +141,8 @@ async function run({ evaluate, waitFor, captureUI, window, profile, mods, endfie
   assert.equal((await call('persist-bridge-list', 'wuthering-waves')).game.enabled, false);
   assert.equal((await call('persist-bridge-list', 'endfield')).entries.length, 1);
   assert.equal(JSON.parse(fs.readFileSync(path.join(profile, 'config.json'))).persistBridgeByGame['wuthering-waves'].enabled, false);
-  assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(profile, 'mod-persist-state.json'))).scopes['game:wuthering-waves']).length, 0);
-  passed('Manual clear removes only the selected game’s data; settings and legacy JSON save successfully despite EXDEV');
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(profile, 'mod-persist-state.json'))).scopes['game:wuthering-waves']).length, 1);
+  passed('Manual clear removes only the selected game’s data; legacy originals stay intact despite EXDEV');
 }
 module.exports = run;
 module.exports.prepare = prepare;

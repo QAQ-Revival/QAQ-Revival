@@ -88,7 +88,8 @@ function inspectResourceConflicts(entries) {
 function requestWorker(payload) {
   if (!appearanceWorker) {
     const { Worker } = require("node:worker_threads");
-    const worker = new Worker(path.join(__dirname, "appearance-worker.cjs"));
+    const dataRoot = process.env.QAQR_DATA_DIR || (process.type === "browser" && require("../../runtime/data-paths.cjs").getDataRoot());
+    const worker = new Worker(path.join(__dirname, "appearance-worker.cjs"), { workerData: { dataRoot } });
     appearanceWorker = worker;
     const fail = error => {
       if (appearanceWorker !== worker) return;

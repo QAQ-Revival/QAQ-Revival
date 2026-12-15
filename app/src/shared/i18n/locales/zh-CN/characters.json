@@ -19,8 +19,8 @@
   "fixer": {
     "title": "修复器",
     "openHint": "打开修复器",
-    "iniReset": "{{charName}} 的 {{restoredCount}} 个 ini 已重置，请按 F10 重载生效",
-    "noIniToReset": "{{charName}} 没有需要重置的 ini",
+    "iniReset": "已为{{charName}}重新索引 {{restoredCount}} 份状态",
+    "noIniToReset": "{{charName}} 没有可索引的状态",
     "opened": "独立修复器已打开",
     "openFailed": "打开修复器失败",
     "openException": "打开修复器失败：{{message}}",

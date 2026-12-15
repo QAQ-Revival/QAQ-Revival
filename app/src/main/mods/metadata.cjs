@@ -7,6 +7,7 @@ module.exports = {
   movePinnedModsToTop,
   readModTagsFromDir,
   writeModTagsToDir,
+  updateMetadata,
   readModMetadataFromDir
 };
 const path = require("path");
@@ -88,40 +89,30 @@ function movePinnedModsToTop(mods) {
 function normalizeModTags(tags) {
   return Array.isArray(tags) ? tags.map(tag => typeof tag === "string" ? tag : tag && tag.name ? String(tag.name) : "").filter(Boolean) : [];
 }
+const store = require("./store.cjs");
 function readModTagsFromDir(modDir) {
-  try {
-    const tagsFile = path.join(modDir, "tags.json");
-    if (!fs.existsSync(tagsFile)) return [];
-    const data = JSON.parse(fs.readFileSync(tagsFile, "utf-8")) || {};
-    return normalizeModTags(data.tags);
-  } catch (_) {
-    return [];
-  }
+  return normalizeModTags(readModMetadataFromDir(modDir).tags);
 }
 function writeModTagsToDir(modDir, tags) {
-  const tagsFile = path.join(modDir, "tags.json");
-  let existing = {};
-  if (fs.existsSync(tagsFile)) {
-    try {
-      existing = JSON.parse(fs.readFileSync(tagsFile, "utf-8")) || {};
-    } catch (_) {
-      existing = {};
-    }
-  }
-  const payload = {
-    ...existing,
-    tags: normalizeModTags(tags)
-  };
-  fs.writeFileSync(tagsFile, JSON.stringify(payload, null, 2), "utf-8");
-  return payload.tags;
+  const normalized = normalizeModTags(tags);
+  updateMetadata(modDir, { tags: normalized });
+  return normalized;
+}
+function updateMetadata(modDir, patch) {
+  const key = store.owner(modDir);
+  const overrides = JSON.parse(store.get(key, "metadata") || "{}");
+  store.set(key, "metadata", JSON.stringify({ ...overrides, ...patch }));
 }
 function readModMetadataFromDir(modDir) {
+  let author = {};
   try {
-    const tagsFile = path.join(modDir, "tags.json");
-    if (!fs.existsSync(tagsFile)) return {};
-    const parsed = JSON.parse(fs.readFileSync(tagsFile, "utf-8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch (_) {
-    return {};
-  }
+    const file = path.join(modDir, "tags.json");
+    const exists = fs.existsSync(file);
+    const fallback = !exists && store.get(store.owner(modDir), "tagsSource");
+    if (fallback || exists) {
+      const data = JSON.parse(fallback ? store.loadBytes(fallback) : fs.readFileSync(file, "utf8"));
+      if (data && typeof data === "object" && !Array.isArray(data)) author = data;
+    }
+  } catch { /* Keep user notes accessible if an author's file cannot be parsed. */ }
+  return { ...author, ...JSON.parse(store.get(store.owner(modDir), "metadata") || "{}") };
 }

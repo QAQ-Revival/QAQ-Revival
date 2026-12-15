@@ -2,8 +2,7 @@
 
 const i18n = require("../../shared/i18n/core.cjs");
 module.exports = {
-  restorePersistBakFiles,
-  restorePersistBakFilesAsync,
+  exportArchive,
   listIniBackupsForMod,
   restoreIniBackupForMod
 };
@@ -11,11 +10,11 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const charactersDirectories = require("../characters/directories.cjs");
-const coreLogger = require("../core/logger.cjs");
+const store = require("./store.cjs");
+const Zip = require("adm-zip");
 const { WUWA_FIX_GAME_ID } = require("../games/definitions.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const systemPaths = require("../system/paths.cjs");
-const QAQR_INI_BACKUP_MARKER = ".qaqm-inibak-";
 const QAQR_INI_BACKUP_PATTERN = /\.qaqm-inibak-(\d{8}-\d{6}(?:-(?:\d{2}|\d{3}-[0-9a-f]{6}))?(?:-\d{2})?)$/i;
 const WUWA_INDEPENDENT_BACKUP_PATTERN = /^(.*)_(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}(?:\.\d{3})?)\.BAK$/i;
 const WUWA_INDEPENDENT_STAMP_PREFIX = "wuwa-independent:";
@@ -39,6 +38,9 @@ function parseFixBackupFileName(fileName, {
   includeWuwaIndependent = false
 } = {}) {
   const name = String(fileName || "");
+  if (/\.qaqm-persistbak$/i.test(name)) return {
+    format: "template", stamp: "template", sortKey: "", originalName: name
+  };
   const qaqmMatch = name.match(QAQR_INI_BACKUP_PATTERN);
   if (qaqmMatch) {
     return {
@@ -75,6 +77,7 @@ function formatFixBackupLabel(backup) {
       datePart5: match[5]
     });
   }
+  if (backup.format === "template") return i18n.t("backend.persistManager.templates");
   return formatQaqmBackupStamp(backup?.stamp);
 }
 function normalizedOriginalPath(filePath) {
@@ -105,136 +108,6 @@ function buildFixBackupRestorePlan(backups, selectedStamp) {
     restoreBackups: Array.from(earliestByFile.values()),
     cleanupBackups
   };
-}
-function restorePersistBakFiles(modDir) {
-  let count = 0;
-  function walk(dir) {
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, {
-        withFileTypes: true
-      });
-    } catch (_) {
-      return;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith(".qaqm-persistbak")) {
-        const originalPath = fullPath.slice(0, -".qaqm-persistbak".length);
-        try {
-          if (fs.existsSync(originalPath)) fs.unlinkSync(originalPath);
-          fs.renameSync(fullPath, originalPath);
-          count++;
-        } catch (e) {
-          coreLogger.logger.warn(`Failed to restore persist bak: ${fullPath} -> ${originalPath}: ${e?.message || e}`);
-        }
-      }
-    }
-  }
-  walk(modDir);
-  return count;
-}
-async function restorePersistBakFilesAsync(modDir) {
-  let count = 0;
-  async function walk(dir) {
-    let entries;
-    try {
-      entries = await fs.promises.readdir(dir, {
-        withFileTypes: true
-      });
-    } catch (_) {
-      return;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith(".qaqm-persistbak")) {
-        const originalPath = fullPath.slice(0, -".qaqm-persistbak".length);
-        try {
-          await fs.promises.rm(originalPath, {
-            force: true
-          });
-          await fs.promises.rename(fullPath, originalPath);
-          count++;
-        } catch (e) {
-          coreLogger.logger.warn(`Failed to restore persist bak: ${fullPath} -> ${originalPath}: ${e?.message || e}`);
-        }
-      }
-    }
-  }
-  await walk(modDir);
-  return count;
-}
-function createIniBackupStamp() {
-  const now = new Date();
-  const timestamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
-  const milliseconds = String(now.getMilliseconds()).padStart(3, "0");
-  return `${timestamp}-${milliseconds}-${crypto.randomBytes(3).toString("hex")}`;
-}
-function isIniBackupLikeFile(fileName) {
-  const name = String(fileName || "");
-  return name.includes(QAQR_INI_BACKUP_MARKER) || name.endsWith(".qaqm-persistbak") || name.startsWith("DISABLED_BACKUP_") || name.startsWith("DISABLED ");
-}
-function copyIniBackupBesideFile(iniPath, stamp) {
-  let backupPath = `${iniPath}${QAQR_INI_BACKUP_MARKER}${stamp}`;
-  let suffix = 1;
-  while (fs.existsSync(backupPath)) {
-    backupPath = `${iniPath}${QAQR_INI_BACKUP_MARKER}${stamp}-${String(suffix).padStart(2, "0")}`;
-    suffix++;
-  }
-  fs.copyFileSync(iniPath, backupPath);
-  return backupPath;
-}
-function createIniBackupSnapshotForDirectory(rootDir) {
-  const stamp = createIniBackupStamp();
-  let count = 0;
-  const errors = [];
-  const backupPaths = [];
-  function walk(dir) {
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, {
-        withFileTypes: true
-      });
-    } catch (error) {
-      errors.push(`${dir}: ${error?.message || error}`);
-      return;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(fullPath);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (!entry.name.toLowerCase().endsWith(".ini")) continue;
-      if (isIniBackupLikeFile(entry.name)) continue;
-      try {
-        backupPaths.push(copyIniBackupBesideFile(fullPath, stamp));
-        count++;
-      } catch (error) {
-        errors.push(`${fullPath}: ${error?.message || error}`);
-      }
-    }
-  }
-  walk(rootDir);
-  return {
-    stamp,
-    count,
-    errors,
-    backupPaths
-  };
-}
-function summarizeIniBackupSnapshot(snapshot) {
-  if (!snapshot) return null;
-  const {
-    backupPaths: _backupPaths,
-    ...summary
-  } = snapshot;
-  return summary;
 }
 function resolveModDirectory(characterName, modName) {
   const gameId2 = gamesSettings.getActiveGameScopeId();
@@ -278,15 +151,24 @@ function collectFixBackupFilesForMod(modDir) {
       if (!parsed) continue;
       const originalPath = path.join(dir, parsed.originalName);
       if (!systemPaths.isPathInsideDirectory(originalPath, modDir) || !systemPaths.isPathInsideDirectory(fullPath, modDir)) continue;
-      backups.push({
-        ...parsed,
-        backupPath: fullPath,
-        originalPath,
-        relativePath: path.relative(modDir, originalPath).replace(/\\/g, "/")
-      });
+      const relative = path.relative(modDir, fullPath).replaceAll("\\", "/");
+      const hash = store.archive(store.owner(modDir), relative, fs.readFileSync(fullPath));
+      if (!store.loadBytes(hash)) throw Error("Backup missing");
     }
   }
-  walk(modDir);
+  store.transaction(() => walk(modDir));
+  const seen = new Set();
+  for (const { name, hash } of store.sql("SELECT * FROM archive WHERE owner=? ORDER BY created").all(store.owner(modDir))) {
+    const parsed = parseFixBackupFileName(path.basename(name), { includeWuwaIndependent });
+    if (!parsed) continue;
+    const relativePath = path.join(path.dirname(name), parsed.originalName).replaceAll("\\", "/");
+    const originalPath = path.resolve(modDir, relativePath);
+    if (!systemPaths.isPathInsideDirectory(originalPath, modDir)) continue;
+    const duplicate = seen.has(name);
+    seen.add(name);
+    backups.push({ ...parsed, hash, originalPath, relativePath,
+      stamp: duplicate ? parsed.stamp + "-" + hash.slice(0, 12) : parsed.stamp });
+  }
   return {
     backups,
     errors
@@ -326,67 +208,24 @@ function restoreIniBackupForMod(characterName, modName, stamp) {
   }
   const plan = buildFixBackupRestorePlan(scan.backups, selectedStamp);
   if (!plan) throw new Error(i18n.t("backend.mods.backups.backupDateMissing"));
-  const backups = plan.restoreBackups;
-  const cleanupBackups = plan.cleanupBackups;
-  let restoredCount = 0;
-  const errors = [];
-  for (const backup of backups) {
-    try {
-      fs.copyFileSync(backup.backupPath, backup.originalPath);
-      restoredCount++;
-    } catch (error) {
-      errors.push(`${backup.relativePath}: ${error?.message || error}`);
-    }
+  return exportArchive(plan.restoreBackups);
+}
+function exportArchive(entries) {
+  const archive = new Zip();
+  const paths = new Set();
+  for (const item of entries) {
+    const name = item.relativePath.replaceAll("\\", "/");
+    if (name.split("/").some(part => !part || part === ".." || part === "." || part.includes(":"))) throw Error("Invalid archive path");
+    const unique = paths.has(name.toLowerCase()) ? item.hash + "/" + name : name;
+    paths.add(unique.toLowerCase());
+    archive.addFile(unique, store.loadBytes(item.hash));
   }
-  if (errors.length > 0) {
-    coreLogger.logger.warn(`[FixBackup] Restore failed stamp=${selectedStamp} restored=${restoredCount}/${backups.length}; backups preserved`);
-    return {
-      success: false,
-      restoreSucceeded: false,
-      cleanupAttempted: false,
-      cleanupSucceeded: false,
-      snapshotDeleted: false,
-      cleanupFailed: false,
-      snapshotFileCount: backups.length,
-      restoredCount,
-      removedBackupCount: 0,
-      errors,
-      cleanupErrors: [],
-      backupFormat: plan.format,
-      error: i18n.t("backend.mods.backups.backupRestoreIncomplete", {
-        count: errors.length
-      })
-    };
-  }
-  const cleanupErrors = [];
-  let removedBackupCount = 0;
-  for (const backup of cleanupBackups) {
-    try {
-      fs.unlinkSync(backup.backupPath);
-      removedBackupCount++;
-    } catch (error) {
-      cleanupErrors.push(`${backup.relativePath}: ${error?.message || error}`);
-    }
-  }
-  const cleanupSucceeded = cleanupErrors.length === 0;
-  if (!cleanupSucceeded) {
-    coreLogger.logger.warn(`[FixBackup] Restore completed but cleanup failed stamp=${selectedStamp} removed=${removedBackupCount}/${cleanupBackups.length}`);
-  }
-  return {
-    success: cleanupSucceeded,
-    restoreSucceeded: true,
-    cleanupAttempted: true,
-    cleanupSucceeded,
-    snapshotDeleted: cleanupSucceeded,
-    cleanupFailed: !cleanupSucceeded,
-    snapshotFileCount: backups.length,
-    restoredCount,
-    removedBackupCount,
-    backupFormat: plan.format,
-    errors: [],
-    cleanupErrors,
-    error: cleanupSucceeded ? "" : i18n.t("backend.mods.backups.backupCleanupIncomplete", {
-      count: cleanupErrors.length
-    })
-  };
+  const output = path.join(store.directory(), "Recovery");
+  fs.mkdirSync(output, { recursive: true });
+  const file = path.join(output, "Mod-" + crypto.randomUUID() + ".zip");
+  const bytes = archive.toBuffer();
+  fs.writeFileSync(file, bytes, { flag: "wx" });
+  if (!fs.readFileSync(file).equals(bytes)) throw Error("Recovery ZIP verification failed");
+  require("electron").shell.showItemInFolder(file);
+  return { success: true, restoredCount: entries.length, file, snapshotDeleted: false };
 }

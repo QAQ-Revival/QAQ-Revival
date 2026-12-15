@@ -8,8 +8,6 @@ export function useModEditing({
   characterName,
   loadModDetails,
 }) {
-  const [editingHotkey, setEditingHotkey] = React.useState(null);
-  const [capturedKey, setCapturedKey] = React.useState("");
   const [isEditingNotes, setIsEditingNotes] = React.useState(false);
   const [notesDraft, setNotesDraft] = React.useState("");
   const [notesSaving, setNotesSaving] = React.useState(false);
@@ -124,99 +122,7 @@ export function useModEditing({
       setAliasSaving(false);
     }
   }
-  function startHotkeyEdit(index, hk, relativePath) {
-    setEditingHotkey({
-      index,
-      section: hk.section,
-      relativePath,
-      currentKey: hk.keys.join(" + "),
-    });
-    setCapturedKey("");
-  }
-  function handleKeyCapture(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    let parts = [];
-    if (e.ctrlKey) parts.push("ctrl");
-    if (e.altKey) parts.push("alt");
-    if (e.shiftKey) parts.push("shift");
-    const key = e.key.toUpperCase();
-    if (key !== "CONTROL" && key !== "ALT" && key !== "SHIFT") {
-      if (key.length === 1) {
-        parts.push(key);
-      } else {
-        const keyMap = {
-          F1: "F1",
-          F2: "F2",
-          F3: "F3",
-          F4: "F4",
-          F5: "F5",
-          F6: "F6",
-          F7: "F7",
-          F8: "F8",
-          F9: "F9",
-          F10: "F10",
-          F11: "F11",
-          F12: "F12",
-          ESCAPE: "Esc",
-          ENTER: "Enter",
-          TAB: "Tab",
-          BACKSPACE: "Backspace",
-          DELETE: "Delete",
-          ARROWUP: "Up",
-          ARROWDOWN: "Down",
-          ARROWLEFT: "Left",
-          ARROWRIGHT: "Right",
-          HOME: "Home",
-          END: "End",
-          PAGEUP: "PageUp",
-          PAGEDOWN: "PageDown",
-          INSERT: "Insert",
-          SPACE: "Space",
-          " ": "Space",
-        };
-        parts.push(keyMap[key] || key);
-      }
-    }
-    if (parts.length > 0) {
-      setCapturedKey(parts.join(" + "));
-    }
-  }
-  async function saveHotkeyEdit() {
-    if (!editingHotkey || !capturedKey) return;
-    const formattedKey = capturedKey.replace(/\s*\+\s*/g, " ");
-    const result = await window.api.saveHotkey(
-      characterName,
-      selectedMod.name,
-      editingHotkey.section,
-      formattedKey,
-      editingHotkey.relativePath,
-    );
-    if (result.success) {
-      setToast({
-        type: "success",
-        message: t("mods.hotkeys.saved"),
-      });
-      loadModDetails(selectedMod.name, true);
-    } else {
-      setToast({
-        type: "error",
-        message: t("common.errors.saveWithReason", {
-          error: result.error,
-        }),
-      });
-    }
-    setEditingHotkey(null);
-    setCapturedKey("");
-  }
-  function cancelHotkeyEdit() {
-    setEditingHotkey(null);
-    setCapturedKey("");
-  }
   return {
-    editingHotkey,
-    setEditingHotkey,
-    capturedKey,
     isEditingNotes,
     setIsEditingNotes,
     notesDraft,
@@ -229,9 +135,5 @@ export function useModEditing({
     aliasSaving,
     handleSaveModNotes,
     handleSaveHotkeyAlias,
-    startHotkeyEdit,
-    handleKeyCapture,
-    saveHotkeyEdit,
-    cancelHotkeyEdit,
   };
 }

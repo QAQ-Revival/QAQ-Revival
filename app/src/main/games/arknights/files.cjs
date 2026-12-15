@@ -64,6 +64,10 @@ function resourceKey(name) {
 }
 function readBindings(root, { directoryEntries } = {}) {
   const bindings = new Map();
+  // Converted copies keep their binding document in the manager database.
+  // User-provided manifests remain valid inputs, including nested manifests.
+  const store = require("../../mods/store.cjs");
+  const managed = (process.env.QAQR_DATA_DIR || process.type === "browser") && store.get(store.owner(root), "arknights-bindings");
   const manifests = [];
   // A manifest can bind thousands of files in the same directory. Verify each
   // ancestor once per scan, while still checking every resource for links.
@@ -96,12 +100,16 @@ function readBindings(root, { directoryEntries } = {}) {
   };
   function visit(directory, depth = 0) {
     if (depth > 24) throw Error(i18n.t("arknights.errors.tooLarge"));
-    for (const entry of directoryEntries?.get(path.resolve(directory)) || fs.readdirSync(directory, { withFileTypes: true })) {
+    let entries = directoryEntries?.get(path.resolve(directory)) || fs.readdirSync(directory, { withFileTypes: true });
+    if (!depth && managed && !entries.some(item => item.name === RESOURCE_MANIFEST)) {
+      entries = [...entries, { name: RESOURCE_MANIFEST, managed }];
+    }
+    for (const entry of entries) {
       const file = path.join(directory, entry.name);
       if (entry.name === RESOURCE_MANIFEST) {
-        const stat = checkedStat(file, true);
-        if (!entry.isFile() || !stat?.isFile() || stat.size > 8 * 1024 * 1024) throw Error(i18n.t("arknights.errors.invalidManifest"));
-        const data = JSON.parse(fs.readFileSync(file, "utf8"));
+        const stat = entry.managed ? null : checkedStat(file, true);
+        if (!entry.managed && (!entry.isFile() || !stat?.isFile() || stat.size > 8 * 1024 * 1024)) throw Error(i18n.t("arknights.errors.invalidManifest"));
+        const data = JSON.parse(entry.managed || fs.readFileSync(file, "utf8"));
         if (data.schemaVersion !== 1 || !Array.isArray(data.resources) || data.resources.length > 20000) throw Error(i18n.t("arknights.errors.invalidManifest"));
         for (const item of data.resources) {
           const resource = path.join(directory, relativePath(item.file));
@@ -111,7 +119,9 @@ function readBindings(root, { directoryEntries } = {}) {
           if (item.appearanceAliases != null && (!Array.isArray(item.appearanceAliases) || item.appearanceAliases.length > 32 || item.appearanceAliases.some(alias => typeof alias !== "string" || !alias || alias.length > 512 || /[\x00-\x1f]/.test(alias)))) throw Error(i18n.t("arknights.errors.invalidManifest"));
           bindings.set(resource.toLowerCase(), { bundle, target, ...(item.appearanceAliases ? { appearanceAliases: item.appearanceAliases } : {}) });
         }
-        manifests.push({ path: file, relative: path.relative(root, file), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs });
+        if (entry.managed) manifests.push({ path: file, relative: RESOURCE_MANIFEST, content: managed,
+          size: Buffer.byteLength(managed), mtimeMs: store.digest(managed), ctimeMs: 0 });
+        else manifests.push({ path: file, relative: path.relative(root, file), size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs });
       } else if (entry.isDirectory() && !ignored(entry.name) && !DISABLED.test(entry.name)) {
         if (!checkedStat(file)?.isDirectory()) throw Error(i18n.t("arknights.errors.invalidManifest"));
         checkedDirectories.add(path.resolve(file));
@@ -161,6 +171,7 @@ function fingerprint(root, options = {}) {
   const buffer = Buffer.alloc(1024 * 1024);
   for (const file of fingerprintFiles(root, options)) {
     digest.update(file.relative);
+    if (file.content) { digest.update(file.content); continue; }
     const fd = fs.openSync(file.path, "r");
     try { let size; while ((size = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) digest.update(buffer.subarray(0, size)); }
     finally { fs.closeSync(fd); }

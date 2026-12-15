@@ -231,7 +231,7 @@ test('Mods are switched by renaming mod.ini, imported from folders and archives,
   let list = f.service.listMods();
   assert.deepEqual(list.mods.map(mod => [mod.id, mod.enabled]), [['Flat Mod', true], ['Perlica', true], ['Perlica (2)', true], ['Wrapped', true]]);
   f.service.setModEnabled('Perlica', false);
-  assert.ok(fs.existsSync(f.at('Mods/Perlica/mod.ini.effmm-disabled')));
+  assert.ok(fs.existsSync(f.at('Mods/Perlica/DISABLED_mod.ini')));
   assert.equal(fs.existsSync(f.at('Mods/Perlica/mod.ini')), false);
   f.service.setModEnabled('Perlica', true);
   assert.ok(fs.existsSync(f.at('Mods/Perlica/mod.ini')));

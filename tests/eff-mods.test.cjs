@@ -57,26 +57,20 @@ test('a character lists the EFF Mods in its own folder of data/EFF/Mods', t => {
   assert.equal(f.service.resolveCharacterMod('佩丽卡', '说明'), null);
 });
 
-test('EFF Mods of a character switch, rename, take a PNG preview and go to the bin', async t => {
+test('EFF Mods of a character switch via prefix only and go to the bin', async t => {
   const f = fixture(t);
   f.write(path.join(f.mods, '佩丽卡/泳装/mod.ini'), '[Mod]\nformat=3\n');
   let mod = f.service.resolveCharacterMod('佩丽卡', '泳装');
   f.service.setCharacterModEnabled(mod, false);
-  assert.ok(fs.existsSync(path.join(f.mods, '佩丽卡/泳装/mod.ini.effmm-disabled')));
+  assert.ok(fs.existsSync(path.join(f.mods, '佩丽卡/泳装/DISABLED_mod.ini')));
   mod = f.service.resolveCharacterMod('佩丽卡', '泳装');
   assert.equal(mod.enabled, false);
   f.service.setCharacterModEnabled(mod, true);
   assert.ok(fs.existsSync(path.join(f.mods, '佩丽卡/泳装/mod.ini')));
   f.write(path.join(f.mods, '佩丽卡/礼服/mod.ini'), '[Mod]\nformat=3\n');
-  assert.throws(() => f.service.renameCharacterMod(mod, '礼服'));
-  assert.throws(() => f.service.renameCharacterMod(mod, '../逃出'));
-  const renamed = f.service.renameCharacterMod(mod, '夏日泳装');
-  assert.equal(renamed.path, path.join(f.mods, '佩丽卡/夏日泳装'));
-  mod = f.service.resolveCharacterMod('佩丽卡', '夏日泳装');
-  f.write(path.join(mod.path, 'Preview.PNG'), 'old');
-  const preview = f.service.setCharacterModPreview(mod, Buffer.from('new png'));
-  assert.equal(preview, path.join(mod.path, 'preview.png'));
-  assert.deepEqual(fs.readdirSync(mod.path).filter(name => /png$/i.test(name)), ['preview.png']);
+  assert.equal(f.service.renameCharacterMod, undefined);
+  assert.equal(f.service.setCharacterModPreview, undefined);
+  assert.equal(fs.readFileSync(path.join(mod.path, 'mod.ini'), 'utf8'), '[Mod]\nformat=3\n');
   await f.service.removeCharacterMod(mod);
   assert.deepEqual(f.trashed, [mod.path]);
 });

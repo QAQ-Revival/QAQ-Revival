@@ -85,7 +85,7 @@ export function useModOrdering({
     if (modSearchQuery) {
       const q = modSearchQuery.toLowerCase();
       filtered = filtered.filter((m) => {
-        if (m.name && m.name.toLowerCase().includes(q)) return true;
+        if (m.name?.toLowerCase().includes(q) || m.displayName?.toLowerCase().includes(q)) return true;
         if (
           Array.isArray(m.tags) &&
           m.tags.some((t) => String(t).toLowerCase().includes(q))

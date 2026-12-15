@@ -1,187 +1,128 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
+"use strict";
 
-const Module = require('node:module'), originalLoad = Module._load;
-const fs = require('node:fs');
-const testUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-persist-test-'));
-fs.mkdirSync(path.join(testUserData, 'logs'), { recursive: true });
-process.on('exit', () => fs.rmSync(testUserData, { recursive: true, force: true }));
-Module._load = function(request, ...args) {
-  if (request !== 'electron') return originalLoad.call(this, request, ...args);
-  return {
-    app: { getPath: () => testUserData, getAppPath: () => path.resolve(__dirname, '..'), isPackaged: false },
-    ipcMain: { handle() {}, on() {} },
-    BrowserWindow: { getAllWindows: () => [] }
-  };
-};
-const configStore = require('../app/src/main/config/store.cjs');
-const persistIni = require('../app/src/main/persist/ini.cjs');
-const persistLayout = require('../app/src/main/persist/layout.cjs');
-const persistMigration = require('../app/src/main/persist/migration.cjs');
-const persistTracking = require('../app/src/main/persist/tracking.cjs');
-Module._load = originalLoad;
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { createPersistManager } = require("../app/src/main/persist/manager.cjs");
+const store = require("../app/src/main/mods/store.cjs");
+const runtime = require("../app/src/main/persist/runtime.cjs");
+const stage = require("../app/src/main/imports/stage.cjs");
 
-const declared = state => new Map(persistIni.parseLocalPersistDeclarations(state).map(d => [d.normalizedName, d.defaultValue]));
-function migrateStateFor(iniContent, previousState, allIniContents) {
-  const descriptor = { namespace: 'QAQM\\Persist\\Bridge_abc123', stateFileName: 'qaqm_state_abc123.ini' };
-  const declarations = persistIni.parseLocalPersistDeclarations(iniContent);
-  const references = persistIni.collectBridgeReferences(allIniContents);
-  const merged = persistIni.mergeHostedPersistDeclarations(declarations, previousState, references, descriptor.namespace);
-  const values = declared(previousState);
-  return { descriptor, declarations, state: persistIni.buildPersistBridgeStateContent(descriptor, merged, values) };
-}
-
-test('re-migrating an INI that gained a new persist variable keeps the variables migrated earlier', () => {
-  // Stage 1 of a staged mod repair: three persist variables, one later dropped from the mod.
-  const v0 = 'namespace = Local\\Mod\\Feat\n[Constants]\nglobal persist $Tan = 0\nglobal persist $Glow = 20\nglobal persist $Gone = 1\n[Present]\nif $Tan == 1 && $Glow > 0 && $Gone\nendif\n';
-  const first = migrateStateFor(v0, '', [v0]);
-  const migrated = persistIni.applyPersistBridgeToIniContent(v0, first.descriptor, first.declarations);
-  assert.match(migrated, /\$\\QAQM\\Persist\\Bridge_abc123\\Tan/);
-  assert.deepEqual([...declared(first.state).keys()], ['tan', 'glow', 'gone']);
-
-  // The player changed Glow; stage 2 then adds $Suit to the migrated INI (the backup was replaced)
-  // and stops using $Gone. A menu INI elsewhere in the mod still references $Tan.
-  const savedState = first.state.replace('$Glow = 20', '$Glow = 35');
-  const stage2 = migrated.replace('[Constants]\n', '[Constants]\nglobal persist $Suit = 0\n').replace(' && $\\QAQM\\Persist\\Bridge_abc123\\Gone', '');
-  const menu = '[CommandListClear]\n$\\QAQM\\Persist\\Bridge_abc123\\Tan = 0\n';
-  const second = migrateStateFor(stage2, savedState, [stage2, menu]);
-  const state = declared(second.state);
-  assert.deepEqual(second.declarations.map(d => d.variableName), ['Suit']);
-  assert.equal(state.get('tan'), '0', 'earlier declaration survives');
-  assert.equal(state.get('glow'), '35', 'earlier value survives');
-  assert.equal(state.get('suit'), '0', 'new declaration added');
-  assert.equal(state.has('gone'), false, 'declarations nothing references are still pruned');
-});
-
-test('a backup without earlier declarations still yields a state file for every referenced variable', () => {
-  const bak = '[Constants]\nglobal persist $Suit = 2\n';
-  const current = '[Present]\nif $\\QAQM\\Persist\\Bridge_abc123\\Tan == 1 && $\\qaqm\\persist\\bridge_ABC123\\Suit\nendif\n';
-  const references = persistIni.collectBridgeReferences([current]);
-  const merged = persistIni.mergeHostedPersistDeclarations(persistIni.parseLocalPersistDeclarations(bak), '', references, 'QAQM\\Persist\\Bridge_abc123');
-  assert.deepEqual(merged.map(d => [d.variableName, d.defaultValue]), [['Suit', '2'], ['Tan', '0']]);
-});
-
-test('without references the merge is the INI declarations unchanged', () => {
-  const declarations = persistIni.parseLocalPersistDeclarations('[Constants]\nglobal persist $A = 1\n');
-  const merged = persistIni.mergeHostedPersistDeclarations(declarations, 'global persist $Old = 3\n', new Map(), 'QAQM\\Persist\\Bridge_abc123');
-  assert.deepEqual(merged, declarations);
-});
-
-test('external bridge reference rewriting matches regex semantics across large mapping sets without O(N*M) slowdown', () => {
-  const mappings = [
-    { originalNamespace: 'Author\\Shared', bridgeNamespace: 'QAQM\\Persist\\Bridge_111111', varNames: ['ColorMode', 'Alpha'] },
-    { originalNamespace: 'Author\\Shared\\Sub', bridgeNamespace: 'QAQM\\Persist\\Bridge_222222', varNames: ['Toggle', 'Alpha'] },
-    { originalNamespace: 'Author\\Shared', bridgeNamespace: 'QAQM\\Persist\\Bridge_333333', varNames: ['ColorMode', 'ExtraVar'] },
-    { originalNamespace: 'X', bridgeNamespace: 'QAQM\\Persist\\Bridge_444444', varNames: ['SingleCharNs'] }
-  ];
-  for (let i = 0; i < 1500; i++) {
-    mappings.push({
-      originalNamespace: `ModPack\\Character${i}\\Menu_${i}`,
-      bridgeNamespace: `QAQM\\Persist\\Bridge_${String(i).padStart(6, '0')}`,
-      varNames: [`VarA_${i}`, `VarB_${i}`, 'CommonToggle']
-    });
-  }
-  const sample = [
-    '[Present]',
-    'if $\\author\\shared\\colormode == 1 && $\\AUTHOR\\SHARED\\SUB\\alpha > 0',
-    '  $\\Author\\Shared\\ExtraVar = $\\x\\singlecharns + $\\author\\shared\\colormode_suffix',
-    '  $\\QAQM\\Persist\\Bridge_existing\\keep = $\\ModPack\\Character1499\\Menu_1499\\commonToggle',
-    'endif',
-    ''
-  ].join('\n');
-  const rewritten = persistIni.applyExternalBridgeRefsToIniContent(sample, mappings);
-  assert.equal(
-    rewritten,
-    [
-      '[Present]',
-      'if $\\QAQM\\Persist\\Bridge_111111\\ColorMode == 1 && $\\QAQM\\Persist\\Bridge_222222\\Alpha > 0',
-      '  $\\QAQM\\Persist\\Bridge_333333\\ExtraVar = $\\QAQM\\Persist\\Bridge_444444\\SingleCharNs + $\\author\\shared\\colormode_suffix',
-      '  $\\QAQM\\Persist\\Bridge_existing\\keep = $\\QAQM\\Persist\\Bridge_001499\\CommonToggle',
-      'endif',
-      ''
-    ].join('\n')
-  );
-
-  // Verify scaling across 500 large already-migrated INI files with 1,500 mappings.
-  const migratedIni = Array.from({ length: 400 }, (_, i) => `$\\QAQM\\Persist\\Bridge_abcdef123456\\var_${i} = ${i}`).join('\n');
-  const started = performance.now();
-  for (let i = 0; i < 500; i++) {
-    assert.equal(persistIni.applyExternalBridgeRefsToIniContent(migratedIni, mappings), migratedIni);
-  }
-  const elapsedMs = performance.now() - started;
-  assert.ok(elapsedMs < 1500, `Expected fast indexed scan, took ${Math.round(elapsedMs)} ms`);
-});
-
-test('async persist migration keeps the event loop responsive and migrates cross-mod references and active includes', async t => {
-  const base = path.resolve(__dirname, '../test-results');
+function fixture(t) {
+  const base = path.resolve(__dirname, "../test-results");
   fs.mkdirSync(base, { recursive: true });
-  const root = fs.mkdtempSync(path.join(base, 'persist-async-migration-'));
-  const modsRoot = path.join(root, 'Mods');
-  t.after(() => {
-    persistLayout.preparedPersistBridgeRoots.delete(root);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  const previousConfig = configStore.currentConfig;
-  const originalSave = configStore.saveConfig;
-  configStore.saveConfig = () => true;
-  configStore.currentConfig = {
-    activeGameId: 'endfield',
-    games: [{ id: 'endfield', name: 'Endfield', modFolderPath: modsRoot }],
-    persistBridgeByGame: { endfield: { enabled: true } },
-    persistBridgeTracking: {}
+  const work = fs.mkdtempSync(path.join(base, "state-"));
+  const data = path.join(work, "data"), root = path.join(data, "XXMI/EFMI"), mods = path.join(root, "Mods");
+  const profile = path.join(work, "profile"), mod = path.join(mods, "洛茜", "DISABLED_Pack");
+  process.env.QAQR_USER_DATA = profile;
+  process.env.QAQR_DATA_DIR = data;
+  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
+  const cfg = { games: [{ id: "endfield", name: "Test" }], persistBridgeByGame: { endfield: { enabled: true } }, presets: [{ name: "Keep" }] };
+  const api = {
+    getGame: () => cfg.games[0], getModsPath: () => mods, getConfig: () => cfg, saveConfig: () => true,
+    userData: profile, resolveMod: () => ({ modPath: mod }), characterName: (_, name) => name,
+    describeSource: () => ({ characterName: "洛茜", modName: "Pack", iniPath: "body.ini" })
   };
-  t.after(() => {
-    configStore.currentConfig = previousConfig;
-    configStore.saveConfig = originalSave;
+  const manager = createPersistManager(api);
+  const shared = write(path.join(root, "d3dx_user.ini"), "\ufeff; keep\r\n[Constants]\r\n$\\QAQM\\Persist\\Bridge_a1\\size = 1\r\n$\\other\\keep = 9\r\n$\\qaqm\\persist\\bridge_a1\\size = 3\r\n[Other]\r\nunchanged");
+  const native = write(path.join(root, "ef-vulkan-user.ini"), "[Constants]\n$\\qaqm\\persist\\bridge_a1\\size = 4\n$\\other\\keep = 8\n");
+  const cache = write(path.join(root, "qaqm/cache/qaqm_state_a1.ini"), "namespace=QAQM\\Persist\\Bridge_a1\n[Constants]\nglobal persist $size = 2\n");
+  const ini = write(path.join(mod, "body.ini"), "; Persisted state is hosted by qaqm_state_a1.ini\n[Present]\n$\\QAQM\\Persist\\Bridge_a1\\size = 0\n");
+  write(ini + ".qaqm-persistbak", "stale backup");
+  write(path.join(mod, "body.efvk"), "shape = keep\n$\\QAQM\\Persist\\Bridge_a1\\size = 3\n");
+  write(path.join(mod, "body.vkini"), "bridge script");
+  write(path.join(mod, "ef-vulkan.mod"), "body.ini");
+  write(path.join(mod, "parts.efpart"), "do not replace");
+  write(path.join(mod, "presets/user.ini"), "[Constants]\nglobal persist $hair = 7\n");
+  write(path.join(profile, "mod-persist-state.json"), JSON.stringify({ scopes: {
+    "game:endfield": { "洛茜/Pack": { files: [{ relativeIniPath: "presets/user.ini", variables: { hair: 5 } }] } }
+  } }));
+  write(path.join(profile, "persist-state-backups/old/entries.json"), "old snapshot");
+  const view = () => fs.readdirSync(mods, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(e => {
+    const file = path.join(e.parentPath, e.name);
+    return [path.relative(mods, file), store.digest(fs.readFileSync(file)), fs.statSync(file).mtimeMs];
   });
-
-  // Create 80 already-migrated mods with .qaqm-persistbak namespaces plus one newly imported mod and one consumer mod.
-  for (let i = 0; i < 80; i++) {
-    const dir = path.join(modsRoot, '小刻', `ExistingMod_${i}`);
-    fs.mkdirSync(dir, { recursive: true });
-    const iniPath = path.join(dir, 'mod.ini');
-    const desc = persistIni.buildPersistBridgeDescriptor(modsRoot, iniPath);
-    const bak = `namespace = Pack\\Existing_${i}\n[Constants]\nglobal persist $toggle = 1\n[Present]\nif $toggle == 1\nendif\n`;
-    const migrated = persistIni.applyPersistBridgeToIniContent(bak, desc, persistIni.parseLocalPersistDeclarations(bak));
-    fs.writeFileSync(iniPath + '.qaqm-persistbak', bak, 'utf8');
-    fs.writeFileSync(iniPath, migrated, 'utf8');
-    const statePath = persistLayout.resolvePersistBridgeStatePath(root, desc.stateFileName);
-    fs.mkdirSync(path.dirname(statePath), { recursive: true });
-    fs.writeFileSync(statePath, persistIni.buildPersistBridgeStateContent(desc, persistIni.parseLocalPersistDeclarations(bak)), 'utf8');
-  }
-
-  const importedDir = path.join(modsRoot, '小刻', 'Kay_sportswear_full_V1.1');
-  fs.mkdirSync(importedDir, { recursive: true });
-  const importedIni = path.join(importedDir, 'Kay.ini');
-  fs.writeFileSync(importedIni, 'namespace = Kay\\Sportswear\n[Constants]\nglobal persist $Jacket = 1\n[Present]\nif $Jacket == 1\nendif\n', 'utf8');
-
-  const consumerDir = path.join(modsRoot, '小刻', 'AddonConsumer');
-  fs.mkdirSync(consumerDir, { recursive: true });
-  const consumerIni = path.join(consumerDir, 'Addon.ini');
-  fs.writeFileSync(consumerIni, '[Present]\nif $\\kay\\sportswear\\jacket == 1 && $\\pack\\existing_42\\toggle == 1\nendif\n', 'utf8');
-
-  let ticks = 0;
-  const timer = setInterval(() => ticks++, 5);
-  try {
-    await persistMigration.ensurePersistBridgeMigrationForModDirsAsync(root, [importedDir]);
-    await persistMigration.ensurePersistBridgeMigrationForActiveGameAsync(root);
-    await persistTracking.rebuildActivePersistBridgeIncludesAsync(root);
-  } finally {
-    clearInterval(timer);
-  }
-
-  assert.ok(ticks > 0, 'Event loop continued ticking during async persist migration');
-  const importedDesc = persistIni.buildPersistBridgeDescriptor(modsRoot, importedIni);
-  const existing42Desc = persistIni.buildPersistBridgeDescriptor(modsRoot, path.join(modsRoot, '小刻', 'ExistingMod_42', 'mod.ini'));
-  const migratedImported = fs.readFileSync(importedIni, 'utf8');
-  const migratedConsumer = fs.readFileSync(consumerIni, 'utf8');
-  assert.match(migratedImported, new RegExp(`\\$\\\\QAQM\\\\Persist\\\\Bridge_${importedDesc.hash}\\\\Jacket`));
-  assert.match(migratedConsumer, new RegExp(`\\$\\\\QAQM\\\\Persist\\\\Bridge_${importedDesc.hash}\\\\Jacket`));
-  assert.match(migratedConsumer, new RegExp(`\\$\\\\QAQM\\\\Persist\\\\Bridge_${existing42Desc.hash}\\\\toggle`));
-
-  const activeInclude = fs.readFileSync(persistLayout.getQaqmBridgeFilePath(root, persistLayout.PERSIST_ACTIVE_INCLUDE_FILE), 'utf8');
-  assert.equal((activeInclude.match(/^include\s*=/gm) || []).length, 81);
+  t.after(() => { store.close(); assert.equal(path.dirname(work), base); fs.rmSync(work, { recursive: true, force: true }); });
+  return { work, data, api, manager, mods, profile, mod, ini, native, shared, cache, cfg, root, write, view };
+}
+const id = "bridge:qaqm_state_a1.ini";
+test("one-time import preserves native edits, both legacy scopes and original bytes. Restoration round-trips both runtime layers", async t => {
+  const f = fixture(t);
+  const before = f.view(), original = [f.shared, f.native, f.cache].map(file => fs.readFileSync(file));
+  await f.manager.prepare("endfield");
+  const detail = await f.manager.mod("endfield", "洛茜", "Pack");
+  assert.deepEqual(detail.entries.find(e => e.id === id).variables, [{ name: "size", value: "4", shared: "3" }]);
+  assert.equal(detail.entries.find(e => e.kind === "legacy").variables[0].value, "5");
+  const include = path.join(f.root, "qaqm/qaqm_persist_active.ini");
+  assert.match(fs.readFileSync(include, "utf8"), /qaqm_state_a1.ini/);
+  const writes = store.sql("SELECT total_changes() n").get().n;
+  await f.manager.prepare("endfield");
+  assert.equal(store.sql("SELECT total_changes() n").get().n, writes);
+  assert.equal(store.sql("SELECT count(*) n FROM archive WHERE owner='profile'").get().n, 1);
+  const { backupId } = await f.manager.remove("endfield", [id]);
+  assert.match(fs.readFileSync(f.shared, "utf8"), /other\\keep = 9/);
+  assert.doesNotMatch(fs.readFileSync(f.native, "utf8"), /bridge_a1/i);
+  store.close();
+  const restarted = createPersistManager(f.api);
+  assert.ok(!(await restarted.list("endfield")).entries.some(e => e.id === id));
+  await restarted.restore("endfield", backupId);
+  [f.shared, f.native, f.cache].forEach((file, i) => assert.deepEqual(fs.readFileSync(file), original[i]));
+  await restarted.setEnabled("endfield", false);
+  assert.match(fs.readFileSync(include, "utf8"), /qaqm_state_a1.ini/);
+  assert.deepEqual(f.view(), before);
+  assert.equal(f.cfg.presets[0].name, "Keep");
+});
+test("an interrupted two-layer delete rolls back. A later concurrent save prevents restoration", async t => {
+  const f = fixture(t);
+  const original = fs.readFileSync(f.shared);
+  const replace = runtime.replace;
+  runtime.replace = (file, ...args) => {
+    if (file === f.native) throw Error("simulated lock");
+    replace(file, ...args);
+  };
+  try { await assert.rejects(f.manager.remove("endfield", [id]), /simulated lock/); }
+  finally { runtime.replace = replace; }
+  assert.deepEqual(fs.readFileSync(f.shared), original);
+  const { backupId } = await f.manager.remove("endfield", [id]);
+  const removed = fs.readFileSync(f.shared);
+  fs.appendFileSync(f.native, "$\\qaqm\\persist\\bridge_a1\\size = 6\n");
+  await assert.rejects(f.manager.restore("endfield", backupId));
+  assert.deepEqual(fs.readFileSync(f.shared), removed);
+  assert.match(fs.readFileSync(f.native, "utf8"), /size = 6/);
+});
+test("conflicting legacy saves are both recoverable and cannot be silently reset", async t => {
+  const f = fixture(t);
+  const second = f.write(path.join(f.root, "qaqm_cache/qaqm_state_a1.ini"), "namespace=QAQM\\Persist\\Bridge_a1\n[Constants]\nglobal persist $size = 7\n");
+  const result = await f.manager.list("endfield");
+  assert.equal(result.conflicts, 1);
+  await assert.rejects(f.manager.remove("endfield", [id]));
+  const hashes = store.sql("SELECT hash FROM archive WHERE name LIKE '%qaqm_state_a1.ini'").all();
+  assert.equal(hashes.length, 2);
+  for (const file of [second, f.cache]) assert(hashes.some(row => store.loadBytes(row.hash).equals(fs.readFileSync(file))));
+});
+test("new imports keep author declarations, recover legacy metadata outside Mods and never overwrite a conflicting package", async t => {
+  const f = fixture(t);
+  const source = path.join(f.work, "source");
+  const code = "namespace = NewPack\n[Constants]\nglobal persist $part = 1\n";
+  f.write(path.join(source, "main.ini"), code);
+  f.write(path.join(source, "main.efvk"), "namespace = NewPack\n[Constants]\nglobal persist $nativeOnly = 2\nshape = 1");
+  f.write(path.join(source, "main.ini.qaqm-persistbak"), "stale template");
+  f.write(path.join(source, ".qaqr-preview.json"), '{"version":1,"image":"a.png"}');
+  const destination = path.join(f.mods, "洛茜", "New");
+  await f.manager.prepare("endfield");
+  await stage.copyPackage(source, destination, f.mods);
+  await f.manager.prepare("endfield", { dirs: [destination] });
+  const entry = (await f.manager.list("endfield")).entries.find(e => e.namespace === "newpack");
+  assert.deepEqual(entry.variables.map(v => v.name).sort(), ["nativeonly", "part"]);
+  await assert.rejects(stage.copyPackage(source, destination, f.mods));
+  assert.deepEqual(fs.readdirSync(destination).sort(), ["main.efvk", "main.ini"]);
+  assert.equal(fs.readFileSync(path.join(destination, "main.ini"), "utf8"), code);
+  assert.equal(store.get(store.owner(destination), "selection"), "a.png");
+  assert.equal(fs.readdirSync(source).length, 4);
+  assert.equal(fs.readdirSync(path.dirname(f.cache)).length, 1);
+  const active = path.join(path.dirname(f.mod), "Pack");
+  fs.renameSync(f.mod, active);
+  await f.manager.prepare("endfield");
+  assert.match(fs.readFileSync(path.join(f.root, "qaqm/qaqr_saved.ini"), "utf8"), /hair = 5/);
 });

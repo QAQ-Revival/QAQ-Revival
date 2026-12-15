@@ -1,271 +1,205 @@
+"use strict";
+
+const path = require("node:path");
+const fs = require("node:fs");
+const { Worker } = require("node:worker_threads");
 const i18n = require("../../shared/i18n/core.cjs");
-const fs = require('node:fs');
-const path = require('node:path');
+const store = require("../mods/store.cjs");
+const { sql } = store;
+const runtime = require("./runtime.cjs");
+const history = require("./history.cjs");
+
 function createPersistManager(api) {
-  const statePattern = /^qaqm_state_.+\.ini$/i;
-  const sourceCache = new Map();
+  const queue = new Map();
+  const overviews = new Map();
+  const enabled = id => api.getConfig().persistBridgeByGame?.[id]?.enabled === true;
   function context(gameId) {
-    const game = api.getGame(gameId);
-    const mods = api.getModsPath(game.id);
-    // Saved data remains accessible even when a loader is temporarily missing.
-    const root = mods ? path.dirname(mods) : null;
-    return {
-      game,
-      mods,
-      root,
-      stateDir: root && path.join(root, 'qaqm', 'cache')
-    };
+    const { id, name } = api.getGame(gameId);
+    const mods = api.getModsPath(id) || "";
+    const root = mods && path.dirname(mods);
+    const scope = id + "|" + (mods && store.location(mods));
+    const legacyScopes = ["game:" + id];
+    if (mods) legacyScopes.push("root:" + root.toLowerCase(), "mods:" + mods.toLowerCase());
+    if (id === "endfield") legacyScopes.push("__default__");
+    return { scope, game: { id, name }, mods, root, legacyScopes, profile: api.userData };
   }
-  function enabled(gameId) {
-    return api.getConfig().persistBridgeByGame?.[gameId]?.enabled === true;
+  function serial(ctx, action) {
+    const previous = queue.get(ctx.scope) || Promise.resolve();
+    const result = previous.catch(() => {}).then(action).finally(() => {
+      if (queue.get(ctx.scope) === result) queue.delete(ctx.scope);
+    });
+    queue.set(ctx.scope, result);
+    return result;
   }
-  function files(ctx) {
-    if (ctx.root && fs.existsSync(ctx.root)) api.migrateFiles(ctx.root);
-    return ctx.stateDir && fs.existsSync(ctx.stateDir) ? fs.readdirSync(ctx.stateDir, {
-      withFileTypes: true
-    }).filter(e => e.isFile() && statePattern.test(e.name)).map(e => e.name) : [];
-  }
-  function legacyScopes(ctx) {
-    return [`game:${ctx.game.id}`, ...(ctx.root ? [`root:${ctx.root.toLowerCase()}`, `mods:${ctx.mods.toLowerCase()}`] : []), ...(ctx.game.id === 'endfield' ? ['__default__'] : [])];
-  }
-  function legacyRecord(gameId, key) {
-    for (const scope of legacyScopes(context(gameId))) {
-      const record = api.getLegacy().scopes?.[scope]?.[key];
-      if (record) return record;
+  async function ensure(ctx, { dirs = [], refresh = false, sync = enabled(ctx.game.id) } = {}) {
+    const seen = store.get(ctx.scope, "imported");
+    if (seen && !dirs.length && !refresh && !sql("SELECT 1 FROM history WHERE scope=? AND status IN ('removing','restoring')").get(ctx.scope)) {
+      if (!sync || runtime.runtimeFiles(ctx).every(({ layer, file }) =>
+        store.get(ctx.scope, "file:" + layer) === file + "|" + runtime.version(file))) return;
     }
-    return null;
+    // Cold imports and changed multi-megabyte user files must not block Electron.
+    await new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, "worker.cjs"), {
+        workerData: { ctx, dataRoot: path.dirname(store.directory()), dirs, refresh, enabled: sync }
+      });
+      worker.once("error", reject);
+      worker.once("exit", code => code ? reject(Error("State import failed (" + code + ")")) : resolve());
+    });
   }
-  function describe(ctx, ini) {
-    return api.describeSource?.(ctx.game.id, ctx.mods, ini) || {};
+  function binding(ctx, row, folders) {
+    if (row.kind === "legacy") {
+      const [name, ...parts] = row.name.split("/");
+      const characterName = api.characterName(ctx.game.id, name);
+      const modName = parts.join("/");
+      return { characterName, modName, iniPath: i18n.t("backend.persistManager.legacyState"),
+        modExists: !!api.resolveMod(ctx.game.id, characterName, modName)?.modPath, active: false };
+    }
+    if (!row.source) return { iniPath: path.basename(row.name), active: false, modExists: false };
+    const parts = row.source.split("/");
+    const depth = /^characters?$/i.test(parts[0]) ? 3 : 2;
+    const folder = parts[depth - 1].replace(/^DISABLED_/i, "");
+    const parent = path.join(ctx.mods, ...parts.slice(0, depth - 1));
+    const key = path.join(parent, folder);
+    if (!folders.has(key)) {
+      const active = fs.existsSync(key);
+      folders.set(key, { ...api.describeSource(ctx.game.id, ctx.mods, path.join(ctx.mods, row.source)),
+        modExists: active || fs.existsSync(path.join(parent, "DISABLED_" + folder)), active });
+    }
+    const info = folders.get(key);
+    return { ...info, iniPath: parts.slice(depth).join("/") };
   }
-  function sourceIndex(ctx, names, modDir, refresh) {
-    const cacheKey = `${ctx.game.id}|${ctx.mods}`;
-    const cached = sourceCache.get(cacheKey);
-    if (!modDir && !refresh && cached && Date.now() - cached.at < 30000 && cached.names === names.join('|')) return cached.sources;
-    const sources = new Map();
-    const add = (name, ini) => {
-      if (!sources.has(name)) sources.set(name, []);
-      if (!sources.get(name).includes(ini)) sources.get(name).push(ini);
-    };
-    const directory = modDir || ctx.mods;
-    if (directory && fs.existsSync(directory)) {
-      const iniFiles = api.getIniFiles(directory);
-      // Normal bridge IDs are derived from paths; there is no need to read every
-      // Mod INI (or stat every texture) to build the navigation hierarchy.
-      for (const ini of iniFiles) {
-        const descriptor = api.descriptor(ctx.mods, ini);
-        add(descriptor.stateFileName, ini);
-      }
-      const unresolved = new Set(names.filter(name => !sources.has(name)));
-      if (unresolved.size) for (const ini of iniFiles) {
-        for (const name of api.hostedFiles(fs.readFileSync(ini, 'utf8'))) {
-          if (unresolved.has(name)) add(name, ini);
+  function read(ctx, { metadataOnly, ids, characterName, modName, modDir } = {}) {
+    const selected = ids && new Set(ids);
+    const fields = metadataOnly ? "" : ",s.defaults";
+    const owner = modDir ? store.owner(modDir) : null;
+    const columns = `s.id,s.kind,s.name,s.ns,s.modified${fields}`;
+    const rows = owner ? sql(`SELECT ${columns},min(b.source) source
+      FROM bindings b JOIN states s ON s.scope=b.scope AND s.id=b.id
+      WHERE b.scope=? AND b.owner=? AND s.removed=0 GROUP BY b.id
+      UNION ALL SELECT ${columns},NULL FROM states s WHERE s.scope=? AND s.kind='legacy' AND s.removed=0`)
+      .all(ctx.scope, owner, ctx.scope)
+      : sql(`SELECT ${columns},min(b.source) source
+        FROM states s LEFT JOIN bindings b INDEXED BY by_source ON b.scope=s.scope AND b.id=s.id
+        WHERE s.scope=? AND s.removed=0 GROUP BY s.id`).all(ctx.scope);
+    const folders = new Map(), entries = [];
+    for (const row of rows) {
+      if (selected && !selected.has(row.id)) continue;
+      const details = binding(ctx, row, folders);
+      if (characterName && characterName !== details.characterName || modName && modName !== details.modName) continue;
+      let variables = [];
+      if (!metadataOnly) {
+        const defaults = JSON.parse(row.defaults);
+        if (row.kind === "legacy") {
+          variables = (defaults.files || []).flatMap(file => Object.entries(file.variables || {}).map(([name, value]) => ({
+            name: (file.relativeIniPath || "") + " / " + name, value: String(value)
+          })));
+        } else {
+          const layers = {};
+          for (const layer of sql("SELECT * FROM layers WHERE scope=? AND ns=?").all(ctx.scope, row.ns)) {
+            layers[layer.layer] = JSON.parse(layer.content);
+            row.modified = Math.max(row.modified, layer.modified);
+          }
+          variables = Object.entries(defaults).map(([name, initial]) => {
+            const base = layers.shared?.[name] ?? layers.dormant?.[name] ?? initial;
+            const native = layers.native?.[name];
+            return { name, value: String(native ?? base), ...(native != null ? { shared: String(base) } : {}) };
+          });
         }
       }
+      entries.push({ id: row.id, kind: row.kind, name: path.basename(row.name), namespace: row.ns,
+        title: row.source || row.name, ...details, variables, modifiedAt: row.modified || null });
     }
-    if (!modDir) sourceCache.set(cacheKey, {
-      at: Date.now(),
-      names: names.join('|'),
-      sources
-    });
-    return sources;
+    return entries.sort((a,b) => a.title.localeCompare(b.title, "zh-CN"));
   }
-  function readEntries(ctx, {
-    metadataOnly = false,
-    ids,
-    modDir,
-    characterName,
-    modName,
-    refresh = false
-  } = {}) {
-    const names = files(ctx);
-    const sources = sourceIndex(ctx, names, modDir, refresh);
-    const entries = names.filter(name => (!modDir || sources.has(name)) && (!ids || ids.includes(`bridge:${name}`))).map(name => {
-      const file = path.join(ctx.stateDir, name);
-      const content = metadataOnly ? '' : fs.readFileSync(file, 'utf8');
-      const namespace = content.match(/^\s*namespace\s*=\s*(.+?)\s*$/im)?.[1] || '';
-      const sourceFiles = sources.get(name) || [];
-      const relativePaths = sourceFiles.map(ini => path.relative(ctx.mods, ini));
-      const variables = api.parseDeclarations(content).map(value => ({
-        name: value.variableName,
-        value: value.defaultValue
-      }));
-      const owner = sourceFiles[0] ? describe(ctx, sourceFiles[0]) : {};
-      return {
-        id: `bridge:${name}`,
-        kind: 'bridge',
-        name,
-        title: relativePaths[0]?.replace(/(^|[\\/])DISABLED_/gi, '$1') || name,
-        characterName: owner.characterName || '',
-        modName: owner.modName || '',
-        iniPath: owner.iniPath || name,
-        modExists: !!owner.modName,
-        active: relativePaths.some(relative => !relative.split(/[\\/]/).some(part => /^DISABLED_/i.test(part))),
-        variables,
-        namespace,
-        sourceFiles,
-        modifiedAt: metadataOnly ? null : fs.statSync(file).mtime.toISOString()
-      };
+  function overview(ctx, options) {
+    if (!options.metadataOnly || options.characterName || options.ids) return read(ctx, options);
+    const previous = overviews.get(ctx.scope);
+    const revision = sql("PRAGMA data_version").get().data_version + "/" + sql("SELECT total_changes() n").get().n;
+    if (!options.refresh && previous?.revision === revision && Date.now() - previous.time < 30000) return previous.entries;
+    const entries = read(ctx, options);
+    overviews.set(ctx.scope, { revision, entries, time: Date.now() });
+    return entries;
+  }
+  async function list(gameId, options = {}) {
+    const ctx = context(gameId);
+    return serial(ctx, async () => {
+      await ensure(ctx, options);
+      return { success: true, game: { ...ctx.game, enabled: enabled(ctx.game.id), configured: !!ctx.mods },
+        entries: overview(ctx, options), backups: history.list(ctx),
+        archived: sql("SELECT count(*) n FROM archive WHERE owner=? OR owner='profile'").get(ctx.scope).n,
+        conflicts: sql("SELECT count(*) n FROM preferences WHERE owner=? AND field LIKE 'conflict:%'").get(ctx.scope).n };
     });
-    for (const scope of legacyScopes(ctx)) {
-      for (const [key, record] of Object.entries(api.getLegacy().scopes?.[scope] || {})) {
-        const id = `legacy:${JSON.stringify([scope, key])}`;
-        const [storedCharacter, ...parts] = key.split('/'),
-          storedMod = parts.join('/');
-        const displayCharacter = api.characterName?.(ctx.game.id, storedCharacter) || storedCharacter;
-        if (ids && !ids.includes(id) || characterName && displayCharacter !== characterName || modName && storedMod !== modName) continue;
-        const variables = metadataOnly ? [] : (record.files || []).flatMap(file => Object.entries(file.variables || {}).map(([name, value]) => ({
-          name: `${file.relativeIniPath || ''} / ${name}`,
-          value: String(value)
-        })));
-        const resolved = api.resolveMod?.(ctx.game.id, displayCharacter, storedMod);
-        entries.push({
-          id,
-          kind: 'legacy',
-          title: key,
-          scope,
-          key,
-          characterName: displayCharacter,
-          modName: storedMod,
-          iniPath: i18n.t("backend.persistManager.legacyState"),
-          modExists: !!resolved?.modPath,
-          variables,
-          active: false,
-          modifiedAt: record.updatedAt || record.savedAt || record.lastRestoredAt || null,
-          bytes: Buffer.byteLength(JSON.stringify(record))
-        });
-      }
-    }
-    return entries.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  }
+  async function mod(gameId, characterName, modName, refresh = false) {
+    const resolved = api.resolveMod(gameId, characterName, modName);
+    const modDir = resolved?.modPath;
+    const result = await list(gameId, { characterName, modName, modDir, dirs: refresh && modDir ? [modDir] : [] });
+    return { ...result, characterName, modName, modExists: !!modDir };
   }
   function listGames() {
-    return api.getConfig().games.filter(game => game.hidden !== true).map(game => {
-      const ctx = context(game.id);
-      const count = files(ctx).length + legacyScopes(ctx).reduce((sum, scope) => sum + Object.keys(api.getLegacy().scopes?.[scope] || {}).length, 0);
-      return {
-        id: game.id,
-        name: game.name,
-        enabled: enabled(game.id),
-        count,
-        configured: !!ctx.mods
-      };
+    return api.getConfig().games.filter(g => !g.hidden).map(g => {
+      const ctx = context(g.id);
+      const imported = fs.existsSync(path.join(store.directory(), "mods.sqlite")) && store.get(ctx.scope, "imported");
+      const count = imported ? sql("SELECT count(*) n FROM states WHERE scope=? AND removed=0").get(ctx.scope).n : null;
+      return { ...ctx.game, enabled: enabled(g.id), count, configured: !!ctx.mods };
     });
   }
-  function list(gameId, options = {}) {
+  function prepare(gameId, { dirs, publish = true } = {}) {
     const ctx = context(gameId);
-    return {
-      success: true,
-      game: {
-        id: ctx.game.id,
-        name: ctx.game.name,
-        enabled: enabled(ctx.game.id),
-        configured: !!ctx.mods
-      },
-      entries: readEntries(ctx, options).map(({
-        sourceFiles,
-        scope,
-        key,
-        ...entry
-      }) => entry)
-    };
-  }
-  function mod(gameId, characterName, modName) {
-    const ctx = context(gameId);
-    const resolved = api.resolveMod(ctx.game.id, characterName, modName);
-    // Missing Mods may still have legacy saves; no fallback to a full game scan.
-    return {
-      ...list(ctx.game.id, {
-        modDir: resolved?.modPath || path.join(ctx.mods || '.', '.qaqm-missing-mod'),
-        characterName,
-        modName
-      }),
-      modExists: !!resolved?.modPath,
-      characterName,
-      modName
-    };
+    if (!ctx.root || !fs.existsSync(ctx.mods)) return;
+    overviews.delete(ctx.scope);
+    if (!enabled(ctx.game.id) && !store.get(ctx.scope, "imported") && !fs.existsSync(path.join(ctx.root, "qaqm/cache")) &&
+        !fs.existsSync(path.join(ctx.root, "qaqm_cache")) && !dirs?.length) return;
+    return serial(ctx, async () => {
+      await ensure(ctx, { dirs });
+      if (publish) runtime.publish(ctx, enabled(ctx.game.id));
+    });
   }
   function setEnabled(gameId, value) {
-    if (typeof value !== 'boolean') throw Error(i18n.t("backend.persistManager.invalidEnabledValue"));
-    const ctx = context(gameId),
-      config = api.getConfig();
-    const previous = config.persistBridgeByGame[ctx.game.id];
-    if (previous?.enabled === value) return;
-    if (!value && ctx.mods && fs.existsSync(ctx.mods)) api.sync(ctx.mods, ctx.game.id);
-    config.persistBridgeByGame[ctx.game.id] = {
-      enabled: value
-    };
-    if (!api.saveConfig(config)) {
-      config.persistBridgeByGame[ctx.game.id] = previous;
-      throw Error(i18n.t("backend.persistManager.saveSettingsFailed"));
-    }
-    if (ctx.root) {
-      api.invalidate(ctx.root);
-      if (!value) {
-        if (ctx.mods && fs.existsSync(ctx.mods)) api.restoreBackups(ctx.mods);
-        const include = path.join(ctx.root, 'qaqm', 'qaqm_persist_active.ini');
-        if (fs.existsSync(include)) fs.writeFileSync(include, '', 'utf8');
+    if (typeof value !== "boolean") throw Error(i18n.t("backend.persistManager.invalidEnabledValue"));
+    const ctx = context(gameId);
+    return serial(ctx, async () => {
+      if (enabled(ctx.game.id) === value) return;
+      await ensure(ctx, { sync: true });
+      const config = api.getConfig();
+      const previous = config.persistBridgeByGame[ctx.game.id];
+      config.persistBridgeByGame[ctx.game.id] = { enabled: value };
+      if (!api.saveConfig(config)) {
+        config.persistBridgeByGame[ctx.game.id] = previous;
+        throw Error(i18n.t("backend.persistManager.saveSettingsFailed"));
       }
-    }
-  }
-  function remove(gameId, ids) {
-    const ctx = context(gameId),
-      entries = readEntries(ctx);
-    if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !entries.some(entry => entry.id === id)))) {
-      throw Error(i18n.t("backend.persistManager.savedItemMissing"));
-    }
-    const selected = ids === undefined ? entries : entries.filter(entry => ids.includes(entry.id));
-    if (!selected.length) return {
-      success: true,
-      deletedCount: 0
-    };
-    const stamp = `${Date.now()}-${require('node:crypto').randomBytes(4).toString('hex')}`;
-    const backup = path.join(api.userData, 'persist-state-backups', stamp);
-    fs.mkdirSync(backup, {
-      recursive: true
+      runtime.publish(ctx, value);
     });
-    // Complete recovery copies before touching any original file.
-    fs.writeFileSync(path.join(backup, 'entries.json'), JSON.stringify(selected, null, 2));
-    fs.writeFileSync(path.join(backup, 'legacy.json'), JSON.stringify(api.getLegacy(), null, 2));
-    fs.writeFileSync(path.join(backup, 'tracking.json'), JSON.stringify(api.getConfig().persistBridgeTracking || {}, null, 2));
-    const bridgeEntries = selected.filter(entry => entry.kind === 'bridge');
-    const iniFiles = [...new Set(bridgeEntries.flatMap(entry => entry.sourceFiles))];
-    for (const entry of bridgeEntries) fs.copyFileSync(path.join(ctx.stateDir, entry.name), path.join(backup, entry.name));
-    for (let i = 0; i < iniFiles.length; i++) fs.copyFileSync(iniFiles[i], path.join(backup, `source-${i}.ini`));
-    const userIni = ctx.root && path.join(ctx.root, 'd3dx_user.ini');
-    const constants = userIni && fs.existsSync(userIni) ? api.readConstants(userIni) : null;
-    if (constants) fs.copyFileSync(userIni, path.join(backup, 'd3dx_user.ini'));
-    // Remove only the selected namespaces; otherwise a restart resurrects deleted values.
-    if (constants) {
-      const prefixes = bridgeEntries.filter(entry => entry.namespace).map(entry => `$\\${entry.namespace}\\`.toLowerCase());
-      for (const key of constants.constantsMap.keys()) if (prefixes.some(prefix => key.startsWith(prefix))) constants.constantsMap.delete(key);
-      api.writeConstants(userIni, constants.constantsMap, constants.prefixLines, constants.suffixLines);
-    }
-    // Restore source declarations so no dangling hosted-variable references are left.
-    for (const ini of iniFiles) if (fs.existsSync(ini + '.qaqm-persistbak')) fs.copyFileSync(ini + '.qaqm-persistbak', ini);
-    for (const entry of bridgeEntries) fs.unlinkSync(path.join(ctx.stateDir, entry.name));
-    const legacyEntries = selected.filter(entry => entry.kind === 'legacy');
-    for (const entry of legacyEntries) delete api.getLegacy().scopes[entry.scope][entry.key];
-    if (legacyEntries.length) api.saveLegacy();
-    if (ctx.root) {
-      api.removeTracking(ctx.root, bridgeEntries.map(entry => entry.name));
-      api.invalidate(ctx.root);
-    }
-    sourceCache.clear();
-    return {
-      success: true,
-      deletedCount: selected.length,
-      restartRequired: true
-    };
   }
-  return {
-    listGames,
-    list,
-    mod,
-    setEnabled,
-    remove,
-    legacyRecord
-  };
+  function change(gameId, ids, restoreId) {
+    const ctx = context(gameId);
+    return serial(ctx, async () => {
+      await ensure(ctx, { sync: true });
+      let result;
+      if (restoreId !== undefined) result = history.restore(ctx, restoreId);
+      else {
+        const query = "SELECT id,ns,defaults FROM states WHERE scope=? AND removed=0";
+        const rows = ids === undefined ? sql(query).all(ctx.scope)
+          : sql(query + " AND id IN (SELECT value FROM json_each(?))").all(ctx.scope, JSON.stringify(ids));
+        if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length !== rows.length)) {
+          throw Error(i18n.t("backend.persistManager.savedItemMissing"));
+        }
+        result = history.remove(ctx, rows);
+      }
+      runtime.publish(ctx, enabled(ctx.game.id));
+      return result;
+    });
+  }
+  function exportLegacy(gameId) {
+    const ctx = context(gameId);
+    const entries = sql("SELECT name,hash,owner FROM archive WHERE owner=? OR owner='profile'").all(ctx.scope);
+    if (!entries.length) throw Error(i18n.t("backend.persistManager.savedItemMissing"));
+    return require("../mods/backups.cjs").exportArchive(entries.map(item => ({
+      relativePath: (item.owner === "profile" ? "persist-state-backups/" : "") + item.name,
+      hash: item.hash
+    })));
+  }
+  return { listGames, list, mod, prepare, setEnabled, exportLegacy, remove: (gameId, ids) => change(gameId, ids),
+    restore: (gameId, id) => change(gameId, undefined, id) };
 }
-module.exports = {
-  createPersistManager
-};
+module.exports = { createPersistManager };

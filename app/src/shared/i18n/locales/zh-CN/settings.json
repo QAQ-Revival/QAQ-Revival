@@ -133,7 +133,7 @@
     "xxmiRestart": "已保存，下次启动 XXMI 生效"
   },
   "persist": {
-    "toggle": "保存 Mod 状态",
+    "toggle": "记录 Mod 状态",
     "variableCountSuffix": "{{variablesCount}} 个变量",
     "updatedAt": "更新于 {{value}}",
     "variable": "变量",
@@ -159,15 +159,26 @@
     "searchCharactersPlaceholder": "搜索角色或 Mod",
     "clearGame": "清空此游戏",
     "deleteModSave": "删除此 Mod 保存",
-    "confirmDelete": "删除「{{label}}」的 {{count}} 份配置？删除后需重启管理器和游戏",
-    "deletedRestart": "已删除，请重启管理器和游戏",
+    "confirmDelete": "删除「{{label}}」的 {{count}} 份配置？请先退出游戏。删除前会备份，作者脚本和声明保持原样。",
+    "deletedRestart": "已备份并删除。可在此游戏的状态页恢复。",
     "noMatches": "没有匹配的内容",
     "empty": "暂无保存内容",
     "entrySummary": "{{entriesCount}} 份配置{{status}}",
     "modEnabledSuffix": " · Mod 已启用",
     "modSummary": "{{size}} 个 Mod · {{entriesCount}} 份配置",
     "deleteItem": "删除此项",
-    "restartRequired": "已保存，重启管理器和游戏后生效"
+    "restartRequired": "已保存，重启管理器和游戏后生效",
+    "exportLegacy": "导出旧声明与历史备份",
+    "exported": "已导出 ZIP，并打开所在文件夹。",
+    "layerValues": "传统端 {{shared}} · 原生 {{native}}",
+    "notIndexed": "首次查看时导入旧存档",
+    "conflicts": "发现 {{count}} 项旧记录冲突。已保留各版本，冲突项不能删除。",
+    "storageHint": "状态和备份保存在 Mods 外。停用记录后仍会保留旧脚本所需的声明。",
+    "history": "可恢复的备份（{{count}}）",
+    "snapshot": "{{date}} · {{count}} 份配置",
+    "restore": "恢复备份",
+    "restoreHint": "恢复 {{count}} 份配置？请先退出游戏。若存档已更改，恢复会停止。",
+    "restored": "备份已恢复，下次启动游戏时生效"
   },
   "theme": {
     "title": "主题",

@@ -47,6 +47,8 @@ test('a duplicate launch returns before loading application or translation servi
 
 test('application services share current settings and preserve ordinary RAR extraction', async () => {
   const profile = fs.mkdtempSync(path.join(results, 'main-services-'));
+  const previousData = process.env.QAQR_DATA_DIR;
+  process.env.QAQR_DATA_DIR = path.join(profile, 'data');
   const originalLoad = Module._load;
   const childProcess = require('node:child_process');
   const originalSpawn = childProcess.spawn;
@@ -197,6 +199,9 @@ test('application services share current settings and preserve ordinary RAR extr
     exitCode = 3;
     await assert.rejects(extractArchiveWithExternalTool(archive, destination), /UnRAR 解压失败.*CRC Error/);
   } finally {
+    app.emit("will-quit");
+    if (previousData === undefined) delete process.env.QAQR_DATA_DIR;
+    else process.env.QAQR_DATA_DIR = previousData;
     childProcess.spawn = originalSpawn;
     Module._load = originalLoad;
     for (const filename of Object.keys(require.cache)) {

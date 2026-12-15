@@ -237,3 +237,23 @@ test('Arknights appearance inference separates base, individual skins, shared fi
   assert.equal(classifyResources(['illust_char_2025_shu_nian#11.png', 'build_char_2025_shu.png'], sections).sectionId, SHARED_SECTION);
   assert.equal(classifyResources(['char_2025_shu.ab'], sections).sectionId, SHARED_SECTION);
 });
+
+test('converted resource bindings live outside Mods and only deploy with their resources', t => {
+  const f = fixture(t);
+  const store = require('../app/src/main/mods/store.cjs');
+  const previous = process.env.QAQR_DATA_DIR;
+  process.env.QAQR_DATA_DIR = path.join(f.dir, 'data');
+  try {
+    const file = 'illust_char_4215_buddy_mh#2.png';
+    const manifest = JSON.stringify({ schemaVersion: 1, resources: [{ file, target: file, bundle: 'skinpack/buddy.ab' }] });
+    store.set(store.owner(f.mod), 'arknights-bindings', manifest);
+    assert.equal(files.readBindings(f.mod).bindings.size, 1);
+    deploy(f);
+    assert.equal(files.readBindings(f.destination).bindings.size, 1);
+    assert.deepEqual(fs.readdirSync(f.mod), [file]);
+    deploy({ ...f, copy: () => assert.fail('unchanged files copied') });
+  } finally {
+    store.close();
+    if (previous === undefined) delete process.env.QAQR_DATA_DIR; else process.env.QAQR_DATA_DIR = previous;
+  }
+});

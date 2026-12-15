@@ -109,7 +109,6 @@ function writeModAppearanceSectionMetadata(modDir, characterName, sectionId, {
   if (!modDir || !fs.existsSync(modDir)) throw new Error(i18n.t("backend.ipc.mods.modFolderNotFound"));
   const resolvedSectionId = charactersSkins.resolveKnownAppearanceSectionId(characterName, sectionId, gameId2);
   const definition = charactersSkins.getAppearanceSectionDefinition(characterName, resolvedSectionId, gameId2);
-  const tagsFile = path.join(modDir, "tags.json");
   const existing = modsMetadata.readModMetadataFromDir(modDir);
   const qaqm = existing.qaqm && typeof existing.qaqm === "object" && !Array.isArray(existing.qaqm) ? {
     ...existing.qaqm
@@ -123,10 +122,7 @@ function writeModAppearanceSectionMetadata(modDir, characterName, sectionId, {
   } else {
     delete qaqm.characterSkinId;
   }
-  fs.writeFileSync(tagsFile, JSON.stringify({
-    ...existing,
-    qaqm
-  }, null, 2), "utf-8");
+  modsMetadata.updateMetadata(modDir, { qaqm });
   return {
     sectionId: resolvedSectionId,
     skinId: qaqm.characterSkinId || null

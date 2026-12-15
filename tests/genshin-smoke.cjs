@@ -83,7 +83,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   assert.equal((await call('character-section:assign-mod', { characterName: '神里绫华', modName: importedMod.name, sectionId: official.sectionId })).success, true);
   const details = await call('get-mod-details', { characterName: '神里绫华', modName: 'Original', refresh: true });
   assert.ok(JSON.stringify(details).includes('VK_UP'), 'GIMI hotkey is parsed');
-  assert.ok(JSON.parse(fs.readFileSync(path.join(profile, 'hotkeys.json')))['genshin-impact/神里绫华/Original']);
+  assert.ok(!fs.existsSync(path.join(profile, 'hotkeys.json')) || !JSON.parse(fs.readFileSync(path.join(profile, 'hotkeys.json')))['genshin-impact/神里绫华/Original']);
   assert.equal(fs.existsSync(path.join(mods, '神里绫华')), false, 'Imports continue using the existing English directory');
   assert.equal((await call('toggle-mod', { characterName: '神里绫华', modName: 'Original', enable: false })).success, true);
   const preset = await call('preset:create', { name: '原神测试预设', mods: [{ characterName: '神里绫华', modName: 'Original', enabled: true }] });

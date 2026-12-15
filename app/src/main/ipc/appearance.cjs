@@ -178,32 +178,18 @@ function registerIpc() {
         const meta = modsMetadata.readModMetadataFromDir(record.modDir);
         return modsAppearance.getStoredModAppearanceSectionId(meta) === normalizedSectionId;
       });
-      const snapshots = [];
       try {
-        for (const record of targetRecords) {
-          const tagsFile = path.join(record.modDir, "tags.json");
-          snapshots.push({
-            tagsFile,
-            existed: fs.existsSync(tagsFile),
-            content: fs.existsSync(tagsFile) ? fs.readFileSync(tagsFile) : null
-          });
-          modsAppearance.writeModAppearanceSectionMetadata(record.modDir, targetCharacterName, charactersSkins.BASE_APPEARANCE_SECTION_ID, {
-            gameId: gameId2,
-            source: "section-deleted"
-          });
-        }
-        charactersSkins.setCustomAppearanceSections(targetCharacterName, customSections.filter(section => section.sectionId !== normalizedSectionId), gameId2);
+        require("../mods/store.cjs").transaction(() => {
+          for (const record of targetRecords) {
+            modsAppearance.writeModAppearanceSectionMetadata(record.modDir, targetCharacterName, charactersSkins.BASE_APPEARANCE_SECTION_ID, {
+              gameId: gameId2,
+              source: "section-deleted"
+            });
+          }
+          charactersSkins.setCustomAppearanceSections(targetCharacterName, customSections.filter(section => section.sectionId !== normalizedSectionId), gameId2);
+        });
       } catch (error) {
         const rollbackErrors = [];
-        for (const snapshot of snapshots.reverse()) {
-          try {
-            if (snapshot.existed) fs.writeFileSync(snapshot.tagsFile, snapshot.content);else fs.rmSync(snapshot.tagsFile, {
-              force: true
-            });
-          } catch (rollbackError) {
-            rollbackErrors.push(rollbackError?.message || String(rollbackError));
-          }
-        }
         try {
           charactersSkins.setCustomAppearanceSections(targetCharacterName, customSections, gameId2);
         } catch (rollbackError) {

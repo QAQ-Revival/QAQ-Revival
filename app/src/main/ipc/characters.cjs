@@ -16,7 +16,6 @@ const charactersSkins = require("../characters/skins.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
-const gamesEnvironment = require("../games/environment.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
@@ -151,18 +150,9 @@ function registerIpc() {
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       characterName = charactersCatalog.getCharacterMappingEntry(characterName, gameId)?.displayName || characterName;
       const plan = hidden ? buildCharacterDisablePlan(characterName, gameId) : [];
-      const stateFiles = [];
-      if (persistTracking.isPersistBridgeEnabled(gameId)) for (const item of plan.filter(item => !item.pak)) {
-        if (persistService.dirUsesManagedPersistBridge(item.from)) persistTracking.syncPersistBridgeStateForModDir(item.from, gameId);
-        stateFiles.push(...persistTracking.collectHostedPersistStateFilesForModDir(item.from));
-      }
+      if (plan.length && persistTracking.isPersistBridgeEnabled(gameId)) await persistService.prepare(gameId, { publish: false });
       const disabledCount = applyDisablePlan(plan, () => charactersHidden.hiddenCharacters.set(gameId, characterName, hidden), systemFiles.moveDirectoryWithFallback);
-      if (stateFiles.length) {
-        const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId);
-        if (env?.root) persistTracking.updateActivePersistBridgeIncludesIncremental(env.root, {
-          disableStateFiles: stateFiles
-        });
-      }
+      if (disabledCount && persistTracking.isPersistBridgeEnabled(gameId)) await persistService.prepare(gameId);
       modsConflicts.clearConflictCache(characterName, gameId);
       desktopNotifications.notifyCharacterListChanged(characterName, {
         gameId,
@@ -394,14 +384,9 @@ function registerIpc() {
       fs.mkdirSync(charPath, {
         recursive: true
       });
-      const infoPath = path.join(charPath, "info.json");
-      const info = {
-        name,
-        createdAt: new Date().toISOString(),
-        description: ""
-      };
-      fs.writeFileSync(infoPath, JSON.stringify(info, null, 2));
       if (coverImagePath) {
+        const imageDir = charactersImages.getScopedCharacterImagesDir(name, gameId2);
+        fs.mkdirSync(imageDir, { recursive: true });
         if (coverImagePath.startsWith("data:")) {
           const matches = coverImagePath.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
           if (matches && matches.length === 3) {
@@ -409,12 +394,12 @@ function registerIpc() {
             const buffer = Buffer.from(matches[2], "base64");
             let ext = ".png";
             if (type === "image/jpeg") ext = ".jpg";else if (type === "image/gif") ext = ".gif";
-            const targetCover = path.join(charPath, `_cover${ext}`);
+            const targetCover = path.join(imageDir, `_cover${ext}`);
             fs.writeFileSync(targetCover, buffer);
           }
         } else {
           const ext = path.extname(coverImagePath);
-          const targetCover = path.join(charPath, `_cover${ext}`);
+          const targetCover = path.join(imageDir, `_cover${ext}`);
           fs.copyFileSync(coverImagePath, targetCover);
         }
       }
@@ -587,12 +572,15 @@ function registerIpc() {
           });
           fs.renameSync(pair.oldPath, pair.newPath);
           renamedPairs.push(pair);
+          require("../mods/store.cjs").move(pair.oldPath, pair.newPath);
+          pair.metadataMoved = true;
         }
       } catch (error) {
         for (const pair of renamedPairs.reverse()) {
           try {
             if (fs.existsSync(pair.newPath) && !fs.existsSync(pair.oldPath)) {
               fs.renameSync(pair.newPath, pair.oldPath);
+              if (pair.metadataMoved) require("../mods/store.cjs").move(pair.newPath, pair.oldPath);
             }
           } catch (rollbackError) {
             coreLogger.logger.warn(`Failed to rollback character rename ${pair.newPath}: ${rollbackError?.message || rollbackError}`);

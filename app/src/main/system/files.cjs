@@ -51,21 +51,10 @@ function copyDirectoryRecursive(sourceDir, targetDir) {
 }
 function canWriteDirectory(dirPath) {
   if (!dirPath || !fs.existsSync(dirPath)) return false;
-  const testPath = path.join(dirPath, ".qaqm-write-test");
   try {
-    fs.writeFileSync(testPath, "ok");
-    fs.rmSync(testPath, {
-      force: true
-    });
+    fs.accessSync(dirPath, fs.constants.W_OK);
     return true;
-  } catch (_) {
-    try {
-      fs.rmSync(testPath, {
-        force: true
-      });
-    } catch (_2) {}
-    return false;
-  }
+  } catch { return false; }
 }
 function moveDirectoryWithFallback(sourcePath, targetPath) {
   try {
@@ -274,6 +263,7 @@ module.exports = {
   movePathToRecycleBin,
   copyDirectoryRecursive,
   canWriteDirectory,
+  countFilesInPath,
   moveDirectoryWithFallback,
   removeDirectoryIfEmpty,
   directoryHasAnyFile,

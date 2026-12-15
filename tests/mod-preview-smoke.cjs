@@ -38,7 +38,9 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await captureUI('mod-preview-hover.png');
   await evaluate(`document.querySelector('.mod-detail-preview .mod-preview-arrow.next').click()`);
   await waitFor(`${image}?.naturalWidth === 640 && document.querySelector(${JSON.stringify(row + ' img')})?.src === ${image}?.src`, 'next image updates list icon immediately');
-  const choice = () => JSON.parse(fs.readFileSync(path.join(dir, '.qaqr-preview.json'), 'utf8')).image;
+  const store = createRequire(path.join(process.resourcesPath, 'app/package.json'))('./out/main/mods/store.cjs');
+  const choice = () => store.get(store.owner(dir), "selection");
+  assert.equal(fs.existsSync(path.join(dir, '.qaqr-preview.json')), false);
   await waitFor(`document.querySelector('.mod-preview-counter')?.textContent === '2 / 3'`, 'second image count');
   assert.equal(choice(), '第二张.png');
   await evaluate(`document.querySelector('.mod-detail-preview .mod-preview-arrow.next').click(); document.querySelector('.mod-detail-preview .mod-preview-arrow.next').click()`);
@@ -62,10 +64,21 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await waitFor(`${image}?.naturalHeight === 800 && document.querySelector('.mod-preview-counter')?.textContent === '3 / 3'`, 'choice survives reopening');
   for (const enable of [true, false]) assert.equal((await handlers.get('toggle-mod')({}, { characterName: '安可', modName: name, enable })).success, true);
   assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewImageId, '画廊/第三张 #.png');
+  const savedMeta = await handlers.get('mod:set-meta')({}, { modPath: dir, tags: ['local'], notes: 'my note', hotkeyAliases: { shirt: 'Keep' } });
+  assert.equal(savedMeta.success, true);
+  assert(!fs.existsSync(path.join(dir, 'tags.json')));
+  const edited = (await handlers.get('get-mods')({}, '安可')).mods.find(mod => mod.name === name);
+  assert.deepEqual([edited.tags, edited.notes, edited.hotkeyAliases.shirt], [['local'], 'my note', 'Keep']);
   const renamed = '多图改名';
   assert.equal((await handlers.get('rename-mod')({}, { characterName: '安可', oldName: name, newName: renamed })).success, true);
-  const renamedDir = path.join(mods, '安可', 'DISABLED_' + renamed);
-  assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: renamed })).previewImageId, '画廊/第三张 #.png');
+  const renamedDir = path.join(mods, '安可', 'DISABLED_' + name);
+  assert.equal(store.get(store.owner(dir), 'metadata').includes(renamed), true);
+  assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewImageId, '画廊/第三张 #.png');
+  const custom = 'data:image/png;base64,' + originals.get('第二张.png').toString('base64');
+  const updated = await handlers.get('set-mod-preview-from-data')({}, { characterName: '安可', modName: name, dataUrl: custom });
+  assert.equal(updated.previewUrl, custom);
+  assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewUrl, custom);
+  assert.equal(fs.existsSync(path.join(dir, '.qaqr-preview.json')), false);
   for (const [file, bytes] of originals) assert.deepEqual(fs.readFileSync(path.join(renamedDir, file)), bytes, 'Original image is untouched: ' + file);
   await waitFor(`!!document.querySelector('[data-mod-name="单图预览"]')`, 'single-image entry');
   await evaluate(`document.querySelector('[data-mod-name="单图预览"]').click()`);
@@ -83,7 +96,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
     assert.equal(selected.success, true, JSON.stringify(selected));
     assert.equal((await handlers.get('get-mod-details')({}, { characterName: '佩丽卡', modName: 'EFF previews', gameId: 'endfield' })).previewImageId, 'second.png');
     assert.equal(fs.existsSync(path.join(effDir, '.qaqr-preview.json')), false);
-    assert.equal(JSON.parse(fs.readFileSync(modLoaders.previewOptions({ loader: { id: 'eff' }, mod: effMod }).stateFile)).image, 'second.png');
+    assert.equal(store.get(store.owner(effDir), 'selection'), 'second.png');
   } finally { modLoaders.register('endfield', 'eff', effService); }
   await captureUI('mod-preview-single.png');
   const call = (channel, payload) => handlers.get(channel)({}, payload);

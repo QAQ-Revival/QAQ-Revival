@@ -18,7 +18,7 @@ const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
-const modsBackups = require("../mods/backups.cjs");
+const stage = require("./stage.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
@@ -143,173 +143,6 @@ function getIntegratedModsPackageStats(sourceRoot) {
     return null;
   }
 }
-async function pathExistsAsync(targetPath) {
-  try {
-    await fs.promises.access(targetPath);
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-function getIntegratedInstallSuffix(artifactName, prefix) {
-  return artifactName.startsWith(prefix) ? artifactName.slice(prefix.length) : "";
-}
-function getIntegratedTempMetaPath(tempRoot) {
-  return path.join(tempRoot, ".qaqm-install.json");
-}
-function getIntegratedTempReadyPath(tempRoot) {
-  return path.join(tempRoot, ".qaqm-ready");
-}
-async function readIntegratedTempMeta(tempRoot) {
-  try {
-    return JSON.parse(await fs.promises.readFile(getIntegratedTempMetaPath(tempRoot), "utf8"));
-  } catch (_) {
-    return null;
-  }
-}
-async function removeDirectoryIfEmptyAsync(dirPath) {
-  try {
-    const entries = await fs.promises.readdir(dirPath);
-    if (entries.length === 0) {
-      await fs.promises.rmdir(dirPath);
-      return true;
-    }
-  } catch (_) {}
-  return false;
-}
-async function recoverIntegratedInstallingRoot(tempRoot, characterPath) {
-  const meta = await readIntegratedTempMeta(tempRoot);
-  const ready = await pathExistsAsync(getIntegratedTempReadyPath(tempRoot));
-  const sourceStillExists = meta?.sourcePath ? await pathExistsAsync(meta.sourcePath) : false;
-  let tempEntries = [];
-  try {
-    tempEntries = (await fs.promises.readdir(tempRoot, {
-      withFileTypes: true
-    })).filter(entry => !entry.name.startsWith(".qaqm-"));
-  } catch (_) {
-    return;
-  }
-  if (tempEntries.length === 0) {
-    try {
-      await fs.promises.rm(tempRoot, {
-        recursive: true,
-        force: true
-      });
-    } catch (_) {}
-    return;
-  }
-  if (!ready && sourceStillExists) {
-    try {
-      await fs.promises.rm(tempRoot, {
-        recursive: true,
-        force: true
-      });
-    } catch (_) {}
-    return;
-  }
-  const suffix = getIntegratedInstallSuffix(path.basename(tempRoot), ".qaqm-installing-");
-  const backupRoot = path.join(characterPath, `.qaqm-replacebak-${suffix}`);
-  for (const entry of tempEntries) {
-    const tempPath = path.join(tempRoot, entry.name);
-    const targetPath = path.join(characterPath, entry.name);
-    const backupPath = path.join(backupRoot, entry.name);
-    let hasBackup = false;
-    try {
-      if (await pathExistsAsync(targetPath)) {
-        await fs.promises.mkdir(backupRoot, {
-          recursive: true
-        });
-        await systemFiles.movePathToRecycleBin(backupPath, "discard stale integrated backup");
-        await fs.promises.rename(targetPath, backupPath);
-        hasBackup = true;
-      }
-      await fs.promises.rename(tempPath, targetPath);
-      try {
-        await systemFiles.movePathToRecycleBin(backupPath, "cleanup recovered integrated backup");
-        await removeDirectoryIfEmptyAsync(backupRoot);
-      } catch (cleanupError) {
-        coreLogger.logger.warn(`[IntegratedPackage] Failed to cleanup recovered backup ${backupPath}: ${cleanupError?.message || cleanupError}`);
-      }
-    } catch (error) {
-      try {
-        if (!(await pathExistsAsync(targetPath)) && hasBackup && (await pathExistsAsync(backupPath))) {
-          await fs.promises.rename(backupPath, targetPath);
-        }
-      } catch (restoreError) {
-        coreLogger.logger.warn(`[IntegratedPackage] Failed to restore backup ${backupPath}: ${restoreError?.message || restoreError}`);
-      }
-      coreLogger.logger.warn(`[IntegratedPackage] Failed to recover installing artifact ${tempPath}: ${error?.message || error}`);
-      return;
-    }
-  }
-  try {
-    await fs.promises.rm(tempRoot, {
-      recursive: true,
-      force: true
-    });
-  } catch (_) {}
-}
-async function recoverIntegratedBackupRoot(backupRoot, characterPath) {
-  try {
-    const backupEntries = await fs.promises.readdir(backupRoot, {
-      withFileTypes: true
-    });
-    for (const backupEntry of backupEntries) {
-      const backupPath = path.join(backupRoot, backupEntry.name);
-      const targetPath = path.join(characterPath, backupEntry.name);
-      if (await pathExistsAsync(targetPath)) {
-        await systemFiles.movePathToRecycleBin(backupPath, "cleanup recovered integrated backup");
-      } else {
-        await fs.promises.rename(backupPath, targetPath);
-      }
-    }
-    await removeDirectoryIfEmptyAsync(backupRoot);
-  } catch (error) {
-    coreLogger.logger.warn(`[IntegratedPackage] Failed to recover backup artifact ${backupRoot}: ${error?.message || error}`);
-  }
-}
-async function recoverIntegratedInstallArtifacts(targetModsDir) {
-  let characterDirs = [];
-  try {
-    characterDirs = await fs.promises.readdir(targetModsDir, {
-      withFileTypes: true
-    });
-  } catch (_) {
-    return;
-  }
-  for (const characterDir of characterDirs) {
-    if (!characterDir.isDirectory() || characterDir.name.startsWith(".")) continue;
-    const characterPath = path.join(targetModsDir, characterDir.name);
-    let entries = [];
-    try {
-      entries = await fs.promises.readdir(characterPath, {
-        withFileTypes: true
-      });
-    } catch (_) {
-      continue;
-    }
-    for (const entry of entries) {
-      const artifactPath = path.join(characterPath, entry.name);
-      if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".qaqm-installing-")) {
-        await recoverIntegratedInstallingRoot(artifactPath, characterPath);
-      }
-    }
-    try {
-      entries = await fs.promises.readdir(characterPath, {
-        withFileTypes: true
-      });
-    } catch (_) {
-      continue;
-    }
-    for (const entry of entries) {
-      const artifactPath = path.join(characterPath, entry.name);
-      if (entry.isDirectory() && entry.name.startsWith(".qaqm-replacebak-")) {
-        await recoverIntegratedBackupRoot(artifactPath, characterPath);
-      }
-    }
-  }
-}
 async function buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const sourceEntries = await fs.promises.readdir(sourceModsDir, {
     withFileTypes: true
@@ -363,124 +196,25 @@ async function buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2 = g
     affectedCharacters: Array.from(affectedCharacters)
   };
 }
-async function writeIntegratedTempMeta(tempRoot, meta) {
-  await fs.promises.mkdir(tempRoot, {
-    recursive: true
-  });
-  await fs.promises.writeFile(getIntegratedTempMetaPath(tempRoot), JSON.stringify(meta, null, 2), "utf8");
-}
-async function markIntegratedTempReady(tempRoot) {
-  await fs.promises.writeFile(getIntegratedTempReadyPath(tempRoot), String(Date.now()), "utf8");
-}
-async function movePathToInstallTemp(sourcePath, tempPath, sourceIsDirectory, meta) {
-  const tempRoot = path.dirname(tempPath);
-  await fs.promises.mkdir(tempRoot, {
-    recursive: true
-  });
-  await fs.promises.rm(tempPath, {
-    recursive: true,
-    force: true
-  });
-  await writeIntegratedTempMeta(tempRoot, meta);
-  let readyMarked = false;
-  const movedFiles = await systemFiles.movePathWithFallbackAsync(sourcePath, tempPath, sourceIsDirectory, {
-    onReadyToRemoveSource: async () => {
-      await markIntegratedTempReady(tempRoot);
-      readyMarked = true;
-    }
-  });
-  if (!readyMarked) {
-    await markIntegratedTempReady(tempRoot);
-  }
-  return movedFiles;
-}
-async function movePathWithReplaceSafety(sourcePath, targetPath, sourceIsDirectory, installId) {
-  const parentDir = path.dirname(targetPath);
-  const entryName = path.basename(targetPath);
-  const tempRoot = path.join(parentDir, `.qaqm-installing-${installId}`);
-  const backupRoot = path.join(parentDir, `.qaqm-replacebak-${installId}`);
-  const tempPath = path.join(tempRoot, entryName);
-  const backupPath = path.join(backupRoot, entryName);
-  const meta = {
-    sourcePath,
-    targetPath,
-    entryName,
-    sourceIsDirectory,
-    createdAt: Date.now()
-  };
-  let movedFiles = 0;
-  try {
-    movedFiles = await movePathToInstallTemp(sourcePath, tempPath, sourceIsDirectory, meta);
-  } catch (error) {
-    if (await pathExistsAsync(sourcePath)) {
-      try {
-        await fs.promises.rm(tempRoot, {
-          recursive: true,
-          force: true
-        });
-      } catch (_) {}
-    }
-    throw error;
-  }
-  let hasBackup = false;
-  try {
-    if (await pathExistsAsync(targetPath)) {
-      await fs.promises.mkdir(backupRoot, {
-        recursive: true
-      });
-      await systemFiles.movePathToRecycleBin(backupPath, "discard stale integrated backup");
-      await fs.promises.rename(targetPath, backupPath);
-      hasBackup = true;
-    }
-    await fs.promises.rename(tempPath, targetPath);
-    try {
-      await fs.promises.rm(tempRoot, {
-        recursive: true,
-        force: true
-      });
-    } catch (cleanupError) {
-      coreLogger.logger.warn(`[IntegratedPackage] Failed to cleanup install temp ${tempRoot}: ${cleanupError?.message || cleanupError}`);
-    }
-    try {
-      await systemFiles.movePathToRecycleBin(backupRoot, "cleanup replaced integrated backup");
-    } catch (cleanupError) {
-      coreLogger.logger.warn(`[IntegratedPackage] Failed to cleanup replace backup ${backupRoot}: ${cleanupError?.message || cleanupError}`);
-    }
-  } catch (error) {
-    try {
-      if (!(await pathExistsAsync(targetPath)) && hasBackup && (await pathExistsAsync(backupPath))) {
-        await fs.promises.rename(backupPath, targetPath);
-      }
-    } catch (restoreError) {
-      coreLogger.logger.warn(`[IntegratedPackage] Failed to restore backup ${backupPath}: ${restoreError?.message || restoreError}`);
-    }
-    try {
-      if (!(await pathExistsAsync(sourcePath)) && (await pathExistsAsync(tempPath))) {
-        await systemFiles.movePathWithFallbackAsync(tempPath, sourcePath, sourceIsDirectory);
-      }
-      if (await pathExistsAsync(sourcePath)) {
-        await fs.promises.rm(tempRoot, {
-          recursive: true,
-          force: true
-        });
-      }
-    } catch (_) {}
-    throw error;
-  }
-  return movedFiles;
-}
 async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
   onProgress = null,
   gameId: gameId2 = gamesSettings.getActiveGameScopeId(),
   appearanceRequest = null,
   appearanceCharacterName = ""
 } = {}) {
-  const installId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  await recoverIntegratedInstallArtifacts(targetModsDir);
   const {
     plan,
     affectedCharacters
   } = await buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2);
+  // Preflight every destination before installing the first item. Old interrupted
+  // replacement folders can contain the only copy of edited scripts.
+  const targets = new Set();
+  for (const item of plan) {
+    stage.checkDestination(item.targetPath);
+    const target = path.join(path.dirname(item.targetPath), path.basename(item.targetPath).replace(/^DISABLED_/i, "")).toLowerCase();
+    if (targets.has(target)) throw Error(i18n.t("backend.ipc.mods.targetNameExists", { newName: item.modName }));
+    targets.add(target);
+  }
   let movedFiles = 0;
   let modCount = 0;
   const installedModDirs = [];
@@ -507,7 +241,8 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
     await fs.promises.mkdir(path.dirname(item.targetPath), {
       recursive: true
     });
-    movedFiles += await movePathWithReplaceSafety(item.sourcePath, item.targetPath, item.sourceIsDirectory, installId);
+    await stage.copyPackage(item.sourcePath, item.targetPath, targetModsDir);
+    movedFiles += item.sourceIsDirectory ? systemFiles.countFilesInPath(item.targetPath) : 1;
     if (item.countsAsMod && systemFiles.directoryHasAnyFile(item.targetPath)) {
       try {
         const useRequestedAppearance = !!appearanceRequest && !!requestedCharacterKey && charactersCatalog.normalizeCharacterFolderKey(item.characterName) === requestedCharacterKey;
@@ -545,7 +280,6 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
   };
 }
 async function installIntegratedModsPackageIfPresent(sourceRoot, {
-  cleanupSource = false,
   onProgress = null,
   gameId: gameId2 = gamesSettings.getActiveGameScopeId(),
   appearanceRequest = null,
@@ -590,21 +324,11 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
   if (moveResult.modCount <= 0 || moveResult.movedFiles <= 0) {
     throw new Error(i18n.t("backend.imports.integrated.integratedContentEmpty"));
   }
-  let restoredBakCount = 0;
   for (const modDir of moveResult.installedModDirs) {
-    restoredBakCount += modsBackups.restorePersistBakFiles(modDir);
     if (gameId2 === "arknights") require("../games/arknights/service.cjs").prepareImportedMod(modDir);
   }
   modsConflicts.clearConflictCache();
   desktopNotifications.notifyAllModWindowsChanged("__all__", { gameId: gameId2 });
-  if (cleanupSource && sourceRoot && fs.existsSync(sourceRoot) && !systemPaths.isSameResolvedPath(sourceRoot, targetModsDir)) {
-    try {
-      fs.rmSync(sourceRoot, {
-        recursive: true,
-        force: true
-      });
-    } catch (_) {}
-  }
   coreLogger.logger.info(`[IntegratedPackage] Installed Mods package: source=${sourceModsDir}, target=${targetModsDir}, characters=${moveResult.characterCount}, mods=${moveResult.modCount}, movedFiles=${moveResult.movedFiles}`);
   return {
     success: true,
@@ -614,7 +338,6 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
     characterName: "__all__",
     sourceModsDir,
     targetModsDir,
-    restoredBakCount,
     ...moveResult
   };
 }

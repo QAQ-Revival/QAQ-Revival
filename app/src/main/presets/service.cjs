@@ -19,7 +19,6 @@ const charactersDirectories = require("../characters/directories.cjs");
 const charactersHidden = require("../characters/hidden.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
-const gamesEnvironment = require("../games/environment.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
@@ -175,14 +174,13 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
     };
   }
   const modsPath = gamesSettings.getModsPath(gameId2);
-  const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
   if (!modsPath || !fs.existsSync(modsPath)) {
     return {
       error: i18n.t("backend.presets.service.modsDirectoryMissing")
     };
   }
-  const enabledStateFiles = [];
-  const disabledStateFiles = [];
+  const record = persistTracking.isPersistBridgeEnabled(gameId2);
+  if (record) await persistService.prepare(gameId2, { publish: false });
   const characterEntries = charactersDirectories.listCharacterDirectories(modsPath, gameId2);
   for (const entry of characterEntries) {
     const charPath = entry.characterRootPath;
@@ -197,23 +195,12 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
       const currentModPath = path.join(charPath, mod.name);
       try {
         if (shouldEnable && isDisabled) {
-          if (persistTracking.isPersistBridgeEnabled(gameId2)) {
-            const stateFiles = persistTracking.collectHostedPersistStateFilesForModDir(currentModPath);
-            enabledStateFiles.push(...stateFiles);
-          }
           const renameResult = await systemFiles.renameModDirectoryWithRetry(currentModPath, path.join(charPath, cleanName));
           if (!renameResult.success) {
             throw new Error(renameResult.error || i18n.t("backend.presets.service.enableModFailed"));
           }
           results.enabled++;
         } else if (!shouldEnable && !isDisabled) {
-          if (persistTracking.isPersistBridgeEnabled(gameId2)) {
-            const stateFiles = persistTracking.collectHostedPersistStateFilesForModDir(currentModPath);
-            if (persistService.dirUsesManagedPersistBridge(currentModPath)) {
-              persistTracking.syncPersistBridgeStateForModDir(currentModPath, gameId2);
-            }
-            disabledStateFiles.push(...stateFiles);
-          }
           const renameResult = await systemFiles.renameModDirectoryWithRetry(currentModPath, path.join(charPath, `DISABLED_${mod.name}`));
           if (!renameResult.success) {
             throw new Error(renameResult.error || i18n.t("backend.presets.service.disableModFailed"));
@@ -225,12 +212,7 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
       }
     }
   }
-  if (env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
-    persistTracking.updateActivePersistBridgeIncludesIncremental(env.root, {
-      enableStateFiles: enabledStateFiles,
-      disableStateFiles: disabledStateFiles
-    });
-  }
+  if (record) await persistService.prepare(gameId2);
   modsConflicts.clearConflictCache();
   for (const mod of normalizePresetMods(preset.mods, gameId2)) {
     if (mod.enabled === false) continue;

@@ -95,13 +95,13 @@
     "open": "打开修复器"
   },
   "ini": {
-    "restored": "ini 已重置，按 F10 重载",
-    "processed": "ini 已处理，按 F10 重载",
-    "failed": "重置失败",
-    "characterRestored": "{{character}} 已重置 {{restoredCount}} 个 ini，按 F10 重载",
-    "characterUnchanged": "{{character}} 无需重置",
-    "resetMod": "重置 ini",
-    "resetCharacter": "重置全部 ini"
+    "restored": "Mod 状态已重新索引",
+    "processed": "没有可索引的状态",
+    "failed": "重新索引失败",
+    "characterRestored": "已为{{character}}重新索引 {{restoredCount}} 份状态",
+    "characterUnchanged": "{{character}} 没有可索引的状态",
+    "resetMod": "重新索引状态",
+    "resetCharacter": "重新索引全部状态"
   },
   "actions": {
     "failed": "操作失败",

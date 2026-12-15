@@ -100,6 +100,9 @@ function parseModIni(text) {
   return info;
 }
 // EFF finds a Mod by the mod.ini in its folder and skips links, reparse points and names starting with a dot.
+function disabledCandidates(file) {
+  return [path.join(path.dirname(file), "DISABLED_" + MOD_FILE), ...DISABLED_SUFFIXES.map(suffix => file + suffix)];
+}
 function findMods(modsDir) {
   const mods = [];
   const walk = (dir, depth) => {
@@ -114,7 +117,7 @@ function findMods(modsDir) {
       const full = path.join(dir, entry.name);
       if (fs.lstatSync(full).isSymbolicLink()) continue;
       const enabledFile = path.join(full, MOD_FILE);
-      const disabledFile = DISABLED_SUFFIXES.map(suffix => enabledFile + suffix).find(isFile);
+      const disabledFile = disabledCandidates(enabledFile).find(isFile);
       if (isFile(enabledFile) || disabledFile) {
         const ini = isFile(enabledFile) ? enabledFile : disabledFile;
         const info = parseModIni(fs.readFileSync(ini, "utf8"));
@@ -380,7 +383,7 @@ function createEffService({
   function setModEnabled(id, enabled) {
     if (typeof enabled !== "boolean") throw fail("invalidValue");
     const dir = modPath(id), enabledFile = path.join(dir, MOD_FILE);
-    const disabledFile = DISABLED_SUFFIXES.map(suffix => enabledFile + suffix).find(isFile);
+    const disabledFile = disabledCandidates(enabledFile).find(isFile);
     if (enabled) {
       if (isFile(enabledFile)) return { success: true, enabled };
       if (!disabledFile) throw fail("modMissing");
@@ -390,7 +393,7 @@ function createEffService({
         if (disabledFile) return { success: true, enabled };
         throw fail("modMissing");
       }
-      const target = enabledFile + DISABLED_SUFFIXES[0];
+      const target = disabledCandidates(enabledFile)[0];
       if (isFile(target)) throw fail("modConflict");
       fs.renameSync(enabledFile, target);
     }
@@ -431,7 +434,7 @@ function createEffService({
   }
   async function removeMod(id) {
     const dir = modPath(id);
-    if (!hasMod(dir) && !DISABLED_SUFFIXES.some(suffix => isFile(path.join(dir, MOD_FILE + suffix)))) throw fail("modMissing");
+    if (!hasMod(dir) && !disabledCandidates(path.join(dir, MOD_FILE)).some(isFile)) throw fail("modMissing");
     await trash(dir);
     notifyChanged();
     return { success: true };
@@ -448,7 +451,7 @@ function createEffService({
   }
   function readCharacterMod(dir) {
     const enabledFile = path.join(dir, MOD_FILE);
-    const disabledFile = DISABLED_SUFFIXES.map(suffix => enabledFile + suffix).find(isFile);
+    const disabledFile = disabledCandidates(enabledFile).find(isFile);
     const ini = isFile(enabledFile) ? enabledFile : disabledFile;
     if (!ini) return null;
     const info = parseModIni(fs.readFileSync(ini, "utf8"));
@@ -485,30 +488,15 @@ function createEffService({
     const dir = characterDir(characterName);
     for (const folder of [name, suffix && name.endsWith(suffix) ? name.slice(0, -suffix.length) : null]) {
       if (!folder || !SEGMENT.test(folder)) continue;
-      const mod = isFile(path.join(dir, folder, MOD_FILE)) || DISABLED_SUFFIXES.some(item => isFile(path.join(dir, folder, MOD_FILE + item))) ? readCharacterMod(path.join(dir, folder)) : null;
+      const mod = isFile(path.join(dir, folder, MOD_FILE)) || disabledCandidates(path.join(dir, folder, MOD_FILE)).some(isFile) ? readCharacterMod(path.join(dir, folder)) : null;
       if (mod) return mod;
     }
     return null;
   }
   const relativeId = mod => path.relative(modsDir(), mod.path).split(path.sep).join("/");
-  function renameCharacterMod(mod, nextName) {
-    if (!SEGMENT.test(String(nextName || ""))) throw fail("invalidValue");
-    const target = path.join(path.dirname(mod.path), nextName);
-    if (fs.existsSync(target)) throw fail("modExists", { name: nextName });
-    fs.renameSync(mod.path, target);
-    notifyChanged();
-    return { success: true, name: nextName, path: target };
-  }
-  // EFF accepts .png beside a Mod's resources and rejects other files it was not told about.
-  function setCharacterModPreview(mod, pngBytes) {
-    for (const name of fs.readdirSync(mod.path)) if (/^preview\.png$/i.test(name)) fs.rmSync(path.join(mod.path, name), { force: true });
-    const file = path.join(mod.path, "preview.png");
-    fs.writeFileSync(file, pngBytes);
-    return file;
-  }
   function isEffModDir(dir) {
     const own = path.join(dir, MOD_FILE);
-    const ini = [own, ...DISABLED_SUFFIXES.map(suffix => own + suffix)].find(isFile);
+    const ini = [own, ...disabledCandidates(own)].find(isFile);
     if (ini) return parseModIni(fs.readFileSync(ini, "utf8")).format !== null;
     return findMods(dir).some(mod => mod.format !== null);
   }
@@ -543,8 +531,6 @@ function createEffService({
     resolveCharacterMod,
     setCharacterModEnabled: (mod, enabled) => setModEnabled(relativeId(mod), enabled),
     removeCharacterMod: mod => removeMod(relativeId(mod)),
-    renameCharacterMod,
-    setCharacterModPreview,
     isEffModDir,
     adoptImported,
     unassignedMods,

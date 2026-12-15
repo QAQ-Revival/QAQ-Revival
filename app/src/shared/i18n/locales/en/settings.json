@@ -399,5 +399,21 @@
     "description": "When off, the game launches without {{loader}} and without XXMI. Mods and settings are kept. Restart the game to apply.",
     "enabled": "{{loader}} enabled. Restart the game to apply.",
     "disabled": "{{loader}} disabled. Restart the game to apply."
+  },
+  "persist": {
+    "exportLegacy": "Export legacy declarations and backups",
+    "exported": "Exported the ZIP and opened its folder.",
+    "layerValues": "Shared {{shared}} · Native {{native}}",
+    "notIndexed": "Imported when first viewed",
+    "conflicts": "{{count}} conflicts preserved. Conflicting entries cannot be deleted.",
+    "storageHint": "Saves and backups stay outside Mods. Legacy declarations remain available when recording is off.",
+    "history": "Available backups ({{count}})",
+    "snapshot": "{{date}} · {{count}} entries",
+    "restore": "Restore backup",
+    "restoreHint": "Restore {{count}} entries? Exit the game first. Changes to your saves will stop the restore.",
+    "restored": "Backup restored. Changes take effect on next launch.",
+    "confirmDelete": "Delete {{count}} entries for {{label}}? Exit the game first. A backup will be saved. Scripts and declarations will stay intact.",
+    "deletedRestart": "Backed up and deleted. Restore from this game's state page.",
+    "toggle": "Record Mod state"
   }
 }

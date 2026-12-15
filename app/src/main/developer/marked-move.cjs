@@ -96,7 +96,7 @@ async function moveDirectoryWithIntegrityCheck(sourcePath, targetPath) {
       throw error;
     }
   }
-  const tempTargetPath = `${targetPath}.qaqm-moving-${Date.now()}-${crypto.randomUUID()}`;
+  const tempTargetPath = path.join(path.dirname(path.dirname(path.dirname(targetPath))), ".qaqr-moving-" + crypto.randomUUID());
   try {
     fs.cpSync(sourcePath, tempTargetPath, {
       recursive: true

@@ -237,7 +237,7 @@
     "openSourceFolder": "Open source folder",
     "moveHere": "Move here",
     "fixer": "Fixer",
-    "resetAllModIni": "Reset all Mod INI files",
+    "resetAllModIni": "Reindex all Mod states",
     "changeFixer": "Change fixer"
   },
   "common": {
@@ -377,5 +377,11 @@
     "repairRequired": "Native HDR components or injection settings are incomplete. Update / repair the components and enable native HDR again.",
     "hdrConflict": "Windows Auto HDR was enabled for Endfield again. Select RenoDX native HDR again on the HDR page.",
     "skipped": "EFMI is off, so native HDR does not load this time."
+  },
+  "persistManager": {
+    "conflict": "Conflicting or modified saves detected. Check both versions before trying again.",
+    "missingSource": "Check the original package. The script for {{file}} is missing.",
+    "readOnly": "Mod scripts are read-only. You can edit key labels.",
+    "templates": "Legacy script templates"
   }
 }

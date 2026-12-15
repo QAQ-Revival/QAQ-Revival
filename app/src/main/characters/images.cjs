@@ -63,6 +63,7 @@ function readImageAsDataUrl(imagePath) {
   return `data:${getImageMimeTypeFromExt(ext)};base64,${imageBuffer.toString("base64")}`;
 }
 function getLocalImageUrl(imagePath) {
+  if (imagePath?.startsWith("data:image/")) return imagePath;
   if (!imagePath) return null;
   const stat = fs.statSync(imagePath);
   const url = pathToFileURL(imagePath);

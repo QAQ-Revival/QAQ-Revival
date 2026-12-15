@@ -6,7 +6,8 @@ const { evaluate } = require("./bundle-cache.cjs");
 
 // Launch preparation owns the deployment for the lifetime of this worker.
 // Keep the file lists, binding maps and marker here, off the Electron thread.
-const { cached, current, ...options } = workerData;
+const { cached, current, dataRoot, ...options } = workerData;
+if (dataRoot) process.env.QAQR_DATA_DIR = dataRoot;
 let fingerprint;
 const marker = deploy({
   ...options,

@@ -26,19 +26,6 @@ function cleanupPreviousDevCopiedPreview() {
     }
   } catch (_) {}
 }
-function removeExistingModPreviewImages(modDir) {
-  if (!modDir || !fs.existsSync(modDir)) return;
-  const files = fs.readdirSync(modDir);
-  for (const file of files) {
-    if (!/^(preview|cover)\./i.test(file)) continue;
-    if (!/\.(png|jpg|jpeg|webp|gif|bmp|svg|ico|tiff|tif)$/i.test(file)) continue;
-    try {
-      fs.unlinkSync(path.join(modDir, file));
-    } catch (e) {
-      coreLogger.logger.warn(`[DevModInfo] Failed to delete old preview ${file}: ${e.message}`);
-    }
-  }
-}
 function validateDevModDirectory(modPath) {
   if (!modPath || typeof modPath !== "string") return i18n.t("backend.developer.export.modFolderMissing");
   if (!fs.existsSync(modPath)) return i18n.t("backend.developer.publish.modFolderMissing", {
@@ -98,10 +85,12 @@ function registerIpc() {
       const previewPath = charactersImages.findModPreviewImageFile(modPath);
       cleanupPreviousDevCopiedPreview();
       let cachedPreviewPath = null;
-      if (previewPath && fs.existsSync(previewPath)) {
-        const ext = path.extname(previewPath).toLowerCase() || ".png";
-        cachedPreviewPath = path.join(getDevModInfoClipboardDir(), `${crypto.randomUUID()}${ext}`);
-        fs.copyFileSync(previewPath, cachedPreviewPath);
+      if (previewPath) {
+        const embedded = previewPath.match(/^data:image\/(\w+);base64,(.+)$/);
+        const ext = embedded ? "." + embedded[1] : path.extname(previewPath);
+        cachedPreviewPath = path.join(getDevModInfoClipboardDir(), crypto.randomUUID() + ext);
+        if (embedded) fs.writeFileSync(cachedPreviewPath, Buffer.from(embedded[2], "base64"));
+        else fs.copyFileSync(previewPath, cachedPreviewPath);
       }
       const sourceModName = modName || path.basename(modPath);
       devCopiedModInfo = {
@@ -153,11 +142,8 @@ function registerIpc() {
       let newPreviewPath = null;
       const sourcePreviewPath = devCopiedModInfo.cachedPreviewPath;
       if (sourcePreviewPath && fs.existsSync(sourcePreviewPath)) {
-        removeExistingModPreviewImages(modPath);
-        const ext = path.extname(sourcePreviewPath).toLowerCase() || ".png";
-        newPreviewPath = path.join(modPath, `preview${ext}`);
-        fs.copyFileSync(sourcePreviewPath, newPreviewPath);
-        previewUrl = charactersImages.readImageAsDataUrl(newPreviewPath);
+        newPreviewPath = require("../mods/preview-gallery.cjs").customImage(modPath, fs.readFileSync(sourcePreviewPath), path.extname(sourcePreviewPath));
+        previewUrl = newPreviewPath;
         copiedImage = true;
       }
       return {
@@ -188,14 +174,7 @@ function registerIpc() {
         hotkeyAliases: {},
         error: i18n.t("backend.developer.metadata.modPathRequired")
       };
-      const tagsFile = path.join(modPath, "tags.json");
-      if (!fs.existsSync(tagsFile)) return {
-        success: true,
-        tags: [],
-        notes: "",
-        hotkeyAliases: {}
-      };
-      const meta = JSON.parse(fs.readFileSync(tagsFile, "utf-8")) || {};
+      const meta = modsMetadata.readModMetadataFromDir(modPath);
       const tags = Array.isArray(meta.tags) ? meta.tags.map(t => typeof t === "string" ? t : t && t.name ? String(t.name) : "").filter(Boolean) : [];
       const notes = typeof meta.notes === "string" ? meta.notes : "";
       const hotkeyAliases = {};
@@ -231,18 +210,8 @@ function registerIpc() {
         success: false,
         error: i18n.t("backend.developer.metadata.modPathRequired")
       };
-      const tagsFile = path.join(modPath, "tags.json");
-      let existing = {};
-      if (fs.existsSync(tagsFile)) {
-        try {
-          existing = JSON.parse(fs.readFileSync(tagsFile, "utf-8")) || {};
-        } catch (_2) {
-          existing = {};
-        }
-      }
-      const next = {
-        ...existing
-      };
+      const existing = modsMetadata.readModMetadataFromDir(modPath);
+      const next = {};
       if (Array.isArray(tags)) {
         next.tags = tags.map(t => typeof t === "string" ? t : t && t.name ? String(t.name) : "").filter(Boolean);
       }
@@ -260,7 +229,7 @@ function registerIpc() {
         }
         next.hotkeyAliases = prior;
       }
-      fs.writeFileSync(tagsFile, JSON.stringify(next, null, 2), "utf-8");
+      modsMetadata.updateMetadata(modPath, next);
       return {
         success: true
       };

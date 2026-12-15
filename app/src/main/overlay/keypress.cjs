@@ -12,8 +12,7 @@ const coreLogger = require("../core/logger.cjs");
 const gamesEnvironment = require("../games/environment.cjs");
 const overlayActivity = require("./activity.cjs");
 const persistLayout = require("../persist/layout.cjs");
-const persistMigration = require("../persist/migration.cjs");
-const persistTracking = require("../persist/tracking.cjs");
+const persistService = require("../persist/service.cjs");
 async function ensureKeypressBridgeForActiveGame() {
   const env = gamesEnvironment.resolveActiveGameEnvRoot();
   if (!env) return;
@@ -22,7 +21,7 @@ async function ensureKeypressBridgeForActiveGame() {
     root,
     d3dxPath
   } = env;
-  const migrationResult = await persistMigration.ensurePersistBridgeMigrationForActiveGameAsync(root);
+  await persistService.prepare();
   if (persistLayout.preparedKeypressRoots.has(root)) {
     const bridgeDir = persistLayout.getQaqmBridgeDir(root);
     const keypressFile = path.join(bridgeDir, persistLayout.QAQR_KEYPRESS_FILE);
@@ -50,9 +49,8 @@ async function ensureKeypressBridgeForActiveGame() {
     const keypressContent = "[System]\ncheck_foreground_window = 0\n";
     try {
       persistLayout.writeFileIfChanged(keypressPath, keypressContent);
-      if (persistTracking.isPersistBridgeEnabled() && !migrationResult?.rebuiltIncludes) {
-        await persistTracking.rebuildActivePersistBridgeIncludesAsync(root);
-      }
+      const active = persistLayout.getQaqmBridgeFilePath(root, persistLayout.PERSIST_ACTIVE_INCLUDE_FILE);
+      if (!fs.existsSync(active)) fs.writeFileSync(active, "", { flag: "wx" });
       let existingIncluderContent = "";
       if (fs.existsSync(includerPath)) {
         try {

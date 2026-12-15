@@ -36,7 +36,13 @@ function saveMarketDownloadSettings(settings = {}) {
 function getMarketDownloadCacheDir() {
   const settings = loadMarketDownloadSettings();
   const customDir = String(settings.cacheDir || "").trim();
-  return customDir || getDefaultMarketDownloadCacheDir();
+  if (customDir) {
+    const games = require("../config/store.cjs").currentConfig?.games || [];
+    const inLibrary = games.some(game => game.modFolderPath && (systemPaths.isSameResolvedPath(customDir, game.modFolderPath) ||
+      systemPaths.isPathInsideDirectory(customDir, game.modFolderPath)));
+    if (!inLibrary && !/(^|[\\/])Mods([\\/]|$)/i.test(customDir)) return customDir;
+  }
+  return getDefaultMarketDownloadCacheDir();
 }
 function getMarketDownloadSettingsForRenderer() {
   const cacheDir = getMarketDownloadCacheDir();

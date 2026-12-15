@@ -68,9 +68,7 @@ function probeWritableDirectory(targetDir, label = i18n.t("backend.validation.ta
     fs.mkdirSync(targetDir, {
       recursive: true
     });
-    const probePath = path.join(targetDir, `.qaqm-write-test-${process.pid}-${Date.now()}`);
-    fs.writeFileSync(probePath, "ok");
-    fs.unlinkSync(probePath);
+    fs.accessSync(targetDir, fs.constants.W_OK);
   } catch (error) {
     throw new Error(i18n.t("backend.system.windows.pathNotWritable", {
       label,

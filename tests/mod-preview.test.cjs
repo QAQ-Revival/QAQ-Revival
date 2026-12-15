@@ -8,7 +8,9 @@ const previews = require('../app/src/main/mods/preview-gallery.cjs');
 function fixture(t) {
   const parent = fs.realpathSync(os.tmpdir());
   const root = fs.mkdtempSync(path.join(parent, 'qaqr-preview-'));
-  t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), parent); fs.rmSync(root, { recursive: true, force: true }); });
+  const store = require('../app/src/main/mods/store.cjs');
+  process.env.QAQR_DATA_DIR = path.join(root, 'data');
+  t.after(() => { store.close(); assert.equal(path.dirname(fs.realpathSync(root)), parent); fs.rmSync(root, { recursive: true, force: true }); });
   const mod = path.join(root, 'DISABLED_多图 Mod');
   const write = (name, content = name) => { const file = path.join(mod, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); return file; };
   write('preview.png'); write('图2.jpg'); write('图10.jpg'); write('gallery/选中的 # 图.webp');
@@ -25,11 +27,12 @@ test('a nested choice survives reloading, toggling, renaming and moving without 
   const renamed = path.join(f.root, '新名称');
   assert.equal(path.dirname(f.mod), f.root); assert.equal(path.dirname(renamed), f.root);
   fs.renameSync(f.mod, renamed);
+  require('../app/src/main/mods/store.cjs').move(f.mod, renamed);
   const freshlyLoaded = require('../app/src/main/mods/preview-gallery.cjs');
   assert.equal((await freshlyLoaded.listImages(renamed)).selectedImageId, chosen);
   assert.deepEqual(fs.readFileSync(path.join(renamed, 'preview.png')), original);
   assert.equal(fs.readFileSync(path.join(renamed, chosen), 'utf8'), chosen);
-  assert.equal(fs.readFileSync(path.join(renamed, previews.STATE_FILE), 'utf8').includes(f.mod), false);
+  assert.equal(fs.existsSync(path.join(renamed, previews.STATE_FILE)), false);
 });
 test('a deleted choice falls back and a new custom cover can become the default', async t => {
   const f = fixture(t);

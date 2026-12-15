@@ -48,28 +48,8 @@ function registerIpc() {
           error: i18n.t("backend.developer.export.modFolderMissing")
         };
       }
-      const previewNames = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "preview.gif", "Cover.png", "Cover.jpg", "Cover.jpeg", "Cover.webp", "Cover.gif", "cover.png", "cover.jpg", "cover.jpeg", "cover.webp", "cover.gif"];
-      let previewPath = null;
-      for (const name of previewNames) {
-        const p = path.join(modFolderPath, name);
-        if (fs.existsSync(p)) {
-          previewPath = p;
-          break;
-        }
-      }
-      if (!previewPath) {
-        try {
-          const files = fs.readdirSync(modFolderPath);
-          const imgFile = files.find(f => /\.(png|jpg|jpeg|webp|gif)$/i.test(f));
-          if (imgFile) previewPath = path.join(modFolderPath, imgFile);
-        } catch (_2) {}
-      }
-      let previewDataUrl = null;
-      if (previewPath) {
-        const ext = path.extname(previewPath).toLowerCase();
-        const mime = charactersImages.getImageMimeTypeFromExt(ext);
-        previewDataUrl = `data:${mime};base64,${fs.readFileSync(previewPath).toString("base64")}`;
-      }
+      const previewPath = charactersImages.findModPreviewImageFile(modFolderPath);
+      const previewDataUrl = previewPath?.startsWith("data:image/") ? previewPath : charactersImages.readImageAsDataUrl(previewPath);
       return {
         success: true,
         previewDataUrl

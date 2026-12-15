@@ -525,7 +525,7 @@ function registerIpc() {
     }
     if (updates.persistBridgeEnabled !== undefined) {
       try {
-        persistService.persistManager.setEnabled(updates.gameId, updates.persistBridgeEnabled);
+        await persistService.persistManager.setEnabled(updates.gameId, updates.persistBridgeEnabled);
       } catch (error) {
         return {
           success: false,

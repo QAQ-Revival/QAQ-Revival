@@ -1,6 +1,7 @@
 "use strict";
 
-const { parentPort } = require("node:worker_threads");
+const { parentPort, workerData } = require("node:worker_threads");
+if (workerData?.dataRoot) process.env.QAQR_DATA_DIR = workerData.dataRoot;
 const { inspectAppearance } = require("./appearance.cjs");
 
 parentPort.on("message", ({ id, action, entries, modDirs, sections }) => {

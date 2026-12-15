@@ -10,7 +10,11 @@ const { getGameLoaders, BUILTIN_GAMES } = require(path.join(main, 'games/definit
 
 function fixture(t) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-loaders-'));
-  t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(() => {
+    require(path.join(main, 'mods/store.cjs')).close();
+    assert.equal(path.dirname(fs.realpathSync(root)), temporary);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
   const load = Module._load, override = process.env.QAQR_DATA_DIR;
   process.env.QAQR_DATA_DIR = path.join(root, 'data');
   const electron = { app: { isPackaged: false, getAppPath: () => root, getPath: () => path.join(root, 'profile') }, nativeImage: {} };

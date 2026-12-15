@@ -68,12 +68,6 @@ export function ModDetailsPanel({
   handleSaveHotkeyAlias,
   setEditingAliasSection,
   aliasSaving,
-  editingHotkey,
-  capturedKey,
-  handleKeyCapture,
-  saveHotkeyEdit,
-  cancelHotkeyEdit,
-  startHotkeyEdit,
   devMode,
   setShowTagManagerModal,
   reloadServerTags,
@@ -129,13 +123,13 @@ export function ModDetailsPanel({
                 </button>
               </div> : <div className="mod-detail-heading">
                 <span className="mod-detail-name" title={selectedMod.name}>
-                  {selectedMod.name}
+                  {selectedMod.displayName || selectedMod.name}
                 </span>
                 {selectedMod.pinned && <span title={t("mods.status.pinned")} className="mod-pin-icon">
                     <Icon name="pin" size={13} />
                   </span>}
                 <button onClick={() => {
-            setRenameModDraft(selectedMod.name);
+            setRenameModDraft(selectedMod.displayName || selectedMod.name);
             setIsRenamingMod(true);
           }} title={t("mods.actions.rename")} aria-label={t("mods.actions.rename")} className="icon-btn icon-btn-sm mod-detail-rename-btn">
                   <Icon name="edit" size={14} />
@@ -349,18 +343,6 @@ export function ModDetailsPanel({
                                 </button>
                               </div>;
                 })()}
-                          {editingHotkey?.index === index ?
-                // Editing mode
-                <div className="hotkey-edit-mode">
-                              <input type="text" className="hotkey-capture-input mod-details-panel-hotkey-capture-input-layout" placeholder={t("mods.hotkeys.pressKeyPlaceholder")} value={capturedKey} onKeyDown={handleKeyCapture} readOnly={true} autoFocus={true} />
-                              <button onClick={saveHotkeyEdit} disabled={!capturedKey} aria-label={t("common.actions.save")} className="icon-btn icon-btn-sm mod-details-panel-save-hotkey-edit-action">
-                                <Icon name="check" size={14} />
-                              </button>
-                              <button onClick={cancelHotkeyEdit} aria-label={t("common.actions.cancel")} className="icon-btn icon-btn-sm mod-details-panel-cancel-hotkey-edit-action">
-                                <Icon name="x" size={14} />
-                              </button>
-                            </div> :
-                // Display mode
                 <div className="hotkey-keys mod-details-panel-hotkey-keys-layout">
                               {(hk.alternatives?.length ? hk.alternatives : [{
                     displayKeys: hk.keys || []
@@ -372,10 +354,7 @@ export function ModDetailsPanel({
                                       {key}
                                     </span>)}
                                 </span>)}
-                              <button onClick={() => startHotkeyEdit(index, hk, group.relativePath)} className="icon-btn icon-btn-sm hotkey-reveal hotkey-edit-btn" title={t("mods.hotkeys.edit")} aria-label={t("mods.hotkeys.edit")}>
-                                <Icon name="edit" size={13} />
-                              </button>
-                            </div>}
+                            </div>
                         </div>;
             })}
                   </section>)}
@@ -451,7 +430,7 @@ export function ModDetailsPanel({
               <div className="mod-details-panel-current-name-caption">
                 {t("mods.ai.currentNamePrefix")}
                 <code className="mod-details-panel-current-name">
-                  {selectedMod.name}
+                  {selectedMod.displayName || selectedMod.name}
                 </code>
               </div>
               {aiNameResult && <React.Fragment>

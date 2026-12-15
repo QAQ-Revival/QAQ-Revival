@@ -32,13 +32,24 @@ function initialLocation() {
   }
 }
 function PersistVariables({ entries }) {
+  const [opened, setOpened] = React.useState(() => new Set());
   return (
     <div className="persist-entries">
       {entries.map((entry) => (
         <details
           key={entry.id}
           className="persist-file"
-          open={entries.length === 1}
+          open={entries.length === 1 || opened.has(entry.id)}
+          onToggle={(event) => {
+            const open = event.currentTarget.open;
+            setOpened((previous) => {
+              if (previous.has(entry.id) === open) return previous;
+              const next = new Set(previous);
+              if (open) next.add(entry.id);
+              else next.delete(entry.id);
+              return next;
+            });
+          }}
           data-persist-entry={entry.id}
         >
           <summary>
@@ -58,7 +69,7 @@ function PersistVariables({ entries }) {
               })}
             </p>
           )}
-          <table className="persist-variables">
+          {(entries.length === 1 || opened.has(entry.id)) && <table className="persist-variables">
             <thead>
               <tr>
                 <th>{t("settings.persist.variable")}</th>
@@ -69,11 +80,12 @@ function PersistVariables({ entries }) {
               {entry.variables.map((variable, index) => (
                 <tr key={index}>
                   <td>{variable.name}</td>
-                  <td>{variable.value}</td>
+                  <td>{variable.shared === undefined ? variable.value :
+                    t("settings.persist.layerValues", { shared: variable.shared, native: variable.value })}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </details>
       ))}
     </div>
@@ -89,6 +101,7 @@ function PersistStateBrowser({ games = [] }) {
   const [search, setSearch] = React.useState(""),
     [page, setPage] = React.useState(0),
     [confirm, setConfirm] = React.useState(null);
+  const refreshRequested = React.useRef(false);
   const lock = React.useRef(false),
     isMod = !!at.modName;
   const gameAvailable =
@@ -104,14 +117,16 @@ function PersistStateBrowser({ games = [] }) {
     let canceled = false;
     setData(null);
     setError("");
+    const refresh = refreshRequested.current;
+    refreshRequested.current = false;
     const request = !at.gameId
       ? window.api.persistBridgeGames()
       : isMod && at.characterName !== UNKNOWN
-        ? window.api.persistBridgeMod(at.gameId, at.characterName, at.modName)
+        ? window.api.persistBridgeMod(at.gameId, at.characterName, at.modName, refresh)
         : window.api.persistBridgeList(at.gameId, {
             metadataOnly: !isMod,
             ids: isMod ? at.ids : undefined,
-            refresh: revision > 0,
+            refresh,
           });
     request
       .then(check)
@@ -215,7 +230,7 @@ function PersistStateBrowser({ games = [] }) {
                   <div className="system-row-copy">
                     <div className="system-row-title">{game.name}</div>
                     <p>
-                      {t("settings.persist.configurationSummary", {
+                      {game.count == null ? t("settings.persist.notIndexed") : t("settings.persist.configurationSummary", {
                         status: game.enabled
                           ? t("common.status.enabled")
                           : t("settings.persist.notEnabled"),
@@ -379,6 +394,30 @@ function PersistStateBrowser({ games = [] }) {
               <div className="system-row-control">{toggle(data.game)}</div>
             </div>
           )}
+          {data.conflicts > 0 && (
+            <Notice kind="danger">{t("settings.persist.conflicts", { count: data.conflicts })}</Notice>
+          )}
+          {!at.characterName && (
+            <React.Fragment>
+              <p className="settings-footnote">{t("settings.persist.storageHint")}</p>
+              {data.backups?.length > 0 && (
+                <details className="persist-file" data-persist-backups>
+                  <summary>{t("settings.persist.history", { count: data.backups.length })}</summary>
+                  {data.backups.map((backup) => (
+                    <div key={backup.id} className="system-row">
+                      <span>{t("settings.persist.snapshot", {
+                        date: new Date(backup.created).toLocaleString(),
+                        count: backup.count,
+                      })}</span>
+                      <Button small disabled={busy} onClick={() => setConfirm({ backup })}>
+                        {t("settings.persist.restore")}
+                      </Button>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </React.Fragment>
+          )}
           {at.characterName === UNKNOWN && (
             <p className="settings-footnote">
               {t("settings.persist.unlinkedHint")}
@@ -420,7 +459,7 @@ function PersistStateBrowser({ games = [] }) {
             </div>
             <Button
               disabled={busy}
-              onClick={() => setRevision((value) => value + 1)}
+              onClick={() => { refreshRequested.current = true; setRevision((value) => value + 1); }}
             >
               {t("common.actions.refresh")}
             </Button>
@@ -453,6 +492,17 @@ function PersistStateBrowser({ games = [] }) {
                   </button>
                 )}
               >
+                {!at.characterName && data?.archived > 0 && (
+                  <MenuItem
+                    disabled={busy}
+                    onClick={() => act(
+                      () => window.api.persistBridgeExportLegacy(at.gameId),
+                      t("settings.persist.exported"),
+                    )}
+                  >
+                    {t("settings.persist.exportLegacy")}
+                  </MenuItem>
+                )}
                 {!at.characterName && (
                   <MenuItem
                     danger={true}
@@ -481,7 +531,23 @@ function PersistStateBrowser({ games = [] }) {
               </Menu>
             )}
           </div>
-          {confirm && (
+          {confirm?.backup && (
+            <Dialog
+              className="persist-confirm"
+              title={t("settings.persist.restore")}
+              description={t("settings.persist.restoreHint", { count: confirm.backup.count })}
+              busy={busy}
+              onClose={() => setConfirm(null)}
+              actions={<React.Fragment>
+                <Button disabled={busy} onClick={() => setConfirm(null)}>{t("common.actions.cancel")}</Button>
+                <Button disabled={busy} onClick={() => act(
+                  () => window.api.persistBridgeRestore(at.gameId, confirm.backup.id),
+                  t("settings.persist.restored"),
+                )}>{t("settings.persist.restore")}</Button>
+              </React.Fragment>}
+            />
+          )}
+          {confirm && !confirm.backup && (
             <Dialog
               className="persist-confirm"
               title={t("common.dialog.confirmDelete")}

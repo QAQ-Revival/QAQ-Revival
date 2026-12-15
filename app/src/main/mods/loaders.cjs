@@ -11,8 +11,8 @@ const previews = require("./preview-gallery.cjs");
 // The Mod loaders games/definitions.cjs declares, at work: which are there and switched on, what their Mods count
 // to, and the service behind every loader that does not own the game's Mod folder. A service brings
 //   installed(), isEnabled(), setEnabled(enabled), characterMods(character), resolveCharacterMod(character, name, suffix),
-//   setCharacterModEnabled(mod, enabled), removeCharacterMod(mod), renameCharacterMod(mod, name),
-//   setCharacterModPreview(mod, png), adoptImported(character, dir, name), describeMod(mod),
+//   setCharacterModEnabled(mod, enabled), removeCharacterMod(mod),
+//   adoptImported(character, dir, name), describeMod(mod),
 //   prepareLaunch(startGame), which does nothing while it is off and may start the game itself when offered
 //   (returning { gameStarted: true }), and cancelLaunch().
 const services = new Map();
@@ -90,7 +90,7 @@ function countMods(directory, modState) {
     if (modState.kind === "marker-file") {
       const marker = path.join(directory, entry.name, modState.file);
       enabled = isFile(marker);
-      if (!enabled && !modState.disabledSuffixes.some(suffix => isFile(marker + suffix))) continue;
+      if (!enabled && !isFile(path.join(directory, entry.name, "DISABLED_" + modState.file)) && !modState.disabledSuffixes.some(suffix => isFile(marker + suffix))) continue;
     } else enabled = !entry.name.startsWith(modState.prefix);
     counts.modCount += 1;
     if (enabled) counts.enabledCount += 1;
@@ -151,18 +151,20 @@ function entries({ gameId, characterName, primaryCharacterPath, taken, addedAtAc
   }
   return listed.map(({ loader, mod, name }) => {
     const { addedAt, addedAtMs } = addedAtAccessor.get(characterName, name, mod.path);
+    const metadata = require("./metadata.cjs").readModMetadataFromDir(mod.path);
     const preview = previews.findPreviewImageFile(mod.path, previewOptions({ loader, mod }));
     return {
       name,
+      displayName: metadata.displayName || name,
       originalName: name,
       enabled: mod.enabled,
       path: mod.path,
       previewUrl: preview ? imageUrl(preview) : null,
       addedAt,
       addedAtMs,
-      tags: [],
-      notes: "",
-      hotkeyAliases: {},
+      tags: metadata.tags || [],
+      notes: metadata.notes || "",
+      hotkeyAliases: metadata.hotkeyAliases || {},
       appearanceSectionId: "base",
       framework: loader.id,
       loader: loader.id,
@@ -175,16 +177,6 @@ function entries({ gameId, characterName, primaryCharacterPath, taken, addedAtAc
 function previewOptions({ loader, mod }) {
   const key = crypto.createHash("sha256").update(path.resolve(mod.path).toLowerCase()).digest("hex");
   return { stateFile: path.join(electron.app.getPath("userData"), "mod-previews", loader.id, key + ".json") };
-}
-function movePreviewSelection({ loader, mod }, to) {
-  const source = previewOptions({ loader, mod }).stateFile;
-  if (fs.existsSync(source)) fs.renameSync(source, previewOptions({ loader, mod: { path: to } }).stateFile);
-}
-// Companion Mods keep their preview as a PNG, whatever picture it comes from.
-function pngBytes(bytes) {
-  const image = electron.nativeImage.createFromBuffer(bytes);
-  if (image.isEmpty()) throw Error("Unsupported image");
-  return image.toPNG();
 }
 // An imported Mod belongs to the first companion loader that recognises it.
 function adoptImported(gameId, characterName, directory, name) {
@@ -226,8 +218,6 @@ module.exports = {
   route,
   entries,
   previewOptions,
-  movePreviewSelection,
-  pngBytes,
   adoptImported,
   prepareLaunch,
   cancelLaunch

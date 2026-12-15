@@ -144,7 +144,8 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
     for (const [id, { entry }] of replaced) for (const file of [...entry.resources, ...entry.manifests]) {
       const target = path.join(stage, id, file.relative);
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      copy(file.path, target);
+      if (file.content) fs.writeFileSync(target, file.content);
+      else copy(file.path, target);
     }
     if (!fs.existsSync(destination)) {
       // A deployment is ours by its marker, so it appears with one.

@@ -267,25 +267,7 @@ function copyManagedUpdateFiles(sourceDir, targetDir, protectedModsPath = "") {
       targetRoot
     }));
   }
-  const probePath = path.join(targetRoot, `.qaqm-managed-update-test-${process.pid}-${Date.now()}`);
-  try {
-    fs.writeFileSync(probePath, "ok");
-    fs.rmSync(probePath, {
-      force: true
-    });
-  } catch (error) {
-    try {
-      if (fs.existsSync(probePath)) fs.rmSync(probePath, {
-        force: true
-      });
-    } catch (_) {}
-    throw new Error(i18n.t("backend.install.managed.targetDirectoryReadOnly", {
-      windowsFileOperationError: systemWindows.formatWindowsFileOperationError(error, {
-        path: targetRoot,
-        operation: "write-test"
-      })
-    }));
-  }
+  fs.accessSync(targetRoot, fs.constants.W_OK);
   const {
     files,
     totalBytes

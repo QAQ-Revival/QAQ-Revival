@@ -180,6 +180,9 @@ function extractNevernessDx12Source(filePath) {
   };
 }
 function readNevernessDx12Meta(metaDir) {
+  const store = require("../../mods/store.cjs");
+  const value = store.get(store.owner(metaDir), "pak");
+  if (value) return JSON.parse(value);
   const metaPath = path.join(metaDir, gamesNevernessLoader.NEVERNESS_DX12_META_FILE);
   if (!fs.existsSync(metaPath)) return null;
   try {
@@ -220,7 +223,8 @@ function writeNevernessDx12Meta(metaDir, meta) {
   fs.mkdirSync(metaDir, {
     recursive: true
   });
-  fs.writeFileSync(path.join(metaDir, gamesNevernessLoader.NEVERNESS_DX12_META_FILE), JSON.stringify(meta, null, 2));
+  const store = require("../../mods/store.cjs");
+  store.set(store.owner(metaDir), "pak", JSON.stringify(meta));
 }
 function getNevernessDx12CharacterBasePath({
   ensure = false,
@@ -281,29 +285,6 @@ function sendNevernessPakToggleProgress(payload) {
     if (!window.isDestroyed()) window.webContents.send("neverness:pak-toggle-progress", payload);
   });
 }
-function toggleNevernessDx12PakFilesInDirectory(modDir, enable) {
-  walkFiles(modDir, (filePath, fileName) => {
-    const ext = getNevernessPakExt(fileName);
-    if (!ext) return;
-    const shouldBeDisabled = fileName.toLowerCase().endsWith(".disabled");
-    if (shouldBeDisabled) {
-      fs.renameSync(filePath, filePath.replace(/\.disabled$/i, ""));
-    }
-  });
-}
-function normalizeNevernessDx12PakFilesInDirectory(modDir) {
-  toggleNevernessDx12PakFilesInDirectory(modDir);
-}
-function hasDisabledNevernessDx12PakFile(modDir) {
-  let found = false;
-  walkFiles(modDir, (_filePath, fileName) => {
-    if (found) return;
-    if (String(fileName || "").toLowerCase().endsWith(".disabled") && getNevernessPakExt(fileName)) {
-      found = true;
-    }
-  });
-  return found;
-}
 function normalizeNevernessDx12DisabledStorage(disabledCharPath, paths, progressContext = null) {
   if (!disabledCharPath || !fs.existsSync(disabledCharPath)) return {
     normalized: 0,
@@ -339,10 +320,6 @@ function normalizeNevernessDx12DisabledStorage(disabledCharPath, paths, progress
         });
       }
       systemFiles.moveDirectoryWithFallback(sourcePath, targetPath);
-      normalized += 1;
-    }
-    if (hasDisabledNevernessDx12PakFile(targetPath) && getNevernessDx12ModDirectoryInfo(targetPath, paths)) {
-      normalizeNevernessDx12PakFilesInDirectory(targetPath);
       normalized += 1;
     }
   }
@@ -400,8 +377,8 @@ function prepareNevernessDx12ActiveDirectoryForEnable(characterName, targetModNa
         cleanModName
       })
     });
-    normalizeNevernessDx12PakFilesInDirectory(sourcePath);
     systemFiles.moveDirectoryWithFallback(sourcePath, targetPath);
+    require("../../mods/store.cjs").move(sourcePath, targetPath);
     migrated += 1;
   }
   if (migrated > 0) modsConflicts.clearConflictCache(characterName, gamesSettings.getActiveGameScopeId());
@@ -409,16 +386,6 @@ function prepareNevernessDx12ActiveDirectoryForEnable(characterName, targetModNa
     migrated,
     skipped
   };
-}
-function findNevernessSigTemplate(paths) {
-  try {
-    if (!paths?.paksDir || !fs.existsSync(paths.paksDir)) return null;
-    const files = fs.readdirSync(paths.paksDir);
-    const sig = files.find(file => file.toLowerCase().endsWith(".sig"));
-    return sig ? path.join(paths.paksDir, sig) : null;
-  } catch (_) {
-    return null;
-  }
 }
 function findNevernessImportPaksFolder(sourceDir) {
   if (!sourceDir || !fs.existsSync(sourceDir)) return "";
@@ -467,11 +434,6 @@ function copyNevernessDx12ImportContent(sourceDir, targetDir) {
     }
   }
 }
-function findNevernessDx12ManagedPakFilePath(modDir, charPath, fileName, enabled) {
-  const diskName = enabled ? fileName : `${fileName}.disabled`;
-  const candidates = [path.join(modDir, diskName), path.join(charPath, diskName)];
-  return candidates.find(candidate => fs.existsSync(candidate)) || candidates[0];
-}
 function findNevernessDx12ModDirectory(characterName, modName, enable, paths) {
   const activeCharPath = getNevernessDx12CharacterPath(characterName, {
     ensure: enable
@@ -504,6 +466,8 @@ async function importNevernessDx12PakMod(characterName, filePath, modInfo = {}, 
     error: i18n.t("backend.imports.local.modWithThisNameAlreadyExists")
   };
   let extracted = null;
+  const stage = require("../../imports/stage.cjs");
+  const work = stage.create(path.dirname(charPath));
   try {
     extracted = extractNevernessDx12Source(filePath);
     if (extracted.archive) {
@@ -512,29 +476,19 @@ async function importNevernessDx12PakMod(characterName, filePath, modInfo = {}, 
     const importRoot = resolveNevernessDx12ImportRoot(extracted.sourceDir);
     const groups = scanNevernessPakGroups(importRoot);
     if (!groups.length) throw new Error(i18n.t("backend.mods.nevernessPaks.pakFilesMissing"));
-    copyNevernessDx12ImportContent(importRoot, metaDir);
-    const importedGroups = scanNevernessPakGroups(metaDir);
+    copyNevernessDx12ImportContent(importRoot, work.payload);
+    const importedGroups = scanNevernessPakGroups(work.payload);
     if (!importedGroups.length) throw new Error(i18n.t("backend.mods.nevernessPaks.importedPakFilesMissing"));
     const copiedGroups = [];
     for (const group of importedGroups) {
       const copiedFiles = Object.values(group.files || {}).filter(Boolean);
-      if (!group.sourceFiles.sig) {
-        const sigTemplate = findNevernessSigTemplate(paths);
-        if (sigTemplate) {
-          const sigFileName = `${group.baseName}.sig`;
-          const sigTargetPath = path.join(metaDir, sigFileName);
-          if (!fs.existsSync(sigTargetPath) && !fs.existsSync(`${sigTargetPath}.disabled`)) {
-            fs.copyFileSync(sigTemplate, sigTargetPath);
-            copiedFiles.push(sigFileName);
-          }
-        }
-      }
       copiedGroups.push({
         baseName: group.baseName,
         files: copiedFiles,
         pakDirName: paths.pakDirName
       });
     }
+    stage.publish(work.payload, metaDir);
     writeNevernessDx12Meta(metaDir, {
       type: "neverness-dx12-pak",
       name: finalModName,
@@ -570,12 +524,6 @@ async function importNevernessDx12PakMod(characterName, filePath, modInfo = {}, 
       duplicateOf: availableTarget.duplicate ? availableTarget.duplicateOf : null
     };
   } catch (error) {
-    try {
-      fs.rmSync(metaDir, {
-        recursive: true,
-        force: true
-      });
-    } catch (_) {}
     return {
       error: systemWindows.formatWindowsFileOperationError(error, {
         path: metaDir,
@@ -583,6 +531,7 @@ async function importNevernessDx12PakMod(characterName, filePath, modInfo = {}, 
       })
     };
   } finally {
+    work.close();
     extracted?.cleanup?.();
   }
 }
@@ -628,15 +577,13 @@ function getNevernessDx12Mods(characterName) {
     let tags = [];
     let tagMeta = {};
     try {
-      const tagsFile = path.join(metaDir, "tags.json");
-      if (fs.existsSync(tagsFile)) {
-        tagMeta = JSON.parse(fs.readFileSync(tagsFile, "utf-8")) || {};
-        notes = typeof tagMeta.notes === "string" ? tagMeta.notes : "";
-        tags = Array.isArray(tagMeta.tags) ? tagMeta.tags.map(t => typeof t === "string" ? t : t?.name || "").filter(Boolean) : [];
-      }
+      tagMeta = modsMetadata.readModMetadataFromDir(metaDir);
+      notes = typeof tagMeta.notes === "string" ? tagMeta.notes : "";
+      tags = Array.isArray(tagMeta.tags) ? tagMeta.tags.map(t => typeof t === "string" ? t : t?.name || "").filter(Boolean) : [];
     } catch (_) {}
     return {
       name: displayName,
+      displayName: tagMeta.displayName || displayName,
       originalName,
       enabled: source.enabled && !isDisabled,
       path: metaDir,
@@ -713,10 +660,8 @@ function toggleNevernessDx12PakMod(characterName, modName, enable, { notify = tr
     total: 1,
     message: enable ? i18n.t("backend.mods.nevernessPaks.enablingPak") : i18n.t("backend.mods.nevernessPaks.disablingPak")
   });
-  if (!modInfo.meta || hasDisabledNevernessDx12PakFile(currentPath)) {
-    normalizeNevernessDx12PakFilesInDirectory(currentPath);
-  }
   systemFiles.moveDirectoryWithFallback(currentPath, newPath);
+  require("../../mods/store.cjs").move(currentPath, newPath);
   modsConflicts.clearConflictCache(characterName, gameId2);
   sendNevernessPakToggleProgress({
     status: "done",
@@ -755,15 +700,6 @@ async function deleteNevernessDx12PakMod(characterName, modName) {
   if (!modInfo) return {
     error: i18n.t("backend.mods.nevernessPaks.pakModNotFound")
   };
-  if (modInfo.source === "meta") {
-    for (const group of modInfo.groups || []) {
-      for (const fileName of group.files || []) {
-        for (const enabled of [true, false]) {
-          await systemFiles.movePathToRecycleBin(findNevernessDx12ManagedPakFilePath(metaDir, charPath, fileName, enabled), "delete Neverness managed Pak file");
-        }
-      }
-    }
-  }
   await systemFiles.movePathToRecycleBin(metaDir, "delete Neverness Pak mod");
   modsConflicts.clearConflictCache(characterName, gameId2);
   desktopNotifications.notifyCharacterListChanged(characterName, {

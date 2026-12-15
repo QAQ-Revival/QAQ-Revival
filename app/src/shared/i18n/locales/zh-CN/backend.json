@@ -126,7 +126,7 @@
     "openSourceFolder": "打开文件夹",
     "moveHere": "移到这里",
     "fixer": "修复器",
-    "resetAllModIni": "重置全部 ini",
+    "resetAllModIni": "重新索引全部状态",
     "changeFixer": "更换修复器",
     "rename": "重命名",
     "hide": "隐藏（停用全部 Mod）",
@@ -1117,7 +1117,11 @@
     "invalidEnabledValue": "启用状态必须是布尔值",
     "saveSettingsFailed": "设置保存失败，请检查磁盘空间和写入权限",
     "savedItemMissing": "保存项不存在，请刷新后重试",
-    "legacyState": "旧版状态"
+    "legacyState": "旧版状态",
+    "conflict": "存档有冲突或已被其他程序修改。已停止操作，请保留两份记录并核对。",
+    "missingSource": "找不到 {{file}} 对应的现用脚本。请先核对原包。",
+    "readOnly": "作者脚本为只读，可修改快捷键备注。",
+    "templates": "旧版脚本模板"
   },
   "randomExecutable": {
     "executableMissing": "启动程序不存在或不是普通 EXE 文件",

@@ -128,7 +128,7 @@ function deriveXxmiRootFromLoaderPath(loaderPath) {
   return null;
 }
 function relativePathTouchesMods(relativePath) {
-  return String(relativePath || "").replace(/\\/g, "/").split("/").filter(Boolean).some(segment => segment.toLowerCase() === "mods");
+  return String(relativePath || "").replace(/\\/g, "/").split("/").filter(Boolean).some(segment => /^(?:mods|qaqm|qaqm_cache|d3dx_user\.ini|ef-vulkan-user\.ini|qaqm_state_.+\.ini)$/i.test(segment));
 }
 const BUNDLED_GAME_IMPORTERS = Object.freeze(["WWMI", "ZZMI", "EFMI", "SRMI", "GIMI"]);
 function escapeRegExp(value) {

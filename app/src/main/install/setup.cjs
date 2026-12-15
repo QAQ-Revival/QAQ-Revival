@@ -48,7 +48,7 @@ function sendSetupProgress(step, message, progress) {
     }
   });
 }
-function collectDirectoryFilesForUpdate(src, shouldSkipRelPath = null) {
+function collectDirectoryFilesForUpdate(src) {
   const allFiles = [];
   function collectFiles(dir, rel) {
     const entries = fs.readdirSync(dir, {
@@ -57,7 +57,7 @@ function collectDirectoryFilesForUpdate(src, shouldSkipRelPath = null) {
     for (const entry of entries) {
       const relPath = path.join(rel, entry.name);
       const normalizedRel = relPath.replace(/\\/g, "/");
-      if (shouldSkipRelPath?.(normalizedRel, entry)) continue;
+      if (entry.isSymbolicLink() || installPaths.relativePathTouchesMods(normalizedRel)) continue;
       const srcPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         collectFiles(srcPath, relPath);
@@ -76,10 +76,9 @@ function copyDirectoryUpdateSource({
   sourceDir,
   targetDir,
   step,
-  messagePrefix,
-  shouldSkipRelPath
+  messagePrefix
 }) {
-  const files = collectDirectoryFilesForUpdate(sourceDir, shouldSkipRelPath);
+  const files = collectDirectoryFilesForUpdate(sourceDir);
   if (files.length === 0) {
     return {
       copied: 0
@@ -116,10 +115,6 @@ function resolveXxmiUpdateSourceDir(sourcePath) {
     }
   }
   return sourcePath;
-}
-function isTopLevelModsRelPath(normalizedRelPath) {
-  const value = String(normalizedRelPath || "").replace(/\\/g, "/");
-  return value === "Mods" || value.startsWith("Mods/");
 }
 function getSingleDirectoryChild(dirPath) {
   try {
@@ -467,6 +462,7 @@ function registerIpc() {
       const totalEntries = entries.length;
       let extracted = 0;
       for (const entry of entries) {
+        if (installPaths.relativePathTouchesMods(archivesZip.decodeZipEntryName(entry))) continue;
         const result = archivesZip.extractZipEntryWithCjkSupport(entry, finalInstallPath);
         const displayName = result?.displayName || archivesZip.decodeZipEntryName(entry);
         extracted++;
@@ -532,6 +528,7 @@ function registerIpc() {
       const entries = zip.getEntries();
       let extracted = 0;
       for (const entry of entries) {
+        if (installPaths.relativePathTouchesMods(archivesZip.decodeZipEntryName(entry))) continue;
         const result = archivesZip.extractZipEntryWithCjkSupport(entry, installPath);
         const displayName = result?.displayName || archivesZip.decodeZipEntryName(entry);
         extracted++;
@@ -648,6 +645,7 @@ function registerIpc() {
       const totalEntries = entries.length;
       let extracted = 0;
       for (const entry of entries) {
+        if (installPaths.relativePathTouchesMods(archivesZip.decodeZipEntryName(entry))) continue;
         const result = archivesZip.extractZipEntryWithCjkSupport(entry, packageDir);
         const displayName = result?.displayName || archivesZip.decodeZipEntryName(entry);
         extracted++;
@@ -974,6 +972,7 @@ function registerIpc() {
         const entries = zip.getEntries();
         let extracted = 0;
         for (const entry of entries) {
+          if (installPaths.relativePathTouchesMods(archivesZip.decodeZipEntryName(entry))) continue;
           const result = archivesZip.extractZipEntryWithCjkSupport(entry, resourcesDir);
           const displayName = result?.displayName || archivesZip.decodeZipEntryName(entry);
           extracted++;
@@ -1034,8 +1033,7 @@ function registerIpc() {
           sourceDir,
           targetDir: packageDir,
           step: "update-game-package",
-          messagePrefix: "Updating",
-          shouldSkipRelPath: (normalizedRel, entry) => entry.isDirectory() && isTopLevelModsRelPath(normalizedRel)
+          messagePrefix: "Updating"
         });
       } else {
         sendSetupProgress("update-game-package", i18n.t("backend.install.setup.extractingGamePackageUpdate"), 10);
@@ -1045,9 +1043,7 @@ function registerIpc() {
         for (const entry of entries) {
           const decodedName = archivesZip.decodeZipEntryName(entry);
           const normalizedName = decodedName.replace(/\\/g, "/");
-          if (isTopLevelModsRelPath(normalizedName)) {
-            continue;
-          }
+          if (installPaths.relativePathTouchesMods(normalizedName)) continue;
           const result = archivesZip.extractZipEntryWithCjkSupport(entry, packageDir);
           const displayName = result?.displayName || decodedName;
           extracted++;

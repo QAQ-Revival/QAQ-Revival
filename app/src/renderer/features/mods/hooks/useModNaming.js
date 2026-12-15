@@ -256,7 +256,7 @@ export function useModNaming({
       });
       return false;
     }
-    if (nextName === mod.name) {
+    if (nextName === (mod.displayName || mod.name)) {
       setIsRenamingMod(false);
       return true;
     }
@@ -278,7 +278,7 @@ export function useModNaming({
       }
       pendingFocusRef.current = {
         characterName,
-        modName: nextName,
+        modName: mod.name,
         scrollTop: modsListRef.current?.scrollTop || 0,
         targetLoadVersion: modsLoadVersion + 1,
       };
@@ -335,7 +335,7 @@ export function useModNaming({
       aiSuggestionCache.delete(oldPath);
       pendingFocusRef.current = {
         characterName: targetCharacterName,
-        modName: newName,
+        modName: targetMod.name,
         scrollTop: modsListRef.current?.scrollTop || 0,
         targetLoadVersion: modsLoadVersion + 1,
       };

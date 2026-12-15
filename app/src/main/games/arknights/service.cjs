@@ -119,9 +119,9 @@ function prepareImportedMod(modPath) {
   // Import into the normal QAQR library; only explicit enabling deploys resources.
   const destination = path.join(path.dirname(modPath), `DISABLED_${path.basename(modPath).replace(files.DISABLED, "")}`);
   if (destination !== modPath) files.renameDirectory(modPath, destination);
-  // Nested archive wrappers are common. Give QAQR an ordinary preview file.
+  // Remember the nested source image without duplicating an asset.
   const preview = report.resources.find(file => file.ext === ".png" && /(?:illust_|char_)/i.test(file.name));
-  if (preview && !fs.existsSync(path.join(destination, "preview.png"))) fs.copyFileSync(path.join(destination, preview.relative), path.join(destination, "preview.png"));
+  if (preview && !fs.existsSync(path.join(destination, "preview.png"))) require("../../mods/preview-gallery.cjs").selectImage(destination, preview.relative.split(path.sep).join("/"));
   return destination;
 }
 function status() {
@@ -222,7 +222,7 @@ function writeJson(file, data) {
 async function syncForLaunch(p, entries, current, cached) {
   lastSignature = "";
   try {
-    const workerData = { ...p, entries, approvedConflictIds: conflictApprovals().ids, current, cached };
+    const workerData = { ...p, dataRoot: getDataRoot(), entries, approvedConflictIds: conflictApprovals().ids, current, cached };
     const { fingerprint, summary } = await new Promise((resolve, reject) => {
       const worker = new Worker(path.join(__dirname, "deployment-worker.cjs"), { workerData });
       worker.once("message", resolve);
@@ -537,15 +537,25 @@ async function createCopy({ token, selectedIds }) {
       if (!entry.isFile() || !/^(?:readme|licen[cs]e|copying)(?:\.|$)/i.test(entry.name)) continue;
       const from = path.join(entry.parentPath, entry.name);
       files.assertNoLinks(from);
-      const to = path.join(stage, ".qaqr-original-docs", path.relative(source, from));
+      const to = path.join(stage, path.relative(source, from));
       fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to);
     }
     const selected = result.plans.filter(plan => !selectedIds || selectedIds.includes(plan.id));
-    fs.writeFileSync(path.join(stage, ".qaqr-conversion.json"), JSON.stringify({ schemaVersion: 1, kind: result.kind, plans: selected, warnings: result.warnings, sourceSha256: report.fingerprint }, null, 2));
+    const conversion = JSON.stringify({ schemaVersion: 1, kind: result.kind, plans: selected, warnings: result.warnings, sourceSha256: report.fingerprint });
     const appearances = require("../../characters/skins.cjs").getOfficialAppearanceSections(report.characterName, GAME);
     const scope = require("./appearance.cjs").classifyResources(selected, appearances);
+    const store = require("../../mods/store.cjs");
+    const binding = path.join(stage, files.RESOURCE_MANIFEST);
+    if (fs.existsSync(binding)) {
+      store.set(store.owner(stage), "arknights-bindings", fs.readFileSync(binding, "utf8"));
+      fs.unlinkSync(binding);
+    }
+    store.set(store.owner(stage), "conversion", conversion);
     require("../../mods/appearance.cjs").writeModAppearanceSectionMetadata(stage, report.characterName, scope.sectionId, { gameId: GAME, source: "arknights-resources" });
-    require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
+    store.transaction(() => {
+      store.move(stage, target);
+      require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
+    });
     reports.delete(token);
     require("../../desktop/notifications.cjs").notifyCharacterListChanged(report.characterName, { gameId: GAME, reason: "arknights-copy" });
     return { success: true, modName: path.basename(target).replace(/^DISABLED_/, ""), path: target, count: result.written, scope, warnings: result.warnings };

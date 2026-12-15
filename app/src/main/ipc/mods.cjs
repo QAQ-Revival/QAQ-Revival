@@ -14,7 +14,6 @@ const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const developerMarkedMove = require("../developer/marked-move.cjs");
-const gamesEnvironment = require("../games/environment.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
@@ -89,18 +88,14 @@ async function listMods(characterName) {
         let hotkeyAliases = {};
         let modMeta = {};
         try {
-          const tagsFile = path.join(modPath, "tags.json");
-          if (fs.existsSync(tagsFile)) {
-            const meta = JSON.parse(fs.readFileSync(tagsFile, "utf-8"));
-            modMeta = meta && typeof meta === "object" ? meta : {};
-            if (Array.isArray(modMeta.tags)) {
-              tags = modMeta.tags.map(t => typeof t === "string" ? t : t && t.name ? String(t.name) : "").filter(Boolean);
-            }
-            if (typeof modMeta.notes === "string") notes = modMeta.notes;
-            if (modMeta.hotkeyAliases && typeof modMeta.hotkeyAliases === "object" && !Array.isArray(modMeta.hotkeyAliases)) {
-              for (const [section, alias] of Object.entries(modMeta.hotkeyAliases)) {
-                if (typeof alias === "string" && alias.trim()) hotkeyAliases[section] = alias;
-              }
+          modMeta = modsMetadata.readModMetadataFromDir(modPath);
+          if (Array.isArray(modMeta.tags)) {
+            tags = modMeta.tags.map(t => typeof t === "string" ? t : t && t.name ? String(t.name) : "").filter(Boolean);
+          }
+          if (typeof modMeta.notes === "string") notes = modMeta.notes;
+          if (modMeta.hotkeyAliases && typeof modMeta.hotkeyAliases === "object" && !Array.isArray(modMeta.hotkeyAliases)) {
+            for (const [section, alias] of Object.entries(modMeta.hotkeyAliases)) {
+              if (typeof alias === "string" && alias.trim()) hotkeyAliases[section] = alias;
             }
           }
         } catch (_2) {}
@@ -111,6 +106,7 @@ async function listMods(characterName) {
         } catch (_2) {}
         return {
           name: displayName,
+          displayName: modMeta.displayName || displayName,
           originalName,
           enabled: !isDisabled,
           path: modPath,
@@ -199,7 +195,6 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
         return result;
       }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath) {
         return {
@@ -216,29 +211,16 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
           error: i18n.t("backend.ipc.mods.modFolderNotFound")
         };
       }
-      if (!enable && persistTracking.isPersistBridgeEnabled(gameId2)) {
-        if (persistService.usesManagedPersistBridge(characterName, modName, gameId2)) {
-          persistTracking.syncPersistBridgeStateForModDir(currentPath, gameId2);
-        }
-      }
+      const record = persistTracking.isPersistBridgeEnabled(gameId2);
+      if (record && !enable) await persistService.prepare(gameId2, { publish: false });
       const renameResult = await systemFiles.renameModDirectoryWithRetry(currentPath, newPath);
       if (!renameResult.success) {
         return {
           error: renameResult.error || i18n.t("backend.ipc.mods.renameFailedAfterRetries")
         };
       }
-      if (env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
-        const stateFiles = persistTracking.collectHostedPersistStateFilesForModDir(newPath);
-        persistTracking.updateActivePersistBridgeIncludesIncremental(env.root, enable ? {
-          enableStateFiles: stateFiles
-        } : {
-          disableStateFiles: stateFiles
-        });
-      }
       modsConflicts.clearConflictCache(characterName, gameId2);
-      if (enable && persistTracking.isPersistBridgeEnabled(gameId2)) {
-        persistService.restorePersistStateForMod(characterName, modName, newPath, gameId2);
-      }
+      if (record && enable) await persistService.prepare(gameId2);
       if (batch) {
         const result = { success: true, persistRestored: false };
         (batch.changed ||= []).push({ gameId: gameId2, characterName, modName });
@@ -341,95 +323,8 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("save-hotkey", async (_, {
-    characterName,
-    modName,
-    sectionName,
-    newKey,
-    relativePath
-  }) => {
-    try {
-      const gameId2 = gamesSettings.getActiveGameScopeId();
-      charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
-      if (!charPath) {
-        return {
-          error: i18n.t("backend.imports.local.characterFolderNotFound")
-        };
-      }
-      let modPath = path.join(charPath, modName);
-      if (!fs.existsSync(modPath)) {
-        const disabledModPath = path.join(charPath, `DISABLED_${modName}`);
-        if (fs.existsSync(disabledModPath)) {
-          modPath = disabledModPath;
-        } else {
-          return {
-            error: i18n.t("backend.ipc.mods.modFolderNotFound")
-          };
-        }
-      }
-      const iniFiles = modsIniFiles.getIniFiles(modPath).filter(file => relativePath === undefined || path.relative(modPath, path.dirname(file)).split(path.sep).join("/") === relativePath);
-      if (iniFiles.length === 0) {
-        return {
-          error: i18n.t("backend.ipc.mods.noINIFilesFoundInModFolder")
-        };
-      }
-      let updated = false;
-      for (const iniPath of iniFiles) {
-        const content = fs.readFileSync(iniPath, "utf-8");
-        const lines = content.split(/\r?\n/);
-        let newLines = [];
-        let inTargetSection = false;
-        let keyUpdated = false;
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          const trimmedLine = line.trim();
-          const sectionMatch = trimmedLine.match(/^\[Key(.*?)\]$/i);
-          if (/^\[.*\]$/.test(trimmedLine)) {
-            if (inTargetSection && !keyUpdated) {
-              newLines.push(`key = ${newKey}`);
-              keyUpdated = true;
-              updated = true;
-            }
-            if (sectionMatch && sectionMatch[1] === sectionName) {
-              inTargetSection = true;
-            } else {
-              inTargetSection = false;
-            }
-            newLines.push(line);
-          } else if (inTargetSection && trimmedLine.match(/^key\s*=/i)) {
-            newLines.push(`key = ${newKey}`);
-            keyUpdated = true;
-            updated = true;
-          } else {
-            newLines.push(line);
-          }
-        }
-        if (inTargetSection && !keyUpdated) {
-          newLines.push(`key = ${newKey}`);
-          updated = true;
-        }
-        if (updated) {
-          fs.writeFileSync(iniPath, newLines.join("\r\n"), "utf-8");
-          modsHotkeys.clearHotkeysCacheForMod(characterName, modName, gameId2);
-          modsHotkeys.notifyHotkeysChanged(characterName, modName, gameId2, _?.sender?.id);
-          return {
-            success: true
-          };
-        }
-      }
-      return {
-        error: i18n.t("backend.ipc.mods.sectionKeyNotFoundInAnyINIFile", {
-          sectionName
-        })
-      };
-    } catch (error) {
-      console.error("save-hotkey error:", error);
-      return {
-        error: error.message
-      };
-    }
-  });
+  // The runtimes do not support overriding a Mod's Key section externally.
+  electron.ipcMain.handle("save-hotkey", () => ({ success: false, error: i18n.t("backend.persistManager.readOnly") }));
   electron.ipcMain.handle("get-mods", (_, characterName) => listMods(characterName));
   electron.ipcMain.handle("toggle-mod", (_, { characterName, modName, enable }) => toggleMod(characterName, modName, enable));
   electron.ipcMain.handle("confirm-mod-conflicts", (_, { characterName, overlay = false }) => confirmModConflicts(characterName, overlay));
@@ -475,7 +370,6 @@ function registerIpc() {
         }
       }
       const previewUrl = gallery.previewUrl || (imagePath && fs.existsSync(imagePath) ? charactersImages.getLocalImageUrl(imagePath) : null);
-      const cacheKey = modsHotkeys.getPrimaryHotkeysCacheKey(characterName, modName, gameId2);
       const iniFiles = fs.existsSync(modPath) ? modsIniFiles.getIniFiles(modPath) : [];
       let hotkeys = [];
       let hotkeyGroups = [];
@@ -515,18 +409,8 @@ function registerIpc() {
           }));
           // Keep the flat list for older consumers; both detail views use directory groups.
           hotkeys = modsHotkeys.dedupeHotkeysBySemanticBinding(allHotkeys).sort(menuFirst);
-          modsHotkeys.hotkeysCache[cacheKey] = {
-            scanned: true,
-            hotkeys,
-            hotkeyGroups,
-            timestamp: Date.now(),
-            version: modsHotkeys.HOTKEYS_CACHE_VERSION
-          };
-          modsHotkeys.saveHotkeysCache();
         } catch (err) {
           console.error("Error scanning hotkeys:", err);
-          delete modsHotkeys.hotkeysCache[cacheKey];
-          modsHotkeys.saveHotkeysCache();
           return {
             success: false,
             error: err.message
@@ -557,167 +441,23 @@ function registerIpc() {
       return notifyPreviewChanged(characterName, modName, scope, file, imageId);
     } catch (error) { return { success: false, error: error.message }; }
   });
-  electron.ipcMain.handle("set-mod-preview", async (_, {
-    characterName,
-    modName,
-    imagePath
-  }) => {
+  function savePreview(characterName, modName, bytes, ext) {
+    const game = gamesSettings.getActiveGameScopeId();
+    const { modPath } = resolvePreviewMod(characterName, modName, game);
+    const image = modPreviews.customImage(modPath, bytes, ext);
+    return notifyPreviewChanged(characterName, modName, game, image, modPreviews.CUSTOM, true);
+  }
+  electron.ipcMain.handle("set-mod-preview", (_, { characterName, modName, imagePath }) => {
     try {
-      if (!fs.existsSync(imagePath)) {
-        return {
-          error: i18n.t("backend.ipc.mods.sourceImageNotFound", {
-            imagePath
-          })
-        };
-      }
-      const gameId2 = gamesSettings.getActiveGameScopeId();
-      const companion = loaderRoute(gameId2, characterName, modName);
-      if (companion) {
-        const file = companion.service.setCharacterModPreview(companion.mod, modLoaders.pngBytes(fs.readFileSync(imagePath)));
-        modPreviews.selectImage(companion.mod.path, path.basename(file), modLoaders.previewOptions(companion));
-        return { ...notifyPreviewChanged(characterName, modName, gameId2, file, path.basename(file), true), newPath: file };
-      }
-      charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      let actualModName = modName;
-      const charPath = gamesNevernessLoader.isNevernessDx12Mode(gameId2) ? modsNevernessPaks.getNevernessDx12CharacterPath(characterName, {
-        ensure: true
-      }) : charactersDirectories.resolveCharacterPath(characterName, gameId2);
-      if (!charPath) {
-        return {
-          error: i18n.t("backend.imports.local.characterFolderNotFound")
-        };
-      }
-      const modPathEnabled = path.join(charPath, modName);
-      const modPathDisabled = path.join(charPath, `DISABLED_${modName}`);
-      let targetModPath = null;
-      if (fs.existsSync(modPathEnabled)) {
-        targetModPath = modPathEnabled;
-      } else if (fs.existsSync(modPathDisabled)) {
-        targetModPath = modPathDisabled;
-        actualModName = `DISABLED_${modName}`;
-      } else {
-        return {
-          error: i18n.t("backend.ipc.mods.modFolderNotFound")
-        };
-      }
-      const ext = path.extname(imagePath).toLowerCase();
-      const targetFilename = `preview${ext}`;
-      const targetPath = path.join(targetModPath, targetFilename);
-      const sourceBuffer = fs.readFileSync(imagePath);
-      const files = fs.readdirSync(targetModPath);
-      for (const file of files) {
-        if (file.startsWith("preview.") && /\.(png|jpg|jpeg|webp|gif|bmp|svg|ico|tiff|tif)$/i.test(file)) {
-          try {
-            fs.unlinkSync(path.join(targetModPath, file));
-          } catch (e) {
-            console.error("Failed to delete old preview:", e);
-          }
-        }
-      }
-      fs.writeFileSync(targetPath, sourceBuffer);
-      modPreviews.selectImage(targetModPath, targetFilename);
-      notifyPreviewChanged(characterName, modName, gameId2, targetPath, targetFilename, true);
-      console.log(`Image saved to: ${targetPath}`);
-      const targetExt = path.extname(targetPath).toLowerCase();
-      const mimeType = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".bmp": "image/bmp",
-        ".svg": "image/svg+xml",
-        ".ico": "image/x-icon",
-        ".tiff": "image/tiff",
-        ".tif": "image/tiff"
-      }[targetExt] || "image/jpeg";
-      const imageBuffer = fs.readFileSync(targetPath);
-      const base64 = imageBuffer.toString("base64");
-      const previewUrl = `data:${mimeType};base64,${base64}`;
-      return {
-        success: true,
-        newPath: targetPath,
-        previewUrl
-      };
-    } catch (error) {
-      console.error("set-mod-preview error:", error);
-      return {
-        error: error.message
-      };
-    }
+      return savePreview(characterName, modName, fs.readFileSync(imagePath), path.extname(imagePath));
+    } catch (error) { return { success: false, error: error.message }; }
   });
-  electron.ipcMain.handle("set-mod-preview-from-data", async (_, {
-    characterName,
-    modName,
-    dataUrl
-  }) => {
+  electron.ipcMain.handle("set-mod-preview-from-data", (_, { characterName, modName, dataUrl }) => {
     try {
-      if (!dataUrl || typeof dataUrl !== "string") {
-        return {
-          error: i18n.t("backend.ipc.mods.invalidImageData")
-        };
-      }
-      const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl);
-      if (!match) return {
-        error: i18n.t("backend.ipc.mods.unsupportedImageFormat")
-      };
-      const mime = match[1].toLowerCase();
-      const base64 = match[2];
-      const extMap = {
-        "image/png": ".png",
-        "image/jpeg": ".jpg",
-        "image/jpg": ".jpg",
-        "image/webp": ".webp",
-        "image/gif": ".gif",
-        "image/bmp": ".bmp"
-      };
-      const ext = extMap[mime] || ".png";
-      const gameId2 = gamesSettings.getActiveGameScopeId();
-      const companion = loaderRoute(gameId2, characterName, modName);
-      if (companion) {
-        const png = modLoaders.pngBytes(Buffer.from(base64, "base64"));
-        const file = companion.service.setCharacterModPreview(companion.mod, png);
-        modPreviews.selectImage(companion.mod.path, path.basename(file), modLoaders.previewOptions(companion));
-        return { ...notifyPreviewChanged(characterName, modName, gameId2, file, path.basename(file), true), newPath: file };
-      }
-      charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      const charPath = gamesNevernessLoader.isNevernessDx12Mode(gameId2) ? modsNevernessPaks.getNevernessDx12CharacterPath(characterName, {
-        ensure: true
-      }) : charactersDirectories.resolveCharacterPath(characterName, gameId2);
-      if (!charPath) return {
-        error: i18n.t("backend.imports.local.characterFolderNotFound")
-      };
-      const modPathEnabled = path.join(charPath, modName);
-      const modPathDisabled = path.join(charPath, `DISABLED_${modName}`);
-      let targetModPath = null;
-      if (fs.existsSync(modPathEnabled)) targetModPath = modPathEnabled;else if (fs.existsSync(modPathDisabled)) targetModPath = modPathDisabled;else return {
-        error: i18n.t("backend.ipc.mods.modFolderNotFound")
-      };
-      const files = fs.readdirSync(targetModPath);
-      for (const file of files) {
-        if (file.startsWith("preview.") && /\.(png|jpg|jpeg|webp|gif|bmp|svg|ico|tiff|tif)$/i.test(file)) {
-          try {
-            fs.unlinkSync(path.join(targetModPath, file));
-          } catch (_2) {}
-        }
-      }
-      const targetPath = path.join(targetModPath, `preview${ext}`);
-      fs.writeFileSync(targetPath, Buffer.from(base64, "base64"));
-      modPreviews.selectImage(targetModPath, path.basename(targetPath));
-      notifyPreviewChanged(characterName, modName, gameId2, targetPath, path.basename(targetPath), true);
-      const imageBuffer = fs.readFileSync(targetPath);
-      const previewUrl = `data:${mime};base64,${imageBuffer.toString("base64")}`;
-      return {
-        success: true,
-        newPath: targetPath,
-        previewUrl
-      };
-    } catch (error) {
-      console.error("set-mod-preview-from-data error:", error);
-      return {
-        error: error.message
-      };
-    }
+      const match = /^data:image\/(png|jpe?g|webp|gif|bmp);base64,(.+)$/i.exec(dataUrl);
+      if (!match) throw Error(i18n.t("backend.ipc.mods.unsupportedImageFormat"));
+      return savePreview(characterName, modName, Buffer.from(match[2], "base64"), "." + match[1]);
+    } catch (error) { return { success: false, error: error.message }; }
   });
   electron.ipcMain.handle("rename-mod", async (_, {
     characterName,
@@ -729,59 +469,13 @@ function registerIpc() {
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       oldName = charactersSkins.assertSafeAppearancePathSegment(oldName, i18n.t("backend.validation.oldModName"));
       newName = charactersSkins.assertSafeAppearancePathSegment(newName, i18n.t("backend.validation.newModName"));
-      const companion = loaderRoute(gameId2, characterName, oldName);
-      if (companion) {
-        const renamed = companion.service.renameCharacterMod(companion.mod, newName);
-        modLoaders.movePreviewSelection(companion, renamed.path);
-        const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
-        if (currentPinned.includes(oldName)) modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.map(name => name === oldName ? newName : name));
-        desktopNotifications.notifyCharacterListChanged(characterName, { modName: newName, previousModName: oldName, reason: "mod-renamed" });
-        return { success: true, newName, newPath: renamed.path };
-      }
-      charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
-      if (!charPath) return {
-        error: i18n.t("backend.imports.local.characterFolderNotFound")
-      };
-      let oldPath = path.join(charPath, oldName);
-      let isDisabled = false;
-      if (!fs.existsSync(oldPath)) {
-        const disabledPath = path.join(charPath, `DISABLED_${oldName}`);
-        if (fs.existsSync(disabledPath)) {
-          oldPath = disabledPath;
-          isDisabled = true;
-        } else {
-          return {
-            error: i18n.t("backend.ipc.mods.modFolderNotFound")
-          };
-        }
-      }
-      const newFolderName = isDisabled ? `DISABLED_${newName}` : newName;
-      const newPath = path.join(charPath, newFolderName);
-      if (fs.existsSync(newPath)) {
-        return {
-          error: i18n.t("backend.ipc.mods.targetNameExists", {
-            newName
-          })
-        };
-      }
-      fs.renameSync(oldPath, newPath);
-      const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
-      if (currentPinned.includes(oldName)) {
-        modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.map(name => name === oldName ? newName : name));
-      }
-      modsConflicts.clearConflictCache(characterName, gameId2);
-      desktopNotifications.notifyCharacterListChanged(characterName, {
-        modName: newName,
-        previousModName: oldName,
-        reason: "mod-renamed"
+      const { modPath } = resolvePreviewMod(characterName, oldName, gameId2);
+      // The folder is an identifier in presets and unqualified persist keys.
+      modsMetadata.updateMetadata(modPath, { displayName: newName });
+      desktopNotifications.notifyAllModWindowsChanged(characterName, {
+        gameId: gameId2, modName: oldName, reason: "mod-label", resourcesChanged: false
       });
-      coreLogger.logger.info(`Renamed mod: ${oldPath} -> ${newPath}`);
-      return {
-        success: true,
-        newName,
-        newPath
-      };
+      return { success: true, newName, newPath: modPath };
     } catch (error) {
       return {
         error: error.message
@@ -847,15 +541,19 @@ function registerIpc() {
       } : null;
       let appearanceSectionId = charactersSkins.BASE_APPEARANCE_SECTION_ID;
       try {
-        appearanceSectionId = modsAppearance.assignInstalledModAppearance({
-          characterName: targetName,
-          modName: cleanModName,
-          modDir: targetPath,
-          requested: requestedAppearance,
-          gameId: gameId2,
-          source: requestedAppearance ? "explicit-move" : "move-reclassify",
-          ignoreStored: true
-        }).sectionId;
+        const store = require("../mods/store.cjs");
+        appearanceSectionId = store.transaction(() => {
+          store.move(source.modPath, targetPath);
+          return modsAppearance.assignInstalledModAppearance({
+            characterName: targetName,
+            modName: cleanModName,
+            modDir: targetPath,
+            requested: requestedAppearance,
+            gameId: gameId2,
+            source: requestedAppearance ? "explicit-move" : "move-reclassify",
+            ignoreStored: true
+          }).sectionId;
+        });
       } catch (error) {
         coreLogger.logger.warn(`Failed to reclassify moved mod ${targetName}/${cleanModName}: ${error?.message || error}`);
         try {
@@ -920,7 +618,6 @@ function registerIpc() {
         return { success: true, recycled: true };
       }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-      const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath) {
         return {
@@ -938,16 +635,8 @@ function registerIpc() {
           };
         }
       }
-      let hostedStateFiles = [];
-      if (persistTracking.isPersistBridgeEnabled(gameId2)) {
-        hostedStateFiles = persistTracking.collectHostedPersistStateFilesForModDir(modPath);
-      }
+      if (persistTracking.isPersistBridgeEnabled(gameId2)) await persistService.prepare(gameId2, { publish: false });
       await systemFiles.movePathToRecycleBin(modPath, "delete mod");
-      if (env?.root && persistTracking.isPersistBridgeEnabled(gameId2) && hostedStateFiles.length > 0) {
-        persistTracking.updateActivePersistBridgeIncludesIncremental(env.root, {
-          removeStateFiles: hostedStateFiles
-        });
-      }
       const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
       if (currentPinned.includes(modName)) {
         modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.filter(name => name !== modName));
