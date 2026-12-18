@@ -66,6 +66,7 @@ const api = {
   efmiSetBackend: (opts) => electron.ipcRenderer.invoke("efmi:set-backend", opts),
   efmiVulkanUpdateNative: () => electron.ipcRenderer.invoke("efmi:vulkan-update-native"),
   efmiVulkanSetUid: (change) => electron.ipcRenderer.invoke("efmi:vulkan-set-uid", change),
+  efmiVulkanSetOption: (change) => electron.ipcRenderer.invoke("efmi:vulkan-set-option", change),
   endfieldHdrStatus: () => electron.ipcRenderer.invoke("endfield:hdr-status"),
   endfieldHdrSetMode: (mode) => electron.ipcRenderer.invoke("endfield:hdr-set-mode", mode),
   endfieldHdrInstall: () => electron.ipcRenderer.invoke("endfield:hdr-install"),

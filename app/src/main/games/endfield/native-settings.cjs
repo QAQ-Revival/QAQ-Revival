@@ -11,14 +11,21 @@ const ids = { file: 'ef-vulkan-uid.ini', section: '[uid]', fields: ['watermark',
 const names = { file: 'ef-vulkan-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
+const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on' };
+const options = { file: 'ef-vulkan-options.ini', section: '[native]', fields: Object.keys(defaults), error: 'options' };
 const fail = key => Error(i18n.t(`backend.efmiVulkan.${key}`));
+
+function choices(group, key) {
+  if (group !== options) return modes;
+  return key === 'hud_key' ? ['off', 'f6', 'f7', 'f8', 'f9'] : ['on', 'off'];
+}
 
 // Keep an existing file's comments, spacing, line endings and key order.
 // An unrecognised file is never replaced with a generated configuration.
 function read(file, group) {
   const { fields } = group;
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return { values: Object.fromEntries(fields.map(key => [key, 'inherit'])) };
+  if (!stat) return { values: group === options ? { ...defaults } : Object.fromEntries(fields.map(key => [key, 'inherit'])) };
   if (!stat.isFile() || stat.size > MAX_BYTES) return null;
   const bytes = fs.readFileSync(file);
   if (bytes.length > MAX_BYTES || !isUtf8(bytes) || bytes.includes(0)) return null;
@@ -33,15 +40,15 @@ function read(file, group) {
       continue;
     }
     const entry = /^(\w+)[ \t]*=[ \t]*(\w+)$/.exec(line);
-    if (!section || !entry || !fields.includes(entry[1]) || !modes.includes(entry[2]) || Object.hasOwn(values, entry[1])) return null;
+    if (!section || !entry || !fields.includes(entry[1]) || !choices(group, entry[1]).includes(entry[2]) || Object.hasOwn(values, entry[1])) return null;
     values[entry[1]] = entry[2];
     positions[entry[1]] = index;
   }
+  if (group === options) return Object.keys(values).length ? { values: { ...defaults, ...values }, lines, positions } : null;
   return fields.every(key => Object.hasOwn(values, key)) ? { values, lines, positions } : null;
 }
 
-function uidSettings(root, nicknames = false) {
-  const group = nicknames ? names : ids;
+function settings(root, group) {
   try {
     return read(path.join(root, group.file), group)?.values || { readOnly: true };
   } catch {
@@ -49,10 +56,22 @@ function uidSettings(root, nicknames = false) {
   }
 }
 
-function setUidSetting(root, change, namesEnabled = false) {
-  if (!change || !Object.hasOwn(change, 'field') || !Object.hasOwn(change, 'value') || Object.keys(change).length !== 2) {
+const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
+const nativeOptions = root => settings(root, options);
+
+function checked(change) {
+  return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
+}
+
+function setNativeOption(root, change) {
+  if (!checked(change) || !options.fields.includes(change.field) || !choices(options, change.field).includes(change.value)) {
     throw fail('invalidValue');
   }
+  write(root, options, change.field, change.value);
+}
+
+function setUidSetting(root, change, namesEnabled = false) {
+  if (!checked(change)) throw fail('invalidValue');
   const { value } = change;
   const isName = nicknameFields.has(change.field);
   if (isName && !namesEnabled) throw fail('namesUnavailable');
@@ -60,6 +79,11 @@ function setUidSetting(root, change, namesEnabled = false) {
   const { fields } = group;
   const field = isName ? nicknameFields.get(change.field) : change.field;
   if (field === 'all' ? value !== 'inherit' : !fields.includes(field) || !modes.includes(value)) throw fail('invalidValue');
+  write(root, group, field, value);
+}
+
+function write(root, group, field, value) {
+  const { fields } = group;
   const file = path.join(root, group.file);
   let current;
   try { current = read(file, group); } catch { throw fail(group.error + 'Protected'); }
@@ -70,7 +94,13 @@ function setUidSetting(root, change, namesEnabled = false) {
   for (const key of targets) {
     if (lines) {
       const index = positions[key];
-      lines[index] = lines[index].replace(values[key], value);
+      if (index === undefined) {
+        const cr = lines[0].endsWith('\r') ? '\r' : '';
+        if (lines.at(-1) === '') lines.splice(-1, 0, key + '=' + value + cr);
+        else lines.push(key + '=' + value);
+      } else {
+        lines[index] = lines[index].replace(/(=[ \t]*)\w+/, '$1' + value);
+      }
     }
     values[key] = value;
   }
@@ -80,4 +110,4 @@ function setUidSetting(root, change, namesEnabled = false) {
   try { writeAtomic(file, bytes); } catch { throw fail(group.error + 'WriteFailed'); }
 }
 
-module.exports = { uidSettings, setUidSetting };
+module.exports = { uidSettings, setUidSetting, nativeOptions, setNativeOption };

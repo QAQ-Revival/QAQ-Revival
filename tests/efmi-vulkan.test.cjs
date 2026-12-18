@@ -220,6 +220,37 @@ test('nickname controls depend on the installed runtime and preserve the three e
   assert.equal(fs.readFileSync(file, 'utf8'), initial + 'menu=hide\n');
 });
 
+test('native feature options follow the active DLL and preserve unrelated keys and comments', async t => {
+  const f = fixture(t);
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-options.ini');
+  const save = (field, value) => f.service.setOption({ field, value });
+  f.write(runtime, nativeBuild(205));
+  assert.equal((await f.service.status()).options, null);
+  await assert.rejects(save('menu', 'off'), /0\.1\.0\.206/);
+  f.write(runtime, nativeBuild(206));
+  const defaults = { glow: 'on', rain: 'on', menu: 'on', translucency: 'on', hud_key: 'off' };
+  assert.deepEqual((await f.service.status()).options, defaults);
+  for (const [key, value] of [['glow','hide'],['hud_key','f10'],['unknown','on'],['menu','F7']]) {
+    await assert.rejects(save(key, value));
+  }
+  assert.equal(fs.existsSync(file), false);
+  await save('hud_key', 'f7');
+  assert.deepEqual((await save('glow', 'off')).options, { ...defaults, glow: 'off', hud_key: 'f7' });
+  const manual = '\uFEFF[native]\r\n; original setting\r\nrain = off\r\n';
+  f.write(file, manual);
+  await save('menu', 'off');
+  assert.equal(fs.readFileSync(file,'utf8'), manual + 'menu=off\r\n');
+  await save('rain', 'on');
+  assert.equal(fs.readFileSync(file,'utf8'), manual.replace('rain = off', 'rain = on') + 'menu=off\r\n');
+  for (const invalid of [manual + 'rain=on',manual + 'extra=off',manual + 'hud_key=f10','[native]\n','x'.repeat(4097)]) {
+    f.write(file, invalid);
+    assert.deepEqual((await f.service.status()).options, { readOnly: true });
+    await assert.rejects(save('glow','off'), /ef-vulkan-options\.ini/);
+    assert.equal(fs.readFileSync(file,'utf8'), invalid);
+  }
+});
+
 test('UID edits preserve other fields and refuse unknown, malformed or externally changed files', async t => {
   const f = fixture(t);
   const runtime = path.join(f.miRoot, 'd3d11.dll');

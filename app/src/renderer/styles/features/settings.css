@@ -638,6 +638,33 @@ input.toggle-switch-refined {
   margin: 5px 0;
 }
 
+.efmi-native-options {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.efmi-native-options .effects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 10px 20px;
+}
+
+.efmi-native-options label,
+.efmi-native-options .hud-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fg);
+}
+
+.efmi-native-options .segmented {
+  flex-wrap: wrap;
+}
+
 .efmi-uid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

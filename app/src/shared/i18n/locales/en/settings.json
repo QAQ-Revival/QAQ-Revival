@@ -243,6 +243,17 @@
     "olderNative": "Older native runtime",
     "nativeUpdated": "Updated the native Vulkan runtime. Restart the game to apply.",
     "nativeDownloaded": "Downloaded the native Vulkan runtime. The active backend is unchanged.",
+    "options": {
+      "title": "Native features",
+      "menu": "Outfit menu",
+      "glow": "Material glow",
+      "rain": "Rain maps",
+      "translucency": "Translucency",
+      "hudKey": "Hold to hide game UI",
+      "off": "Off",
+      "hint": "Press F10 to apply. Release the key or press Esc to restore the UI. Check runtime status for key conflicts or an unavailable UI group.",
+      "saved": "Saved native options. Press F10 in game to apply."
+    },
     "runtime": {
       "title": "Runtime status",
       "installed": "Installed",
@@ -254,6 +265,16 @@
       "confirmed": "Last sample",
       "seen": "Confirmed with these settings",
       "hiddenReadback": "Hidden values verified",
+      "hud": "Hide UI shortcut",
+      "hudState": {
+        "hold": "{{key}} · Waiting for input",
+        "idle": "{{key}} · Ready",
+        "conflict": "A Mod uses {{key}}. Choose another key.",
+        "hidden": "{{key}} · Hidden",
+        "restored": "{{key}} · Restored",
+        "unavailable": "{{key}} · No supported UI group found",
+        "pending": "{{key}} · Waiting for the UI"
+      },
       "restored": "Restored by the runtime",
       "separator": ", ",
       "missing": "Not recorded",

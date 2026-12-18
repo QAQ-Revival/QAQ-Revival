@@ -127,6 +127,7 @@ function registerIpc() {
     "efmi:set-backend": ({ backend, confirmed } = {}) => efmiVulkanService.setBackend(backend, { confirmed: confirmed === true }),
     "efmi:vulkan-update-native": () => efmiVulkanService.updateNative(),
     "efmi:vulkan-set-uid": change => efmiVulkanService.setUid(change),
+    "efmi:vulkan-set-option": change => efmiVulkanService.setOption(change),
     "efmi:vulkan-set-enabled": async ({ enabled, confirmed } = {}) => {
       const result = await efmiVulkanService.setEnabled(enabled, { confirmed: confirmed === true });
       return result;

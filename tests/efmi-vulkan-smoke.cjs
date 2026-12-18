@@ -114,6 +114,21 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   passed('The native runtime inspector distinguishes installed and last loaded builds and refreshes UID history');
 
   const uidFile = path.join(efmi, 'ef-vulkan-uid.ini');
+  if ((await call('efmi:vulkan-status')).options) {
+    const file = path.join(efmi, 'ef-vulkan-options.ini');
+    assert.equal(fs.existsSync(file), false);
+    const glow = `${card}.querySelector('[data-native-option="glow"]')`;
+    const key = value => `${card}.querySelector('[data-native-option="hud_key"] [data-value="${value}"]')`;
+    await waitFor(`${glow}?.checked && !${glow}.disabled`, 'native features loaded');
+    await evaluate(`${glow}.click()`);
+    await waitFor(`!${glow}.checked && !${key('f7')}.disabled`, 'native glow disabled');
+    await evaluate(`${key('f7')}.click()`);
+    await waitFor(`${key('f7')}.getAttribute('aria-pressed') === 'true' && !${glow}.disabled`, 'native HUD key selected');
+    assert.match(fs.readFileSync(file,'utf8'), /hud_key=f7\r?\nglow=off/);
+    await evaluate(`${glow}.scrollIntoView({block:'center'})`);
+    await captureUI('efmi-native-options.png');
+    passed('Native material and HUD controls persist independently without creating UID overrides');
+  }
   assert.equal(fs.existsSync(uidFile), false, 'opening the native card leaves UID overrides unset');
   if ((await call('efmi:vulkan-status')).uid) {
     const option = value => `${card}.querySelector('[data-uid-field="menu"] [data-value="${value}"]')`;

@@ -1,7 +1,7 @@
 'use strict';
 
-// Only the numeric fields from supported runtime records cross into the UI.
-const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'scripts=']
+// Only validated counts, version identifiers and known status values cross into the UI.
+const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=']
   .map(text => Buffer.from(text));
 const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
 const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
@@ -11,6 +11,8 @@ const REQUEST = /^UID controls requested=(\d{1,2}) hidden=(\d{1,2})$/;
 const LEGACY = /^UID scripts verified=(\d{1,9}) unrecognised=(\d{1,9})$/;
 const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|external controller|waiting for canvas|active) confirmed=(\d{1,2})(?: seen=(\d{1,2}) hiddenReadback=(\d{1,2}) restored=(\d{1,2}))?$/;
 const TARGET_BITS = 5, TARGET_MASK = (1 << TARGET_BITS) - 1;
+const SHORTCUT = /^HUD shortcut (hold|conflict) key=(f[6-9])$/;
+const OPACITY = /^HUD opacity (idle|hidden|unavailable|restored|pending)$/;
 
 function supportsNames(version) {
   if (!VERSION.test(version)) return false;
@@ -36,7 +38,11 @@ function consume(state, line) {
   }
   if (!state.loaded) return;
   let match;
-  if ((match = REQUEST.exec(line))) {
+  if ((match = SHORTCUT.exec(line))) {
+    state.next.hud = { state: match[1], key: match[2] };
+  } else if ((match = OPACITY.exec(line))) {
+    if (state.hud && state.hud.state !== 'conflict') state.hud = { ...state.hud, state: match[1] };
+  } else if ((match = REQUEST.exec(line))) {
     const requested = Number(match[1]), hidden = Number(match[2]);
     if (requested > (supportsNames(state.loaded.version) ? TARGET_MASK : 7)) return;
     // The same targets can switch from hide to show on F10.
@@ -50,6 +56,7 @@ function consume(state, line) {
     if (next === null || next !== state.request) state.sample = null;
     state.request = next;
     state.legacy = state.next.legacy ?? null;
+    state.hud = state.next.hud ?? null;
     state.scripts = { nativeEntries: Number(match[1]), fallbackPacks: Number(match[2]) };
     state.next = {};
   } else if ((match = SAMPLE.exec(line))) {
@@ -108,6 +115,7 @@ function snapshot(local, manifest, cursor, partial = false) {
   // Do not mix a half-written reload with the preceding script summary.
   if (Object.keys(state.next).length) return { ...result, partial: true };
   result.scripts = state.scripts;
+  if (state.hud) result.hud = state.hud;
   if (state.legacy || state.request !== null || state.sample) {
     result.uid = {
       requested: state.request === null ? null : state.request & TARGET_MASK,

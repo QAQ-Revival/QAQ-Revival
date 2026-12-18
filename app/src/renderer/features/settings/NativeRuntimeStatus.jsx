@@ -33,6 +33,12 @@ function Snapshot({ data }) {
             <dd className={scripts?.fallbackPacks ? "settings-warning-text" : undefined}>
               {scripts ? field("counts", scripts) : field("missing")}
             </dd>
+            {data.hud && (
+              <>
+                <dt>{field("hud")}</dt>
+                <dd>{field("hudState." + data.hud.state, { key: data.hud.key.toUpperCase() })}</dd>
+              </>
+            )}
             {uid && (
               <>
                 <dt>{field("verified")}</dt><dd>{uid.verified ?? field("missing")}</dd>

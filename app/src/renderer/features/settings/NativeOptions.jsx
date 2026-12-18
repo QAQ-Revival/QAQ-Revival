@@ -1,0 +1,39 @@
+import React from "react";
+import { t } from "../../../shared/i18n/index.mjs";
+import { Choices, Switch } from "./SettingsControls.jsx";
+
+const text = key => t("settings.efmiVulkan.options." + key);
+const fields = ["menu", "glow", "rain", "translucency"];
+
+export function NativeOptions({ settings, disabled, run }) {
+  if (settings.readOnly) {
+    return <p className="settings-warning-text" role="status">{t("backend.efmiVulkan.optionsProtected")}</p>;
+  }
+  function save(field, value) {
+    if (value !== settings[field]) {
+      run(() => window.api.efmiVulkanSetOption({ field, value }), text("saved"));
+    }
+  }
+  const keys = ["off", "f6", "f7", "f8", "f9"].map(value => ({
+    value, label: value === "off" ? text("off") : value.toUpperCase(),
+  }));
+  return (
+    <section className="efmi-native-options" aria-label={text("title")}>
+      <div className="effects">
+        {fields.map(field => (
+          <label key={field}>
+            {text(field)}
+            <Switch data-native-option={field} label={text(field)} checked={settings[field] === "on"}
+              disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
+          </label>
+        ))}
+      </div>
+      <div className="hud-key" data-native-option="hud_key">
+        <span>{text("hudKey")}</span>
+        <Choices label={text("hudKey")} value={settings.hud_key} options={keys}
+          disabled={disabled} onChange={value => save("hud_key", value)} />
+      </div>
+      <p>{text("hint")}</p>
+    </section>
+  );
+}

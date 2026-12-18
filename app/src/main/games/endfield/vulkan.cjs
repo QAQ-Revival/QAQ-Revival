@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { compareVersions } = require('../../install/component-updates.cjs');
-const { uidSettings, setUidSetting } = require('./native-uid.cjs');
+const { uidSettings, setUidSetting, nativeOptions, setNativeOption } = require('./native-settings.cjs');
 const { supportsNames } = require('./native-runtime.cjs');
 const { createRuntimeReader } = require('./native-runtime-reader.cjs');
 const {
@@ -17,6 +17,7 @@ const {
 } = require("../../install/mi-forks.cjs");
 const RUNTIME = 'd3d11.dll';
 const supportsUid = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.89') >= 0;
+const supportsOptions = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.206') >= 0;
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
   try {
@@ -153,6 +154,7 @@ function createEfmiVulkanService({
       ...local,
       uid: supportsUid(local) ? uidSettings(miRoot) : null,
       names: supportsUid(local) && supportsNames(local.nativeVersion) ? uidSettings(miRoot, true) : null,
+      options: supportsOptions(local) ? nativeOptions(miRoot) : null,
       ready: activeChecks.every(item => item.ok),
       checks: activeChecks,
       bridgeChecks,
@@ -201,6 +203,16 @@ function createEfmiVulkanService({
         throw Error(i18n.t('backend.efmiVulkan.uidUnavailable'));
       }
       setUidSetting(miRoot, change, supportsNames(local.nativeVersion));
+      return status();
+    });
+  }
+  function setOption(change) {
+    return locked(() => {
+      const { miRoot } = installation();
+      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsOptions(readLocal(miRoot))) {
+        throw Error(i18n.t('backend.efmiVulkan.optionsUnavailable'));
+      }
+      setNativeOption(miRoot, change);
       return status();
     });
   }
@@ -357,6 +369,7 @@ function createEfmiVulkanService({
     runtime,
     setBackend,
     setUid,
+    setOption,
     updateNative,
     setEnabled,
     setChannel,

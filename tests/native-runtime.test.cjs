@@ -49,6 +49,17 @@ test('compares the installed DLL to the latest load and separates UID history fr
   assert.equal(parse(session.replace('aaaaaaaaaaaa', 'local')).comparison, 'versionOnly');
 });
 
+test('the HUD report accepts only configured function keys and known visibility states', () => {
+  const start = header.replace('.101 ', '.206 ') + 'HUD shortcut hold key=f7\n' + startup;
+  assert.deepEqual(parse(start).hud, { key: 'f7', state: 'hold' });
+  assert.deepEqual(parse(start + 'HUD opacity unavailable\n').hud, { key: 'f7', state: 'unavailable' });
+  assert.equal(parse(start + 'HUD opacity hidden\nHUD opacity restored\n').hud.state, 'restored');
+  assert.equal(parse(start + 'HUD shortcut conflict key=f6\n' + reload + 'HUD opacity hidden\n').hud.state, 'conflict');
+  assert.equal(parse(start + reload).hud, undefined);
+  assert.equal(parse(start.replace('f7', 'f10')).hud, undefined);
+  assert.equal(parse(start + 'HUD opacity hidden extra\n').hud.state, 'hold');
+});
+
 test('a .90 session has no readback or history even if all three fields were requested', () => {
   const result = parse(session + 'EF-Vulkan-Libs ready 0.1.0.90 123456789abc\n' +
     request + 'UID scripts verified=1 unrecognised=0\n' + startup + 'UID controls active confirmed=1\n');
