@@ -6,17 +6,19 @@ const { isUtf8 } = require('node:buffer');
 const i18n = require('../../../shared/i18n/core.cjs');
 const { writeAtomic } = require('../../install/mi-forks.cjs');
 
-const FILE = 'ef-vulkan-uid.ini';
 const MAX_BYTES = 4096; // The runtime counts the entire UTF-8 file, including any BOM.
-const fields = ['watermark', 'menu', 'card'];
+const ids = { file: 'ef-vulkan-uid.ini', section: '[uid]', fields: ['watermark', 'menu', 'card'], error: 'uid' };
+const names = { file: 'ef-vulkan-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
+const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
 const fail = key => Error(i18n.t(`backend.efmiVulkan.${key}`));
 
 // Keep an existing file's comments, spacing, line endings and key order.
 // An unrecognised file is never replaced with a generated configuration.
-function read(file) {
+function read(file, group) {
+  const { fields } = group;
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return { values: { watermark: 'inherit', menu: 'inherit', card: 'inherit' } };
+  if (!stat) return { values: Object.fromEntries(fields.map(key => [key, 'inherit'])) };
   if (!stat.isFile() || stat.size > MAX_BYTES) return null;
   const bytes = fs.readFileSync(file);
   if (bytes.length > MAX_BYTES || !isUtf8(bytes) || bytes.includes(0)) return null;
@@ -26,7 +28,7 @@ function read(file) {
   for (const [index, raw] of lines.entries()) {
     const line = (index ? raw : raw.replace(/^\uFEFF/, '')).replace(/\r$/, '').replace(/^[ \t]+|[ \t]+$/g, '');
     if (!line || line.startsWith(';') || line.startsWith('#')) continue;
-    if (!section && line === '[uid]') {
+    if (!section && line === group.section) {
       section = true;
       continue;
     }
@@ -38,24 +40,30 @@ function read(file) {
   return fields.every(key => Object.hasOwn(values, key)) ? { values, lines, positions } : null;
 }
 
-function uidSettings(root) {
+function uidSettings(root, nicknames = false) {
+  const group = nicknames ? names : ids;
   try {
-    return read(path.join(root, FILE))?.values || { readOnly: true };
+    return read(path.join(root, group.file), group)?.values || { readOnly: true };
   } catch {
     return { readOnly: true };
   }
 }
 
-function setUidSetting(root, change) {
+function setUidSetting(root, change, namesEnabled = false) {
   if (!change || !Object.hasOwn(change, 'field') || !Object.hasOwn(change, 'value') || Object.keys(change).length !== 2) {
     throw fail('invalidValue');
   }
-  const { field, value } = change;
+  const { value } = change;
+  const isName = nicknameFields.has(change.field);
+  if (isName && !namesEnabled) throw fail('namesUnavailable');
+  const group = isName ? names : ids;
+  const { fields } = group;
+  const field = isName ? nicknameFields.get(change.field) : change.field;
   if (field === 'all' ? value !== 'inherit' : !fields.includes(field) || !modes.includes(value)) throw fail('invalidValue');
-  const file = path.join(root, FILE);
+  const file = path.join(root, group.file);
   let current;
-  try { current = read(file); } catch { throw fail('uidProtected'); }
-  if (!current) throw fail('uidProtected');
+  try { current = read(file, group); } catch { throw fail(group.error + 'Protected'); }
+  if (!current) throw fail(group.error + 'Protected');
   const { values, lines, positions } = current;
   const targets = field === 'all' ? fields : [field];
   if (targets.every(key => values[key] === value)) return;
@@ -66,10 +74,10 @@ function setUidSetting(root, change) {
     }
     values[key] = value;
   }
-  const text = lines ? lines.join('\n') : ['[uid]', ...fields.map(key => `${key}=${values[key]}`), ''].join('\r\n');
+  const text = lines ? lines.join('\n') : [group.section, ...fields.map(key => `${key}=${values[key]}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
-  if (bytes.length > MAX_BYTES) throw fail('uidTooLarge');
-  try { writeAtomic(file, bytes); } catch { throw fail('uidWriteFailed'); }
+  if (bytes.length > MAX_BYTES) throw fail(group.error + 'TooLarge');
+  try { writeAtomic(file, bytes); } catch { throw fail(group.error + 'WriteFailed'); }
 }
 
 module.exports = { uidSettings, setUidSetting };

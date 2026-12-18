@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const { compareVersions } = require('../../install/component-updates.cjs');
 const { uidSettings, setUidSetting } = require('./native-uid.cjs');
+const { supportsNames } = require('./native-runtime.cjs');
 const { createRuntimeReader } = require('./native-runtime-reader.cjs');
 const {
   hasUnsafeApproval,
@@ -151,6 +152,7 @@ function createEfmiVulkanService({
       success: true,
       ...local,
       uid: supportsUid(local) ? uidSettings(miRoot) : null,
+      names: supportsUid(local) && supportsNames(local.nativeVersion) ? uidSettings(miRoot, true) : null,
       ready: activeChecks.every(item => item.ok),
       checks: activeChecks,
       bridgeChecks,
@@ -194,10 +196,11 @@ function createEfmiVulkanService({
     return locked(() => {
       // A downloaded update or a preview tab says nothing about the DLL in use.
       const { miRoot } = installation();
-      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsUid(readLocal(miRoot))) {
+      const local = miRoot && readLocal(miRoot);
+      if (!local || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsUid(local)) {
         throw Error(i18n.t('backend.efmiVulkan.uidUnavailable'));
       }
-      setUidSetting(miRoot, change);
+      setUidSetting(miRoot, change, supportsNames(local.nativeVersion));
       return status();
     });
   }

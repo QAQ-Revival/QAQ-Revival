@@ -128,6 +128,20 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
     await waitFor(`${inherited} && !${backend('dx11')}.disabled`, 'all UID fields returned to the old rules');
     assert.equal(fs.readFileSync(uidFile, 'utf8').replace(/\r/g, ''), '[uid]\nwatermark=inherit\nmenu=inherit\ncard=inherit\n');
     passed('Native Vulkan saves the menu UID independently and restores all three fields together');
+    if ((await call('efmi:vulkan-status')).names) {
+      const namesFile = path.join(efmi, 'ef-vulkan-names.ini');
+      assert.equal(fs.existsSync(namesFile), false);
+      const control = `${card}.querySelector('[data-name-field="card"] [data-value="hide"]')`;
+      const clearNames = `${card}.querySelector('[data-action="names-inherit-all"]')`;
+      await waitFor(`${control} && !${control}.disabled`, 'nickname controls supported');
+      await evaluate(`${control}.click()`);
+      await waitFor(`${control}?.getAttribute('aria-pressed') === 'true' && ${clearNames} && !${clearNames}.disabled`, 'nickname saved');
+      assert.equal(fs.readFileSync(namesFile, 'utf8').replace(/\r/g, ''), '[names]\nmenu=inherit\ncard=hide\n');
+      await evaluate(`${clearNames}.click()`);
+      await waitFor(`!${clearNames} && ${inherited} && !${backend('dx11')}.disabled`, 'nickname controls restored');
+      assert.equal(fs.readFileSync(namesFile, 'utf8').replace(/\r/g, ''), '[names]\nmenu=inherit\ncard=inherit\n');
+      passed('Profile nickname visibility can change without overriding the three UID settings');
+    }
   } else {
     assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'older runtime has no UID controls');
   }

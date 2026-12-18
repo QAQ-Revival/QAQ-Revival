@@ -6,10 +6,17 @@ const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UI
 const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
 const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
 const HEADER = /^EF-Vulkan-Libs ready ((?:\d{1,5}\.){3}\d{1,5}) (local|[a-f\d]{12})$/i;
-const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?$/;
-const REQUEST = /^UID controls requested=([0-7]) hidden=([0-7])$/;
+const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}(?: privatePasses=\d+ privateGraphics=[01])?|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?(?: shaderOverrides=\d+ shaderConflicts=\d+)?$/;
+const REQUEST = /^UID controls requested=(\d{1,2}) hidden=(\d{1,2})$/;
 const LEGACY = /^UID scripts verified=(\d{1,9}) unrecognised=(\d{1,9})$/;
-const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|external controller|waiting for canvas|active) confirmed=([0-7])(?: seen=([0-7]) hiddenReadback=([0-7]) restored=([0-7]))?$/;
+const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|external controller|waiting for canvas|active) confirmed=(\d{1,2})(?: seen=(\d{1,2}) hiddenReadback=(\d{1,2}) restored=(\d{1,2}))?$/;
+const TARGET_BITS = 5, TARGET_MASK = (1 << TARGET_BITS) - 1;
+
+function supportsNames(version) {
+  if (!VERSION.test(version)) return false;
+  const [major, minor, patch, revision] = version.split('.').map(Number);
+  return major > 0 || minor > 1 || (minor === 1 && (patch > 0 || revision >= 204));
+}
 
 function identity(version, commit) {
   if (typeof version !== 'string' || !VERSION.test(version) || version.split('.').some(n => Number(n) > 65535)) return null;
@@ -31,8 +38,9 @@ function consume(state, line) {
   let match;
   if ((match = REQUEST.exec(line))) {
     const requested = Number(match[1]), hidden = Number(match[2]);
-    // The same three targets can switch from hide to show on F10.
-    state.next.request = (hidden & ~requested) ? null : requested | (hidden << 3);
+    if (requested > (supportsNames(state.loaded.version) ? TARGET_MASK : 7)) return;
+    // The same targets can switch from hide to show on F10.
+    state.next.request = (hidden & ~requested) ? null : requested | (hidden << TARGET_BITS);
   } else if ((match = LEGACY.exec(line))) {
     state.next.legacy = { verified: Number(match[1]), review: Number(match[2]) > 0 };
   } else if ((match = SCRIPTS.exec(line))) {
@@ -47,9 +55,10 @@ function consume(state, line) {
   } else if ((match = SAMPLE.exec(line))) {
     const confirmed = Number(match[1]);
     const [seen, hiddenReadback, restored] = match.slice(2).map(value => value === undefined ? null : Number(value));
+    if ((confirmed | seen | hiddenReadback | restored) > (supportsNames(state.loaded.version) ? TARGET_MASK : 7)) return;
     if (seen !== null && ((confirmed & ~seen) || (hiddenReadback & ~seen))) return;
-    if (state.request !== null && (((seen ?? confirmed) & ~(state.request & 7)) ||
-        (hiddenReadback !== null && (hiddenReadback & ~(state.request >> 3))))) return;
+    if (state.request !== null && (((seen ?? confirmed) & ~(state.request & TARGET_MASK)) ||
+        (hiddenReadback !== null && (hiddenReadback & ~(state.request >> TARGET_BITS))))) return;
     // A release to inherit can restore a field outside the new request mask.
     state.sample = { confirmed, seen, hiddenReadback, restored };
   }
@@ -101,7 +110,7 @@ function snapshot(local, manifest, cursor, partial = false) {
   result.scripts = state.scripts;
   if (state.legacy || state.request !== null || state.sample) {
     result.uid = {
-      requested: state.request === null ? null : state.request & 7,
+      requested: state.request === null ? null : state.request & TARGET_MASK,
       verified: state.legacy?.verified ?? null,
       review: state.legacy?.review ?? null,
       confirmed: state.sample?.confirmed ?? null,
@@ -113,4 +122,4 @@ function snapshot(local, manifest, cursor, partial = false) {
   return result;
 }
 
-module.exports = { scan, snapshot };
+module.exports = { scan, snapshot, supportsNames };

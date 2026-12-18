@@ -302,7 +302,7 @@ function EfmiRuntimeCard({ dx11, locked }) {
         )}
       >
         {native && !preview && data?.uid && (
-          <NativeUidSettings settings={data.uid} disabled={busy || locked} run={run} />
+          <NativeUidSettings settings={data.uid} names={data.names} disabled={busy || locked} run={run} />
         )}
         {native && !preview && data?.backend === "vulkan-native" && (
           <NativeRuntimeStatus key={data.nativeVersion} disabled={busy || locked} />

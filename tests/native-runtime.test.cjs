@@ -14,6 +14,26 @@ const sample = 'UID controls active confirmed=1 seen=7 hiddenReadback=7 restored
 const session = header + request + verified + startup + sample;
 const parse = text => snapshot(local, manifest, scan(Buffer.from(text)));
 
+test('accepts private pass and shader counts and keeps nickname observations separate from UIDs', () => {
+  const fields = 'scripts=14 instructions=200 selectors=14 callbacks=0 compute_family=2 privatePasses=3 privateGraphics=1 ' +
+    'nativeEntries=14 fallbackPacks=0 shaderPredicates=23 unsupportedRegex=0 shaderOverrides=8 shaderConflicts=0\n';
+  const current = header.replace('.101 ', '.204 ') + 'UID controls requested=31 hidden=18\n' + fields;
+  const active = 'UID controls active confirmed=16 seen=31 hiddenReadback=18 restored=8\n';
+  const sample = parse(current + active);
+  assert.deepEqual(sample.scripts, { nativeEntries: 14, fallbackPacks: 0 });
+  assert.equal(sample.uid.requested, 31);
+  assert.equal(sample.uid.confirmed, 16);
+  assert.equal(sample.uid.hiddenReadback, 18);
+  assert.equal(sample.uid.restored, 8);
+  const changed = parse(current + active + 'UID controls requested=31 hidden=2\n' +
+    'F10 reloaded 13 scripts nativeEntries=12 fallbackPacks=1 shaderOverrides=2 shaderConflicts=1\n');
+  assert.deepEqual(changed.scripts, { nativeEntries: 12, fallbackPacks: 1 });
+  assert.equal(changed.uid.seen, null);
+  assert.equal(parse(current + 'UID controls active confirmed=34\n').uid.confirmed, null);
+  assert.equal(parse(header + request + fields + 'UID controls active confirmed=16\n').uid.confirmed, null);
+  assert.equal(parse(header + fields.replace('privateGraphics=1', 'privateGraphics=3')).scripts, null);
+});
+
 test('compares the installed DLL to the latest load and separates UID history from the latest sample', () => {
   const result = parse(session);
   assert.equal(result.comparison, 'match');

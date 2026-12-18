@@ -193,6 +193,33 @@ test('UID settings follow the deployed native DLL and save only explicit changes
   assert.deepEqual(fs.readdirSync(f.miRoot).filter(name => name.includes('ef-vulkan-uid')), ['ef-vulkan-uid.ini']);
 });
 
+test('nickname controls depend on the installed runtime and preserve the three existing UID fields', async t => {
+  const f = fixture(t);
+  const dll = path.join(f.miRoot, 'd3d11.dll');
+  const ids = f.write(path.join(f.miRoot, 'ef-vulkan-uid.ini'), '[uid]\ncard=hide\nmenu=inherit\nwatermark=show\n');
+  const file = path.join(f.miRoot, 'ef-vulkan-names.ini');
+  const set = (field, value) => f.service.setUid({ field, value });
+  f.write(dll, nativeBuild(203));
+  assert.equal((await f.service.status()).names, null);
+  await assert.rejects(set('cardName', 'hide'), /0\.1\.0\.204/);
+  assert.equal(fs.existsSync(file), false);
+  f.write(dll, nativeBuild(204));
+  assert.deepEqual((await f.service.status()).names, { card: 'inherit', menu: 'inherit' });
+  assert.deepEqual((await set('menuName', 'hide')).names, { card: 'inherit', menu: 'hide' });
+  assert.deepEqual((await set('cardName', 'show')).names, { card: 'show', menu: 'hide' });
+  assert.equal(fs.readFileSync(ids, 'utf8'), '[uid]\ncard=hide\nmenu=inherit\nwatermark=show\n');
+  const initial = '\uFEFF[names]\n# local\ncard=show\nmenu = hide\n';
+  f.write(file, initial);
+  await set('allNames', 'inherit');
+  assert.equal(fs.readFileSync(file, 'utf8'), initial.replace('show', 'inherit').replace('hide', 'inherit'));
+  f.write(file, initial + 'menu=hide\n');
+  await assert.rejects(set('menuName', 'show'), /ef-vulkan-names\.ini/);
+  const state = await set('menu', 'show');
+  assert.equal(state.names.readOnly, true);
+  assert.equal(state.uid.menu, 'show');
+  assert.equal(fs.readFileSync(file, 'utf8'), initial + 'menu=hide\n');
+});
+
 test('UID edits preserve other fields and refuse unknown, malformed or externally changed files', async t => {
   const f = fixture(t);
   const runtime = path.join(f.miRoot, 'd3d11.dll');

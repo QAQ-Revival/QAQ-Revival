@@ -268,19 +268,23 @@
       "versionOnly": "The versions match. A commit is missing, so the builds cannot be compared.",
       "legacyWarning": "Unrecognised legacy UID rules may still affect visibility.",
       "noHistory": "No history was recorded. Older builds sample only the current controls and can miss briefly opened screens.",
-      "snapshot": "These are the latest runtime records. Check UID visibility on the corresponding game screen."
+      "snapshot": "These are the latest runtime records. Check the relevant game screen before taking a screenshot."
     },
     "uid": {
-      "title": "UID visibility",
+      "title": "Profile visibility",
       "watermark": "Watermark UID",
       "menu": "Esc menu UID",
       "card": "Profile card UID",
+      "menuName": "Esc menu nickname",
+      "cardName": "Profile card nickname",
+      "namesSaved": "Nickname settings saved",
+      "inheritNames": "Inherit both nicknames",
       "inherit": "Inherit",
-      "inheritAll": "Inherit all",
+      "inheritAll": "Inherit all UIDs",
       "hide": "Hide",
       "show": "Show",
-      "hint": "Inherit keeps existing rules. Show can override only recognised rules. Names and ping stay unchanged.",
-      "privacy": "Requires EFMI to be enabled and the native Vulkan runtime to be loaded. Press F10 in game to reload. Check that your UID is hidden on each screen before taking screenshots or streaming.",
+      "hint": "Inherit keeps existing rules. Show can override only recognised rules. Ping stays unchanged.",
+      "privacy": "Requires EFMI and the native Vulkan runtime. Press F10 in game to reload. Check each screen for personal information before taking screenshots or streaming.",
       "saved": "UID settings saved"
     },
     "official": "Original",

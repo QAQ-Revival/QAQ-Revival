@@ -7,7 +7,7 @@ const field = (key, values) => t("settings.efmiVulkan.runtime." + key, values);
 function targets(mask) {
   if (mask == null) return field("missing");
   if (!mask) return field("none");
-  return ["watermark", "menu", "card"]
+  return ["watermark", "menu", "card", "menuName", "cardName"]
     .filter((_, index) => mask & (1 << index))
     .map(name => t("settings.efmiVulkan.uid." + name))
     .join(field("separator"));

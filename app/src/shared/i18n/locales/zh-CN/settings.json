@@ -623,19 +623,23 @@
       "versionOnly": "版本号相同，提交信息不足，无法确认构建是否一致。",
       "legacyWarning": "检测到未识别的旧 UID 规则，可能仍会影响显示。",
       "noHistory": "尚无历史确认记录。旧版仅记录取样时的接管状态，可能漏掉短暂打开的页面。",
-      "snapshot": "以上为最近的运行记录。UID 是否可见，请以游戏画面为准。"
+      "snapshot": "以上为最近的运行记录。截图前请在相应页面确认显示效果。"
     },
     "uid": {
-      "title": "UID 显示设置",
+      "title": "身份信息显示设置",
       "watermark": "常驻 UID",
       "menu": "ESC 菜单 UID",
       "card": "个人名片 UID",
+      "menuName": "ESC 菜单昵称",
+      "cardName": "个人名片昵称",
+      "namesSaved": "已保存昵称设置",
+      "inheritNames": "昵称全部沿用",
       "inherit": "沿用",
-      "inheritAll": "全部沿用",
+      "inheritAll": "UID 全部沿用",
       "hide": "隐藏",
       "show": "显示",
-      "hint": "“沿用”保留现有规则。“显示”只能接管可识别的旧规则。昵称和网络延迟不变。",
-      "privacy": "仅当 EFMI 已启用并加载原生 Vulkan 运行库时生效。游戏中请按 F10 重载，确认对应界面的 UID 已隐藏后再截图或直播。",
+      "hint": "“沿用”保留现有规则。“显示”只能接管可识别的旧规则。网络延迟不受影响。",
+      "privacy": "启用 EFMI 并加载原生 Vulkan 运行库后生效。游戏中按 F10 重载，截图或直播前请在相应页面确认要隐藏的信息已消失。",
       "saved": "已保存 UID 设置"
     },
     "official": "原版",
