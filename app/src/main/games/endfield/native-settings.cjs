@@ -12,11 +12,12 @@ const names = { file: 'ef-vulkan-names.ini', section: '[names]', fields: ['menu'
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
 const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on' };
-const options = { file: 'ef-vulkan-options.ini', section: '[native]', fields: Object.keys(defaults), error: 'options' };
+const options = { file: 'ef-vulkan-options.ini', section: '[native]', fields: Object.keys(defaults), defaults, error: 'options' };
+const withProportions = { ...options, fields: [...options.fields, 'proportions'], defaults: { ...defaults, proportions: 'on' } };
 const fail = key => Error(i18n.t(`backend.efmiVulkan.${key}`));
 
 function choices(group, key) {
-  if (group !== options) return modes;
+  if (!group.defaults) return modes;
   return key === 'hud_key' ? ['off', 'f6', 'f7', 'f8', 'f9'] : ['on', 'off'];
 }
 
@@ -25,7 +26,7 @@ function choices(group, key) {
 function read(file, group) {
   const { fields } = group;
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return { values: group === options ? { ...defaults } : Object.fromEntries(fields.map(key => [key, 'inherit'])) };
+  if (!stat) return { values: group.defaults ? { ...group.defaults } : Object.fromEntries(fields.map(key => [key, 'inherit'])) };
   if (!stat.isFile() || stat.size > MAX_BYTES) return null;
   const bytes = fs.readFileSync(file);
   if (bytes.length > MAX_BYTES || !isUtf8(bytes) || bytes.includes(0)) return null;
@@ -44,7 +45,7 @@ function read(file, group) {
     values[entry[1]] = entry[2];
     positions[entry[1]] = index;
   }
-  if (group === options) return Object.keys(values).length ? { values: { ...defaults, ...values }, lines, positions } : null;
+  if (group.defaults) return Object.keys(values).length ? { values: { ...group.defaults, ...values }, lines, positions } : null;
   return fields.every(key => Object.hasOwn(values, key)) ? { values, lines, positions } : null;
 }
 
@@ -57,17 +58,18 @@ function settings(root, group) {
 }
 
 const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
-const nativeOptions = root => settings(root, options);
+const nativeOptions = (root, proportions) => settings(root, proportions ? withProportions : options);
 
 function checked(change) {
   return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
 }
 
-function setNativeOption(root, change) {
-  if (!checked(change) || !options.fields.includes(change.field) || !choices(options, change.field).includes(change.value)) {
+function setNativeOption(root, change, proportions) {
+  const group = proportions ? withProportions : options;
+  if (!checked(change) || !group.fields.includes(change.field) || !choices(group, change.field).includes(change.value)) {
     throw fail('invalidValue');
   }
-  write(root, options, change.field, change.value);
+  write(root, group, change.field, change.value);
 }
 
 function setUidSetting(root, change, namesEnabled = false) {
@@ -104,7 +106,10 @@ function write(root, group, field, value) {
     }
     values[key] = value;
   }
-  const text = lines ? lines.join('\n') : [group.section, ...fields.map(key => `${key}=${values[key]}`), ''].join('\r\n');
+  // Avoid writing a new setting into an older runtime's file when the
+  // user edits a different field and still uses the default proportions.
+  const keys = fields.filter(key => key !== 'proportions' || values[key] !== 'on');
+  const text = lines ? lines.join('\n') : [group.section, ...keys.map(key => `${key}=${values[key]}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length > MAX_BYTES) throw fail(group.error + 'TooLarge');
   try { writeAtomic(file, bytes); } catch { throw fail(group.error + 'WriteFailed'); }

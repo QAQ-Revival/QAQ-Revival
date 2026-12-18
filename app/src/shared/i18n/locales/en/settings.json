@@ -249,6 +249,8 @@
       "glow": "Material glow",
       "rain": "Rain maps",
       "translucency": "Translucency",
+      "proportions": "Character proportions",
+      "proportionHint": "Turn off to use the author's default height and head proportions in supported Mods. Your saved values are kept.",
       "hudKey": "Hold to hide game UI",
       "off": "Off",
       "hint": "Press F10 to apply. Release the key or press Esc to restore the UI. Check runtime status for key conflicts or an unavailable UI group.",

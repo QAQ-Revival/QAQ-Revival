@@ -251,6 +251,26 @@ test('native feature options follow the active DLL and preserve unrelated keys a
   }
 });
 
+test('character proportion controls require the active .209 runtime and never edit saved variables', async t => {
+  const f = fixture(t);
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-options.ini');
+  const user = f.write(path.join(f.miRoot, 'ef-vulkan-user.ini'), '[Constants]\n$scale=1.25\n');
+  const change = value => f.service.setOption({ field: 'proportions', value });
+  f.write(runtime, nativeBuild(208));
+  assert.equal((await f.service.status()).options.proportions, undefined);
+  await assert.rejects(change('off'));
+  f.write(runtime, nativeBuild(209));
+  assert.equal((await f.service.status()).options.proportions, 'on');
+  await f.service.setOption({ field: 'rain', value: 'off' });
+  const original = fs.readFileSync(file, 'utf8');
+  assert.doesNotMatch(original, /proportions/);
+  assert.equal((await change('off')).options.rain, 'off');
+  assert.equal(fs.readFileSync(file, 'utf8'), original + 'proportions=off\r\n');
+  assert.equal((await change('on')).options.proportions, 'on');
+  assert.equal(fs.readFileSync(user, 'utf8'), '[Constants]\n$scale=1.25\n');
+});
+
 test('UID edits preserve other fields and refuse unknown, malformed or externally changed files', async t => {
   const f = fixture(t);
   const runtime = path.join(f.miRoot, 'd3d11.dll');

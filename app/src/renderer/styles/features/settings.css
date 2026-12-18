@@ -647,8 +647,8 @@ input.toggle-switch-refined {
 
 .efmi-native-options .effects {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: 10px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+  gap: 10px 16px;
 }
 
 .efmi-native-options label,

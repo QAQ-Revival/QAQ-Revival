@@ -18,6 +18,7 @@ const {
 const RUNTIME = 'd3d11.dll';
 const supportsUid = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.89') >= 0;
 const supportsOptions = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.206') >= 0;
+const supportsProportions = local => compareVersions(local.nativeVersion, '0.1.0.209') >= 0;
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
   try {
@@ -154,7 +155,7 @@ function createEfmiVulkanService({
       ...local,
       uid: supportsUid(local) ? uidSettings(miRoot) : null,
       names: supportsUid(local) && supportsNames(local.nativeVersion) ? uidSettings(miRoot, true) : null,
-      options: supportsOptions(local) ? nativeOptions(miRoot) : null,
+      options: supportsOptions(local) ? nativeOptions(miRoot, supportsProportions(local)) : null,
       ready: activeChecks.every(item => item.ok),
       checks: activeChecks,
       bridgeChecks,
@@ -209,10 +210,11 @@ function createEfmiVulkanService({
   function setOption(change) {
     return locked(() => {
       const { miRoot } = installation();
-      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsOptions(readLocal(miRoot))) {
+      const local = miRoot && readLocal(miRoot);
+      if (!local || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsOptions(local)) {
         throw Error(i18n.t('backend.efmiVulkan.optionsUnavailable'));
       }
-      setNativeOption(miRoot, change);
+      setNativeOption(miRoot, change, supportsProportions(local));
       return status();
     });
   }

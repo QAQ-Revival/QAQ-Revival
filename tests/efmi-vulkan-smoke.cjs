@@ -125,6 +125,14 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
     await evaluate(`${key('f7')}.click()`);
     await waitFor(`${key('f7')}.getAttribute('aria-pressed') === 'true' && !${glow}.disabled`, 'native HUD key selected');
     assert.match(fs.readFileSync(file,'utf8'), /hud_key=f7\r?\nglow=off/);
+    if ((await call('efmi:vulkan-status')).options.proportions) {
+      const control = `${card}.querySelector('[data-native-option="proportions"]')`;
+      await waitFor(`${control}?.checked && !${control}.disabled`, 'character proportions default on');
+      await evaluate(`${control}.click()`);
+      await waitFor(`!${control}.checked && !${control}.disabled`, 'use default proportions');
+      assert.match(fs.readFileSync(file,'utf8'), /proportions=off/);
+      passed('Author proportions can be selected independently of native glow and the HUD key');
+    }
     await evaluate(`${glow}.scrollIntoView({block:'center'})`);
     await captureUI('efmi-native-options.png');
     passed('Native material and HUD controls persist independently without creating UID overrides');
