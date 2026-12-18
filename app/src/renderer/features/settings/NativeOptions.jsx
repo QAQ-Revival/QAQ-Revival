@@ -3,7 +3,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { Choices, Switch } from "./SettingsControls.jsx";
 
 const text = key => t("settings.efmiVulkan.options." + key);
-const fields = ["menu", "glow", "rain", "translucency", "proportions"];
+const fields = ["menu", "glow", "rain", "translucency", "proportions", "no_fade", "radial_blur", "lod0"];
 
 export function NativeOptions({ settings, disabled, run }) {
   if (settings.readOnly) {
@@ -29,6 +29,9 @@ export function NativeOptions({ settings, disabled, run }) {
         ))}
       </div>
       {settings.proportions !== undefined && <p>{text("proportionHint")}</p>}
+      {settings.no_fade !== undefined && <p>{text("noFadeHint")}</p>}
+      {settings.radial_blur !== undefined && <p>{text("radialBlurHint")}</p>}
+      {settings.lod0 !== undefined && <p>{text("lod0Hint")}</p>}
       <div className="hud-key" data-native-option="hud_key">
         <span>{text("hudKey")}</span>
         <Choices label={text("hudKey")} value={settings.hud_key} options={keys}

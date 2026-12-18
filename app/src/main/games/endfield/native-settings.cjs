@@ -12,8 +12,17 @@ const names = { file: 'ef-vulkan-names.ini', section: '[names]', fields: ['menu'
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
 const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on' };
-const options = { file: 'ef-vulkan-options.ini', section: '[native]', fields: Object.keys(defaults), defaults, error: 'options' };
-const withProportions = { ...options, fields: [...options.fields, 'proportions'], defaults: { ...defaults, proportions: 'on' } };
+// Later runtimes add switches that default to on. An earlier runtime rejects
+// a file naming one, so only the switches the active runtime reads are offered.
+const later = ['proportions', 'no_fade', 'radial_blur', 'lod0'];
+const options = (extra = []) => {
+  const added = later.filter(key => extra.includes(key));
+  return {
+    file: 'ef-vulkan-options.ini', section: '[native]', error: 'options',
+    fields: [...Object.keys(defaults), ...added],
+    defaults: { ...defaults, ...Object.fromEntries(added.map(key => [key, 'on'])) }
+  };
+};
 const fail = key => Error(i18n.t(`backend.efmiVulkan.${key}`));
 
 function choices(group, key) {
@@ -58,14 +67,14 @@ function settings(root, group) {
 }
 
 const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
-const nativeOptions = (root, proportions) => settings(root, proportions ? withProportions : options);
+const nativeOptions = (root, extra) => settings(root, options(extra));
 
 function checked(change) {
   return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
 }
 
-function setNativeOption(root, change, proportions) {
-  const group = proportions ? withProportions : options;
+function setNativeOption(root, change, extra) {
+  const group = options(extra);
   if (!checked(change) || !group.fields.includes(change.field) || !choices(group, change.field).includes(change.value)) {
     throw fail('invalidValue');
   }
@@ -106,9 +115,9 @@ function write(root, group, field, value) {
     }
     values[key] = value;
   }
-  // Avoid writing a new setting into an older runtime's file when the
-  // user edits a different field and still uses the default proportions.
-  const keys = fields.filter(key => key !== 'proportions' || values[key] !== 'on');
+  // Avoid writing a later switch into an older runtime's file when the
+  // user edits a different field and still uses that switch's default.
+  const keys = fields.filter(key => !later.includes(key) || values[key] !== 'on');
   const text = lines ? lines.join('\n') : [group.section, ...keys.map(key => `${key}=${values[key]}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length > MAX_BYTES) throw fail(group.error + 'TooLarge');

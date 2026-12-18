@@ -271,6 +271,49 @@ test('character proportion controls require the active .209 runtime and never ed
   assert.equal(fs.readFileSync(user, 'utf8'), '[Constants]\n$scale=1.25\n');
 });
 
+test('the close-up fade switch needs the active .212 runtime and is written only when turned off', async t => {
+  const f = fixture(t);
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-options.ini');
+  const change = value => f.service.setOption({ field: 'no_fade', value });
+  f.write(runtime, nativeBuild(211));
+  const earlier = (await f.service.status()).options;
+  assert.equal(earlier.no_fade, undefined);
+  assert.equal(earlier.proportions, 'on');
+  await assert.rejects(change('off'));
+  f.write(file, '[native]\r\nno_fade=off\r\n');
+  assert.deepEqual((await f.service.status()).options, { readOnly: true });
+  fs.rmSync(file);
+  f.write(runtime, nativeBuild(212));
+  assert.equal((await f.service.status()).options.no_fade, 'on');
+  await f.service.setOption({ field: 'glow', value: 'off' });
+  const original = fs.readFileSync(file, 'utf8');
+  assert.doesNotMatch(original, /no_fade|proportions/);
+  assert.equal((await change('off')).options.glow, 'off');
+  assert.equal(fs.readFileSync(file, 'utf8'), original + 'no_fade=off\r\n');
+  assert.equal((await change('on')).options.no_fade, 'on');
+  assert.equal((await f.service.setOption({ field: 'proportions', value: 'off' })).options.no_fade, 'on');
+});
+
+test('the radial blur and LOD0 switches follow the runtime version that reads them', async t => {
+  const f = fixture(t);
+  const runtime = path.join(f.miRoot, 'd3d11.dll');
+  const file = path.join(f.miRoot, 'ef-vulkan-options.ini');
+  f.write(runtime, nativeBuild(215));
+  let options = (await f.service.status()).options;
+  assert.equal(options.radial_blur, undefined);
+  assert.equal(options.lod0, undefined);
+  await assert.rejects(f.service.setOption({ field: 'radial_blur', value: 'off' }));
+  f.write(runtime, nativeBuild(216));
+  options = (await f.service.status()).options;
+  assert.equal(options.radial_blur, 'on');
+  assert.equal(options.lod0, undefined);
+  f.write(runtime, nativeBuild(217));
+  assert.equal((await f.service.setOption({ field: 'lod0', value: 'off' })).options.lod0, 'off');
+  assert.match(fs.readFileSync(file, 'utf8'), /lod0=off/);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /radial_blur|no_fade/);
+});
+
 test('UID edits preserve other fields and refuse unknown, malformed or externally changed files', async t => {
   const f = fixture(t);
   const runtime = path.join(f.miRoot, 'd3d11.dll');
