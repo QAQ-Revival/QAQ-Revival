@@ -4,9 +4,11 @@ import { t } from "../../../shared/i18n/index.mjs";
 import {
   Button,
   Checks,
+  Choices,
   ComponentCard,
   Notice,
   PageHead,
+  Range,
   Row,
   Section,
   Switch,
@@ -16,45 +18,123 @@ import {
   UpdateCheckButton,
 } from "./SettingsControls.jsx";
 
+const text = (key, values) => t("settings.endfieldHdr." + key, values);
+
+// What the runtime log says about the last swapchain. Missing for runtimes or logs without the line.
+function useLastRun(native, mode) {
+  const [hdr, setHdr] = React.useState(null);
+  React.useEffect(() => {
+    if (!native) {
+      setHdr(null);
+      return undefined;
+    }
+    let current = true;
+    window.api.efmiVulkanRuntime().then(
+      (result) => { if (current) setHdr(result?.success ? result.runtime?.hdr || null : null); },
+      () => { if (current) setHdr(null); },
+    );
+    return () => { current = false; };
+  }, [native, mode]);
+  if (!hdr) return null;
+  if (hdr.state === "on") return hdr.peak ? text("lastRunOn", { peak: hdr.peak }) : text("lastRunOnDefault");
+  return text("lastRunOff", { reason: text("lastRunReasons." + hdr.reason) });
+}
+
+function VulkanTuning({ settings, disabled, run }) {
+  const save = (change) => run(() => window.api.endfieldHdrSetVulkan(change), text("tuningSaved"));
+  const nits = text("nits");
+  return (
+    <Section id="endfield-hdr-vulkan" title={text("vulkanTuning")} description={text("vulkanTuningHint")}>
+      <Row title={text("paperWhite")} description={text("paperWhiteHint")}>
+        <Range label={text("paperWhite")} value={settings.paper_white} min={80} max={500}
+          suffix={nits} disabled={disabled} onChange={(value) => save({ paper_white: value })} />
+      </Row>
+      <Row title={text("peak")} description={text("peakHint")}>
+        <Choices label={text("peak")} value={settings.peak === "auto" ? "auto" : "manual"} disabled={disabled}
+          options={[{ value: "auto", label: text("peakAuto") }, { value: "manual", label: text("peakManual") }]}
+          onChange={(value) => value !== (settings.peak === "auto" ? "auto" : "manual") && save({ peak: value === "auto" ? "auto" : 1000 })} />
+        {settings.peak !== "auto" && (
+          <Range label={text("peak")} value={settings.peak} min={400} max={10000}
+            suffix={nits} disabled={disabled} onChange={(value) => save({ peak: value })} />
+        )}
+      </Row>
+      <Row title={text("highlights")} description={text("highlightsHint")}>
+        <Range label={text("highlights")} value={settings.highlights} min={0} max={2} step={0.05}
+          suffix="×" disabled={disabled} onChange={(value) => save({ highlights: value })} />
+      </Row>
+      <Row title={text("curve")} description={text("curveHint")}>
+        <Choices label={text("curve")} value={settings.curve} disabled={disabled}
+          options={[{ value: "gamma22", label: "Gamma 2.2" }, { value: "srgb", label: "sRGB" }]}
+          onChange={(value) => value !== settings.curve && save({ curve: value })} />
+      </Row>
+    </Section>
+  );
+}
+
 function EndfieldHdrSettings() {
   const { data, error, busy, notice, run, updates } = useUpdateSource("hdr");
-  const choose = (mode) => run(() => window.api.endfieldHdrSetMode(mode), t("settings.endfieldHdr.saved"));
+  const choose = (mode) => run(() => window.api.endfieldHdrSetMode(mode), text("saved"));
   const release = forkRelease(data?.forkUpdates, data?.available?.version);
+  const vulkanHdr = data?.vulkanHdr;
+  const dx11 = !data?.backend || data.backend === "dx11";
+  const lastRun = useLastRun(data?.backend === "vulkan-native", data?.mode);
+  // Each unavailable method names what it is missing.
+  const vulkanDescription = !data || vulkanHdr?.ready
+    ? text("vulkanDescription")
+    : data.backend !== "vulkan-native"
+      ? text("vulkanNeedsBackend")
+      : text("vulkanNeedsVersion", { version: vulkanHdr?.required });
+  const output = !!data?.native || !!data?.vulkan;
   return (
     <React.Fragment>
       <PageHead
         title="HDR"
-        description={t("settings.endfieldHdr.summary")}
+        description={text("summary")}
         actions={<UpdateCheckButton />}
       />
       <Section id="endfield-hdr">
         <Row
-          title="Windows Auto HDR"
-          description={t("settings.endfieldHdr.autoDescription")}
+          title={text("vulkanTitle")}
+          description={vulkanDescription}
+          details={data?.vulkan && lastRun && <p className="settings-footnote">{lastRun}</p>}
         >
           <Switch
-            label="Windows Auto HDR"
-            checked={!!data?.auto && !data?.native}
-            disabled={busy || !data?.paths.game}
-            onChange={(enabled) => choose(enabled ? "auto" : "off")}
+            label={text("vulkanTitle")}
+            checked={!!data?.vulkan}
+            disabled={busy || !data || (!data.vulkan && !vulkanHdr?.canUse)}
+            onChange={(enabled) => choose(enabled ? "vulkan" : "off")}
           />
         </Row>
         <Row
-          title={t("settings.endfieldHdr.nativeTitle")}
-          description={t("settings.endfieldHdr.nativeDescription")}
+          title={text("nativeTitle")}
+          description={text(data && !dx11 ? "renodxNeedsDx11" : "nativeDescription")}
         >
           <Switch
-            label={t("settings.endfieldHdr.nativeTitle")}
+            label={text("nativeTitle")}
             checked={!!data?.native}
             disabled={busy || !data || (!data.native && !data.canUseNative)}
             onChange={(enabled) => choose(enabled ? "native" : "off")}
           />
         </Row>
+        <Row
+          title="Windows Auto HDR"
+          description={text(output ? "autoOverridden" : "autoDescription")}
+        >
+          <Switch
+            label="Windows Auto HDR"
+            checked={!!data?.auto && !output}
+            disabled={busy || !data?.paths.game}
+            onChange={(enabled) => choose(enabled ? "auto" : "off")}
+          />
+        </Row>
         {data?.conflict && (
-          <Notice kind="danger">{t("settings.endfieldHdr.conflict")}</Notice>
+          <Notice kind="danger">{text("conflict")}</Notice>
+        )}
+        {vulkanHdr?.settings?.readOnly && (
+          <Notice kind="warning" role="status">{t("backend.endfieldHdr.vulkanProtected")}</Notice>
         )}
         {data?.needsApproval && (
-          <Notice>{t("settings.endfieldHdr.approval")}</Notice>
+          <Notice>{text("approval")}</Notice>
         )}
         {notice && (
           <Notice kind="success" role="status">
@@ -69,33 +149,32 @@ function EndfieldHdrSettings() {
         {updates.working === "hdr" && (
           <span className="settings-busy" role="status">
             <span className="spinner" />
-            {t("settings.endfieldHdr.processing")}
+            {text("processing")}
           </span>
         )}
       </Section>
+      {data?.vulkan && vulkanHdr?.settings && !vulkanHdr.settings.readOnly && (
+        <VulkanTuning settings={vulkanHdr.settings} disabled={busy} run={run} />
+      )}
         <Section
           id="endfield-hdr-components"
-          title={t("settings.endfieldHdr.components")}
+          title={text("components")}
           plain
         >
           <ComponentCard
             name="RenoDX + ReShade"
-            description={t("settings.endfieldHdr.componentDescription")}
+            description={text("componentDescription")}
             actions={
               <Button
                 disabled={busy || !data?.available}
-                onClick={() => run(() => window.api.endfieldHdrInstall(), t("settings.endfieldHdr.saved"))}
+                onClick={() => run(() => window.api.endfieldHdrInstall(), text("saved"))}
               >
-                {t(
-                  data?.installed
-                    ? "settings.endfieldHdr.reinstall"
-                    : "settings.endfieldHdr.install",
-                )}
+                {text(data?.installed ? "reinstall" : "install")}
               </Button>
             }
             rows={
               <VersionRow
-                name={t("settings.endfieldHdr.bundled")}
+                name={text("bundled")}
                 updateId="hdr"
                 loading={!data && !error}
                 channel="fork"
@@ -107,19 +186,14 @@ function EndfieldHdrSettings() {
                 actions={
                   release.released && (
                     <ForkUpdateButton
-                      label={t("settings.endfieldHdr.updateLabel")}
-                      hint={t("settings.endfieldHdr.updateHint")}
+                      label={text("updateLabel")}
+                      hint={text("updateHint")}
                       disabled={busy}
                       onClick={() =>
                         run(
                           () => window.api.endfieldHdrUpdateFork(),
                           (result) =>
-                            t(
-                              result.applied
-                                ? "settings.endfieldHdr.updated"
-                                : "settings.endfieldHdr.downloaded",
-                              { version: result.updated },
-                            ),
+                            text(result.applied ? "updated" : "downloaded", { version: result.updated }),
                         )
                       }
                     />
@@ -130,13 +204,14 @@ function EndfieldHdrSettings() {
           >
             {data && !data.available && (
               <p className="settings-warning-text">
-                {t("settings.endfieldHdr.bundleMissing")}
+                {text("bundleMissing")}
               </p>
             )}
           </ComponentCard>
-          {data?.checks.some((item) => !item.ok) && (
+          {/* Off DX11 the RenoDX row already says what is missing. */}
+          {dx11 && data?.checks.some((item) => !item.ok) && (
             <Checks
-              title={t("settings.endfieldHdr.requirements")}
+              title={text("requirements")}
               items={data.checks.filter((item) => !item.ok)}
             />
           )}
@@ -146,7 +221,7 @@ function EndfieldHdrSettings() {
             disabled={busy || !data?.installed}
             onClick={() => window.api.openPathInExplorer(data.paths.root)}
           >
-            {t("settings.endfieldHdr.openFolder")}
+            {text("openFolder")}
           </Button>
           <Button
             small
@@ -157,7 +232,7 @@ function EndfieldHdrSettings() {
               )
             }
           >
-            {t("settings.endfieldHdr.source")}
+            {text("source")}
           </Button>
         </Section>
     </React.Fragment>

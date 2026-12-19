@@ -1441,7 +1441,11 @@
     "gameRequired": "请先设置有效的 Endfield.exe 路径。",
     "loaderReady": "已找到 EFMI，可通过 QAQR 的 EFMI 启动加载原生 HDR。",
     "loaderRequired": "原生 HDR 需要先安装并配置 EFMI。",
-    "dx11Required": "RenoDX 原生 HDR 需要 DX11；请先到游戏设置 → EFMI → 组件把渲染后端切回 DX11。",
+    "dx11Required": "RenoDX HDR 需要 DX11；请先到游戏设置 → EFMI → 组件把渲染后端切回 DX11。",
+    "vulkanRequired": "Vulkan 原生 HDR 需要原生 Vulkan 运行库 0.1.0.227 或更高；请先到游戏设置 → EFMI → 组件切换或更新。",
+    "vulkanProtected": "EFMI 目录下的 ef-vulkan-hdr.ini 无法识别，为免覆盖未作修改。请检查或删除该文件。",
+    "vulkanWriteFailed": "无法写入 EFMI 目录下的 ef-vulkan-hdr.ini。",
+    "invalidValue": "无效的 HDR 设置值。",
     "dx11Hint": "通过 EFMI 启动时使用 DX11。",
     "busy": "HDR 设置正在应用，请稍后再试。",
     "invalidMode": "无效的 HDR 模式。",
@@ -1454,7 +1458,7 @@
     "rollbackFailed": "切换失败，部分设置未能恢复。请重新打开 HDR 页检查当前状态。",
     "useEfmi": "原生 HDR 已启用，请使用 EFMI 启动；其他启动方式可先关闭原生 HDR。",
     "repairRequired": "原生 HDR 组件或注入设置不完整，请在 HDR 页更新 / 修复组件，并重新开启。",
-    "hdrConflict": "终末地的 Windows Auto HDR 又被开启了，请在 HDR 页重新选择 RenoDX 原生 HDR。",
+    "hdrConflict": "终末地的 Windows Auto HDR 又被开启了，请在 HDR 页重新选择 RenoDX HDR。",
     "skipped": "EFMI 已关闭，这次启动不加载原生 HDR"
   }
 }

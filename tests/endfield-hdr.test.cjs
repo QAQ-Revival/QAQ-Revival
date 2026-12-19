@@ -215,6 +215,74 @@ test('a tampered saved authorization cannot suppress the Launcher prompt', async
   assert.equal(f.config().Importers.EFMI.Importer.extra_libraries_signature, undefined);
 });
 
+function nativeBuild(revision) {
+  const info = Buffer.alloc(24);
+  info.writeUInt32LE(0xfeef04bd);
+  info.writeUInt32LE(0x10000, 4);
+  info.writeUInt32LE(1, 8);
+  info.writeUInt32LE(revision, 12);
+  return Buffer.concat([Buffer.from('native'), Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le'), info]);
+}
+
+test('Vulkan native HDR needs the native runtime 0.1.0.227 and each method switches the others off', async t => {
+  const f = fixture(t), hdrFile = path.join(f.miRoot, 'ef-vulkan-hdr.ini');
+  const dx11 = await f.service.status();
+  assert.deepEqual([dx11.backend, dx11.vulkanHdr.ready, dx11.vulkanHdr.canUse, dx11.canUseNative], ['dx11', false, false, true]);
+  await assert.rejects(f.service.setMode('vulkan'), /0\.1\.0\.227/);
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(226));
+  assert.equal((await f.service.status()).vulkanHdr.ready, false);
+  await assert.rejects(f.service.setMode('vulkan'), /0\.1\.0\.227/);
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(227));
+  const ready = await f.service.status();
+  assert.deepEqual([ready.backend, ready.vulkanHdr.version, ready.vulkanHdr.canUse, ready.canUseNative, ready.mode], ['vulkan-native', '0.1.0.227', true, false, 'auto']);
+  assert.equal(ready.vulkanHdr.settings.enabled, 'off');
+  assert.equal(fs.existsSync(hdrFile), false, 'opening the page writes nothing');
+  f.write(hdrFile, '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\n');
+  const on = await f.service.setMode('vulkan');
+  assert.deepEqual([on.mode, on.vulkan, on.auto, on.conflict], ['vulkan', true, false, false]);
+  assert.equal(fs.readFileSync(hdrFile, 'utf8'), '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\nenabled=on\r\n');
+  assert.equal(autoHdrAllowed(f.values.get(f.gamePath)), false);
+  assert.deepEqual(f.config().Importers.EFMI.Importer, f.original, 'RenoDX injection stays untouched');
+  assert.equal((await f.service.setMode('auto')).mode, 'auto');
+  assert.equal(fs.readFileSync(hdrFile, 'utf8'), '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\nenabled=off\r\n');
+  await f.service.setMode('vulkan');
+  const off = await f.service.setMode('off');
+  assert.deepEqual([off.mode, off.vulkan, off.vulkanHdr.settings.paper_white], ['off', false, 300]);
+  f.values.set(f.gamePath, 'AutoHDREnable=2097;');
+  await f.service.setVulkan({ curve: 'srgb' });
+  assert.equal((await f.service.status()).conflict, false);
+  await f.service.setMode('vulkan'); f.values.set(f.gamePath, 'AutoHDREnable=2097;');
+  assert.equal((await f.service.status()).conflict, true);
+});
+
+test('Vulkan HDR tuning writes only values the runtime accepts and never replaces an unknown file', async t => {
+  const f = fixture(t), hdrFile = path.join(f.miRoot, 'ef-vulkan-hdr.ini');
+  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(230));
+  await f.service.setMode('vulkan');
+  assert.equal(fs.readFileSync(hdrFile, 'utf8'), '[hdr]\r\nenabled=on\r\npaper_white=203\r\npeak=auto\r\nhighlights=1\r\ncurve=gamma22\r\n');
+  const before = fs.readFileSync(hdrFile);
+  for (const change of [{ paper_white: 79 }, { paper_white: 501 }, { peak: 399 }, { peak: 'max' }, { highlights: 2.5 }, { highlights: -1 },
+    { curve: 'pq' }, { enabled: 'off' }, { unknown: 1 }, {}, null, { paper_white: '1e2' }]) {
+    await assert.rejects(f.service.setVulkan(change), JSON.stringify(change));
+  }
+  assert.deepEqual(fs.readFileSync(hdrFile), before);
+  f.setRunning(true);
+  const tuned = await f.service.setVulkan({ paper_white: 250, peak: 1500, highlights: 1.256, curve: 'srgb' });
+  assert.deepEqual(tuned.vulkanHdr.settings, { enabled: 'on', paper_white: 250, peak: 1500, highlights: 1.26, curve: 'srgb' });
+  assert.equal(fs.readFileSync(hdrFile, 'utf8'), '[hdr]\r\nenabled=on\r\npaper_white=250\r\npeak=1500\r\nhighlights=1.26\r\ncurve=srgb\r\n');
+  assert.equal((await f.service.setVulkan({ peak: 'auto' })).vulkanHdr.settings.peak, 'auto');
+  f.setRunning(false);
+  for (const text of ['[hdr]\nenabled=on\nbrightness=2\n', '[hdr]\nenabled=on\npeak=12000\n', 'enabled=on\n', '']) {
+    f.write(hdrFile, text);
+    const state = await f.service.status();
+    assert.deepEqual([state.vulkan, state.vulkanHdr.settings, state.vulkanHdr.canUse], [false, { readOnly: true }, false], JSON.stringify(text));
+    await assert.rejects(f.service.setVulkan({ curve: 'srgb' }), /ef-vulkan-hdr\.ini/);
+    await assert.rejects(f.service.setMode('vulkan'), /ef-vulkan-hdr\.ini/);
+    await f.service.setMode('off');
+    assert.equal(fs.readFileSync(hdrFile, 'utf8'), text);
+  }
+});
+
 // A build the fork released after this manager was built, and the service reading its package through it.
 function withRelease(t) {
   const f = fixture(t), { loadBundleAt } = require('../app/src/main/install/mi-forks.cjs');

@@ -120,6 +120,7 @@ function registerIpc() {
   for (const [channel, action] of Object.entries({
     "endfield:hdr-status": () => hdrService.status(),
     "endfield:hdr-set-mode": mode => hdrService.setMode(mode),
+    "endfield:hdr-set-vulkan": change => hdrService.setVulkan(change),
     "endfield:hdr-install": () => hdrService.install(),
     "endfield:hdr-update-fork": () => hdrService.updateFork(),
     "efmi:vulkan-status": () => efmiVulkanService.status(),

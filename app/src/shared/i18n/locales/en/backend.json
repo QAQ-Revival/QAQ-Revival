@@ -370,7 +370,11 @@
     "gameRequired": "Set a valid Endfield.exe path first.",
     "loaderReady": "EFMI is available. Launch through EFMI in QAQR to load native HDR.",
     "loaderRequired": "Install and configure EFMI before enabling native HDR.",
-    "dx11Required": "RenoDX native HDR requires DX11. Switch the backend back to DX11 under Game settings → EFMI → Components first.",
+    "dx11Required": "RenoDX HDR requires DX11. Switch the backend back to DX11 under Game settings → EFMI → Components first.",
+    "vulkanRequired": "Vulkan native HDR requires native Vulkan runtime 0.1.0.227 or later. Switch or update it under Game settings → EFMI → Components first.",
+    "vulkanProtected": "ef-vulkan-hdr.ini in the EFMI folder is not recognised, so it was left unchanged. Check or delete the file.",
+    "vulkanWriteFailed": "Could not write ef-vulkan-hdr.ini in the EFMI folder.",
+    "invalidValue": "Invalid HDR setting.",
     "dx11Hint": "EFMI launches the game in DX11 mode.",
     "busy": "HDR settings are being applied. Try again shortly.",
     "invalidMode": "Invalid HDR mode.",
@@ -383,7 +387,7 @@
     "rollbackFailed": "Switching failed and some settings could not be restored. Reopen the HDR page to check the current state.",
     "useEfmi": "Native HDR is enabled. Launch through EFMI, or disable native HDR before using another launch mode.",
     "repairRequired": "Native HDR components or injection settings are incomplete. Update / repair the components and enable native HDR again.",
-    "hdrConflict": "Windows Auto HDR was enabled for Endfield again. Select RenoDX native HDR again on the HDR page.",
+    "hdrConflict": "Windows Auto HDR was enabled for Endfield again. Select RenoDX HDR again on the HDR page.",
     "skipped": "EFMI is off, so native HDR does not load this time."
   },
   "persistManager": {

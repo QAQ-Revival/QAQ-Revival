@@ -188,3 +188,14 @@ test('non-native backends do not read anything, and no filesystem error enters t
   assert.equal(unavailable.loaded, null);
   assert.ok(!JSON.stringify(unavailable).includes('synthetic-private-value'));
 });
+
+test('the last HDR swapchain line of the latest load is reported with known reasons only', () => {
+  const on = 'HDR output on layer=interposer displayPeak=1015.5 windowsHdr=on game format=44 colorSpace=0\r\n';
+  assert.equal(parse(session).hdr, undefined);
+  assert.deepEqual(parse(session + on).hdr, { state: 'on', peak: 1016, windowsHdr: true });
+  assert.deepEqual(parse(session + on.replace('1015.5', '0 (default 1000)')).hdr, { state: 'on', peak: null, windowsHdr: true });
+  assert.deepEqual(parse(session + on + 'HDR output off layer=device: display offers no A2B10G10R10/HDR10_ST2084\n').hdr, { state: 'off', reason: 'display' });
+  assert.deepEqual(parse(session + 'HDR output off layer=device: C:\\private\\path\n').hdr, { state: 'off', reason: 'other' });
+  assert.deepEqual(parse(session + on + 'HDR output failed layer=device (vkCreateImage). SDR for the rest of this session\n').hdr, { state: 'off', reason: 'failed' });
+  assert.equal(parse(session + on + header).hdr, undefined, 'a new launch starts without an HDR result');
+});

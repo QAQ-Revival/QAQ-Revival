@@ -1,7 +1,7 @@
 'use strict';
 
 // Only validated counts, version identifiers and known status values cross into the UI.
-const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=']
+const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=', 'HDR output ']
   .map(text => Buffer.from(text));
 const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
 const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
@@ -13,6 +13,15 @@ const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|exte
 const TARGET_BITS = 5, TARGET_MASK = (1 << TARGET_BITS) - 1;
 const SHORTCUT = /^HUD shortcut (hold|conflict) key=(f[6-9])$/;
 const OPACITY = /^HUD opacity (idle|hidden|unavailable|restored|pending)$/;
+// The last swapchain of the session decides. Reasons map to known codes only.
+const HDR_ON = /^HDR output on layer=[^\s:]+ displayPeak=(\d{1,5}(?:\.\d+)?)(?: \(default 1000\))? windowsHdr=(on|off)(?: |$)/;
+const HDR_OFF = /^HDR output off layer=[^\s:]+: (.+)$/;
+const HDR_FAILED = /^HDR output failed layer=/;
+const HDR_REASONS = new Map([
+  ['disabled in ef-vulkan-hdr.ini', 'disabled'],
+  ['display offers no A2B10G10R10/HDR10_ST2084', 'display'],
+  ['an earlier HDR swapchain failed in this session', 'failed']
+]);
 
 function supportsNames(version) {
   if (!VERSION.test(version)) return false;
@@ -27,7 +36,7 @@ function identity(version, commit) {
 }
 
 function blank() {
-  return { loaded: null, scripts: null, request: null, legacy: null, sample: null, next: {} };
+  return { loaded: null, scripts: null, request: null, legacy: null, sample: null, hdr: null, next: {} };
 }
 
 function consume(state, line) {
@@ -38,7 +47,16 @@ function consume(state, line) {
   }
   if (!state.loaded) return;
   let match;
-  if ((match = SHORTCUT.exec(line))) {
+  if (line.startsWith('HDR output ')) {
+    if ((match = HDR_ON.exec(line))) {
+      const peak = Math.round(Number(match[1]));
+      state.hdr = { state: 'on', peak: peak > 0 ? peak : null, windowsHdr: match[2] === 'on' };
+    } else if ((match = HDR_OFF.exec(line))) {
+      state.hdr = { state: 'off', reason: HDR_REASONS.get(match[1]) || 'other' };
+    } else if (HDR_FAILED.test(line)) {
+      state.hdr = { state: 'off', reason: 'failed' };
+    }
+  } else if ((match = SHORTCUT.exec(line))) {
     state.next.hud = { state: match[1], key: match[2] };
   } else if ((match = OPACITY.exec(line))) {
     if (state.hud && state.hud.state !== 'conflict') state.hud = { ...state.hud, state: match[1] };
@@ -112,6 +130,7 @@ function snapshot(local, manifest, cursor, partial = false) {
   }
   const result = { installed, loaded, comparison, partial, scripts: null, uid: null };
   if (!loaded || partial) return result;
+  if (state.hdr) result.hdr = state.hdr;
   // Do not mix a half-written reload with the preceding script summary.
   if (Object.keys(state.next).length) return { ...result, partial: true };
   result.scripts = state.scripts;

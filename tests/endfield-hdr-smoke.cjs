@@ -20,8 +20,11 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   await waitFor(`!!document.querySelector('[data-section="endfield-hdr"]')`, 'Endfield HDR navigation');
   await evaluate(`document.querySelector('[data-section="endfield-hdr"]').click()`);
   const auto = `document.querySelector('[aria-label="Windows Auto HDR"]')`;
-  const native = `document.querySelector('[aria-label="RenoDX 原生 HDR"]')`;
+  const native = `document.querySelector('[aria-label="RenoDX HDR（DX11）"]')`;
+  const vulkan = `document.querySelector('[aria-label="Vulkan 原生 HDR"]')`;
   await waitFor(`!!${auto} && !${auto}.disabled && !${native}.disabled`, 'HDR controls ready');
+  assert.equal(await evaluate(`${vulkan}.disabled`), true, 'Vulkan native HDR needs the native runtime');
+  assert.equal(await evaluate(`!!document.querySelector('#settings-endfield-hdr-vulkan')`), false);
   assert.equal(await evaluate(`${auto}.checked`), true);
   assert.equal(hdrPreferences.has(gamePath), false, 'opening the page does not write the registry');
   await captureUI('endfield-hdr-auto.png');
