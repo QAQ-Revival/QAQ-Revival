@@ -610,17 +610,66 @@ input.toggle-switch-refined {
   border-bottom: 0;
 }
 
-.efmi-runtime-status summary {
+/* Native Vulkan: where the profile shows up (rows) against what it shows (columns) */
+.efmi-uid-table {
+  display: grid;
+  grid-template-columns: minmax(72px, max-content) repeat(var(--columns), max-content);
+  align-items: center;
+  gap: 10px 28px;
+  padding: 12px 0;
+  overflow-x: auto;
+}
+
+.efmi-uid-head {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.efmi-uid-place {
   color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.efmi-uid-none {
+  padding-left: 10px;
+  color: var(--fg-3);
+}
+
+.efmi-uid-table + .system-notice {
+  margin-top: 0;
+}
+
+.efmi-runtime-status summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--fg);
+  font-size: var(--text-sm);
   cursor: pointer;
-  width: fit-content;
+}
+
+.efmi-runtime-status summary svg {
+  color: var(--fg-3);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.efmi-runtime-status[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.efmi-runtime-status[open] {
+  padding-bottom: 12px;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
 }
 
 .efmi-runtime-status dl {
   display: grid;
   grid-template-columns: fit-content(42%) minmax(0, 1fr);
   gap: 4px 12px;
-  margin: 8px 0;
+  margin: 4px 0 8px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
@@ -638,61 +687,8 @@ input.toggle-switch-refined {
   margin: 5px 0;
 }
 
-.efmi-native-options {
-  display: grid;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.efmi-native-options .effects {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
-  gap: 10px 16px;
-}
-
-.efmi-native-options label,
-.efmi-native-options .hud-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--fg);
-}
-
-.efmi-native-options .segmented {
-  flex-wrap: wrap;
-}
-
-.efmi-uid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.efmi-uid-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 10px 16px;
-  margin-bottom: 2px;
-}
-
-.efmi-uid-options > div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  color: var(--fg);
-  font-weight: 500;
-}
-
-.efmi-uid-options .segmented {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.efmi-uid-options .segmented > button {
-  flex: 1 0 auto;
+.efmi-runtime-status .settings-warning-text {
+  color: var(--warning);
 }
 
 /* Range */

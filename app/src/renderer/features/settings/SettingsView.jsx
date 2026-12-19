@@ -19,7 +19,8 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   const gameId = activeGame?.id;
   const isGame = scope === "game";
   const categories = getCategories();
-  const modules = gameId ? getGameModules(gameId) : [];
+  const updates = useGameUpdates();
+  const modules = gameId ? getGameModules(gameId, { backend: updates.activeBackend }) : [];
   const pages = modules.flatMap((module) => module.pages);
   const [categoryId, setCategoryId] = React.useState(() =>
     remembered(CATEGORY_KEY, "general"),
@@ -33,7 +34,6 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   // Each group loads the first time it is shown and then stays, so switching groups keeps its state.
   const opened = React.useRef({});
   opened.current[isGame ? "game" : "general"] = true;
-  const updates = useGameUpdates();
   const category =
     categories.find((item) => item.id === categoryId) || categories[0];
   const page =

@@ -17,8 +17,8 @@ function loaderName(gameId) {
 }
 
 // A game's settings as peer modules: the game itself, its Mod loader and, for Endfield, EFF.
-// Page ids are stable; other views and tests open pages by them.
-function getGameModules(gameId) {
+// Page ids are stable; other views and tests open pages by them. `backend` is the rendering backend in use.
+function getGameModules(gameId, { backend } = {}) {
   const when = (condition, ...pages) => (condition ? pages : []);
   const page = ([id, icon, label]) => ({ id, icon, label });
   return [
@@ -41,8 +41,9 @@ function getGameModules(gameId) {
         ...when(
           usesXxmi(gameId),
           ["loader-components", "box", t("settings.game.components")],
-          ["loader-hotkeys", "keyboard", t("settings.game.hotkeys")],
         ),
+        ...when(gameId === "endfield" && backend === "vulkan-native", ["efmi-native", "sparkles", t("settings.game.nativeVulkan")]),
+        ...when(usesXxmi(gameId), ["loader-hotkeys", "keyboard", t("settings.game.hotkeys")]),
         ...when(
           gameId === "genshin-impact",
           ["genshin-anticrash", "shield", t("settings.game.antiError")],

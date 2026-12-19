@@ -1,43 +1,49 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { Choices, Switch } from "./SettingsControls.jsx";
+import { Choices, Notice, Row, Section, Switch } from "./SettingsControls.jsx";
 
 const text = key => t("settings.efmiVulkan.options." + key);
-const fields = ["menu", "glow", "rain", "translucency", "proportions", "no_fade", "radial_blur", "lod0"];
+// A runtime only lists the switches it reads, so a group can come out shorter or empty.
+const groups = {
+  mod: ["menu", "proportions", "lod0", "no_fade"],
+  material: ["glow", "rain", "translucency"],
+  screen: ["radial_blur", "hud_key"],
+};
+const keys = ["off", "f6", "f7", "f8", "f9"];
 
 export function NativeOptions({ settings, disabled, run }) {
   if (settings.readOnly) {
-    return <p className="settings-warning-text" role="status">{t("backend.efmiVulkan.optionsProtected")}</p>;
+    return (
+      <Section id="efmi-native-options" plain>
+        <Notice kind="warning" role="status">{t("backend.efmiVulkan.optionsProtected")}</Notice>
+      </Section>
+    );
   }
   function save(field, value) {
     if (value !== settings[field]) {
       run(() => window.api.efmiVulkanSetOption({ field, value }), text("saved"));
     }
   }
-  const keys = ["off", "f6", "f7", "f8", "f9"].map(value => ({
-    value, label: value === "off" ? text("off") : value.toUpperCase(),
-  }));
-  return (
-    <section className="efmi-native-options" aria-label={text("title")}>
-      <div className="effects">
-        {fields.filter(field => settings[field] !== undefined).map(field => (
-          <label key={field}>
-            {text(field)}
-            <Switch data-native-option={field} label={text(field)} checked={settings[field] === "on"}
-              disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
-          </label>
-        ))}
-      </div>
-      {settings.proportions !== undefined && <p>{text("proportionHint")}</p>}
-      {settings.no_fade !== undefined && <p>{text("noFadeHint")}</p>}
-      {settings.radial_blur !== undefined && <p>{text("radialBlurHint")}</p>}
-      {settings.lod0 !== undefined && <p>{text("lod0Hint")}</p>}
-      <div className="hud-key" data-native-option="hud_key">
-        <span>{text("hudKey")}</span>
-        <Choices label={text("hudKey")} value={settings.hud_key} options={keys}
-          disabled={disabled} onChange={value => save("hud_key", value)} />
-      </div>
-      <p>{text("hint")}</p>
-    </section>
+  const control = field => field === "hud_key" ? (
+    <span data-native-option={field}>
+      <Choices label={text(field)} value={settings[field]} disabled={disabled}
+        options={keys.map(value => ({ value, label: value === "off" ? text("off") : value.toUpperCase() }))}
+        onChange={value => save(field, value)} />
+    </span>
+  ) : (
+    <Switch data-native-option={field} label={text(field)} checked={settings[field] === "on"}
+      disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
   );
+  return Object.entries(groups).map(([group, fields]) => {
+    const shown = fields.filter(field => settings[field] !== undefined);
+    return shown.length > 0 && (
+      <Section key={group} id={`efmi-native-${group}`} title={text("groups." + group)}>
+        {shown.map(field => (
+          <Row key={field} title={text(field)} description={text("hints." + field)}>
+            {control(field)}
+          </Row>
+        ))}
+      </Section>
+    );
+  });
 }

@@ -3,9 +3,6 @@ import React from "react";
 import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
-import { NativeUidSettings } from "./NativeUidSettings.jsx";
-import { NativeOptions } from "./NativeOptions.jsx";
-import { NativeRuntimeStatus } from "./NativeRuntimeStatus.jsx";
 import {
   BackendSwitch,
   Button,
@@ -302,15 +299,6 @@ function EfmiRuntimeCard({ dx11, locked }) {
           </React.Fragment>
         )}
       >
-        {native && !preview && data?.options && (
-          <NativeOptions settings={data.options} disabled={busy || locked} run={run} />
-        )}
-        {native && !preview && data?.uid && (
-          <NativeUidSettings settings={data.uid} names={data.names} disabled={busy || locked} run={run} />
-        )}
-        {native && !preview && data?.backend === "vulkan-native" && (
-          <NativeRuntimeStatus key={data.nativeVersion} disabled={busy || locked} />
-        )}
         {native && data && !nativeBuild && <p className="settings-warning-text">{t("backend.efmiVulkan.nativeMissing")}</p>}
         {!native && data && !fork && (
           <p className="settings-warning-text">

@@ -1,6 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { Button } from "./SettingsControls.jsx";
+import { Icon } from "../../components/Icon.jsx";
+import { Button, Section } from "./SettingsControls.jsx";
 
 const field = (key, values) => t("settings.efmiVulkan.runtime." + key, values);
 
@@ -62,7 +63,6 @@ function Snapshot({ data }) {
       {!partial && !loaded && <p>{field("noRecord")}</p>}
       {uid?.review && <p className="settings-warning-text">{field("legacyWarning")}</p>}
       {uid && !history && <p>{field("noHistory")}</p>}
-      {loaded && <p>{field("snapshot")}</p>}
     </div>
   );
 }
@@ -89,12 +89,15 @@ function RuntimeCheck({ disabled }) {
   );
 }
 
+// Reading the log can take a while, so it waits until asked.
 export function NativeRuntimeStatus({ disabled }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <details className="efmi-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>{field("title")}</summary>
-      {open && <RuntimeCheck disabled={disabled} />}
-    </details>
+    <Section id="efmi-native-runtime" title={field("title")}>
+      <details className="efmi-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
+        <summary>{field("show")}<Icon name="chevron-down" size={14} /></summary>
+        {open && <RuntimeCheck disabled={disabled} />}
+      </details>
+    </Section>
   );
 }

@@ -139,6 +139,7 @@
     "loaderModule": "Mod loader",
     "overview": "Overview",
     "components": "Components",
+    "nativeVulkan": "Native features",
     "componentsTitle": "{{name}} components",
     "hotkeys": "Keys",
     "loaderSummary": "Where the Mod loader is and the Mods folder it reads"
@@ -239,31 +240,48 @@
     "nativeHint": "Use the game's Vulkan device directly on NVIDIA GPUs",
     "nativeTag": "Vulkan preview",
     "nativeRow": "Native NVIDIA build",
-    "nativeDescription": "Uses Vulkan directly for meshes, skeletons, ShapeKeys and textures. Switch back to Vulkan over DX12 if a Mod renders incorrectly.",
+    "nativeDescription": "Processes Mods directly with Vulkan. Switch back to Vulkan over DX12 if a Mod renders incorrectly.",
     "olderNative": "Older native runtime",
     "nativeUpdated": "Updated the native Vulkan runtime. Restart the game to apply.",
     "nativeDownloaded": "Downloaded the native Vulkan runtime. The active backend is unchanged.",
+    "page": {
+      "title": "Native features",
+      "summary": "Changes apply when you press F10 in game",
+      "unsupported": "This native runtime has no adjustable settings. Update it first."
+    },
     "options": {
       "title": "Native features",
+      "groups": {
+        "mod": "Mods",
+        "material": "Materials",
+        "screen": "Screen"
+      },
       "menu": "Outfit menu",
+      "proportions": "Character proportions",
+      "lod0": "LOD0 lock",
+      "no_fade": "Keep Mods visible up close",
       "glow": "Material glow",
       "rain": "Rain maps",
       "translucency": "Translucency",
-      "proportions": "Character proportions",
-      "proportionHint": "Turn off to use the author's default height and head proportions in supported Mods. Your saved values are kept.",
-      "no_fade": "Keep Mods visible up close",
-      "noFadeHint": "Stops Mod parts from dissolving into dots when the camera is close or a character fades. Turn off to keep the game's fade.",
       "radial_blur": "Skill radial blur",
-      "radialBlurHint": "Turn off to remove the radial blur that skills and dashes add to the screen. Other post-processing is unchanged.",
-      "lod0": "LOD0 lock",
-      "lod0Hint": "Mods that support it keep their full-detail model at a distance. Turn off to use the game's lower-detail models.",
-      "hudKey": "Hold to hide game UI",
+      "hud_key": "Hold to hide game UI",
+      "hints": {
+        "menu": "Turning it off also disables its shortcuts and palette",
+        "proportions": "Turn off to use the author's default height and head proportions. Saved values are kept",
+        "lod0": "Keeps characters at full detail at any distance, with full skeleton, cloth and faces",
+        "no_fade": "Stops Mod parts dissolving into dots when the camera is close or a character fades",
+        "glow": "Emissive effects in Mod materials",
+        "rain": "Mods use their own rain maps in wet weather",
+        "translucency": "Turn off to draw translucent parts as opaque. Cutouts are unaffected",
+        "radial_blur": "The blur around the screen edges during skills and dashes",
+        "hud_key": "Release the key or press Esc to restore the UI"
+      },
       "off": "Off",
-      "hint": "Press F10 to apply. Release the key or press Esc to restore the UI. Check runtime status for key conflicts or an unavailable UI group.",
-      "saved": "Saved native options. Press F10 in game to apply."
+      "saved": "Saved. Press F10 in game to apply."
     },
     "runtime": {
       "title": "Runtime status",
+      "show": "Show the last load record",
       "installed": "Installed",
       "loaded": "Last loaded",
       "entries": "Mod entries",
@@ -296,25 +314,37 @@
       "buildMismatch": "The versions match, but the commits differ. Restart the game if it is running to load the installed build.",
       "versionOnly": "The versions match. A commit is missing, so the builds cannot be compared.",
       "legacyWarning": "Unrecognised legacy UID rules may still affect visibility.",
-      "noHistory": "No history was recorded. Older builds sample only the current controls and can miss briefly opened screens.",
-      "snapshot": "These are the latest runtime records. Check the relevant game screen before taking a screenshot."
+      "noHistory": "No history was recorded. Older builds sample only the current controls and can miss briefly opened screens."
     },
     "uid": {
-      "title": "Profile visibility",
+      "title": "UID and nickname",
       "watermark": "Watermark UID",
       "menu": "Esc menu UID",
       "card": "Profile card UID",
       "menuName": "Esc menu nickname",
       "cardName": "Profile card nickname",
-      "namesSaved": "Nickname settings saved",
-      "inheritNames": "Inherit both nicknames",
+      "places": {
+        "watermark": "Watermark",
+        "menu": "Esc menu",
+        "card": "Profile card"
+      },
+      "columns": {
+        "uid": "UID",
+        "name": "Nickname"
+      },
       "inherit": "Inherit",
-      "inheritAll": "Inherit all UIDs",
       "hide": "Hide",
       "show": "Show",
-      "hint": "Inherit keeps existing rules. Show can override only recognised rules. Ping stays unchanged.",
-      "privacy": "Requires EFMI and the native Vulkan runtime. Press F10 in game to reload. Check each screen for personal information before taking screenshots or streaming.",
-      "saved": "UID settings saved"
+      "hints": {
+        "inherit": "Keeps existing rules",
+        "hide": "Hidden by the native runtime",
+        "show": "Can override only recognised rules"
+      },
+      "inheritAll": "Inherit all",
+      "inherited": "Everything inherits existing rules again",
+      "privacy": "Before taking screenshots or streaming, open each screen in game to check it is hidden",
+      "saved": "UID settings saved",
+      "namesSaved": "Nickname settings saved"
     },
     "official": "Original",
     "fork": "QAQR fixed",

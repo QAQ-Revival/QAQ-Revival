@@ -300,6 +300,7 @@
     "loaderModule": "Mod 加载器",
     "overview": "概览",
     "components": "组件",
+    "nativeVulkan": "原生功能",
     "componentsTitle": "{{name}} 组件",
     "hotkeys": "按键",
     "loaderSummary": "Mod 加载器的位置和它读取的 Mods 文件夹"
@@ -594,31 +595,48 @@
     "nativeHint": "在 NVIDIA 显卡上直接使用游戏的 Vulkan 设备",
     "nativeTag": "Vulkan 实验版",
     "nativeRow": "NVIDIA 原生版",
-    "nativeDescription": "直接用 Vulkan 处理模型、骨架、形态键和贴图。Mod 显示异常时可切回 Vulkan over DX12",
+    "nativeDescription": "直接用 Vulkan 处理 Mod，显示异常时可切回 Vulkan over DX12",
     "olderNative": "旧版原生运行库",
     "nativeUpdated": "已更新 Vulkan 原生版，重启游戏生效",
     "nativeDownloaded": "已下载 Vulkan 原生版，当前后端保持不变",
+    "page": {
+      "title": "原生功能",
+      "summary": "改动在游戏中按 F10 生效",
+      "unsupported": "当前原生运行库不提供这些设置，请先更新"
+    },
     "options": {
       "title": "原生功能",
+      "groups": {
+        "mod": "Mod",
+        "material": "材质",
+        "screen": "画面"
+      },
       "menu": "换装菜单",
+      "proportions": "角色比例",
+      "lod0": "LOD0 锁定",
+      "no_fade": "近距离不虚化",
       "glow": "材质发光",
       "rain": "雨水贴图",
       "translucency": "半透明合成",
-      "proportions": "角色比例",
-      "proportionHint": "关闭后，支持的 Mod 使用作者默认身高和头部比例，保留你保存的数值。",
-      "no_fade": "近距离不虚化",
-      "noFadeHint": "镜头贴近或角色淡出时，Mod 部件不再变成网点。关闭后沿用游戏原本的虚化。",
       "radial_blur": "技能径向模糊",
-      "radialBlurHint": "关闭后，技能和冲刺时不再出现画面四周的径向模糊，其他后处理不变。",
-      "lod0": "LOD0 锁定",
-      "lod0Hint": "支持的 Mod 在远处也保持高精度模型。关闭后使用游戏的低精度模型。",
-      "hudKey": "按住隐藏游戏界面",
+      "hud_key": "按住隐藏游戏界面",
+      "hints": {
+        "menu": "关闭后菜单的快捷键和调色板一并停用",
+        "proportions": "关闭后使用作者默认的身高和头部比例，已保存的数值保留",
+        "lod0": "远处的角色也保持最高精度，骨骼、布料和表情完整",
+        "no_fade": "镜头贴近或角色淡出时，Mod 部件不变成网点",
+        "glow": "Mod 材质的自发光效果",
+        "rain": "雨天时 Mod 使用自带的雨水贴图",
+        "translucency": "关闭后半透明部件按不透明绘制，镂空不受影响",
+        "radial_blur": "技能和冲刺时画面四周的模糊",
+        "hud_key": "松开按键或按 Esc 恢复界面"
+      },
       "off": "关闭",
-      "hint": "按 F10 应用。松开快捷键或按 Esc 恢复界面。按键冲突或无法识别界面时，请查看运行状态。",
-      "saved": "原生功能已保存，游戏中按 F10 应用。"
+      "saved": "已保存，游戏中按 F10 应用"
     },
     "runtime": {
       "title": "运行状态",
+      "show": "查看上次加载记录",
       "installed": "已安装",
       "loaded": "上次加载",
       "entries": "Mod 入口",
@@ -651,25 +669,37 @@
       "buildMismatch": "版本号相同，但提交不同。游戏运行中请重启游戏以加载已安装的构建。",
       "versionOnly": "版本号相同，提交信息不足，无法确认构建是否一致。",
       "legacyWarning": "检测到未识别的旧 UID 规则，可能仍会影响显示。",
-      "noHistory": "尚无历史确认记录。旧版仅记录取样时的接管状态，可能漏掉短暂打开的页面。",
-      "snapshot": "以上为最近的运行记录。截图前请在相应页面确认显示效果。"
+      "noHistory": "尚无历史确认记录。旧版仅记录取样时的接管状态，可能漏掉短暂打开的页面。"
     },
     "uid": {
-      "title": "身份信息显示设置",
+      "title": "UID 与昵称",
       "watermark": "常驻 UID",
       "menu": "ESC 菜单 UID",
       "card": "个人名片 UID",
       "menuName": "ESC 菜单昵称",
       "cardName": "个人名片昵称",
-      "namesSaved": "已保存昵称设置",
-      "inheritNames": "昵称全部沿用",
+      "places": {
+        "watermark": "常驻",
+        "menu": "ESC 菜单",
+        "card": "个人名片"
+      },
+      "columns": {
+        "uid": "UID",
+        "name": "昵称"
+      },
       "inherit": "沿用",
-      "inheritAll": "UID 全部沿用",
       "hide": "隐藏",
       "show": "显示",
-      "hint": "“沿用”保留现有规则。“显示”只能接管可识别的旧规则。网络延迟不受影响。",
-      "privacy": "启用 EFMI 并加载原生 Vulkan 运行库后生效。游戏中按 F10 重载，截图或直播前请在相应页面确认要隐藏的信息已消失。",
-      "saved": "已保存 UID 设置"
+      "hints": {
+        "inherit": "保留现有规则",
+        "hide": "由原生运行库隐藏",
+        "show": "只能接管可识别的旧规则"
+      },
+      "inheritAll": "全部沿用",
+      "inherited": "已全部恢复沿用",
+      "privacy": "截图或直播前，请在游戏里打开对应页面确认已隐藏",
+      "saved": "已保存 UID 设置",
+      "namesSaved": "已保存昵称设置"
     },
     "official": "原版",
     "fork": "QAQR 修复版",

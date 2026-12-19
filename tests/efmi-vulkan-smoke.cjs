@@ -84,18 +84,22 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await waitFor(`${apply} && !${apply}.disabled && ${card}.textContent.includes('EF-Vulkan-Libs')`, 'native Vulkan preview');
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(forkDll), 'preview keeps the bridge');
   assert.equal(await evaluate(`!!${card}.querySelector('[data-channel="fork"],[data-channel="official"]')`), false);
-  assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'preview has no active UID controls');
-  assert.equal(await evaluate(`!!${card}.querySelector('.efmi-runtime-status')`), false);
+  const nativePage = `document.querySelector('.settings-page[data-page="efmi-native"]')`;
+  assert.equal(await evaluate(`!!document.querySelector('[data-section="efmi-native"]')`), false, 'a preview lists no native features page');
+  assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field], [data-native-option], .efmi-runtime-status')`), false, 'the card lists versions only');
   await evaluate(`${apply}.click()`);
   await waitFor(`${inUse('vulkan-native')} && ${card}.querySelector('[data-channel="native"].is-active')`, 'native Vulkan active');
   await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'Vulkan 启动'`, 'native launch label');
+  assert.equal(await evaluate(`!!${card}.querySelector('.notice-success')`), true, 'the switch reports its result on the card');
   const nativeDll = path.join(path.dirname(process.execPath), 'local-components/ef-vulkan-libs/d3d11.dll');
   assert.deepEqual(fs.readFileSync(path.join(efmi, 'd3d11.dll')), fs.readFileSync(nativeDll));
   assert.equal(argument(), '');
   await evaluate(moveTo);
   await captureUI('efmi-backend-native.png');
 
-  const details = `${card}.querySelector('.efmi-runtime-status')`;
+  // Native features, UID visibility and the runtime record have a page of their own while native Vulkan is in use.
+  await page('efmi-native');
+  const details = `${nativePage}.querySelector('.efmi-runtime-status')`;
   const logFile = path.join(efmi, 'ef-vulkan.log');
   write(logFile, 'EF-Vulkan-Libs ready 0.1.0.90 2cbd8fc161c2\nUID controls requested=7 hidden=7\n' +
     'UID scripts verified=1 unrecognised=0\nscripts=7553 nativeEntries=26 fallbackPacks=0\nUID controls active confirmed=1\n');
@@ -117,8 +121,8 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   if ((await call('efmi:vulkan-status')).options) {
     const file = path.join(efmi, 'ef-vulkan-options.ini');
     assert.equal(fs.existsSync(file), false);
-    const glow = `${card}.querySelector('[data-native-option="glow"]')`;
-    const key = value => `${card}.querySelector('[data-native-option="hud_key"] [data-value="${value}"]')`;
+    const glow = `${nativePage}.querySelector('[data-native-option="glow"]')`;
+    const key = value => `${nativePage}.querySelector('[data-native-option="hud_key"] [data-value="${value}"]')`;
     await waitFor(`${glow}?.checked && !${glow}.disabled`, 'native features loaded');
     await evaluate(`${glow}.click()`);
     await waitFor(`!${glow}.checked && !${key('f7')}.disabled`, 'native glow disabled');
@@ -126,57 +130,59 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
     await waitFor(`${key('f7')}.getAttribute('aria-pressed') === 'true' && !${glow}.disabled`, 'native HUD key selected');
     assert.match(fs.readFileSync(file,'utf8'), /hud_key=f7\r?\nglow=off/);
     if ((await call('efmi:vulkan-status')).options.proportions) {
-      const control = `${card}.querySelector('[data-native-option="proportions"]')`;
+      const control = `${nativePage}.querySelector('[data-native-option="proportions"]')`;
       await waitFor(`${control}?.checked && !${control}.disabled`, 'character proportions default on');
       await evaluate(`${control}.click()`);
       await waitFor(`!${control}.checked && !${control}.disabled`, 'use default proportions');
       assert.match(fs.readFileSync(file,'utf8'), /proportions=off/);
       passed('Author proportions can be selected independently of native glow and the HUD key');
     }
-    await evaluate(`${glow}.scrollIntoView({block:'center'})`);
+    await evaluate(`${nativePage}.scrollIntoView({block:'start'})`);
     await captureUI('efmi-native-options.png');
     passed('Native material and HUD controls persist independently without creating UID overrides');
   }
   assert.equal(fs.existsSync(uidFile), false, 'opening the native card leaves UID overrides unset');
   if ((await call('efmi:vulkan-status')).uid) {
-    const option = value => `${card}.querySelector('[data-uid-field="menu"] [data-value="${value}"]')`;
-    const reset = `${card}.querySelector('[data-action="uid-inherit-all"]')`;
-    const inherited = `${card}.querySelectorAll('[data-uid-field] [data-value="inherit"][aria-pressed="true"]').length === 3 && !${reset}`;
+    const option = value => `${nativePage}.querySelector('[data-uid-field="menu"] [data-value="${value}"]')`;
+    const reset = `${nativePage}.querySelector('[data-action="uid-inherit-all"]')`;
+    const inherited = `${nativePage}.querySelectorAll('[data-uid-field] [data-value="inherit"][aria-pressed="true"]').length === 3 && !${reset}`;
     await waitFor(`${inherited} && !${option('hide')}.disabled`, 'three independent UID defaults');
     await evaluate(`${option('hide')}.click()`);
     await waitFor(`${option('hide')}?.getAttribute('aria-pressed') === 'true' && ${reset} && !${reset}.disabled`, 'menu UID saved');
     assert.equal(fs.readFileSync(uidFile, 'utf8').replace(/\r/g, ''), '[uid]\nwatermark=inherit\nmenu=hide\ncard=inherit\n');
     await captureUI('efmi-native-uid.png');
     await evaluate(`${reset}.click()`);
-    await waitFor(`${inherited} && !${backend('dx11')}.disabled`, 'all UID fields returned to the old rules');
+    await waitFor(`${inherited} && !${option('hide')}.disabled`, 'all UID fields returned to the old rules');
     assert.equal(fs.readFileSync(uidFile, 'utf8').replace(/\r/g, ''), '[uid]\nwatermark=inherit\nmenu=inherit\ncard=inherit\n');
     passed('Native Vulkan saves the menu UID independently and restores all three fields together');
     if ((await call('efmi:vulkan-status')).names) {
       const namesFile = path.join(efmi, 'ef-vulkan-names.ini');
       assert.equal(fs.existsSync(namesFile), false);
-      const control = `${card}.querySelector('[data-name-field="card"] [data-value="hide"]')`;
-      const clearNames = `${card}.querySelector('[data-action="names-inherit-all"]')`;
+      const control = `${nativePage}.querySelector('[data-name-field="card"] [data-value="hide"]')`;
       await waitFor(`${control} && !${control}.disabled`, 'nickname controls supported');
       await evaluate(`${control}.click()`);
-      await waitFor(`${control}?.getAttribute('aria-pressed') === 'true' && ${clearNames} && !${clearNames}.disabled`, 'nickname saved');
+      await waitFor(`${control}?.getAttribute('aria-pressed') === 'true' && ${reset} && !${reset}.disabled`, 'nickname saved');
       assert.equal(fs.readFileSync(namesFile, 'utf8').replace(/\r/g, ''), '[names]\nmenu=inherit\ncard=hide\n');
-      await evaluate(`${clearNames}.click()`);
-      await waitFor(`!${clearNames} && ${inherited} && !${backend('dx11')}.disabled`, 'nickname controls restored');
+      await evaluate(`${reset}.click()`);
+      await waitFor(`${inherited} && !${control}.disabled`, 'nickname controls restored');
       assert.equal(fs.readFileSync(namesFile, 'utf8').replace(/\r/g, ''), '[names]\nmenu=inherit\ncard=inherit\n');
       passed('Profile nickname visibility can change without overriding the three UID settings');
     }
   } else {
-    assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false, 'older runtime has no UID controls');
+    assert.equal(await evaluate(`!!${nativePage}.querySelector('[data-uid-field]')`), false, 'older runtime has no UID controls');
   }
+  await page('loader-components');
+  assert.equal(await evaluate(`!!${card}.querySelector('.notice-success')`), false, 'an action result does not outlive leaving the page');
 
   await evaluate(`${backend('dx11')}.click()`);
   await waitFor(`${apply} && !${apply}.disabled && !!${card}.querySelector('[data-channel="official"] [data-action="update"]')`, 'inactive DX11 has its own available actions');
-  assert.equal(await evaluate(`!!${card}.querySelector('[data-uid-field]')`), false);
+  assert.equal(await evaluate(`!!document.querySelector('[data-section="efmi-native"]')`), true, 'the page stays until DX11 is applied');
   assert.equal(argument(), '');
   assert.equal(await evaluate(`!!${card}.querySelector('.is-active, [data-action="use"]')`), false);
   await evaluate(`${apply}.click()`);
   await waitFor(`${inUse('dx11')} && !!${card}.querySelector('[data-channel="official"]')`, 'Vulkan turns off');
   await waitFor(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'DX11 启动'`, 'topbar launch label returns to DX11 启动');
+  assert.equal(await evaluate(`!!document.querySelector('[data-section="efmi-native"]')`), false, 'DX11 lists no native features page');
   assert.equal(argument(), '-force-d3d11');
   for (const name of ['dxcompiler.dll', 'dxil.dll', 'SPIRV-Tools-shared.dll']) assert.equal(fs.existsSync(path.join(efmi, name)), false, name);
   const onDisk = fs.readFileSync(path.join(efmi, 'd3d11.dll'));

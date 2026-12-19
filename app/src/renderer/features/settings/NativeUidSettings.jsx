@@ -1,56 +1,65 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { Choices } from "./SettingsControls.jsx";
+import { Button, Choices, Notice, Section } from "./SettingsControls.jsx";
 
 const text = key => t(`settings.efmiVulkan.uid.${key}`);
+const places = ["watermark", "menu", "card"];
 
-function VisibilityGroup({ settings, nicknames, disabled, run }) {
-  if (settings.readOnly) {
-    const error = nicknames ? "namesProtected" : "uidProtected";
-    return <p className="settings-warning-text" role="status">{t(`backend.efmiVulkan.${error}`)}</p>;
-  }
-  const fields = nicknames ? ["menu", "card"] : ["watermark", "menu", "card"];
-  const options = ["inherit", "hide", "show"].map(value => ({
-    value, label: text(value),
-  }));
-  function change(field, value) {
-    if (value === settings[field]) return;
-    const key = nicknames ? (field === "all" ? "allNames" : field + "Name") : field;
-    run(() => window.api.efmiVulkanSetUid({ field: key, value }), text(nicknames ? "namesSaved" : "saved"));
-  }
-  return (
-    <>
-      <div className="efmi-uid-options">
-        {fields.map(field => {
-          const label = text(nicknames ? field + "Name" : field);
-          return (
-            <div key={field} data-uid-field={nicknames ? undefined : field} data-name-field={nicknames ? field : undefined}>
-              <span>{label}</span>
-              <Choices label={label} value={settings[field]} options={options}
-                disabled={disabled} onChange={value => change(field, value)} />
-            </div>
-          );
-        })}
-      </div>
-      {fields.some(field => settings[field] !== "inherit") && (
-        <p>
-          <button type="button" className="link-btn" data-action={nicknames ? "names-inherit-all" : "uid-inherit-all"}
-            disabled={disabled} onClick={() => change("all", "inherit")}>
-            {text(nicknames ? "inheritNames" : "inheritAll")}
-          </button>
-        </p>
-      )}
-    </>
-  );
-}
-
+// Where the profile shows up, against what it shows: UIDs in every place, nicknames in the menu and on the card.
 export function NativeUidSettings({ settings, names, disabled, run }) {
+  const columns = [
+    { id: "uid", values: settings, fields: places, key: field => field, all: "all", saved: "saved", locked: "uidProtected" },
+    names && { id: "name", values: names, fields: ["menu", "card"], key: field => field + "Name", all: "allNames", saved: "namesSaved", locked: "namesProtected" },
+  ].filter(Boolean);
+  const editable = columns.filter(column => !column.values.readOnly);
+  const changed = editable.filter(column => column.fields.some(field => column.values[field] !== "inherit"));
+  const options = ["inherit", "hide", "show"].map(value => ({ value, label: text(value), desc: text("hints." + value) }));
+  function change(column, field, value) {
+    if (value === column.values[field]) return;
+    run(() => window.api.efmiVulkanSetUid({ field: column.key(field), value }), text(column.saved));
+  }
+  function inheritAll() {
+    run(async () => {
+      let result;
+      for (const column of changed) {
+        result = await window.api.efmiVulkanSetUid({ field: column.all, value: "inherit" });
+        if (!result?.success) break;
+      }
+      return result;
+    }, text("inherited"));
+  }
   return (
-    <section className="efmi-uid" aria-label={text("title")}>
-      <VisibilityGroup settings={settings} disabled={disabled} run={run} />
-      {names && <VisibilityGroup settings={names} nicknames disabled={disabled} run={run} />}
-      <p>{text("hint")}</p>
-      <p className="settings-warning-text">{text("privacy")}</p>
-    </section>
+    <Section
+      id="efmi-native-uid"
+      title={text("title")}
+      description={text("privacy")}
+      actions={changed.length > 0 && (
+        <Button small ghost data-action="uid-inherit-all" disabled={disabled} onClick={inheritAll}>
+          {text("inheritAll")}
+        </Button>
+      )}
+    >
+      {editable.length > 0 && (
+        <div className="efmi-uid-table" style={{ "--columns": editable.length }}>
+          <span />
+          {editable.map(column => <span key={column.id} className="efmi-uid-head">{text("columns." + column.id)}</span>)}
+          {places.map(place => (
+            <React.Fragment key={place}>
+              <span className="efmi-uid-place">{text("places." + place)}</span>
+              {editable.map(column => column.fields.includes(place) ? (
+                <span key={column.id} data-uid-field={column.id === "uid" ? place : undefined}
+                  data-name-field={column.id === "name" ? place : undefined}>
+                  <Choices label={text(column.key(place))} value={column.values[place]} options={options}
+                    disabled={disabled} onChange={value => change(column, place, value)} />
+                </span>
+              ) : <span key={column.id} className="efmi-uid-none">—</span>)}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+      {columns.filter(column => column.values.readOnly).map(column => (
+        <Notice key={column.id} kind="warning" role="status">{t(`backend.efmiVulkan.${column.locked}`)}</Notice>
+      ))}
+    </Section>
   );
 }

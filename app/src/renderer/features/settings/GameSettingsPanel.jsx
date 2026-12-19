@@ -3,6 +3,7 @@ import React from "react";
 import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
+import { NativeVulkanSettings } from "./NativeVulkanSettings.jsx";
 import { EffSettings } from "./EffSettings.jsx";
 import { SteamBridgeSettings } from "./SteamBridgeSettings.jsx";
 import { GenshinCompatibilitySettings } from "./GenshinCompatibilitySettings.jsx";
@@ -92,7 +93,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       </div>
     );
   // Version cards already know their rows and do not depend on the paths form.
-  if (!data && !["game-updates", "loader-components", "eff-components", "endfield-hdr"].includes(page))
+  if (!data && !["game-updates", "loader-components", "efmi-native", "eff-components", "endfield-hdr"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
@@ -269,6 +270,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
           onPathsChanged={reload}
         />
       ))}
+      {pageOf("efmi-native", () => <NativeVulkanSettings notify={notify} />)}
       {pageOf("loader-hotkeys", () => (
         <LoaderHotkeysSettings gameId={game.id} loader="xxmi" name={loaderName(game.id)} />
       ))}
