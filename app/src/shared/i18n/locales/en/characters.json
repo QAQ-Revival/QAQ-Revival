@@ -14,7 +14,8 @@
     "title": "Fixer"
   },
   "import": {
-    "globalDropHint": "Drop a Mod, package, update, or fixer"
+    "globalDropHint": "Drop a Mod, package, update, or fixer",
+    "sharedSettings": "Settings shared by the other Mods from this package; keep it enabled"
   },
   "filter": {
     "noLoaderMods": "No character has {{loader}} Mods",

@@ -21,6 +21,7 @@ const modsConflicts = require("../mods/conflicts.cjs");
 const modsHotkeys = require("../mods/hotkeys.cjs");
 const modsIniFiles = require("../mods/ini-files.cjs");
 const modsMetadata = require("../mods/metadata.cjs");
+const modsSourceLinks = require("../mods/source-links.cjs");
 const modPreviews = require("../mods/preview-gallery.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const modLoaders = require("../mods/loaders.cjs");
@@ -116,6 +117,7 @@ async function listMods(characterName) {
           tags,
           notes,
           hotkeyAliases,
+          sourceUrl: modsSourceLinks.readSourceUrl(modMeta),
           ...loaderFields,
           ...(resourceScopes ? { arknightsScope: resourceScopes[index] } : {}),
           appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
@@ -171,6 +173,8 @@ async function listMods(characterName) {
         sections,
         enabledSectionIds: sections.filter(section => section.enabledCount > 0).map(section => section.sectionId),
         toggleQueue,
+        // The game's loaders, for pages without the game settings (the overlay's single-select rule needs them).
+        loaders: modLoaders.describe(gameId2),
         characterAliases: charactersCatalog.getCharacterAliasCandidates(characterName, gameId2)
       };
     } catch (error) {
@@ -179,6 +183,11 @@ async function listMods(characterName) {
       };
     }
 }
+
+// What the game reported about a reload it confirmed (EFMR only); a key press reports nothing.
+const reloadSummary = reloaded => reloaded?.route === "channel"
+  ? { reloadReport: { scripts: reloaded.scripts, failures: reloaded.failures, ...(reloaded.eff ? { effFailed: reloaded.eff.failed } : {}) } }
+  : {};
 
 // With a batch from the toggle queue, refreshes and game reloads wait for
 // commitModToggleBatch, which runs them once for the whole batch.
@@ -231,16 +240,17 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
         modName,
         reason: "manager-toggle"
       });
-      let reloadError = "";
+      let reloadError = "", reloaded = null;
       if (enable && autoReload) {
-        try { await require("../overlay/helper.cjs").triggerOverlayReload(); }
+        try { reloaded = await require("../overlay/helper.cjs").triggerOverlayReload({ gameId: gameId2 }); }
         catch (error) { reloadError = error.message; }
       }
       return {
         success: true,
         persistRestored: false,
         autoReloaded: !!(enable && autoReload && !reloadError),
-        ...(reloadError ? { reloadError } : {})
+        ...(reloadError ? { reloadError } : {}),
+        ...reloadSummary(reloaded)
       };
     } catch (error) {
       return {
@@ -251,10 +261,10 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
 async function commitModToggleBatch(batch) {
   if (batch.arknights) await require("../games/arknights/service.cjs").commitToggleBatch(batch);
   if (batch.overlayReload?.length) {
-    let reloadError = "";
-    try { await require("../overlay/helper.cjs").triggerOverlayReload(); }
+    let reloadError = "", reloaded = null;
+    try { reloaded = await require("../overlay/helper.cjs").triggerOverlayReload({ gameId: batch.changed?.[0]?.gameId }); }
     catch (error) { reloadError = error.message; }
-    for (const result of batch.overlayReload) Object.assign(result, reloadError ? { reloadError } : { autoReloaded: true });
+    for (const result of batch.overlayReload) Object.assign(result, reloadError ? { reloadError } : { autoReloaded: true, ...reloadSummary(reloaded) });
   }
   const changed = batch.changed || [];
   if (!changed.length) return;
@@ -273,7 +283,8 @@ function selectionContext(characterName, overlay = false) {
   characterName = charactersDirectories.resolveCharacterEntry(characterName, gameId)?.displayName || characterName;
   return { characterName, gameId, autoReload: overlay ? !!configStore.currentConfig.overlayAutoReloadEnabled : gameId === "arknights" };
 }
-async function toggleMod(characterName, modName, enable, overlay = false) {
+// `displace`: Mods of the character that overlap this one are switched off as it is enabled (see selection.cjs).
+async function toggleMod(characterName, modName, enable, overlay = false, { displace = false } = {}) {
   try {
     const context = selectionContext(characterName, overlay);
     modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
@@ -286,7 +297,7 @@ async function toggleMod(characterName, modName, enable, overlay = false) {
       desktopNotifications.notifyAllModWindowsChanged(context.characterName, { modName, reason: "toggle" });
       return { success: true, enabled: enable, framework: companion.loader.id };
     }
-    const result = await require("../mods/selection.cjs").request({ ...context, modName, enable });
+    const result = await require("../mods/selection.cjs").request({ ...context, modName, enable, ...(enable && displace === true ? { displace: true } : {}) });
     if (result.busy) return { ...result, error: i18n.t(result.enable ? "backend.ipc.mods.enableQueued" : "backend.ipc.mods.disableQueued") };
     return result;
   } catch (error) { return { success: false, error: error.message }; }
@@ -326,7 +337,7 @@ function registerIpc() {
   // The runtimes do not support overriding a Mod's Key section externally.
   electron.ipcMain.handle("save-hotkey", () => ({ success: false, error: i18n.t("backend.persistManager.readOnly") }));
   electron.ipcMain.handle("get-mods", (_, characterName) => listMods(characterName));
-  electron.ipcMain.handle("toggle-mod", (_, { characterName, modName, enable }) => toggleMod(characterName, modName, enable));
+  electron.ipcMain.handle("toggle-mod", (_, { characterName, modName, enable, displace }) => toggleMod(characterName, modName, enable, false, { displace }));
   electron.ipcMain.handle("confirm-mod-conflicts", (_, { characterName, overlay = false }) => confirmModConflicts(characterName, overlay));
   electron.ipcMain.on("notify-overlay-mods-changed", (_, {
     characterName
@@ -457,6 +468,14 @@ function registerIpc() {
       const match = /^data:image\/(png|jpe?g|webp|gif|bmp);base64,(.+)$/i.exec(dataUrl);
       if (!match) throw Error(i18n.t("backend.ipc.mods.unsupportedImageFormat"));
       return savePreview(characterName, modName, Buffer.from(match[2], "base64"), "." + match[1]);
+    } catch (error) { return { success: false, error: error.message }; }
+  });
+  // The context menu has no paste event, so the system clipboard is read here.
+  electron.ipcMain.handle("set-mod-preview-from-clipboard", (_, { characterName, modName }) => {
+    try {
+      const image = electron.clipboard.readImage();
+      if (image.isEmpty()) return { success: false, code: "NO_IMAGE" };
+      return savePreview(characterName, modName, image.toPNG(), ".png");
     } catch (error) { return { success: false, error: error.message }; }
   });
   electron.ipcMain.handle("rename-mod", async (_, {

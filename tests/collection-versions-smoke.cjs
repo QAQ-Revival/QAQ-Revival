@@ -66,8 +66,14 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
     await until(`!!document.querySelector(${JSON.stringify(item(first))})`);
     await until(`document.querySelector('[data-version-mod].active')?.dataset.versionMod === ${JSON.stringify(first)} && document.querySelector('#detailToggleBtn')?.textContent.includes('禁用')`, runSide);
     await waitFor(`!!document.querySelector(${JSON.stringify('.mod-gallery-card' + row(first))})`, 'detail selection synchronizes with manager');
-    await openVersions(first);
-    await run(`[...document.querySelectorAll(${JSON.stringify(versionOptions)})].find(button => button.dataset.mod === ${JSON.stringify(second)}).click()`);
+    // The refresh that follows the selection above can still land and close the menu, so it is opened until
+    // the option is there to click.
+    const pick = `(() => { const option = [...document.querySelectorAll(${JSON.stringify(versionOptions)})].find(button => button.dataset.mod === ${JSON.stringify(second)}); option?.click(); return !!option; })()`;
+    for (let attempt = 0; !await run(pick); attempt++) {
+      if (attempt === 40) throw Error('The version menu did not open');
+      await openVersions(first);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     await until(`!!document.querySelector(${JSON.stringify(item(second))})`);
     await until(`document.querySelector('[data-version-mod].active')?.dataset.versionMod === ${JSON.stringify(second)} && document.querySelector('#detailToggleBtn')?.textContent.includes('启用') && document.querySelector('.detail-hotkey-section')?.textContent.includes('L')`, runSide);
     assert.equal(await runSide(`document.querySelector('.detail-preview-img').src.includes('c4e922d7')`), true);

@@ -287,7 +287,10 @@
       "importPresets": "导入预设",
       "invalidPresetFile": "无效的预设文件",
       "presetsImported": "预设导入成功，新增 {{importedCount}} 个预设",
-      "unsupportedCoverRatio": "不支持的封面比例"
+      "unsupportedCoverRatio": "不支持的封面比例",
+      "exportAppearance": "导出外观",
+      "importAppearance": "导入外观",
+      "appearanceFileTooLarge": "外观文件过大"
     }
   },
   "hiddenCharacters": {
@@ -620,6 +623,7 @@
       "multipleModSourceNotFound": "Multiple Mod source not found",
       "modsDirectoryUnresolved": "无法确定 Mods 目录",
       "modAlreadyExists": "同名 Mod 已存在",
+      "loaderRejected": "这个 Mod 不是 {{loader}} 能加载的格式，请改为导入到当前加载器。",
       "videoNotDisguised": "此 MP4 不是伪装 Mod",
       "unsupportedFormat": "不支持的格式",
       "integratedInstallComplete": "整合包安装完成"
@@ -1067,7 +1071,7 @@
   },
   "presets": {
     "service": {
-      "disableAllDescription": "系统预设：禁用当前游戏下的全部 Mod",
+      "disableAllDescription": "系统预设：禁用当前游戏下所有加载器的全部 Mod",
       "nevernessPakDirectoryMissing": "异环 Pak MOD 目录未设置或不存在",
       "modsDirectoryMissing": "Mods 文件夹未设置或不存在",
       "enableModFailed": "启用 Mod 失败",
@@ -1395,7 +1399,54 @@
     "namesWriteFailed": "无法保存 efmr-names.ini，请检查 EFMR 目录的写入权限",
     "optionsProtected": "已保留原文件。请检查 efmr-options.ini 的 [native] 设置、UTF-8 编码和文件权限。",
     "optionsTooLarge": "修改后 efmr-options.ini 将超过 4096 字节，未保存。",
-    "optionsWriteFailed": "无法保存 efmr-options.ini，请检查 EFMR 目录的写入权限"
+    "optionsWriteFailed": "无法保存 efmr-options.ini，请检查 EFMR 目录的写入权限",
+    "optionsKeyTaken": "另一个快捷键已在用这个键，请换一个键",
+    "cameraProtected": "已保留原文件。请检查 efmr-camera.ini 的 [camera] 设置、UTF-8 编码和文件权限。",
+    "cameraTooLarge": "修改后 efmr-camera.ini 将超过 4096 字节，未保存。",
+    "cameraWriteFailed": "无法保存 efmr-camera.ini，请检查 EFMR 目录的写入权限",
+    "cameraKeyTaken": "自由镜头的其他操作已在用这个键，请换一个键",
+    "cameraFeatureKeyTaken": "打开{{feature}}要用 {{key}} 作为 {{action}} 键，但 efmr-camera.ini 里的 {{other}} 已经占用了这个键。请先把 {{other}} 改成别的键，再打开{{feature}}",
+    "cameraFeatures": {
+      "dof": "景深",
+      "path": "运镜关键帧"
+    },
+    "control": {
+      "notRunning": "游戏没有运行",
+      "tooOld": "游戏里的 EFMR 版本较旧，不支持管理器直接操作；更新 EFMR 并重启游戏后可用",
+      "unavailable": "连不上游戏里的 EFMR，详情见 EFMR 目录里的 efmr.log",
+      "notElevated": "管理器没有以管理员身份运行，连不上游戏；请以管理员身份重新打开管理器",
+      "busy": "另一个程序正在操作游戏里的 EFMR，稍后再试",
+      "foreign": "应答的不是游戏进程，已停止连接",
+      "timeout": "游戏没有及时应答",
+      "disconnected": "和游戏的连接中断了",
+      "protocol": "游戏返回了无法识别的应答",
+      "reloadFailed": {
+        "loading": "重载失败：Mod 脚本读取或编译出错，游戏仍在用重载前的 Mod",
+        "save": "重载失败：没能先保存菜单里改过的值，游戏仍在用重载前的 Mod",
+        "initialize": "重载失败：Mod 脚本启动出错，游戏仍在用重载前的 Mod",
+        "other": "重载失败，游戏仍在用重载前的 Mod"
+      },
+      "remote": {
+        "malformed": "游戏里的 EFMR 不认识这个请求，请更新管理器",
+        "version": "游戏里的 EFMR 不认识这个请求，请更新管理器",
+        "too_long": "游戏里的 EFMR 不认识这个请求，请更新管理器",
+        "unknown_command": "游戏里的 EFMR 不认识这个请求，请更新 EFMR",
+        "not_ready": "游戏画面还没开始，进入游戏后再试",
+        "stale": "Mod 刚重载过，列表已刷新，请再试一次",
+        "not_found": "找不到这个控件，刷新后再试",
+        "unsupported": "这个控件不能从管理器操作",
+        "inactive": "这个菜单现在不可用",
+        "unavailable": "这个控件现在不可用，或者这一下没有任何变化",
+        "range": "数值超出范围",
+        "menu_disabled": "EFMR 的换装菜单已关闭，可在 EFMR 设置的“原生功能”里打开",
+        "mods_hidden": "全部 Mod 正在隐藏，先恢复显示",
+        "failed": "Mod 脚本运行出错，这次操作没有生效",
+        "too_large": "控件太多，游戏没法一次列出",
+        "timeout": "游戏没有及时处理，游戏窗口最小化时无法操作",
+        "closing": "游戏正在退出",
+        "other": "游戏里的 EFMR 拒绝了这次操作（{{error}}）"
+      }
+    }
   },
   "hotkeys": {
     "unsupportedKey": "这个键不能用作快捷键，换一个试试",
@@ -1445,7 +1496,43 @@
     "externalRequired": "这个 EFF 版本不支持外部数据目录，请使用 QAQR 修复版",
     "dataInsideGame": "EFF 数据目录不能放在游戏目录内",
     "legacyOtherPlugins": "旧加载器还供 {{names}} 使用，请先迁走这些插件再迁移 EFF",
-    "loaderFailed": "EFF 外部加载器未能完成启动（{{code}}）"
+    "loaderFailed": "EFF 外部加载器未能完成启动（{{code}}）",
+    "control": {
+      "notRunning": "游戏没有运行",
+      "tooOld": "游戏里的 EFF 版本较旧，不支持管理器直接操作；更新 EFF 并重启游戏后可用",
+      "unavailable": "连不上游戏里的 EFF，详情见 EFF 目录里的 eff_log.txt",
+      "notElevated": "管理器没有以管理员身份运行，连不上游戏；请以管理员身份重新打开管理器",
+      "busy": "另一个程序正在操作游戏里的 EFF，稍后再试",
+      "foreign": "应答的不是游戏进程，已停止连接",
+      "timeout": "游戏没有及时应答",
+      "disconnected": "和游戏的连接中断了",
+      "protocol": "游戏返回了无法识别的应答",
+      "reloadFailed": {
+        "prepare": "EFF 重载失败：读取或校验 eff.ini、Mod 文件出错（{{detail}}），游戏仍在用重载前的 Mod",
+        "commit": "EFF 重载失败：切换到新的 Mod 时出错（{{detail}}），游戏仍在用重载前的 Mod",
+        "unavailable": "EFF 没有启用按需加载，无法重载",
+        "other": "EFF 重载失败，游戏仍在用重载前的 Mod"
+      },
+      "remote": {
+        "malformed": "游戏里的 EFF 不认识这个请求，请更新管理器",
+        "version": "游戏里的 EFF 不认识这个请求，请更新管理器",
+        "too_long": "游戏里的 EFF 不认识这个请求，请更新管理器",
+        "unknown_command": "游戏里的 EFF 不认识这个请求，请更新 EFF",
+        "not_ready": "游戏画面还没开始，进入游戏后再试",
+        "stale": "Mod 刚重载过，列表已刷新，请再试一次",
+        "not_found": "找不到这个 Mod 或控件，刷新后再试",
+        "unsupported": "按住才生效的按键不能从管理器操作",
+        "inactive": "这个 Mod 没有用在当前外观上，不能操作",
+        "unavailable": "这个 Mod 的按键开关已关闭",
+        "range": "数值超出范围或类型不符",
+        "mods_hidden": "全部 Mod 正在隐藏，先恢复显示",
+        "failed": "Mod 控制程序出错，这次改动已撤回",
+        "too_large": "控件太多，游戏没法一次列出",
+        "timeout": "游戏没有及时处理，游戏窗口最小化时无法操作",
+        "closing": "游戏正在退出",
+        "other": "游戏里的 EFF 拒绝了这次操作（{{error}}）"
+      }
+    }
   },
   "endfieldHdr": {
     "game": "终末地",

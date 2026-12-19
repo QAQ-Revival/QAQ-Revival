@@ -37,6 +37,8 @@ function getGameModules(gameId) {
         ...when(gameId === "endfield", ["endfield-hdr", "monitor", "HDR"]),
         ...when(gameId === "wuthering-waves", ["wuwa-tuning", "monitor", t("settings.game.rendering")]),
         ...when(["endfield", "wuthering-waves"].includes(gameId), ["steam-bridge", "link", t("settings.game.steamBridge")]),
+        // Arknights is 2D and its Mods are asset bundles, not textures a 3D loader uploads.
+        ...when(gameId !== "arknights", ["texture-memory", "image", t("settings.textures.page")]),
       ].map(page),
     },
     ...when(gameId === "endfield", {
@@ -45,6 +47,7 @@ function getGameModules(gameId) {
       pages: [
         ["efmr", "grid", t("settings.game.overview")],
         ["efmr-native", "sparkles", t("settings.game.nativeVulkan")],
+        ["efmr-hotkeys", "keyboard", t("settings.game.hotkeys")],
       ].map(page),
     }),
     {

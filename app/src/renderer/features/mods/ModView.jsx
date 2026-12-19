@@ -19,6 +19,7 @@ import { AiTagDialog } from "./components/AiTagDialog.jsx";
 import { IniRollbackDialog } from "./components/IniRollbackDialog.jsx";
 import { ModContextMenu } from "./components/ModContextMenu.jsx";
 import { ArknightsLibraryNotice, ArknightsToolsDialog } from "../arknights/ArknightsTools.jsx";
+import { ArknightsResourceEntries } from "../arknights/ArknightsResourceEntries.jsx";
 import { RenameModDialog } from "./components/RenameModDialog.jsx";
 import { MarkedModsToolbar } from "./components/MarkedModsToolbar.jsx";
 import { MarkPasswordDialog } from "./components/MarkPasswordDialog.jsx";
@@ -29,6 +30,7 @@ import React from "react";
 import { Icon } from "../../components/Icon.jsx";
 import ReactDOM from "react-dom";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
+import { crossLoaderConflicts, displacedBy, exclusiveModeOf, exclusivePreferences, isPrimaryLoaderMod } from "./model/modOverlap.js";
 import { getModViewStateStorageKey, getModViewPreferenceStorageKey, getAppearanceSectionStorageKey, readModViewState, readModViewPreferences, DEFAULT_PREVIEW_ASPECT_RATIO, getModAppearanceSectionId, getAppearanceImportTargetName, previewAspectRatioCache, aiSuggestionCache, callAppearanceSectionApi } from "./model/modHelpers.js";
 import { BASE_SECTION_ID, getSectionId, getSectionName } from "./model/appearanceSections.js";
 import { buildLocalCollectionView } from "./model/localCollections.js";
@@ -341,6 +343,11 @@ function ModView({
     }
   }));
   const activeAppearanceSectionName = getSectionName(activeAppearanceSection);
+  // Loaders that run side by side, each with enabled Mods for the same appearance section of this character.
+  const loaderConflicts = React.useMemo(() => crossLoaderConflicts(mods, loaders).map(conflict => ({
+    ...conflict,
+    sectionName: getSectionName(appearanceSectionsWithStats.find(section => getSectionId(section) === conflict.sectionId) || { sectionId: conflict.sectionId })
+  })), [mods, loaders, appearanceSectionsWithStats]);
   const activeAppearanceImportTargetName = getAppearanceImportTargetName(activeAppearanceSection);
   const activeAppearanceEmptyHint = getSectionId(activeAppearanceSection) === BASE_SECTION_ID ? t("mods.sections.detectOnDropHint") : t("mods.sections.currentSectionDropHint");
   const activeAppearanceHasMods = Number(activeAppearanceSection?.totalCount || 0) > 0;
@@ -362,18 +369,18 @@ function ModView({
   const liveSelectedMod = React.useMemo(() => selectedMod && (viewMods.find(mod => mod.name === selectedMod.name) || selectedMod), [viewMods, selectedMod]);
   const queuedToggles = React.useMemo(() => ({ ...serverToggleQueue.items, ...localToggles }), [serverToggleQueue, localToggles]);
   const [showConflictDetail, setShowConflictDetail] = React.useState(null);
-  const [exclusiveMode, setExclusiveMode] = React.useState(() => initialViewPreferences.exclusiveMode);
+  const [exclusiveMode, setExclusiveMode] = React.useState(() => exclusiveModeOf(initialViewPreferences));
   React.useEffect(() => {
     const prefs = readModViewPreferences(modViewPreferenceStorageKey);
     setLocalCollectionsEnabled(prefs.localCollectionsEnabled);
-    setExclusiveMode(prefs.exclusiveMode);
+    setExclusiveMode(exclusiveModeOf(prefs));
     setOpenLocalCollectionGalleryMenu(null);
     setSelectedLocalCollectionVariants(readCollectionSelections(activeGameId, characterName));
   }, [modViewPreferenceStorageKey]);
   React.useEffect(() => {
     function syncWindowSelection(event) {
       if (event.key === appearanceSectionStorageKey && appearanceSections.some(section => getSectionId(section) === event.newValue)) setActiveAppearanceSectionId(event.newValue);
-      if (event.key === modViewPreferenceStorageKey) setExclusiveMode(readModViewPreferences(event.key).exclusiveMode);
+      if (event.key === modViewPreferenceStorageKey) setExclusiveMode(exclusiveModeOf(readModViewPreferences(event.key)));
       if (event.key === collectionSelectionKey(activeGameId, characterName)) {
         const next = readCollectionSelections(activeGameId, characterName);
         setSelectedLocalCollectionVariants(next);
@@ -725,6 +732,10 @@ function ModView({
           return;
         }
       }
+      setToast({
+        type: "info",
+        message: t("mods.preview.clipboardNoImage")
+      });
     };
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
@@ -770,7 +781,8 @@ function ModView({
   }, [selectedMod]);
   React.useEffect(() => {
     if (toast) {
-      const timer = setTimeout(() => setToast(null), 3e3);
+      // A toast with an action stays long enough to reach it.
+      const timer = setTimeout(() => setToast(null), toast.action ? 8e3 : 3e3);
       return () => clearTimeout(timer);
     }
   }, [toast]);
@@ -877,10 +889,10 @@ function ModView({
   }
   // Queues one Mod without waiting for it; the main process batches requests
   // and refreshes every window once the batch is done.
-  function requestToggle(modName, enable) {
+  function requestToggle(modName, enable, options) {
     const requestCharacter = characterName;
     setLocalToggle(modName, enable);
-    const request = window.api.toggleMod(requestCharacter, modName, enable).catch(error => ({ success: false, error: error?.message || String(error) })).then(result => {
+    const request = window.api.toggleMod(requestCharacter, modName, enable, options).catch(error => ({ success: false, error: error?.message || String(error) })).then(result => {
       if (characterNameRef.current === requestCharacter) {
         if (toggleRequestsRef.current.get(modName) === request) {
           toggleRequestsRef.current.delete(modName);
@@ -889,6 +901,7 @@ function ModView({
         if (result.pending) setMods(prev => patchModStates(prev, [[modName, { pendingEnabled: true }]]));
         else if (result.cancelledPending) setMods(prev => patchModStates(prev, [[modName, { pendingEnabled: false }]]));
         else if (result.success) setMods(prev => patchModStates(prev, [[modName, { enabled: enable, pendingEnabled: false }]]));
+        if (result.displaced?.length) setMods(prev => patchModStates(prev, result.displaced.map(name => [name, { enabled: false, pendingEnabled: false }])));
       }
       return result;
     });
@@ -992,16 +1005,30 @@ function ModView({
       scrollTop: modsListRef.current?.scrollTop || 0,
       targetLoadVersion: modsLoadVersion + 1
     };
-    if (exclusiveMode && newState) {
+    // Single-select: the Mods switched off on the way (here, or by the main process in "part" mode) can be switched
+    // back with one click on the toast.
+    const target = mods.find(mod => mod.name === modName);
+    const displaced = [];
+    if (exclusiveMode === "character" && newState) {
       for (const m of mods) {
         if (m.name === modName) continue;
         const queuedOther = queuedToggleFor(m.name);
-        if (queuedOther === undefined && m.enabled) requestToggle(m.name, false);
+        if (queuedOther === undefined && m.enabled) {
+          requestToggle(m.name, false);
+          displaced.push(m.name);
+        }
         // A Mod still waiting to be enabled is switched off once it is done.
         else if (queuedOther === true) toggleRequestsRef.current.get(m.name)?.then(result => result.success && characterNameRef.current === characterName && requestToggle(m.name, false));
       }
+    } else if (exclusiveMode === "part" && newState) {
+      for (const m of displacedBy(mods, target, "part", loaders)) {
+        if (queuedToggleFor(m.name) !== undefined) continue;
+        requestToggle(m.name, false);
+        displaced.push(m.name);
+      }
     }
-    const result = await requestToggle(modName, newState);
+    const displace = exclusiveMode === "part" && newState && isPrimaryLoaderMod(target, loaders);
+    const result = await requestToggle(modName, newState, displace ? { displace: true } : undefined);
     if (result.busy) {
       pendingFocusRef.current = null;
       return showQueuedToast(result.enable);
@@ -1013,6 +1040,12 @@ function ModView({
     }
     if (result.success) {
       recordCharacterUsage(1);
+      const switchedOff = [...displaced, ...(result.displaced || [])];
+      if (switchedOff.length) setToast({
+        type: "info",
+        message: t("mods.library.exclusiveDisplaced", { modName, count: switchedOff.length }),
+        action: { label: t("mods.library.exclusiveUndo"), run: () => undoDisplaced(modName, switchedOff) }
+      });
       if (result.persistRestored) {
         setToast({
           type: "success",
@@ -1032,6 +1065,20 @@ function ModView({
           error: result.error
         })
       });
+    }
+  }
+  // Puts back what a single-select click changed: the Mod it enabled goes off, the Mods it switched off come back.
+  function undoDisplaced(modName, names) {
+    if (characterNameRef.current !== characterName) return;
+    setToast(null);
+    requestToggle(modName, false);
+    for (const name of names) requestToggle(name, true);
+  }
+  // Keeps one loader's Mods of a cross-loader conflict and switches off the others' through the usual toggle path.
+  function keepLoaderMods(conflict, loaderId) {
+    for (const loader of conflict.loaders) {
+      if (loader.id === loaderId) continue;
+      for (const name of loader.mods) if (queuedToggleFor(name) === undefined) requestToggle(name, false);
     }
   }
   async function confirmConflictSelection() {
@@ -1073,15 +1120,12 @@ function ModView({
       });
     }
   }
-  function toggleExclusiveMode() {
-    const next = !exclusiveMode;
+  function toggleExclusiveMode(next) {
     setExclusiveMode(next);
-    persistModViewPreferences({
-      exclusiveMode: next, selectionModeVersion: 2
-    });
-    if (next) setToast({
+    persistModViewPreferences(exclusivePreferences(next));
+    if (next !== "off") setToast({
       type: "success",
-      message: t("mods.library.singleSelectEnabled")
+      message: t(next === "part" ? "mods.library.partSelectEnabled" : "mods.library.singleSelectEnabled")
     });
   }
   async function handleCopyDevModInfo() {
@@ -1243,7 +1287,7 @@ function ModView({
             </div>
           </div>
         </div>}
-      <ModLibraryPanel collectionByPath={localCollectionView.collectionByPath} mods={viewMods}queuedToggles={queuedToggles} confirmingConflicts={confirmingConflicts} confirmConflictSelection={confirmConflictSelection} viewMode={viewMode} characterName={characterName} loaders={loaders} loaderFilter={loaderFilter} setLoaderFilter={setLoaderFilter} loaderModCounts={loaderModCounts} activeAppearanceSectionName={activeAppearanceSectionName} exclusiveMode={exclusiveMode} toggleExclusiveMode={toggleExclusiveMode} localCollectionsEnabled={localCollectionsEnabled} toggleLocalCollectionsEnabled={toggleLocalCollectionsEnabled} toggleViewMode={toggleViewMode} appearanceSectionsWithStats={appearanceSectionsWithStats} activeAppearanceSectionId={activeAppearanceSectionId} appearanceSectionBusy={appearanceSectionBusy} selectAppearanceSection={selectAppearanceSection} handleSaveCustomAppearanceSection={handleSaveCustomAppearanceSection} handleDeleteCustomAppearanceSection={handleDeleteCustomAppearanceSection} modsLoadError={modsLoadError} modsLoading={modsLoading} loadMods={loadMods} modSearchQuery={modSearchQuery} setModSearchQuery={setModSearchQuery} sortMethod={sortMethod} setSortMethod={setSortMethod} prioritizeEnabledMods={prioritizeEnabledMods} focusNextEnabledMod={focusNextEnabledMod} sortedMods={sortedMods} displayMods={displayMods} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} clearTagFilters={clearTagFilters} batchMode={batchMode} selectedMods={selectedMods} selectAllMods={selectAllMods} deselectAllMods={deselectAllMods} batchToggle={batchToggle} batchDelete={batchDelete} modsListRef={modsListRef} scrollRafRef={scrollRafRef} persistModViewState={persistModViewState} setShowScrollTop={setShowScrollTop} activeAppearanceSection={activeAppearanceSection} appearanceFilterHasNoMatches={appearanceFilterHasNoMatches} activeAppearanceEmptyHint={activeAppearanceEmptyHint} openLocalCollectionGalleryMenu={openLocalCollectionGalleryMenu} selectedMod={selectedMod} detailCollapsed={detailCollapsed} focusPulseModName={focusPulseModName} captureGalleryAnchor={captureGalleryAnchor} setSelectedMod={setSelectedMod} setDetailCollapsed={setDetailCollapsed} openModContextMenu={openModContextMenu} setOpenLocalCollectionGalleryMenu={setOpenLocalCollectionGalleryMenu} selectLocalCollectionVariant={selectLocalCollectionVariant} markModeUnlocked={markModeUnlocked} markedMods={markedMods} activeGameId={activeGameId} handleMarkMod={handleMarkMod} handleToggle={handleToggle} newModFile={newModFile} newModName={newModName} setNewModName={setNewModName} handleAddMod={handleAddMod} setNewModFile={setNewModFile} activeAppearanceImportTargetName={activeAppearanceImportTargetName} draggedMod={draggedMod} dragOverMod={dragOverMod} toggleBatchSelect={toggleBatchSelect} handleModDragStart={handleModDragStart} handleModDragEnd={handleModDragEnd} setDragOverMod={setDragOverMod} handleModDrop={handleModDrop} conflictMap={conflictMap} setShowConflictDetail={setShowConflictDetail} showConflictDetail={showConflictDetail} />
+      <ModLibraryPanel collectionByPath={localCollectionView.collectionByPath} mods={viewMods}queuedToggles={queuedToggles} confirmingConflicts={confirmingConflicts} confirmConflictSelection={confirmConflictSelection} loaderConflicts={loaderConflicts} keepLoaderMods={keepLoaderMods} viewMode={viewMode} characterName={characterName} loaders={loaders} loaderFilter={loaderFilter} setLoaderFilter={setLoaderFilter} loaderModCounts={loaderModCounts} activeAppearanceSectionName={activeAppearanceSectionName} exclusiveMode={exclusiveMode} toggleExclusiveMode={toggleExclusiveMode} localCollectionsEnabled={localCollectionsEnabled} toggleLocalCollectionsEnabled={toggleLocalCollectionsEnabled} toggleViewMode={toggleViewMode} appearanceSectionsWithStats={appearanceSectionsWithStats} activeAppearanceSectionId={activeAppearanceSectionId} appearanceSectionBusy={appearanceSectionBusy} selectAppearanceSection={selectAppearanceSection} handleSaveCustomAppearanceSection={handleSaveCustomAppearanceSection} handleDeleteCustomAppearanceSection={handleDeleteCustomAppearanceSection} modsLoadError={modsLoadError} modsLoading={modsLoading} loadMods={loadMods} modSearchQuery={modSearchQuery} setModSearchQuery={setModSearchQuery} sortMethod={sortMethod} setSortMethod={setSortMethod} prioritizeEnabledMods={prioritizeEnabledMods} focusNextEnabledMod={focusNextEnabledMod} sortedMods={sortedMods} displayMods={displayMods} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} clearTagFilters={clearTagFilters} batchMode={batchMode} selectedMods={selectedMods} selectAllMods={selectAllMods} deselectAllMods={deselectAllMods} batchToggle={batchToggle} batchDelete={batchDelete} modsListRef={modsListRef} scrollRafRef={scrollRafRef} persistModViewState={persistModViewState} setShowScrollTop={setShowScrollTop} activeAppearanceSection={activeAppearanceSection} appearanceFilterHasNoMatches={appearanceFilterHasNoMatches} activeAppearanceEmptyHint={activeAppearanceEmptyHint} openLocalCollectionGalleryMenu={openLocalCollectionGalleryMenu} selectedMod={selectedMod} detailCollapsed={detailCollapsed} focusPulseModName={focusPulseModName} captureGalleryAnchor={captureGalleryAnchor} setSelectedMod={setSelectedMod} setDetailCollapsed={setDetailCollapsed} openModContextMenu={openModContextMenu} setOpenLocalCollectionGalleryMenu={setOpenLocalCollectionGalleryMenu} selectLocalCollectionVariant={selectLocalCollectionVariant} markModeUnlocked={markModeUnlocked} markedMods={markedMods} activeGameId={activeGameId} handleMarkMod={handleMarkMod} handleToggle={handleToggle} newModFile={newModFile} newModName={newModName} setNewModName={setNewModName} handleAddMod={handleAddMod} setNewModFile={setNewModFile} activeAppearanceImportTargetName={activeAppearanceImportTargetName} draggedMod={draggedMod} dragOverMod={dragOverMod} toggleBatchSelect={toggleBatchSelect} handleModDragStart={handleModDragStart} handleModDragEnd={handleModDragEnd} setDragOverMod={setDragOverMod} handleModDrop={handleModDrop} conflictMap={conflictMap} setShowConflictDetail={setShowConflictDetail} showConflictDetail={showConflictDetail} titleActions={activeGameId === "arknights" ? <ArknightsResourceEntries characterName={characterName} notify={setToast} /> : null} />
       {selectedMod && <div className={`mod-gallery-splitter ${isResizingGallery ? "active" : ""} ${detailCollapsed ? "collapsed" : ""}`} aria-hidden={detailCollapsed} inert={detailCollapsed ? "" : void 0} onMouseDown={e => {
       if (e.target.closest(".mod-gallery-collapse-btn")) return;
       if (detailCollapsed) return;
@@ -1269,7 +1313,7 @@ function ModView({
           </div>
         </div>}
       <ModDetailsPanel viewMode={viewMode} selectedMod={liveSelectedMod} queuedToggles={queuedToggles} detailCollapsed={detailCollapsed} visibleDetailWidth={visibleDetailWidth} isRenamingMod={isRenamingMod} renameModDraft={renameModDraft} setRenameModDraft={setRenameModDraft} handleSaveModRename={handleSaveModRename} setIsRenamingMod={setIsRenamingMod} renameModSaving={renameModSaving} previewImage={previewImage} modPreview={modPreview} previewImageAspectRatio={previewImageAspectRatio} characterName={characterName} loadModDetails={loadModDetails} setToast={setToast} setShowImageLightbox={setShowImageLightbox} setPreviewImageAspectRatio={setPreviewImageAspectRatio} imageKey={imageKey} handleAssignSelectedModAppearanceSection={handleAssignSelectedModAppearanceSection} appearanceSectionBusy={appearanceSectionBusy} appearanceSectionsWithStats={appearanceSectionsWithStats} selectedLocalCollection={selectedLocalCollection} selectLocalCollectionVariant={selectLocalCollectionVariant} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} activeGameId={activeGameId} isEditingNotes={isEditingNotes} setNotesDraft={setNotesDraft} setIsEditingNotes={setIsEditingNotes} notesDraft={notesDraft} notesSaving={notesSaving} handleSaveModNotes={handleSaveModNotes} isRefreshingHotkeys={isRefreshingHotkeys} hotkeyGroups={hotkeyGroups} editingAliasSection={editingAliasSection} aliasDraft={aliasDraft} setAliasDraft={setAliasDraft} handleSaveHotkeyAlias={handleSaveHotkeyAlias} setEditingAliasSection={setEditingAliasSection} aliasSaving={aliasSaving} devMode={devMode} setShowTagManagerModal={setShowTagManagerModal} reloadServerTags={reloadServerTags} modTags={modTags} setModTags={setModTags} tagInput={tagInput} setTagInput={setTagInput} setShowTagSuggestions={setShowTagSuggestions} addTagFromInput={addTagFromInput} handleAiSuggestTags={handleAiSuggestTags} aiTagLoading={aiTagLoading} saveModTags={saveModTags} tagSaving={tagSaving} showTagSuggestions={showTagSuggestions} serverTags={serverTags} aiNameResult={aiNameResult} clearAiSuggestions={clearAiSuggestions} handleAiSuggestName={handleAiSuggestName} aiNameLoading={aiNameLoading} applyAiName={applyAiName} applyAiTags={applyAiTags} aiNameStage={aiNameStage} aiNameElapsedSeconds={aiNameElapsedSeconds} handlePinMod={handlePinMod} openModSourceFolder={openModSourceFolder} isDx12PakMod={isDx12PakMod} handleFixMod={handleGameModTools} fixRunning={fixRunning} confirmDelete={confirmDelete} handleToggle={handleToggle} onOpenPublishMod={onOpenPublishMod} handleCopyDevModInfo={handleCopyDevModInfo} devInfoBusy={devInfoBusy} handleImportDevModInfo={handleImportDevModInfo} />
-      {toast && ReactDOM.createPortal(<div className={`toast toast-${toast.type}`}>{toast.message}</div>, document.body)}
+      {toast && ReactDOM.createPortal(<div className={`toast toast-${toast.type}`}>{toast.message}{toast.action && <button type="button" className="btn btn-sm" onClick={toast.action.run}>{toast.action.label}</button>}</div>, document.body)}
       {showDeleteModal && <div className="modal-backdrop">
           <div className="modal-content">
             <div className="dialog-title mod-view-delete-heading">

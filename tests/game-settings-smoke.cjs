@@ -104,6 +104,36 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   await captureUI('eff-hotkeys.png');
   passed('EFMI and EFF keys are recorded from a keydown: XXMI beside d3dx.ini, EFF in eff.ini');
 
+  // The sample goes to the loader that runs now; a parked loader's Mods do not load and are not counted.
+  const endfieldLoader = (await call('game:get-settings', 'endfield')).game.primaryLoader;
+  const textureRoot = endfieldLoader === 'efmr' ? path.join(process.env.QAQR_DATA_DIR, 'EFMR/Mods') : path.join(efmi, 'Mods');
+  const textureMod = path.join(textureRoot, 'Alice/Dress'), texture = path.join(textureMod, 'Body.dds');
+  write(path.join(textureMod, 'mod.ini'), '[TextureOverrideBody]\nhash = 1234\nthis = ResourceBody\n[ResourceBody]\nfilename = Body.dds\n');
+  const ddsHeader = Buffer.alloc(148);
+  ddsHeader.write('DDS ', 0, 'latin1');
+  [[4, 124], [8, 0x1007], [12, 1024], [16, 1024], [28, 1], [76, 32], [80, 4], [128, 29], [132, 3], [140, 1]].forEach(([offset, value]) => ddsHeader.writeUInt32LE(value, offset));
+  ddsHeader.write('DX10', 84, 'latin1');
+  fs.writeFileSync(texture, Buffer.concat([ddsHeader, Buffer.alloc(1024 * 1024 * 4)]));
+  const textureBytes = fs.readFileSync(texture);
+  await page('texture-memory');
+  const textureScope = '.settings-page[data-page="texture-memory"]';
+  await waitFor(`!!document.querySelector('${textureScope} .texture-row[data-ready]')`, 'texture diagnosis');
+  assert.ok(fs.readFileSync(texture).equals(textureBytes), 'Diagnosing is read-only');
+  assert.doesNotMatch(await evaluate(`document.querySelector('${textureScope}').textContent`), /texconv/, 'the bundled converter passed its checksum');
+  await click(`${textureScope} .texture-row[data-ready] input[type="checkbox"]`);
+  await waitFor(`!document.querySelector('${textureScope} [data-action="optimize"]').disabled`, 'texture selected');
+  await captureUI('texture-memory.png');
+  await click(`${textureScope} [data-action="optimize"]`);
+  // The page scans again after converting; the restore button is usable once that is done.
+  await waitFor(`document.querySelector('${textureScope} #settings-texture-runs [data-action="restore"]')?.disabled === false`, 'texture converted', 120000);
+  const converted = fs.readFileSync(texture);
+  assert.deepEqual([converted.toString('latin1', 84, 88), converted.readUInt32LE(128), converted.readUInt32LE(28), converted.readUInt32LE(16)], ['DX10', 99, 11, 1024], 'BC7_UNORM_SRGB with a full mip chain');
+  await captureUI('texture-memory-converted.png');
+  await click(`${textureScope} #settings-texture-runs [data-action="restore"]`);
+  await waitFor(`!document.querySelector('${textureScope} #settings-texture-runs [data-action="restore"]')`, 'texture restored', 60000);
+  assert.ok(fs.readFileSync(texture).equals(textureBytes), 'Restore puts the original back byte for byte');
+  passed('Texture memory reads only headers, converts a selected texture with the bundled texconv after a backup, and restores it byte for byte');
+
   await click('.topbar-game-settings');
   assert.equal(await evaluate(`document.querySelector('.topbar-game-settings').getAttribute('aria-current')`), 'page');
   await click('.topbar-settings');

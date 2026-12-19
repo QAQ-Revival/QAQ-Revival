@@ -3,7 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 
 export function RenameModDialog({ mod, saving, onRename, onClose }) {
-  const [draft, setDraft] = React.useState(mod.name);
+  const [draft, setDraft] = React.useState(mod.displayName || mod.name);
   const submittingRef = React.useRef(false);
 
   return ReactDOM.createPortal(

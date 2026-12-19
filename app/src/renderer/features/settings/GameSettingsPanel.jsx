@@ -4,6 +4,7 @@ import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
 import { EfmrSettings } from "./EfmrSettings.jsx";
+import { EfmrHotkeysSettings } from "./EfmrHotkeysSettings.jsx";
 import { EffSettings } from "./EffSettings.jsx";
 import { SteamBridgeSettings } from "./SteamBridgeSettings.jsx";
 import { GenshinCompatibilitySettings } from "./GenshinCompatibilitySettings.jsx";
@@ -14,6 +15,7 @@ import {
 } from "../arknights/ArknightsTools.jsx";
 import { GameVersionSettings } from "./GameVersionSettings.jsx";
 import { LoaderHotkeysSettings } from "./LoaderHotkeysSettings.jsx";
+import { TextureMemorySettings } from "./TextureMemorySettings.jsx";
 import { loaderName, moduleLoader } from "./gamePages.js";
 import {
   check,
@@ -93,7 +95,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       </div>
     );
   // Version cards already know their rows and do not depend on the paths form.
-  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "eff-components", "endfield-hdr"].includes(page))
+  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "efmr-hotkeys", "eff-components", "endfield-hdr", "texture-memory"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
@@ -279,6 +281,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       ))}
       {pageOf("efmr", () => <EfmrSettings part="overview" game={game} notify={notify} />)}
       {pageOf("efmr-native", () => <EfmrSettings part="native" game={game} notify={notify} />)}
+      {pageOf("efmr-hotkeys", () => <EfmrHotkeysSettings />)}
       {pageOf("loader-hotkeys", () => (
         <LoaderHotkeysSettings gameId={game.id} loader="xxmi" name={loaderName(game.id)} />
       ))}
@@ -299,6 +302,9 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       {pageOf("eff-components", () => <EffSettings part="components" />)}
       {pageOf("eff-hotkeys", () => (
         <LoaderHotkeysSettings gameId={game.id} loader="eff" name="EFF" />
+      ))}
+      {pageOf("texture-memory", () => (
+        <TextureMemorySettings gameId={game.id} notify={notify} />
       ))}
       {pageOf("wuwa-tuning", () => (
         <WuwaTuningSettings />

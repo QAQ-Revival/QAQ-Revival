@@ -141,6 +141,8 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   const launched = async expected => {
     const before = launchRequests.length;
     await press(direct);
+    // The button turns busy only once the click is handled; a launch has begun when its first request arrives.
+    for (let waited = 0; launchRequests.length === before && waited < 5000; waited += 20) await new Promise(resolve => setTimeout(resolve, 20));
     await waitFor(`!document.querySelector('${direct}').disabled && !document.querySelector('.launch-error')`, 'launch finished');
     if (expected) assert.deepEqual(launchRequests.slice(before).map(item => path.basename(item.file)), expected);
     return launchRequests.slice(before);
@@ -156,10 +158,13 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     assert.equal(fs.existsSync(disabled), false);
     await counts(['全部4/6', 'EFMR0/0', 'EFMI3/4', 'EFF1/2']);
     await waitFor(`!document.querySelector('.mod-toggle-wrap.dormant')`, 'EFF Mods wake under 全部');
+    // Both loaders on, each with an enabled Mod for the original appearance: the page says which Mods clash where.
+    await waitFor(`(text => text?.includes('EFMI：') && text.includes('EFF：礼服'))(document.querySelector('.mod-loader-conflict')?.textContent)`, 'cross-loader notice');
     await captureUI('loaders-launch-both.png');
     await press(toggle('efmi'));
     await switches(true, false);
     await counts(['全部1/6', 'EFMR0/0', 'EFMI3/4', 'EFF1/2']);
+    await waitFor(`!document.querySelector('.mod-loader-conflict')`, 'no cross-loader notice while EFMI is off');
     await modes('OFFICIAL');
     assert.equal(await evaluate(text(direct)), 'EFF 启动');
     assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar [data-loader="efmi"]').classList.contains('is-off') && !document.querySelector('.mod-view-titlebar [data-loader="eff"]').classList.contains('is-off')`), true, 'the Mod page follows');

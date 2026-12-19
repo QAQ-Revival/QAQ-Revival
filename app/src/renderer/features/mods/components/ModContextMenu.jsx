@@ -107,6 +107,32 @@ export function ModContextMenu({
           >
             {t("mods.actions.copyPath")}
           </button>
+          <button
+            onClick={async () => {
+              const mod = modContextMenu.mod;
+              setModContextMenu(null);
+              try {
+                const result = await window.api.setModPreviewFromClipboard(characterName, mod.name);
+                if (result?.success)
+                  setToast({ type: "success", message: t("mods.preview.pasted") });
+                else if (result?.code === "NO_IMAGE")
+                  setToast({ type: "info", message: t("mods.preview.clipboardNoImage") });
+                else
+                  setToast({
+                    type: "error",
+                    message: t("mods.preview.pasteFailed", { error: result?.error || t("common.errors.unknown") }),
+                  });
+              } catch (e) {
+                setToast({
+                  type: "error",
+                  message: t("mods.preview.pasteException", { message: e?.message || String(e) }),
+                });
+              }
+            }}
+            className="mod-context-menu-action"
+          >
+            {t("mods.actions.pastePreview")}
+          </button>
           {!companion && <button
             onClick={() => handleRequestMoveMod(modContextMenu.mod)}
             className="mod-context-menu-action-emphasis"

@@ -49,6 +49,9 @@ function startApplication(runtimeIdentity) {
   require("./games/neverness/loader.cjs").registerIpc();
   require("./games/launch.cjs").registerIpc();
   require("./ipc/shell.cjs").registerIpc();
+  require("./ipc/maintenance.cjs").registerIpc();
+  require("./ipc/textures.cjs").registerIpc();
+  require("./core/jobs.cjs").registerIpc();
   require("./ipc/characters.cjs").registerIpc();
   require("./ipc/organization.cjs").registerIpc();
   require("./ipc/mods.cjs").registerIpc();
@@ -67,6 +70,8 @@ function startApplication(runtimeIdentity) {
   require("./presets/service.cjs").registerIpc();
   require("./persist/service.cjs").registerIpc();
   require("./overlay/window.cjs").registerIpc();
+  require("./overlay/quick-actions.cjs").registerIpc();
+  require("./overlay/mod-controls.cjs").registerIpc();
   require("./developer/marked.cjs").registerIpc();
   require("./developer/marked-move.cjs").registerIpc();
   require("./developer/metadata.cjs").registerIpc();

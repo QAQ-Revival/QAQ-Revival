@@ -6,6 +6,8 @@ import {
   DEFAULT_BG_OPACITY,
   DEFAULT_BG_BLUR,
   DEFAULT_BG_OVERLAY,
+  DEFAULT_BG_FOCUS,
+  BACKGROUND_CHANGED_EVENT,
   getBackgroundRenderSize,
   getCompatibilityLevel,
   applyCompatibilityModeClass,
@@ -97,6 +99,8 @@ function App() {
   const [bgOpacity, setBgOpacity] = React.useState(DEFAULT_BG_OPACITY);
   const [bgBlur, setBgBlur] = React.useState(DEFAULT_BG_BLUR);
   const [bgOverlay, setBgOverlay] = React.useState(DEFAULT_BG_OVERLAY);
+  const [bgFocusX, setBgFocusX] = React.useState(DEFAULT_BG_FOCUS);
+  const [bgFocusY, setBgFocusY] = React.useState(DEFAULT_BG_FOCUS);
   const [renderSize, setRenderSize] = React.useState(() =>
     getBackgroundRenderSize(),
   );
@@ -380,11 +384,19 @@ function App() {
     };
   }, []);
   React.useEffect(() => {
-    const nextState = readScopedBackgroundState(activeGame?.id);
-    setCustomBg(nextState.customBg);
-    setBgOpacity(nextState.bgOpacity);
-    setBgBlur(nextState.bgBlur);
-    setBgOverlay(nextState.bgOverlay);
+    const read = () => {
+      const nextState = readScopedBackgroundState(activeGame?.id);
+      setCustomBg(nextState.customBg);
+      setBgOpacity(nextState.bgOpacity);
+      setBgBlur(nextState.bgBlur);
+      setBgOverlay(nextState.bgOverlay);
+      setBgFocusX(nextState.focusX);
+      setBgFocusY(nextState.focusY);
+    };
+    read();
+    // Settings > Appearance writes the wallpaper and announces it.
+    window.addEventListener(BACKGROUND_CHANGED_EVENT, read);
+    return () => window.removeEventListener(BACKGROUND_CHANGED_EVENT, read);
   }, [activeGame?.id]);
   React.useEffect(() => {
     let frameId = null;
@@ -420,6 +432,7 @@ function App() {
           effectiveBgForRender,
           blurValue,
           renderSize,
+          { x: bgFocusX, y: bgFocusY },
         );
         if (cancelled) {
           revokeGeneratedBackgroundUrl(nextUrl);
@@ -450,6 +463,8 @@ function App() {
   }, [
     customBg,
     bgBlur,
+    bgFocusX,
+    bgFocusY,
     renderSize.width,
     renderSize.height,
     renderSize.pixelRatio,
@@ -750,16 +765,24 @@ function App() {
     },
     [handleSetActiveTab, selectedCharacter],
   );
+  // Installs a finished download through the import review, as often as needed: the review picks the character and
+  // the way of importing; `options.loader` overrides the loader picked at download time ("" leaves it to the import).
   const handleImportDownloadedTask = React.useCallback(
-    async (task) => {
+    async (task, options = {}) => {
       const gameId = activeGame?.id;
       if (!gameId || !activeGame?.modFolderPath)
         throw new Error(t("characters.import.configureBeforeImport"));
-      const source = await (
-        task.provider === "archive"
-          ? window.api.attachmentImportPaths
-          : window.api.megaRevivalImportPaths
-      )(task.taskId);
+      const market = task.provider !== "archive" && task.provider !== "mega";
+      const mod = task.mod || task.retryPayload?.mod || null;
+      if (market && mod?.gameId && mod.gameId !== gameId)
+        throw new Error(t("downloads.reinstall.errors.otherGame"));
+      const source = await window.api.downloadSourcePaths({
+        provider: market ? "market" : task.provider,
+        taskId: task.taskId,
+        archivePath: market ? task.archivePath : undefined,
+        gameId,
+        loader: options.loader ?? task.loader ?? "",
+      });
       if (!source?.success)
         throw new Error(source?.error || t("downloads.errors.readFile"));
       const scanned = await window.api.batchScanPaths(source.paths);
@@ -769,7 +792,18 @@ function App() {
       const configResult = await window.api.getConfig();
       if ((configResult?.config || configResult)?.activeGameId !== gameId)
         throw new Error(t("characters.import.gameChanged"));
-      handleRequestBatchImportReview(scanned.items);
+      // A market archive is named after its download; the review starts from the Mod's own name and character.
+      const named = market && mod?.name && scanned.items.length === 1;
+      handleRequestBatchImportReview(
+        scanned.items.map((item) => ({
+          ...item,
+          ...(source.loader ? { loader: source.loader } : {}),
+          ...(named ? { name: mod.name } : {}),
+        })),
+        market && mod?.characterName
+          ? { preferredCharacter: mod.characterName }
+          : {},
+      );
     },
     [activeGame?.id, activeGame?.modFolderPath, handleRequestBatchImportReview],
   );
@@ -865,6 +899,8 @@ function App() {
                   ? `url("${blurredBgUrl}")`
                   : `url("${effectiveCustomBg}")`,
                 "--custom-bg-overlay": normalizedBgOverlay,
+                "--custom-bg-focus-x": `${bgFocusX}%`,
+                "--custom-bg-focus-y": `${bgFocusY}%`,
                 "--custom-bg-sidebar-overlay": Math.min(
                   0.32,
                   normalizedBgOverlay * 0.9,
@@ -1100,7 +1136,10 @@ function App() {
             />
           </React.Suspense>
         ))}
-        <FloatingDownloadOrb onImportTask={handleImportDownloadedTask} />
+        <FloatingDownloadOrb
+          onImportTask={handleImportDownloadedTask}
+          loaders={loaderFilter.loaders}
+        />
         <SoftwareUpdateNotice />
         {publishTasks.map((task, index) => (
           <PublishProgressFloat

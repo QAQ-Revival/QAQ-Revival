@@ -4,6 +4,7 @@
     "open": "打开 Mod",
     "openSource": "文件夹",
     "copyPath": "复制路径",
+    "pastePreview": "粘贴为预览图",
     "publish": "发布到市场",
     "copyInfo": "复制信息",
     "importMetadata": "导入标签与图片"
@@ -24,6 +25,9 @@
     "applied": "已应用「{{name}}」",
     "toggledCount": " (启用 {{enabled}}, 禁用 {{disabled}})",
     "missingCount": " · {{missing}} 个 Mod 缺失",
+    "disabledByLoader": " · 停用：{{list}}",
+    "loaderCount": "{{loader}} {{count}} 个",
+    "statesSkipped": " · 游戏正在运行，{{loader}} 的 Mod 设置未恢复，关闭游戏后再应用一次",
     "updated": "已更新「{{name}}」（{{modsCount}} 个 Mod）",
     "imported": "预设导入成功",
     "import": "导入预设",
@@ -273,7 +277,12 @@
     "releaseHint": "释放以设置预览图",
     "pasted": "已使用粘贴图片作为预览",
     "pasteFailed": "粘贴失败：{{error}}",
-    "pasteException": "粘贴失败：{{message}}"
+    "pasteException": "粘贴失败：{{message}}",
+    "clipboardNoImage": "剪贴板里没有图片"
+  },
+  "source": {
+    "title": "来源",
+    "open": "打开"
   },
   "notes": {
     "title": "备注",
@@ -312,6 +321,14 @@
     "backToCharacters": "返回角色一览",
     "singleSelectHint": "启用一个时停用其他",
     "singleSelect": "单选",
+    "partSelect": "单选 · 同部位",
+    "exclusiveOff": "不限制",
+    "exclusiveCharacter": "整个角色只启用一个",
+    "exclusivePart": "同部位只启用一个",
+    "exclusivePartHint": "启用时只停用和它互相覆盖的 Mod；无法判断覆盖的类型按同一外观分区算",
+    "partSelectEnabled": "同部位单选已开启",
+    "exclusiveDisplaced": "已启用 {{modName}}，停用了 {{count}} 个 Mod",
+    "exclusiveUndo": "撤销",
     "disableCollections": "不再合并版本",
     "collectionHint": "合并同一 Mod 的不同版本",
     "listView": "列表",
@@ -469,6 +486,13 @@
     "keysOff": "按键已在 EFF 面板停用",
     "noKeys": "没有按键",
     "hint": "按键和款式在游戏里按 Ins 打开 EFF 面板调整。启用或停用在下次启动游戏后生效"
+  },
+  "loaderConflicts": {
+    "title": "「{{section}}」在多个类型里都启用了 Mod，游戏里会互相覆盖",
+    "loaderMods": "{{loader}}：{{mods}}",
+    "separator": "；",
+    "keep": "只保留 {{loader}}",
+    "keepHint": "停用其他类型里的这些 Mod，保留 {{loader}} 的"
   },
   "loaders": {
     "label": "Mod 类型",

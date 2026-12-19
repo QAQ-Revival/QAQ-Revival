@@ -87,7 +87,10 @@
     },
     "settings": {
       "exportPresets": "Export presets",
-      "importPresets": "Import presets"
+      "importPresets": "Import presets",
+      "exportAppearance": "Export appearance",
+      "importAppearance": "Import appearance",
+      "appearanceFileTooLarge": "The appearance file is too large"
     }
   },
   "developer": {
@@ -144,7 +147,8 @@
     "batch": {
       "allFiles": "All Files",
       "unsupportedFileFormat": "Unsupported file format",
-      "multipleModSourceNotFound": "Multiple Mod source not found"
+      "multipleModSourceNotFound": "Multiple Mod source not found",
+      "loaderRejected": "This Mod is not in a format {{loader}} can load. Import it to the current loader instead."
     },
     "local": {
       "multipleModInstallRequiresAtLeastTwoNonEmptyFolders": "Multiple Mod install requires at least two non-empty folders",
@@ -324,7 +328,54 @@
     "namesWriteFailed": "Could not save efmr-names.ini. Check write access to the EFMR folder.",
     "optionsProtected": "The file is unchanged. Check [native] in efmr-options.ini, the UTF-8 encoding and file permissions.",
     "optionsTooLarge": "This change would make efmr-options.ini exceed 4096 bytes. Nothing was saved.",
-    "optionsWriteFailed": "Could not save efmr-options.ini. Check write access to the EFMR folder."
+    "optionsWriteFailed": "Could not save efmr-options.ini. Check write access to the EFMR folder.",
+    "optionsKeyTaken": "The other shortcut already uses this key. Choose another key.",
+    "cameraProtected": "The file is unchanged. Check [camera] in efmr-camera.ini, the UTF-8 encoding and file permissions.",
+    "cameraTooLarge": "This change would make efmr-camera.ini exceed 4096 bytes. Nothing was saved.",
+    "cameraWriteFailed": "Could not save efmr-camera.ini. Check write access to the EFMR folder.",
+    "cameraKeyTaken": "Another free camera action already uses this key. Choose another key.",
+    "cameraFeatureKeyTaken": "Turning on {{feature}} binds {{key}} to {{action}}, but {{other}} in efmr-camera.ini already uses that key. Change {{other}} to another key first, then turn on {{feature}}",
+    "cameraFeatures": {
+      "dof": "depth of field",
+      "path": "camera keyframes"
+    },
+    "control": {
+      "notRunning": "The game is not running",
+      "tooOld": "The EFMR in the game is too old to be operated from the manager. Update EFMR and restart the game",
+      "unavailable": "Cannot reach EFMR in the game. See efmr.log in the EFMR folder",
+      "notElevated": "The manager is not running as administrator and cannot reach the game. Reopen the manager as administrator",
+      "busy": "Another program is operating EFMR in the game. Try again shortly",
+      "foreign": "The answer did not come from the game, so the connection was stopped",
+      "timeout": "The game did not answer in time",
+      "disconnected": "The connection to the game was lost",
+      "protocol": "The game sent an answer the manager does not understand",
+      "reloadFailed": {
+        "loading": "Reload failed: the Mod scripts could not be read or compiled. The game keeps the Mods from before the reload",
+        "save": "Reload failed: values changed in the menus could not be saved first. The game keeps the Mods from before the reload",
+        "initialize": "Reload failed: the Mod scripts failed to start. The game keeps the Mods from before the reload",
+        "other": "Reload failed. The game keeps the Mods from before the reload"
+      },
+      "remote": {
+        "malformed": "EFMR in the game does not understand this request. Update the manager",
+        "version": "EFMR in the game does not understand this request. Update the manager",
+        "too_long": "EFMR in the game does not understand this request. Update the manager",
+        "unknown_command": "EFMR in the game does not understand this request. Update EFMR",
+        "not_ready": "The game has not started drawing yet. Try again once in game",
+        "stale": "The Mods were just reloaded and the list was refreshed. Try again",
+        "not_found": "This control no longer exists. Refresh and try again",
+        "unsupported": "This control cannot be used from the manager",
+        "inactive": "This menu is not available right now",
+        "unavailable": "This control is not available right now, or using it changed nothing",
+        "range": "The value is out of range",
+        "menu_disabled": "The EFMR outfit menu is off. Turn it on under Native features in the EFMR settings",
+        "mods_hidden": "All Mods are hidden. Show them first",
+        "failed": "A Mod script failed, so nothing changed",
+        "too_large": "There are too many controls for the game to list at once",
+        "timeout": "The game did not handle it in time. It cannot while its window is minimised",
+        "closing": "The game is closing",
+        "other": "EFMR in the game refused this ({{error}})"
+      }
+    }
   },
   "hotkeys": {
     "unsupportedKey": "This key cannot be used as a shortcut; try another one",
@@ -374,7 +425,43 @@
     "externalRequired": "This EFF version does not support external data. Use the QAQR fixed build.",
     "dataInsideGame": "The EFF data directory must be outside the game directory",
     "legacyOtherPlugins": "The legacy loader also loads {{names}}. Move those plugins before migrating EFF.",
-    "loaderFailed": "The external EFF loader could not complete startup ({{code}})"
+    "loaderFailed": "The external EFF loader could not complete startup ({{code}})",
+    "control": {
+      "notRunning": "The game is not running",
+      "tooOld": "The EFF in the game is too old to be operated from the manager. Update EFF and restart the game",
+      "unavailable": "Cannot reach EFF in the game. See eff_log.txt in the EFF folder",
+      "notElevated": "The manager is not running as administrator and cannot reach the game. Reopen the manager as administrator",
+      "busy": "Another program is operating EFF in the game. Try again shortly",
+      "foreign": "The answer did not come from the game, so the connection was stopped",
+      "timeout": "The game did not answer in time",
+      "disconnected": "The connection to the game was lost",
+      "protocol": "The game sent an answer the manager does not understand",
+      "reloadFailed": {
+        "prepare": "EFF reload failed: eff.ini or the Mod files could not be read or checked ({{detail}}). The game keeps the Mods from before the reload",
+        "commit": "EFF reload failed while switching to the new Mods ({{detail}}). The game keeps the Mods from before the reload",
+        "unavailable": "EFF cannot reload because on-demand loading is off",
+        "other": "EFF reload failed. The game keeps the Mods from before the reload"
+      },
+      "remote": {
+        "malformed": "EFF in the game does not understand this request. Update the manager",
+        "version": "EFF in the game does not understand this request. Update the manager",
+        "too_long": "EFF in the game does not understand this request. Update the manager",
+        "unknown_command": "EFF in the game does not understand this request. Update EFF",
+        "not_ready": "The game has not started drawing yet. Try again once in game",
+        "stale": "The Mods were just reloaded and the list was refreshed. Try again",
+        "not_found": "This Mod or control no longer exists. Refresh and try again",
+        "unsupported": "Keys that work while held cannot be used from the manager",
+        "inactive": "This Mod is not part of the current look, so it cannot be used",
+        "unavailable": "This Mod's keys are switched off",
+        "range": "The value is out of range or of the wrong type",
+        "mods_hidden": "All Mods are hidden. Show them first",
+        "failed": "A Mod control program failed, so the change was undone",
+        "too_large": "There are too many controls for the game to list at once",
+        "timeout": "The game did not handle it in time. It cannot while its window is minimised",
+        "closing": "The game is closing",
+        "other": "EFF in the game refused this ({{error}})"
+      }
+    }
   },
   "endfieldHdr": {
     "game": "Endfield",
@@ -407,5 +494,10 @@
     "missingSource": "Check the original package. The script for {{file}} is missing.",
     "readOnly": "Mod scripts are read-only. You can edit key labels.",
     "templates": "Legacy script templates"
+  },
+  "presets": {
+    "service": {
+      "disableAllDescription": "Built-in preset: switches off every Mod of every loader for this game"
+    }
   }
 }

@@ -97,6 +97,8 @@ export function ModLibraryPanel({
   collectionByPath,
   confirmingConflicts,
   confirmConflictSelection,
+  loaderConflicts = [],
+  keepLoaderMods,
   viewMode,
   characterName,
   loaders,
@@ -154,6 +156,7 @@ export function ModLibraryPanel({
   selectLocalCollectionVariant,
   markModeUnlocked,
   markedMods,
+  titleActions,
   activeGameId,
   handleMarkMod,
   handleToggle,
@@ -298,14 +301,35 @@ export function ModLibraryPanel({
           </span>
         )}
         <div className="mod-view-titlebar-actions">
-          <button
-            className={`chip sort-option ${exclusiveMode ? "active" : ""}`}
-            onClick={toggleExclusiveMode}
-            aria-pressed={exclusiveMode}
-            title={t("mods.library.singleSelectHint")}
-          >
-            {t("mods.library.singleSelect")}
-          </button>
+          {titleActions}
+          <details className="mod-tag-filter mod-exclusive-mode">
+            <summary
+              className={`chip sort-option ${exclusiveMode !== "off" ? "active" : ""}`}
+              title={t("mods.library.singleSelectHint")}
+            >
+              {exclusiveMode === "part" ? t("mods.library.partSelect") : t("mods.library.singleSelect")}
+            </summary>
+            <div className="mod-tag-filter-menu" role="radiogroup" aria-label={t("mods.library.singleSelect")}>
+              {[
+                ["off", "mods.library.exclusiveOff"],
+                ["character", "mods.library.exclusiveCharacter"],
+                ["part", "mods.library.exclusivePart"],
+              ].map(([mode, label]) => (
+                <label key={mode} title={mode === "part" ? t("mods.library.exclusivePartHint") : undefined}>
+                  <input
+                    type="radio"
+                    name="mod-exclusive-mode"
+                    checked={exclusiveMode === mode}
+                    onChange={(event) => {
+                      event.currentTarget.closest("details").open = false;
+                      toggleExclusiveMode(mode);
+                    }}
+                  />
+                  <span>{t(label)}</span>
+                </label>
+              ))}
+            </div>
+          </details>
           <button
             className={`chip sort-option local-collection-toggle ${localCollectionsEnabled ? "active" : ""}`}
             onClick={toggleLocalCollectionsEnabled}
@@ -538,6 +562,37 @@ export function ModLibraryPanel({
           </button>
         </div>
       )}
+      {loaderConflicts.map((conflict) => (
+        <div
+          key={conflict.sectionId}
+          className="notice notice-warning mod-conflict-confirm mod-loader-conflict"
+          role="status"
+        >
+          <Icon name="alert" size={14} />
+          <span>
+            {t("mods.loaderConflicts.title", { section: conflict.sectionName })}
+          </span>
+          <span className="mod-conflict-confirm-hint">
+            {conflict.loaders
+              .map((loader) => t("mods.loaderConflicts.loaderMods", {
+                loader: loader.label,
+                mods: loader.mods.join(t("common.listSeparator")),
+              }))
+              .join(t("mods.loaderConflicts.separator"))}
+          </span>
+          {conflict.loaders.map((loader) => (
+            <button
+              key={loader.id}
+              type="button"
+              className="btn btn-sm"
+              onClick={() => keepLoaderMods(conflict, loader.id)}
+              title={t("mods.loaderConflicts.keepHint", { loader: loader.label })}
+            >
+              {t("mods.loaderConflicts.keep", { loader: loader.label })}
+            </button>
+          ))}
+        </div>
+      ))}
       {batchMode && (
         <div className="mod-batch-toolbar">
           <span className="mod-batch-summary">

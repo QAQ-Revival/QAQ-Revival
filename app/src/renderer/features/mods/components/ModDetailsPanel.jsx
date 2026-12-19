@@ -7,6 +7,7 @@ import { isImageOnlyDrag } from "../../../app/background.js";
 import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
+const ArknightsInlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
 // EFF binds keys in its own Ins panel and rejects files it was not told about, so notes and hotkey edits stay off.
 function EffModInfo({ mod }) {
   const info = mod.eff || {};
@@ -142,7 +143,9 @@ export function ModDetailsPanel({
               <button type="button" role="switch" aria-checked={selectedLit} aria-disabled={selectedQueued !== undefined || selectedMod.dormant || undefined} title={selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.dormant ? t("mods.loaders.dormantHint", { loader: selectedMod.loaderLabel }) : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""} ${selectedMod.dormant ? "dormant" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
             </div>
           </header>
-          <div className={`image-drop-zone mod-detail-preview ${previewImage ? "has-image" : "is-empty"} ${isDragging ? "dragging" : ""} `} style={{
+          {(cover => activeGameId === "arknights" && !companion ? <React.Suspense fallback={cover}>
+              <ArknightsInlinePreview source={{ kind: "mod", characterName, modName: selectedMod.name }} title={t("arknights.preview.title", { name: selectedMod.displayName || selectedMod.name })} cover={cover} key={`${characterName}/${selectedMod.name}`} />
+            </React.Suspense> : cover)(<div className={`image-drop-zone mod-detail-preview ${previewImage ? "has-image" : "is-empty"} ${isDragging ? "dragging" : ""} `} style={{
         aspectRatio: previewImage ? getPreviewAspectRatioStyle(previewImageAspectRatio) : void 0,
         minHeight: previewImage ? "180px" : "128px",
         maxHeight: previewImage ? "min(42vh, 420px)" : void 0
@@ -180,7 +183,7 @@ export function ModDetailsPanel({
             {isDragging && <div className="mod-preview-drop-hint">
                 {t("mods.preview.releaseHint")}
               </div>}
-          </div>
+          </div>)}
           {!companion && <div className="mod-appearance-assignment">
             <div className="mod-appearance-assignment-copy">
               <span>{t("mods.sections.title")}</span>
@@ -224,6 +227,15 @@ export function ModDetailsPanel({
         })}
             </div>}
           {activeGameId !== "arknights" && !companion && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
+          {selectedMod.sourceUrl && <div className="mod-detail-notes">
+              <div className="mod-detail-section-head">
+                <span>{t("mods.source.title")}</span>
+                <button onClick={() => window.api.openExternalUrl(selectedMod.sourceUrl)} className="link-btn mod-details-panel-edit-notes">
+                  {t("mods.source.open")}
+                </button>
+              </div>
+              <div className="mod-details-panel-notes-content selectable">{selectedMod.sourceUrl}</div>
+            </div>}
           {isEff ? <EffModInfo mod={selectedMod} /> : <React.Fragment>
           <div className="mod-detail-notes">
             <div className="mod-detail-section-head">

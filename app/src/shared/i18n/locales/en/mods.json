@@ -2,11 +2,20 @@
   "preview": {
     "previous": "Previous image and use as default",
     "next": "Next image and use as default",
-    "saveFailed": "Could not save preview: {{error}}"
+    "saveFailed": "Could not save preview: {{error}}",
+    "pasted": "Pasted image set as preview",
+    "pasteFailed": "Paste failed: {{error}}",
+    "pasteException": "Paste failed: {{message}}",
+    "clipboardNoImage": "The clipboard has no image"
+  },
+  "source": {
+    "title": "Source",
+    "open": "Open"
   },
   "actions": {
     "rename": "Change Mod display name",
-    "copyPath": "Copy path"
+    "copyPath": "Copy path",
+    "pastePreview": "Paste as preview"
   },
   "search": {
     "placeholder": "Search Mods"
@@ -16,7 +25,10 @@
   "presets": {
     "create": "Create preset",
     "delete": "Delete preset",
-    "empty": "No presets yet"
+    "empty": "No presets yet",
+    "disabledByLoader": " · Switched off: {{list}}",
+    "loaderCount": "{{loader}} {{count}}",
+    "statesSkipped": " · The game is running, so the {{loader}} Mod settings were not restored. Apply again after closing the game"
   },
   "queue": {
     "enabling": "Enabling, please wait",
@@ -35,7 +47,18 @@
     "prioritizeEnabled": "Enabled first",
     "prioritizeEnabledHint": "Move currently enabled Mods to the top",
     "selectTags": "Tags",
-    "noTags": "No tags for this character"
+    "noTags": "No tags for this character",
+    "singleSelect": "Single",
+    "singleSelectHint": "Enabling one switches off the others",
+    "singleSelectEnabled": "Single select is on",
+    "partSelect": "Single · same part",
+    "exclusiveOff": "No limit",
+    "exclusiveCharacter": "One Mod per character",
+    "exclusivePart": "One Mod per part",
+    "exclusivePartHint": "Enabling a Mod switches off only the Mods it overlaps; types that cannot tell overlaps apart go by appearance section",
+    "partSelectEnabled": "Single select by part is on",
+    "exclusiveDisplaced": "Enabled {{modName}} and switched off {{count}} Mods",
+    "exclusiveUndo": "Undo"
   },
   "types": {
     "label": "Content types",
@@ -78,6 +101,13 @@
     "keysOff": "Keys are turned off in the EFF panel",
     "noKeys": "No keys",
     "hint": "Adjust keys and styles in game from the EFF panel (Ins). Enabling or disabling takes effect at the next game start."
+  },
+  "loaderConflicts": {
+    "title": "\u201c{{section}}\u201d has Mods enabled in more than one type, and they override each other in game",
+    "loaderMods": "{{loader}}: {{mods}}",
+    "separator": "; ",
+    "keep": "Keep {{loader}} only",
+    "keepHint": "Switch off these Mods in the other types and keep those of {{loader}}"
   },
   "loaders": {
     "label": "Mod type",

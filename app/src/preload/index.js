@@ -67,6 +67,9 @@ const api = {
   efmrRuntime: () => electron.ipcRenderer.invoke("efmr:runtime"),
   efmrSetUid: (change) => electron.ipcRenderer.invoke("efmr:set-uid", change),
   efmrSetOption: (change) => electron.ipcRenderer.invoke("efmr:set-option", change),
+  efmrSetCamera: (change) => electron.ipcRenderer.invoke("efmr:set-camera", change),
+  efmrHotkeys: () => electron.ipcRenderer.invoke("efmr:hotkeys"),
+  efmrLoadedScripts: (generation) => electron.ipcRenderer.invoke("efmr:loaded-scripts", generation),
   efmrUpdate: () => electron.ipcRenderer.invoke("efmr:update"),
   efmrInstall: () => electron.ipcRenderer.invoke("efmr:install"),
   endfieldHdrStatus: () => electron.ipcRenderer.invoke("endfield:hdr-status"),
@@ -81,6 +84,7 @@ const api = {
   effStatus: () => electron.ipcRenderer.invoke("eff:status"),
   effSetInstalled: (installed) => electron.ipcRenderer.invoke("eff:set-installed", installed),
   effSetEnabled: (enabled) => electron.ipcRenderer.invoke("eff:set-enabled", enabled),
+  effSetMenuOnly: (enabled) => electron.ipcRenderer.invoke("eff:set-menu-only", enabled),
   effSetChannel: (target) => electron.ipcRenderer.invoke("eff:set-channel", target),
   effUpdate: () => electron.ipcRenderer.invoke("eff:update"),
   effUpdateFork: () => electron.ipcRenderer.invoke("eff:update-fork"),
@@ -123,6 +127,11 @@ const api = {
   arknightsSetMouseCoalescing: (payload) => electron.ipcRenderer.invoke("arknights:set-mouse-coalescing", payload),
   arknightsAnalyze: (payload) => electron.ipcRenderer.invoke("arknights:analyze", payload),
   arknightsCreateCopy: (payload) => electron.ipcRenderer.invoke("arknights:create-copy", payload),
+  arknightsPreviewOpen: (payload) => electron.ipcRenderer.invoke("arknights:preview-open", payload),
+  arknightsPreviewExtract: (payload) => electron.ipcRenderer.invoke("arknights:preview-extract", payload),
+  arknightsPreviewPickFile: () => electron.ipcRenderer.invoke("arknights:preview-pick-file"),
+  arknightsPreviewWarm: source => electron.ipcRenderer.invoke("arknights:preview-warm", source ?? null),
+  arknightsPreviewPrioritize: (characterName) => electron.ipcRenderer.invoke("arknights:preview-prioritize", characterName),
   getCharacters: () => electron.ipcRenderer.invoke("get-characters"),
   previewCharacterOrganization: () => electron.ipcRenderer.invoke("character:organize-preview"),
   refreshCharacters: (options) => electron.ipcRenderer.invoke("character:refresh", options),
@@ -136,7 +145,7 @@ const api = {
   quarantineLooseRootFolders: (options) => electron.ipcRenderer.invoke("mods-root:quarantine-loose-folders", options || {}),
   moveMisplacedModFolders: (options) => electron.ipcRenderer.invoke("mods-root:move-misplaced-folders", options || {}),
   getMods: (characterName) => electron.ipcRenderer.invoke("get-mods", characterName),
-  toggleMod: (characterName, modName, enable) => electron.ipcRenderer.invoke("toggle-mod", { characterName, modName, enable }),
+  toggleMod: (characterName, modName, enable, options) => electron.ipcRenderer.invoke("toggle-mod", { characterName, modName, enable, displace: options?.displace === true }),
   confirmModConflicts: (characterName) => electron.ipcRenderer.invoke("confirm-mod-conflicts", { characterName }),
   addMod: (characterName, filePath, modInfo) => electron.ipcRenderer.invoke("add-mod", { characterName, filePath, modInfo }),
   addCharacter: (name, coverImagePath) => electron.ipcRenderer.invoke("add-character", { name, coverImagePath }),
@@ -176,6 +185,7 @@ const api = {
   selectModPreview: (characterName, modName, imageId, gameId) => electron.ipcRenderer.invoke("select-mod-preview", { characterName, modName, imageId, gameId }),
   setModPreview: (characterName, modName, imagePath) => electron.ipcRenderer.invoke("set-mod-preview", { characterName, modName, imagePath }),
   setModPreviewFromData: (characterName, modName, dataUrl) => electron.ipcRenderer.invoke("set-mod-preview-from-data", { characterName, modName, dataUrl }),
+  setModPreviewFromClipboard: (characterName, modName) => electron.ipcRenderer.invoke("set-mod-preview-from-clipboard", { characterName, modName }),
   // Mod Market APIs (with local cache support)
   modSiteDescribe: (payload) => electron.ipcRenderer.invoke('mod-sites:describe', payload),
   modSiteOpen: (payload) => electron.ipcRenderer.invoke('mod-sites:open', payload),
@@ -185,6 +195,9 @@ const api = {
   modSiteFinish: (payload) => electron.ipcRenderer.invoke('mod-sites:finish', payload),
   modSiteList: (payload) => electron.ipcRenderer.invoke('mod-sites:list', payload),
   modSiteGetPost: (payload) => electron.ipcRenderer.invoke('mod-sites:detail', payload),
+  modSiteCategories: (payload) => electron.ipcRenderer.invoke('mod-sites:categories', payload),
+  modSiteUpdates: (payload) => electron.ipcRenderer.invoke('mod-sites:updates', payload),
+  modSiteComments: (payload) => electron.ipcRenderer.invoke('mod-sites:comments', payload),
   modSiteImage: (payload) => electron.ipcRenderer.invoke('mod-sites:media', payload),
   modSiteSetContext: (payload) => electron.ipcRenderer.invoke('mod-sites:setContext', payload),
   modSiteClear: (payload) => electron.ipcRenderer.invoke('mod-sites:clear', payload),
@@ -274,9 +287,28 @@ const api = {
     electron.ipcRenderer.on("market:download-progress", handler);
     return () => electron.ipcRenderer.removeListener("market:download-progress", handler);
   },
+  downloadSourcePaths: (payload) => electron.ipcRenderer.invoke("downloads:source-paths", payload),
+  marketRemoveDownloadedArchive: (payload) => electron.ipcRenderer.invoke("market:remove-downloaded-archive", payload),
+  jobsList: () => electron.ipcRenderer.invoke("jobs:list"),
+  jobsLog: (id) => electron.ipcRenderer.invoke("jobs:log", { id }),
+  jobsCancel: (id) => electron.ipcRenderer.invoke("jobs:cancel", { id }),
+  jobsRemove: (id) => electron.ipcRenderer.invoke("jobs:remove", { id }),
+  jobsClear: () => electron.ipcRenderer.invoke("jobs:clear"),
+  onJobsChanged: (cb) => {
+    const handler = (_, data) => cb(data);
+    electron.ipcRenderer.on("jobs:changed", handler);
+    return () => electron.ipcRenderer.removeListener("jobs:changed", handler);
+  },
+  onJobsLog: (cb) => {
+    const handler = (_, data) => cb(data);
+    electron.ipcRenderer.on("jobs:log", handler);
+    return () => electron.ipcRenderer.removeListener("jobs:log", handler);
+  },
   setServerUrl: (url, options) => electron.ipcRenderer.invoke("set-server-url", url, options),
   setUiZoom: (zoom) => electron.ipcRenderer.invoke("set-ui-zoom", zoom),
   setNativeTheme: (mode) => electron.ipcRenderer.invoke("set-native-theme", mode),
+  appearanceExport: (text) => electron.ipcRenderer.invoke("appearance:export", text),
+  appearanceImport: () => electron.ipcRenderer.invoke("appearance:import"),
   setModMarketCardSize: (size) => electron.ipcRenderer.invoke("set-mod-market-card-size", size),
   setModDownloadImageRatio: (ratio) => electron.ipcRenderer.invoke("set-mod-download-image-ratio", ratio),
   setCompatibilityMode: (enabled) => electron.ipcRenderer.invoke("set-compatibility-mode", enabled),
@@ -527,6 +559,19 @@ const api = {
   autoinstallImportMods: (opts) => electron.ipcRenderer.invoke("autoinstall:import-mods", opts),
   autoinstallUpdateXxmi: (opts) => electron.ipcRenderer.invoke("autoinstall:update-xxmi", opts),
   autoinstallUpdateGamePackage: (opts) => electron.ipcRenderer.invoke("autoinstall:update-game-package", opts),
+  maintenanceExportDiagnostics: () => electron.ipcRenderer.invoke("maintenance:export-diagnostics"),
+  maintenanceListCaches: () => electron.ipcRenderer.invoke("maintenance:list-caches"),
+  maintenanceClearCache: (id) => electron.ipcRenderer.invoke("maintenance:clear-cache", id),
+  texturesScan: (opts) => electron.ipcRenderer.invoke("textures:scan", opts),
+  texturesOptimize: (opts) => electron.ipcRenderer.invoke("textures:optimize", opts),
+  texturesCancel: () => electron.ipcRenderer.invoke("textures:cancel"),
+  texturesRestore: (opts) => electron.ipcRenderer.invoke("textures:restore", opts),
+  texturesDiscard: (opts) => electron.ipcRenderer.invoke("textures:discard", opts),
+  onTexturesProgress: (cb) => {
+    const handler = (_, data) => cb(data);
+    electron.ipcRenderer.on("textures:progress", handler);
+    return () => electron.ipcRenderer.removeListener("textures:progress", handler);
+  },
   autoinstallDetectGamePath: (gameId) => electron.ipcRenderer.invoke("autoinstall:detect-game-path", gameId),
   onAutoinstallProgress: (cb) => {
     const handler = (_, data) => cb(data);

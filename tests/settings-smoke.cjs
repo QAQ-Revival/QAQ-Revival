@@ -2,6 +2,91 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// One screenshot per preset (dark mode), plus accent, wallpaper and import checks; ends on the default look.
+async function testAppearanceStudio({ evaluate, waitFor, captureUI, click, setSelection, root, window }) {
+  const electron = require('electron');
+  const { THEME_PRESETS } = await import('../app/src/renderer/app/themePresets.js');
+  const rootVar = name => `getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(name)}).trim()`;
+  const typeInto = (selector, value) => evaluate(`(async () => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(`document.querySelectorAll('#settings-palette [data-preset]').length === ${THEME_PRESETS.length}`, 'theme presets listed');
+  // Cards keep their natural height: the tallest one is only a little more than its own content.
+  const presetCardsCompact = `[...document.querySelectorAll('.theme-preset')].every(card => card.getBoundingClientRect().height <= [...card.children].reduce((sum, child) => sum + child.getBoundingClientRect().height, 0) + 40)`;
+  assert.ok(await evaluate(presetCardsCompact), 'preset cards are compact');
+  assert.equal(await evaluate(`document.querySelector('#settings-palette [data-preset="default"]').getAttribute('aria-pressed')`), 'true', 'default preset is selected by default');
+  assert.equal(await evaluate(`document.documentElement.style.getPropertyValue('--bg')`), '', 'the default preset leaves tokens.css alone');
+  for (const preset of THEME_PRESETS.filter(item => item.id !== 'default')) {
+    await click(`#settings-palette [data-preset="${preset.id}"]`);
+    await waitFor(`${rootVar('--bg')} === ${JSON.stringify(preset.palettes.dark.bg)} && document.querySelector('#settings-palette [data-preset="${preset.id}"]').getAttribute('aria-pressed') === 'true'`, 'preset ' + preset.id);
+    await evaluate(`document.querySelector('#settings-palette').scrollIntoView({ block: 'start' })`);
+    await captureUI(`settings-theme-${preset.id}.png`);
+  }
+  // A light accent takes dark text; a mid grey is nudged and says so.
+  await typeInto('[aria-label="强调色色值"]', '#ffe14d');
+  await waitFor(`${rootVar('--accent')} === '#ffe14d' && ${rootVar('--accent-fg')} !== '#ffffff'`, 'light accent gets dark text');
+  await captureUI('settings-theme-accent.png');
+  await typeInto('[aria-label="强调色色值"]', '#7a7a7a');
+  await waitFor(`document.querySelector('.accent-contrast')?.dataset.adjusted === 'true' && ${rootVar('--accent')} !== '#7a7a7a'`, 'weak accent nudged');
+  await evaluate(`[...document.querySelectorAll('#settings-palette .system-button')].find(b => b.textContent.trim() === '跟随主题').click()`);
+  await waitFor(`!document.querySelector('[aria-label="选择强调色"]')?.closest('.accent-control')?.textContent.includes('跟随主题')`, 'accent follows the theme again');
+  // Theme files: export carries no image, hostile input changes nothing, a valid file applies.
+  const exported = path.join(root, 'appearance-export.json');
+  const originalSave = electron.dialog.showSaveDialog;
+  electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: exported });
+  try {
+    await click('[data-action="export-appearance"]');
+    await waitFor(`document.querySelector('.toast')?.textContent.includes('外观已导出')`, 'appearance exported');
+  } finally { electron.dialog.showSaveDialog = originalSave; }
+  const shared = JSON.parse(fs.readFileSync(exported, 'utf8'));
+  assert.equal(shared.format, 'qaqr-appearance');
+  assert.equal(shared.preset, 'contrast');
+  assert.equal(JSON.stringify(shared).includes('file:'), false);
+  const hostile = path.join(root, 'appearance-hostile.json');
+  fs.writeFileSync(hostile, JSON.stringify({ format: 'qaqr-appearance', version: 1, preset: 'forest', accent: '#fff;background:url(https://example.invalid/x)' }));
+  setSelection({ canceled: false, filePaths: [hostile] });
+  await click('[data-action="import-appearance"]');
+  await waitFor(`document.querySelector('.toast.toast-error')?.textContent.includes('accent')`, 'hostile appearance rejected');
+  assert.equal(await evaluate(`document.querySelector('#settings-palette [data-preset="contrast"]').getAttribute('aria-pressed')`), 'true', 'nothing applied');
+  const valid = path.join(root, 'appearance-valid.json');
+  fs.writeFileSync(valid, JSON.stringify({ format: 'qaqr-appearance', version: 1, preset: 'forest', accent: null, extra: 'ignored' }));
+  setSelection({ canceled: false, filePaths: [valid] });
+  await click('[data-action="import-appearance"]');
+  await waitFor(`document.querySelector('#settings-palette [data-preset="forest"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.toast')?.textContent.includes('extra')`, 'valid appearance imported');
+  // Wallpaper: a local image, keyboard focal point, then cleared.
+  const image = path.join(root, 'wallpaper #1.png');
+  fs.writeFileSync(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPQiFrwrMcGAAk/AtGRtD6hAAAAAElFTkSuQmCC', 'base64'));
+  setSelection({ canceled: false, filePaths: [image] });
+  await click('[data-action="choose-wallpaper"]');
+  await waitFor(`!!document.querySelector('.app-container.custom-bg-active') && !!document.querySelector('.wallpaper-focus-dot')`, 'wallpaper applied');
+  await evaluate(`document.querySelector('.wallpaper-focus-dot').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }))`);
+  await waitFor(`document.querySelector('.app-container').style.getPropertyValue('--custom-bg-focus-x') === '40%'`, 'focal point moves the wallpaper');
+  await evaluate(`document.querySelector('#settings-wallpaper').scrollIntoView({ block: 'start' })`);
+  await captureUI('settings-wallpaper.png');
+  // Narrow window: nothing on the page scrolls sideways and the preset cards stay compact.
+  const size = window.getSize();
+  window.setSize(1000, 700);
+  try {
+    await waitFor(`innerWidth <= 1000`, 'narrow appearance window');
+    const overflow = `[...document.querySelectorAll('#settings-palette, #settings-wallpaper, #settings-theme-share')].every(section => section.scrollWidth <= section.clientWidth + 1) && document.querySelector('.system-settings-pane').scrollWidth <= document.querySelector('.system-settings-pane').clientWidth + 1`;
+    assert.ok(await evaluate(overflow), 'appearance sections fit a narrow window');
+    assert.ok(await evaluate(presetCardsCompact), 'preset cards are compact in a narrow window');
+    for (const [id, name] of [['palette', 'palette'], ['wallpaper', 'wallpaper'], ['theme-share', 'share']]) {
+      await evaluate(`document.querySelector('#settings-${id}').scrollIntoView({ block: 'start' })`);
+      await captureUI(`settings-appearance-narrow-${name}.png`);
+    }
+  } finally { window.setSize(...size); }
+  await click('[data-action="clear-wallpaper"]');
+  await waitFor(`!document.querySelector('.app-container.custom-bg-active')`, 'wallpaper cleared');
+  await evaluate(`[...document.querySelectorAll('#settings-palette .system-button')].find(b => b.textContent.trim() === '恢复默认').click()`);
+  await waitFor(`getComputedStyle(document.body).backgroundColor === 'rgb(17, 16, 21)' && document.documentElement.style.getPropertyValue('--bg') === ''`, 'default appearance restored');
+}
+
 module.exports = async function testSettings({ evaluate, waitFor, captureUI, window, passed, handlers, setSelection, root }) {
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const category = async id => {
@@ -124,6 +209,9 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await evaluate(`Array.from(document.querySelectorAll('.system-button')).find(b => b.textContent === '选择更新包').click()`);
   await waitFor(`!document.querySelector('[data-category="general"]').disabled`, 'cancel maintenance picker');
   assert.equal(await evaluate(`!!document.querySelector('.toast.toast-error')`), false);
+  await waitFor(`document.querySelectorAll('[data-cache-bucket]').length >= 3`, 'storage buckets listed');
+  await evaluate(`document.querySelector('[data-cache-bucket]').scrollIntoView({ block: 'center' })`);
+  await captureUI('settings-maintenance.png');
   await category('appearance');
   await waitFor(`document.querySelectorAll('#settings-theme .segmented button').length === 3`, 'theme modes');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#settings-theme .segmented button')].map(e => e.textContent.trim())`), ['深色', '浅色', '跟随系统']);
@@ -142,6 +230,8 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   window.setSize(surfaceWidth + 1, surfaceHeight);
   window.setSize(surfaceWidth, surfaceHeight);
   await captureUI('settings-appearance.png');
+  await testAppearanceStudio({ evaluate, waitFor, captureUI, click, setSelection, root, window });
+  passed('Appearance: colour presets, accent foreground by contrast, wallpaper focal point and validated theme files');
   const size = window.getSize();
   window.setSize(1000, 700);
   await click('.topbar-game-settings');

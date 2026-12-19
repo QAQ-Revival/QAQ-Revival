@@ -44,6 +44,7 @@
     "singleMod": "单个 Mod",
     "multipleMods": "多个 Mod",
     "integratedPackage": "整合包",
+    "sharedSettings": "同包其他 Mod 共用的设置，请保持启用",
     "level": "导入层级",
     "levelOption": "{{label}}（{{itemCount}} 项）{{status}}",
     "integratedLevel": "整合包层级",

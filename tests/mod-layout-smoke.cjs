@@ -90,7 +90,11 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await waitFor(`document.querySelector('.mod-sort-options .active')?.textContent === '状态'`, 'status sort selected');
   await evaluate(`${row}.querySelector('[role="switch"]').click()`);
   await waitFor(`document.querySelector('.mod-status-badge')?.textContent === '已启用'`, 'toggle and detail status');
-  await waitFor(`document.querySelector('.mod-row').dataset.modName === 'Exce - Chisa'`, 'interaction sort updates');
+  // A switch keeps its row in place for the rest of the visit; the button brings enabled Mods to the top.
+  const enabledOnTop = `(() => { const on = [...document.querySelectorAll('.mod-row')].map(item => item.querySelector('[role="switch"]').getAttribute('aria-checked') === 'true'); return on.lastIndexOf(true) < on.indexOf(false); })()`;
+  assert.equal(await evaluate(enabledOnTop), false);
+  await evaluate(`document.querySelector('.mod-prioritize-enabled-btn').click()`);
+  await waitFor(enabledOnTop, 'enabled Mods move to the top on request');
   await evaluate(`document.querySelectorAll('.appearance-section-tab')[1].click()`);
   await waitFor(`!!document.querySelector('.appearance-section-empty-state')`, 'empty section');
   assert.ok(fs.existsSync(path.join(mods, '安可', 'Exce - Chisa')), 'Filtering does not disable the Mod');
@@ -98,7 +102,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await waitFor(`!!${row}`, 'return to base');
   await evaluate(`${row}.click()`);
   await waitFor(`!!document.querySelector('.mod-detail-heading')`, 'selected detail');
-  await evaluate(`document.querySelector('[title="重命名 Mod"]').click()`);
+  // Renaming only changes the display name (e100bee); the folder stays the identifier.
+  await evaluate(`document.querySelector('.mod-detail-rename-btn[title="修改 Mod 显示名"]').click()`);
   await waitFor(`!!document.querySelector('.mod-detail-rename input')`, 'rename field');
   await evaluate(`document.querySelector('.mod-detail-rename input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(`!!document.querySelector('.mod-detail-heading')`, 'rename cancelled');
@@ -112,21 +117,26 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await captureUI('mod-context-rename.png');
   await setRenameDraft('   ');
   assert.equal(await evaluate(`document.querySelector('.mod-rename-dialog [type="submit"]').disabled`), true);
-  for (const [name, error] of [['测试模组', '目标名称已存在'], ['bad/name', '包含不支持的路径字符']]) {
+  // Display names need not be unique (e100bee), so only invalid path characters are rejected.
+  for (const [name, error] of [['bad/name', '包含不支持的路径字符']]) {
     await setRenameDraft(name);
     await evaluate(`document.querySelector('.mod-rename-dialog').requestSubmit()`);
     await waitFor(`document.querySelector('.toast-error')?.textContent.includes(${JSON.stringify(error)})`, 'rename validation');
     assert.ok(fs.existsSync(path.join(mods, '安可', 'DISABLED_花火之夜')));
     assert.ok(await evaluate(`!!document.querySelector('.mod-rename-dialog')`), 'Failed rename remains editable');
   }
-  const originalIni = fs.readFileSync(path.join(mods, '安可', 'DISABLED_花火之夜', 'mod.ini'), 'utf8');
+  const fireworks = path.join(mods, '安可', 'DISABLED_花火之夜');
+  const originalIni = fs.readFileSync(path.join(fireworks, 'mod.ini'), 'utf8');
+  const fireworksRow = `document.querySelector('.mod-row[data-mod-name="花火之夜"]')`;
   await saveContextRename(' 花火改名 ');
-  await waitFor(`!!document.querySelector('.mod-row[data-mod-name="花火改名"]')`, 'disabled Mod row renamed');
-  assert.equal(fs.existsSync(path.join(mods, '安可', 'DISABLED_花火之夜')), false);
-  assert.equal(fs.existsSync(path.join(mods, '安可', '花火改名')), false, 'Rename preserves the disabled state');
-  assert.equal(fs.readFileSync(path.join(mods, '安可', 'DISABLED_花火改名', 'mod.ini'), 'utf8'), originalIni);
-  await openContextRename('.mod-row[data-mod-name="花火改名"]');
+  await waitFor(`${fireworksRow}?.querySelector('.mod-row-name-text').textContent === '花火改名'`, 'disabled Mod shows its new display name');
+  assert.deepEqual(fs.readdirSync(path.join(mods, '安可')).filter(name => name.includes('花火')), ['DISABLED_花火之夜'], 'Rename keeps the folder and its disabled state');
+  assert.deepEqual(fs.readdirSync(fireworks), ['mod.ini'], 'Display name is stored outside the Mod folder');
+  assert.equal(fs.readFileSync(path.join(fireworks, 'mod.ini'), 'utf8'), originalIni);
+  assert.equal(await evaluate(`${fireworksRow}.querySelector('[role="switch"]').getAttribute('aria-checked')`), 'false', 'Renamed Mod stays disabled');
+  await openContextRename('.mod-row[data-mod-name="花火之夜"]');
   await saveContextRename('花火之夜');
+  await waitFor(`${fireworksRow}?.querySelector('.mod-row-name-text').textContent === '花火之夜'`, 'display name restored');
   await evaluate(`${row}.click()`);
   await waitFor(`document.querySelector('.mod-detail-heading')?.textContent.includes('Exce - Chisa')`, 'details restored after rename');
 
@@ -146,14 +156,18 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   await setRenameDraft('取消的名称');
   await evaluate(`document.querySelector('.mod-rename-dialog input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(`!document.querySelector('.mod-rename-dialog')`, 'context rename cancelled');
+  const chisaCardName = `document.querySelector('.mod-gallery-card[data-mod-name="Exce - Chisa"] .mod-gallery-card-name')?.textContent`;
   assert.ok(fs.existsSync(path.join(mods, '安可', 'Exce - Chisa')));
   assert.equal(fs.existsSync(path.join(mods, '安可', '取消的名称')), false);
+  assert.equal(await evaluate(`${chisaCardName}.includes('取消的名称')`), false, 'Cancelled rename keeps the display name');
   await openContextRename('.mod-gallery-card[data-mod-name="Exce - Chisa"]');
   await saveContextRename('Exce - Chisa 改名');
-  assert.ok(fs.existsSync(path.join(mods, '安可', 'Exce - Chisa 改名')), 'Gallery rename preserves the enabled state');
-  await waitFor(`!!document.querySelector('.mod-gallery-card[data-mod-name="Exce - Chisa 改名"]')`, 'gallery Mod renamed');
-  await openContextRename('.mod-gallery-card[data-mod-name="Exce - Chisa 改名"]');
+  await waitFor(`${chisaCardName}?.includes('Exce - Chisa 改名')`, 'gallery Mod renamed');
+  assert.ok(fs.existsSync(path.join(mods, '安可', 'Exce - Chisa')), 'Gallery rename keeps the enabled folder');
+  assert.equal(fs.existsSync(path.join(mods, '安可', 'Exce - Chisa 改名')), false);
+  await openContextRename('.mod-gallery-card[data-mod-name="Exce - Chisa"]');
   await saveContextRename('Exce - Chisa');
+  await waitFor(`${chisaCardName} && !${chisaCardName}.includes('改名')`, 'gallery display name restored');
   await evaluate(`document.querySelector('.mod-gallery-card[data-mod-name="Exce - Chisa"]').click()`);
   await waitFor(`document.querySelector('.mod-detail-heading')?.textContent.includes('Exce - Chisa')`, 'gallery selection restored');
   await captureUI('mod-layout-gallery.png');
@@ -174,7 +188,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   assert.ok(await evaluate(`document.querySelector('.mod-detail-preview').getBoundingClientRect().height <= innerHeight * .43`), 'Portrait preview height is bounded');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.mod-detail-preview img')).objectFit`), 'contain');
   await captureUI('mod-layout-preview.png');
-  passed('Mod context rename works in list/gallery with collapsed details, targets the clicked Mod, preserves files and enabled state, rejects empty/duplicate/invalid names and supports cancellation');
+  passed('Mod context rename works in list/gallery with collapsed details, targets the clicked Mod, changes only the display name, preserves folders, files and enabled state, rejects empty/invalid names and supports cancellation');
   passed('Mod workspace: empty and portrait previews, readable rows, search/sort/toggle/filter/rename; both modes support drag/keyboard resizing, saved widths, reset, collapse without a gutter and click-to-reopen');
   await require('./collection-versions-smoke.cjs')({ electron, evaluate, waitFor, captureUI, window, mods, passed });
 };
