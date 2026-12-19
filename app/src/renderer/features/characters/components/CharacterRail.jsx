@@ -7,6 +7,8 @@ import {
 } from "../model/characterHelpers.js";
 import { pinyin, pinyinReady } from "../model/characterSearch.js";
 import { withLoaderCounts } from "../../../lib/modLoaders.js";
+import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
+import { ArknightsCategories, ArknightsSubjects } from "./ArknightsCategories.jsx";
 
 const RAIL_COLLAPSED_KEY = "qaqr.characterRailCollapsed";
 
@@ -45,7 +47,7 @@ function matchesQuery(character, query) {
 }
 
 // Stays beside the Mod list so moving between characters never leaves the workspace.
-function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
+function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
   const [collapsed, setCollapsed] = React.useState(readCollapsed);
   const [query, setQuery] = React.useState("");
   const [, setPinyinLoaded] = React.useState(!!pinyin);
@@ -56,6 +58,10 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
     [cached, loaderFilter, loaders],
   );
   const covers = cache?.characterCovers || {};
+  const categories = useSubjectFilter(arknightsCategories, characters, query);
+  const browsing = categories?.browsing;
+  const backLabel = browsing ? t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
+  const searchLabel = t(browsing ? "arknights.categories.search" : "characters.rail.search");
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.
   const stale =
     !cache || (cache.needsRefresh && cache.staleCharacterName !== selected);
@@ -103,7 +109,7 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
     list.current
       ?.querySelector('[aria-current="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, [selected, collapsed]);
+  }, [selected, managerTarget, collapsed, categories?.category, categories?.loading]);
   function toggleCollapsed() {
     setCollapsed((value) => {
       try {
@@ -131,12 +137,12 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
           type="button"
           className="character-rail-back mod-view-back-btn"
           onClick={onBack}
-          aria-label={t("mods.library.backToCharacters")}
-          title={t("mods.library.backToCharacters")}
+          aria-label={backLabel}
+          title={backLabel}
         >
           <Icon name="grid" size={15} />
           <span className="character-rail-label">
-            {t("characters.rail.allCharacters")}
+            {browsing ? backLabel : t("characters.rail.allCharacters")}
           </span>
         </button>
         <button
@@ -154,6 +160,7 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
           <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={15} />
         </button>
       </div>
+      <ArknightsCategories view={categories} rail />
       <div className="character-rail-search search-field">
         <Icon name="search" size={14} />
         <input
@@ -163,12 +170,12 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
           onKeyDown={(event) => {
             if (event.key === "Escape") setQuery("");
           }}
-          placeholder={t("characters.rail.search")}
-          aria-label={t("characters.rail.search")}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
         />
       </div>
       <div className="character-rail-list" ref={list} onKeyDown={moveFocus}>
-        {rows.map((character) => {
+        {browsing ? <ArknightsSubjects view={categories} query={query} target={managerTarget} rail /> : rows.map((character) => {
           const name = character.name;
           const enabled = Number(character.enabledCount || 0);
           const isCurrent = name === selected;
@@ -199,7 +206,7 @@ function CharacterRail({ gameId, loaderFilter = "", loaders, cache, onCacheChang
             </button>
           );
         })}
-        {rows.length === 0 && (
+        {!browsing && rows.length === 0 && (
           <div className="character-rail-empty">
             {t("characters.search.noMatches")}
           </div>

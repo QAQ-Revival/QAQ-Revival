@@ -482,7 +482,18 @@ function ModView({
     managerTarget,
     mods,
     handledManagerTargetRef,
-    revealMod
+    revealMod: mod => {
+      revealMod(mod);
+      if (activeGameId !== "arknights") return;
+      // A resource can point at a Mod in another outfit, even within the same character.
+      selectAppearanceSection(getModAppearanceSectionId(mod));
+      setModSearchQuery("");
+      clearTagFilters();
+      setDetailCollapsed(false);
+      setBatchMode(false);
+      setSelectedMods(new Set());
+    },
+    activeAppearanceSectionId
   });
   const {
     selectAppearanceSection,

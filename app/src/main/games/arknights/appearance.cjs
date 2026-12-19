@@ -2,7 +2,7 @@
 
 const path = require("node:path");
 const files = require("./files.cjs");
-const { classifyContentTypes } = require("./content-types.cjs");
+const { classifyContentTypes, classifySubjects } = require("./content-types.cjs");
 const SHARED_SECTION = "arknights:shared";
 const normalize = value => String(value || "").toLowerCase().replace(/[@#]/g, "_");
 
@@ -59,19 +59,47 @@ function classifyResources(resources, sections) {
   return { sectionId: sectionIds.length === 1 ? sectionIds[0] : SHARED_SECTION, sectionIds, uncertain: affected.has(SHARED_SECTION) };
 }
 
-function inspectAppearance(modDir, sections) {
+function readResources(modDir, checkedRoots) {
   const directoryEntries = new Map();
-  const entries = files.walk(modDir, { includeStats: false, directoryEntries });
+  const entries = files.walk(modDir, { includeStats: false, directoryEntries, checkedRoots });
   const { bindings } = files.readBindings(modDir, { directoryEntries });
-  const names = [...entries.filter(file => files.RESOURCES.has(file.ext) && ![".txt", ".ini"].includes(file.ext)).map(file => {
+  return entries.map(file => {
     const binding = bindings.get(file.path.toLowerCase());
-    return binding ? { resource: binding.target, bundle: binding.bundle, appearanceAliases: binding.appearanceAliases } : file.name;
-  }), ...entries.filter(file => files.BUNDLES.has(file.ext)).map(file => file.name)];
-  const contentTypes = classifyContentTypes(entries.map(file => {
-    const binding = bindings.get(file.path.toLowerCase());
-    return { resource: binding?.target || file.name, bundle: binding?.bundle || "", relative: file.relative, appearanceAliases: binding?.appearanceAliases };
-  }), resource => classifyResources([resource], sections).sectionId);
+    return { resource: binding?.target || file.name, bundle: binding?.bundle || "", relative: file.relative, ext: file.ext, appearanceAliases: binding?.appearanceAliases };
+  });
+}
+
+function inspectAppearance(modDir, sections) {
+  const resources = readResources(modDir);
+  const names = resources.filter(file => files.BUNDLES.has(file.ext) ||
+    (files.RESOURCES.has(file.ext) && ![".txt", ".ini"].includes(file.ext)));
+  const contentTypes = classifyContentTypes(resources, resource => classifyResources([resource], sections).sectionId);
   return { ...classifyResources(names, sections), contentTypes };
+}
+
+function inspectSubjectEntries(entries) {
+  const checkedRoots = new Set();
+  const mods = [];
+  for (const { directory, hasOperator, characterName, modName, enabled } of entries) {
+    let subjects;
+    try {
+      subjects = classifySubjects(readResources(directory, checkedRoots), hasOperator);
+    } catch (error) {
+      // A broken manifest must not hide the rest of the library.
+      checkedRoots.clear();
+      if (error.code === "ENOENT") continue;
+      subjects = [];
+    }
+    if (!subjects.length) subjects.push({ category: "other", key: "" });
+    const visible = subjects.filter(subject => subject.category !== "operators");
+    if (visible.length) mods.push({ characterName, modName, enabled, subjects: visible });
+  }
+  return mods;
+}
+
+function inspectLibrarySubjects(entries) {
+  if (!entries.length) return Promise.resolve([]);
+  return requestWorker({ action: "subjects", entries });
 }
 
 let appearanceWorker = null;
@@ -123,4 +151,4 @@ function requestWorker(payload) {
   });
 }
 
-module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts };
+module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries };

@@ -1,6 +1,7 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { saveCollectionSelection } from "../../../lib/collectionSelection.js";
+import { getModAppearanceSectionId } from "../model/modHelpers.js";
 export function useModFocus({
   modsListRef,
   setFocusPulseModName,
@@ -25,6 +26,7 @@ export function useModFocus({
   mods,
   handledManagerTargetRef,
   revealMod,
+  activeAppearanceSectionId,
 }) {
   function findModElementInList(modName) {
     const container = modsListRef.current;
@@ -285,11 +287,13 @@ export function useModFocus({
       });
       return;
     }
-    handledManagerTargetRef.current = managerTarget.requestId || targetMod.name;
     revealMod(targetMod);
+    // Changing sections resets selection. Finish the jump once that section is current.
+    if (activeGameId === "arknights" && getModAppearanceSectionId(targetMod) !== activeAppearanceSectionId) return;
+    handledManagerTargetRef.current = managerTarget.requestId || targetMod.name;
     setSelectedMod(targetMod);
     scrollToMod(targetMod.name, "center");
-  }, [managerTarget, mods, characterName]);
+  }, [managerTarget, mods, characterName, activeAppearanceSectionId]);
   return {
     selectLocalCollectionVariant,
     focusNextEnabledMod,

@@ -2,7 +2,9 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { LoaderFilter } from "../../../components/LoaderFilter.jsx";
+import { ArknightsCategories } from "./ArknightsCategories.jsx";
 export function CharacterToolbar({
+  categories,
   visibleCharacters,
   characters,
   totalVisibleMods,
@@ -30,12 +32,17 @@ export function CharacterToolbar({
   pendingMoveMod,
   onCancelPendingMove,
 }) {
+  const browsing = categories?.browsing;
+  const searchLabel = t(browsing ? "arknights.categories.search" : "characters.search.placeholder");
   return (
     <div className="page-header character-toolbar-shell">
       <div className="page-heading character-toolbar-head">
-        <h1 className="page-title">{t("characters.list.title")}</h1>
+        <h1 className="page-title">{browsing ? t(`arknights.categories.${categories.category}`) : t("characters.list.title")}</h1>
         <span className="page-subtitle character-toolbar-subtitle">
-          {t("characters.list.summary", {
+          {browsing ? t("arknights.categories.summary", {
+            subjects: categories.subjects.length,
+            mods: categories.modCount,
+          }) : t("characters.list.summary", {
             visibleCharactersCount: visibleCharacters.length,
             charactersCount: characters.length,
             totalVisibleMods,
@@ -71,6 +78,7 @@ export function CharacterToolbar({
         </div>
       </div>
       <div className="page-toolbar character-toolbar-controls">
+        <ArknightsCategories view={categories} />
         <div className="search-field character-search-box">
           <Icon name="search" size={15} className="character-search-icon" />
           <input
@@ -80,8 +88,8 @@ export function CharacterToolbar({
             onKeyDown={(e) => {
               if (e.key === "Escape") setSearchQuery("");
             }}
-            placeholder={t("characters.search.placeholder")}
-            aria-label={t("characters.search.placeholder")}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
             className="character-search-input"
           />
           {searchQuery && (
@@ -143,7 +151,7 @@ export function CharacterToolbar({
             )}
           </div>
         )}
-        <div className="character-sort-group">
+        {!browsing && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.display")}>
             <button
               type="button"
@@ -162,8 +170,8 @@ export function CharacterToolbar({
               {t("characters.filter.all")}
             </button>
           </div>
-        </div>
-        <div className="character-sort-group">
+        </div>}
+        {!browsing && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.sort")}>
             <button
               type="button"
@@ -190,8 +198,8 @@ export function CharacterToolbar({
               {t("common.fields.name")}
             </button>
           </div>
-        </div>
-        {!pendingMoveMod && (
+        </div>}
+        {!pendingMoveMod && !browsing && (
           <LoaderFilter
             loaders={loaderFilter.loaders}
             value={activeLoader}
@@ -199,7 +207,7 @@ export function CharacterToolbar({
           />
         )}
       </div>
-      {showReorderHint && (
+      {showReorderHint && !browsing && (
         <div className="notice character-toolbar-tip">
           <Icon name="info" size={14} />
           {t("characters.sort.dragHint")}

@@ -1,5 +1,20 @@
 {
   "description": "Arknights PC · Operator Mods, open-source loading and resource conversion",
+  "categories": {
+    "label": "Resource category",
+    "operators": "Characters",
+    "story": "Story portraits",
+    "cg": "CG & backgrounds",
+    "audio": "Audio",
+    "interface": "Interface",
+    "other": "Other",
+    "summary": "Resources {{subjects}} · Mods {{mods}}",
+    "search": "Search resources, characters or Mods",
+    "empty": "No Mods in this category",
+    "stacked": "Multiple enabled Mods may affect the same resource",
+    "enabled": "{{active}} of {{total}} Mods enabled",
+    "open": "Open {{mod}} under {{character}}"
+  },
   "tools": "Diagnose, repair and convert",
   "cursor": {
     "title": "Mouse",
@@ -127,6 +142,8 @@
     },
     "tabs": {
       "story": "Story",
+      "cg": "Story CG",
+      "background": "Backgrounds",
       "voice": "Voice",
       "music": "Music",
       "sound": "Sound",

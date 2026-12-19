@@ -26,6 +26,7 @@ import {
 import { ThemeProvider } from "./ThemeProvider.jsx";
 import { TopBar } from "../components/TopBar.jsx";
 import { CharacterRail } from "../features/characters/components/CharacterRail.jsx";
+import { useArknightsCategories } from "../features/characters/hooks/useArknightsCategories.js";
 import { useGameOrder } from "../hooks/useGameOrder.js";
 import { GameUpdatesProvider } from "../hooks/useGameUpdates.js";
 import { countMods, useLoaderFilter } from "../lib/modLoaders.js";
@@ -815,6 +816,10 @@ function App() {
     activeGame?.dx12DisabledModsDir || "",
   ].join("|");
   const characterCacheKey = characterScopeKey;
+  const arknightsCategories = useArknightsCategories(
+    activeGame?.id === "arknights" && activeTab === "characters" && !pendingModMove && characterScopeKey,
+    openManagerTarget,
+  );
   const currentCharacterViewCache =
     characterViewCache[characterCacheKey] || null;
   const handleCharacterCacheChange = React.useCallback(
@@ -951,9 +956,13 @@ function App() {
             {activeTab === "characters" && !selectedCharacter && (
               <CharacterView
                 activeGame={activeGame}
+                arknightsCategories={arknightsCategories}
                 initialCache={currentCharacterViewCache}
                 onCacheChange={handleCharacterCacheChange}
-                onSelectCharacter={setSelectedCharacter}
+                onSelectCharacter={(name) => {
+                  setManagerTarget(null);
+                  setSelectedCharacter(name);
+                }}
                 loaderFilter={loaderFilter}
                 onOpenSettings={() => openSettings({ section: "game-paths" })}
                 pendingBatchItems={pendingBatchItems}
@@ -974,6 +983,8 @@ function App() {
               <div className="library-workspace">
                 <CharacterRail
                   gameId={activeGame?.id}
+                  arknightsCategories={arknightsCategories}
+                  managerTarget={managerTarget}
                   loaderFilter={loaderFilter.filter}
                   loaders={loaderFilter.loaders}
                   cache={currentCharacterViewCache}

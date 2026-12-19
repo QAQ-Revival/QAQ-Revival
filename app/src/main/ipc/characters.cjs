@@ -40,7 +40,29 @@ function readCharacterDirectoryStatus(gameId2) {
     modsPath
   };
 }
-async function readCurrentCharacters() {
+async function readArknightsSubjects(modsPath, onlyCharacter) {
+  require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const listings = new Map();
+  const entries = [];
+  for (const character of charactersDirectories.listCharacterDirectories(modsPath, "arknights", listings)) {
+    const characterName = character.displayName;
+    if (onlyCharacter && characterName !== onlyCharacter) continue;
+    if (charactersHidden.isCharacterHidden(characterName, "arknights")) continue;
+    const hasOperator = charactersCatalog.getCharacterAliasCandidates(characterName, "arknights", character)
+      .some(alias => /^char_\d+_[a-z0-9]+$/i.test(alias));
+    for (const mod of listings.get(character.characterRootPath) || []) {
+      if (!mod.isDirectory() || mod.name.startsWith(".")) continue;
+      entries.push({
+        directory: path.join(character.characterRootPath, mod.name),
+        characterName, hasOperator,
+        modName: mod.name.replace(/^DISABLED_/, ""),
+        enabled: !mod.name.startsWith("DISABLED_")
+      });
+    }
+  }
+  return require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries);
+}
+async function readCurrentCharacters(options) {
   try {
     const gameId2 = gamesSettings.getActiveGameScopeId();
     const status = readCharacterDirectoryStatus(gameId2);
@@ -49,6 +71,9 @@ async function readCurrentCharacters() {
       error: status.error,
       code: status.code
     };
+    if (gameId2 === "arknights" && options?.arknightsSubjects === true) {
+      return { success: true, mods: await readArknightsSubjects(status.modsPath, options.characterName) };
+    }
     return {
       success: true,
       ...charactersDirectories.buildCharacterRefreshResponse(status.modsPath, gameId2)
@@ -114,7 +139,8 @@ function buildCharacterDisablePlan(characterName, gameId) {
   return plan;
 }
 function registerIpc() {
-  electron.ipcMain.handle("character:refresh", async () => {
+  electron.ipcMain.handle("character:refresh", async (_, options) => {
+    if (options?.arknightsSubjects === true) return readCurrentCharacters(options);
     modsHotkeys.invalidateHotkeysForGame();
     return readCurrentCharacters();
   });

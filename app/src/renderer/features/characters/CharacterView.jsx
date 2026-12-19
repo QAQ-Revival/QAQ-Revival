@@ -1,6 +1,8 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import { getCharacterUsageStorageKey } from "../../lib/batchImportPlan.js";
 import { useCharacterTools } from "./hooks/useCharacterTools.js";
+import { useSubjectFilter } from "./hooks/useArknightsCategories.js";
+import { ArknightsSubjects } from "./components/ArknightsCategories.jsx";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
 import { withLoaderCounts } from "../../lib/modLoaders.js";
@@ -34,6 +36,7 @@ import { ImageCropper } from "../../components/ImageCropper.jsx";
 import { Icon } from "../../components/Icon.jsx";
 function CharacterView({
   activeGame,
+  arknightsCategories,
   initialCache,
   onCacheChange,
   onSelectCharacter,
@@ -161,6 +164,7 @@ function CharacterView({
     [characters],
   );
   const normalizedSearchQuery = normalizeSearchValue(searchQuery);
+  const categories = useSubjectFilter(arknightsCategories, characters, searchQuery);
   const isNeverness = activeGame?.id === "neverness-to-everness";
   const {
     nevernessDx12Status,
@@ -488,19 +492,18 @@ function CharacterView({
     if (characters.length === 0) return;
     const mainContent = document.querySelector(".main-content");
     if (!mainContent) return;
-    const saved = sessionStorage.getItem("charview-scroll");
-    if (saved) {
-      requestAnimationFrame(() => {
-        mainContent.scrollTop = parseInt(saved, 10);
-      });
-    }
+    const scrollKey = categories?.browsing ? "charview-scroll-" + categories.category : "charview-scroll";
+    const saved = sessionStorage.getItem(scrollKey);
+    const restore = (saved || categories) && requestAnimationFrame(() => {
+      mainContent.scrollTop = Number(saved) || 0;
+    });
     let rafId = null;
     const handleScroll = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
         sessionStorage.setItem(
-          "charview-scroll",
+          scrollKey,
           String(mainContent.scrollTop),
         );
         setShowScrollTop(mainContent.scrollTop > 300);
@@ -511,9 +514,10 @@ function CharacterView({
     });
     return () => {
       mainContent.removeEventListener("scroll", handleScroll);
+      if (restore) cancelAnimationFrame(restore);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [characters]);
+  }, [characters, categories?.category, categories?.loading]);
   React.useEffect(() => {
     if (showAddModal && inputRef.current) {
       setTimeout(() => {
@@ -634,12 +638,11 @@ function CharacterView({
     if (refreshingCharacters || scanningOrganization) return;
     setRefreshingCharacters(true);
     try {
-      if (
-        await fetchCharacters({
-          keepVisible: true,
-          force: true,
-        })
-      ) {
+      const [refreshed, refreshedSubjects] = await Promise.all([
+        fetchCharacters({ keepVisible: true, force: true }),
+        categories?.refresh(),
+      ]);
+      if (refreshed && refreshedSubjects !== false) {
         setToast({
           type: "success",
           message: t("characters.status.refreshed"),
@@ -1172,6 +1175,7 @@ function CharacterView({
   return (
     <div className="character-view page page-transition-enter">
       <CharacterToolbar
+        categories={categories}
         visibleCharacters={visibleCharacters}
         characters={characters}
         totalVisibleMods={totalVisibleMods}
@@ -1791,7 +1795,9 @@ function CharacterView({
               />,
               document.body,
             )}
-          <CharacterGrid
+          {categories?.browsing ? (
+            <ArknightsSubjects view={categories} query={searchQuery} />
+          ) : <CharacterGrid
             setShowAddModal={setShowAddModal}
             visibleCharacters={visibleCharacters}
             emptyLoader={
@@ -1821,7 +1827,7 @@ function CharacterView({
             setRenameValue={setRenameValue}
             handleRename={handleRename}
             setRenamingChar={setRenamingChar}
-          />
+          />}
         </React.Fragment>
       )}
       {toast && (
