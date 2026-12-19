@@ -13,7 +13,11 @@ const runtimeExe = 'electron.exe';
 if (source === target || !fs.existsSync(path.join(source, runtimeExe))) throw Error('Run node tools/prepare-release.cjs to download the official Electron runtime');
 const appBuild = require('node:child_process').spawnSync(process.execPath, [path.join(root, 'tools/build-app.cjs')], { stdio: 'inherit', windowsHide: true });
 if (appBuild.status !== 0) process.exit(appBuild.status || 1);
-const componentsBuild = require('node:child_process').spawnSync(process.execPath, [path.join(root, 'tools/build-components.cjs')], { stdio: 'inherit', windowsHide: true });
+// The ref that started a release names the manager's commit. A component build that reads it would take it for
+// its own: the Vulkan runtime's version script uses a tag build's name as the runtime's version tag.
+const componentEnv = { ...process.env };
+for (const name of ['GITHUB_REF', 'GITHUB_REF_NAME', 'GITHUB_REF_TYPE']) delete componentEnv[name];
+const componentsBuild = require('node:child_process').spawnSync(process.execPath, [path.join(root, 'tools/build-components.cjs')], { stdio: 'inherit', windowsHide: true, env: componentEnv });
 if (componentsBuild.status !== 0) process.exit(componentsBuild.status || 1);
 if (fs.existsSync(target)) {
   const resolvedTarget = fs.realpathSync(target);
