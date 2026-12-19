@@ -7,7 +7,7 @@ const zlib = require("node:zlib");
 const { DatabaseSync } = require("node:sqlite");
 const { getDataRoot } = require("../runtime/data-paths.cjs");
 
-let connection;
+let connection, openedRoot;
 const statements = new Map();
 const directory = () => path.join(process.env.QAQR_DATA_DIR || getDataRoot(), "Manager");
 function database() {
@@ -47,6 +47,7 @@ function database() {
         payload TEXT REFERENCES blobs
       );
     `);
+    openedRoot = path.resolve(root);
     connection = db;
     return db;
   } catch (error) {
@@ -58,6 +59,7 @@ function close() {
   statements.clear();
   connection?.close();
   connection = null;
+  openedRoot = null;
 }
 function sql(query) {
   if (!statements.has(query)) statements.set(query, database().prepare(query));
@@ -76,13 +78,17 @@ function transaction(action) {
     throw error;
   }
 }
-function location(dir) {
+function location(dir, dataRoot = path.dirname(directory())) {
   const absolute = path.resolve(dir);
-  const rel = path.relative(path.dirname(directory()), absolute);
+  const rel = path.relative(dataRoot, absolute);
   return (!rel.startsWith("..") && !path.isAbsolute(rel) ? "data/" + rel : absolute).replaceAll("\\", "/").toLowerCase();
 }
-function owner(dir) {
-  return location(path.join(path.dirname(dir), path.basename(dir).replace(/^DISABLED_/i, "")));
+function owner(dir, dataRoot) {
+  const parent = path.dirname(dir);
+  // Historical Arknights libraries also used DISABLE_. Keep the same owner
+  // after the first toggle, without changing names in other loaders.
+  const prefix = /(?:^|[\\/])Arknights[\\/]Mods[\\/][^\\/]+$/i.test(parent) ? /^DISABLED?_/i : /^DISABLED_/i;
+  return location(path.join(parent, path.basename(dir).replace(prefix, "")), dataRoot);
 }
 function get(key, field) {
   return sql("SELECT value FROM preferences WHERE owner=? AND field=?").get(key, field)?.value;
@@ -129,4 +135,5 @@ function archive(key, name, bytes) {
   sql("INSERT OR IGNORE INTO archive VALUES (?,?,?,?)").run(key, name, hash, Date.now());
   return hash;
 }
-module.exports = { directory, database, close, sql, transaction, location, owner, get, set, move, digest, archive, saveBytes, loadBytes };
+function connectedRoot() { return openedRoot; }
+module.exports = { connectedRoot, directory, database, close, sql, transaction, location, owner, get, set, move, digest, archive, saveBytes, loadBytes };
