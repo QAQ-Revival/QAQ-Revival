@@ -13,6 +13,8 @@ const netQaqm = require("../net/qaqm.cjs");
 const overlayWindow = require("../overlay/window.cjs");
 const presetsService = require("../presets/service.cjs");
 const systemWindows = require("../system/windows.cjs");
+// Matches SHARE_MAX_LENGTH in renderer/app/themePresets.js.
+const APPEARANCE_FILE_LIMIT = 16 * 1024;
 function registerIpc() {
   electron.ipcMain.handle("get-config", async () => {
     return {
@@ -178,6 +180,36 @@ function registerIpc() {
   });
   electron.ipcMain.handle("set-native-theme", (_, mode) => {
     if (["dark", "light", "system"].includes(mode)) electron.nativeTheme.themeSource = mode;
+  });
+  // Appearance files only move text; the renderer builds and validates their contents.
+  electron.ipcMain.handle("appearance:export", async (_, text) => {
+    try {
+      if (typeof text !== "string" || text.length > APPEARANCE_FILE_LIMIT) throw new Error(i18n.t("backend.ipc.settings.appearanceFileTooLarge"));
+      const result = await electron.dialog.showSaveDialog({
+        title: i18n.t("backend.ipc.settings.exportAppearance"),
+        defaultPath: "QAQ-Revival-appearance.json",
+        filters: [{ name: "JSON", extensions: ["json"] }]
+      });
+      if (result.canceled || !result.filePath) return { success: false, canceled: true };
+      fs.writeFileSync(result.filePath, text, "utf8");
+      return { success: true, path: result.filePath };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+  electron.ipcMain.handle("appearance:import", async () => {
+    try {
+      const result = await electron.dialog.showOpenDialog({
+        title: i18n.t("backend.ipc.settings.importAppearance"),
+        filters: [{ name: "JSON", extensions: ["json"] }],
+        properties: ["openFile"]
+      });
+      if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
+      if (fs.statSync(result.filePaths[0]).size > APPEARANCE_FILE_LIMIT) throw new Error(i18n.t("backend.ipc.settings.appearanceFileTooLarge"));
+      return { success: true, text: fs.readFileSync(result.filePaths[0], "utf8") };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   });
   electron.ipcMain.handle("set-ui-zoom", async (event, zoom) => {
     try {

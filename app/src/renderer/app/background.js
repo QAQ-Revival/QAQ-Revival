@@ -29,34 +29,71 @@ function applyCompatibilityModeClass(level) {
     );
   }
 }
+const DEFAULT_BG_FOCUS = 50;
+const BACKGROUND_CHANGED_EVENT = "qaqm:background-changed";
 function getPersonalizationStorageKey(gameId, key) {
   return `personalization:${gameId || "global"}:${key}`;
 }
+// A game's own entry, left by older versions, wins over the global one set in Settings.
+function readBackgroundValue(gameId, key) {
+  return (
+    (gameId &&
+      localStorage.getItem(getPersonalizationStorageKey(gameId, key))) ||
+    localStorage.getItem(getPersonalizationStorageKey(null, key))
+  );
+}
+function readBackgroundNumber(gameId, key, fallback) {
+  const value = parseFloat(readBackgroundValue(gameId, key) ?? "");
+  return Number.isFinite(value) ? value : fallback;
+}
 function readScopedBackgroundState(gameId) {
-  const customBg =
-    localStorage.getItem(getPersonalizationStorageKey(gameId, "customBgUrl")) ||
-    null;
-  const bgOpacity = parseFloat(
-    localStorage.getItem(
-      getPersonalizationStorageKey(gameId, "customBgOpacity"),
-    ) || String(DEFAULT_BG_OPACITY),
-  );
-  const bgBlur = parseFloat(
-    localStorage.getItem(
-      getPersonalizationStorageKey(gameId, "customBgBlur"),
-    ) || String(DEFAULT_BG_BLUR),
-  );
-  const bgOverlay = parseFloat(
-    localStorage.getItem(
-      getPersonalizationStorageKey(gameId, "customBgOverlay"),
-    ) || String(DEFAULT_BG_OVERLAY),
-  );
   return {
-    customBg,
-    bgOpacity: Number.isFinite(bgOpacity) ? bgOpacity : DEFAULT_BG_OPACITY,
-    bgBlur: Number.isFinite(bgBlur) ? bgBlur : DEFAULT_BG_BLUR,
-    bgOverlay: Number.isFinite(bgOverlay) ? bgOverlay : DEFAULT_BG_OVERLAY,
+    customBg: readBackgroundValue(gameId, "customBgUrl") || null,
+    bgOpacity: readBackgroundNumber(gameId, "customBgOpacity", DEFAULT_BG_OPACITY),
+    bgBlur: readBackgroundNumber(gameId, "customBgBlur", DEFAULT_BG_BLUR),
+    bgOverlay: readBackgroundNumber(gameId, "customBgOverlay", DEFAULT_BG_OVERLAY),
+    focusX: readBackgroundNumber(gameId, "customBgFocusX", DEFAULT_BG_FOCUS),
+    focusY: readBackgroundNumber(gameId, "customBgFocusY", DEFAULT_BG_FOCUS),
   };
+}
+const BACKGROUND_KEYS = {
+  customBg: "customBgUrl",
+  bgBlur: "customBgBlur",
+  bgOverlay: "customBgOverlay",
+  focusX: "customBgFocusX",
+  focusY: "customBgFocusY",
+};
+// Settings edit the global wallpaper. A written value also drops the same value kept per game by
+// older versions, so what Settings shows is what every game shows.
+function writeBackgroundState(patch) {
+  const written = [];
+  for (const [field, key] of Object.entries(BACKGROUND_KEYS)) {
+    if (!Object.hasOwn(patch, field)) continue;
+    const value = patch[field];
+    const storageKey = getPersonalizationStorageKey(null, key);
+    if (value === null || value === undefined)
+      localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, String(value));
+    written.push(key);
+  }
+  for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+    const key = localStorage.key(i);
+    const match = /^personalization:(.+):([A-Za-z]+)$/.exec(key || "");
+    if (match && match[1] !== "global" && written.includes(match[2]))
+      localStorage.removeItem(key);
+  }
+  window.dispatchEvent(new CustomEvent(BACKGROUND_CHANGED_EVENT));
+}
+// file:// address for a local image; every path segment is percent-encoded so it is safe inside url("...").
+function fileUrlFromPath(filePath) {
+  const parts = String(filePath).replace(/\\/g, "/").split("/");
+  const encoded = parts.map((part, index) =>
+    index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part),
+  );
+  const joined = encoded.join("/");
+  return joined.startsWith("//")
+    ? `file:${joined}`
+    : `file:///${joined.replace(/^\/+/, "")}`;
 }
 function getBackgroundRenderSize() {
   if (typeof window === "undefined") {
@@ -81,14 +118,15 @@ function loadBackgroundImage(src) {
     image.src = src;
   });
 }
-function drawCoverImage(ctx, image, width, height) {
+// Same placement as CSS `background-size: cover` with `background-position: focusX% focusY%`.
+function drawCoverImage(ctx, image, width, height, focus) {
   const imageWidth = image.naturalWidth || image.width || 1;
   const imageHeight = image.naturalHeight || image.height || 1;
   const scale = Math.max(width / imageWidth, height / imageHeight);
   const drawWidth = imageWidth * scale;
   const drawHeight = imageHeight * scale;
-  const drawX = (width - drawWidth) / 2;
-  const drawY = (height - drawHeight) / 2;
+  const drawX = ((width - drawWidth) * (focus?.x ?? DEFAULT_BG_FOCUS)) / 100;
+  const drawY = ((height - drawHeight) * (focus?.y ?? DEFAULT_BG_FOCUS)) / 100;
   ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
 }
 function createObjectUrlFromCanvas(canvas) {
@@ -115,7 +153,7 @@ function revokeGeneratedBackgroundUrlSoon(url) {
   if (!url) return;
   window.setTimeout(() => revokeGeneratedBackgroundUrl(url), 1e3);
 }
-async function renderBlurredBackgroundImage(src, blur, renderSize) {
+async function renderBlurredBackgroundImage(src, blur, renderSize, focus) {
   const image = await loadBackgroundImage(src);
   const pixelRatio = renderSize?.pixelRatio || 1;
   const width = Math.max(
@@ -134,7 +172,7 @@ async function renderBlurredBackgroundImage(src, blur, renderSize) {
   const baseCtx = baseCanvas.getContext("2d");
   baseCtx.imageSmoothingEnabled = true;
   baseCtx.imageSmoothingQuality = "high";
-  drawCoverImage(baseCtx, image, width, height);
+  drawCoverImage(baseCtx, image, width, height, focus);
   const paddedCanvas = document.createElement("canvas");
   paddedCanvas.width = width + pad * 2;
   paddedCanvas.height = height + pad * 2;
@@ -221,6 +259,10 @@ export {
   DEFAULT_BG_OPACITY,
   DEFAULT_BG_BLUR,
   DEFAULT_BG_OVERLAY,
+  DEFAULT_BG_FOCUS,
+  BACKGROUND_CHANGED_EVENT,
+  writeBackgroundState,
+  fileUrlFromPath,
   getBackgroundRenderSize,
   getCompatibilityLevel,
   applyCompatibilityModeClass,

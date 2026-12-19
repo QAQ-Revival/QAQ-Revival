@@ -4,7 +4,13 @@ import { PageShown } from "../../hooks/usePageResult.js";
 import { ThemeContext } from "../../app/ThemeContext.js";
 import { SoftwareUpdateSettings } from "./SoftwareUpdates.jsx";
 import PersistStateManager from "./PersistStateBrowser.jsx";
+import { MaintenanceTools } from "./MaintenanceTools.jsx";
 import { applyCompatibility } from "./settingsPreferences.js";
+import {
+  PaletteSection,
+  WallpaperSection,
+  ThemeShareSection,
+} from "./AppearanceStudio.jsx";
 import {
   check,
   Button,
@@ -390,6 +396,12 @@ function GeneralSettings({
             />
           </Row>
         </Section>
+        <PaletteSection />
+        <WallpaperSection
+          gameId={config.activeGameId}
+          hidden={level >= 3}
+          notify={notify}
+        />
         <Section
           id="scale"
           title={t("settings.scale.title")}
@@ -530,6 +542,7 @@ function GeneralSettings({
             />
           </Row>
         </Section>
+        <ThemeShareSection gameId={config.activeGameId} notify={notify} />
       </React.Fragment>
     );
   else if (category.id === "downloads")
@@ -724,6 +737,7 @@ function GeneralSettings({
             </Notice>
           )}
         </Section>
+        <MaintenanceTools notify={notify} disabled={busy} />
         <Section id="help" title={t("settings.maintenance.troubleshooting")}>
           <Row
             title={t("settings.maintenance.modTroubleshooting")}

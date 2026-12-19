@@ -17,6 +17,20 @@
           "data-theme",
           dark ? "dark" : "light",
         );
+        // A chosen preset paints before the app loads; names and values are re-checked here.
+        try {
+          var cached = JSON.parse(localStorage.getItem("qaqr.theme.vars") || "{}");
+          var vars = cached && cached[dark ? "dark" : "light"];
+          for (var name in vars) {
+            var value = vars[name];
+            if (
+              /^--[a-z0-9-]+$/.test(name) &&
+              typeof value === "string" &&
+              /^[#a-z0-9(), .-]+$/i.test(value)
+            )
+              document.documentElement.style.setProperty(name, value);
+          }
+        } catch {}
       })();
     </script>
     <script type="module" src="./main.jsx"></script>
