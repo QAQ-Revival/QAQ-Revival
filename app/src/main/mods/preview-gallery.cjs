@@ -21,32 +21,60 @@ function imagePath(root, id) {
     return fs.statSync(file).isFile() ? file : null;
   } catch { return null; }
 }
+function dataUrl(mime, bytes) {
+  return "data:image/" + mime + ";base64," + Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+}
 function customUrl(root) {
   const owner = store.owner(root);
   const mime = store.get(owner, "mime");
   if (!mime) return null;
   const bytes = store.get(owner, "image");
-  return bytes && "data:image/" + mime + ";base64," + Buffer.from(bytes).toString("base64");
+  return bytes && dataUrl(mime, bytes);
 }
-function customImage(root, bytes, ext) {
+function customImage(root, bytes, ext, { arknightsPreview = null } = {}) {
   if (!IMAGE.test(ext) || !bytes.length) throw Error("Unsupported image");
   const key = store.owner(root);
+  const mime = ext.slice(1).toLowerCase().replace(/^jpg$/, "jpeg");
   store.transaction(() => {
     store.set(key, "image", bytes);
-    store.set(key, "mime", ext.slice(1).toLowerCase().replace(/^jpg$/, "jpeg"));
+    store.set(key, "mime", mime);
     store.set(key, "selection", CUSTOM);
+    // A paste or upload supersedes a generated card, even during a background refresh.
+    store.set(key, "arknightsPreview", arknightsPreview);
+    store.set(key, "previewPicked", null);
   });
-  return customUrl(root);
+  return dataUrl(mime, bytes);
 }
 function selectedImage(root, options) {
   const choice = store.get(store.owner(root), "selection");
   if (choice) return choice === CUSTOM ? customUrl(root) : imagePath(root, choice);
+  return legacyImage(root, options);
+}
+function legacyImage(root, options) {
   const legacy = options?.stateFile || path.join(root, STATE_FILE);
-  if (!fs.existsSync(legacy)) return null;
   try {
+    if (!fs.lstatSync(legacy, { throwIfNoEntry: false })?.isFile()) return null;
     const state = JSON.parse(fs.readFileSync(legacy, "utf8"));
     return state.version === 1 ? imagePath(root, state.image) : null;
   } catch { return null; }
+}
+function hasLegacyChoice(root, selection) {
+  if (legacyImage(root)) return true;
+  // Import archives the original choice and removes the staging sidecar.
+  return !!selection && !!store.sql("SELECT 1 FROM archive WHERE owner=? AND name=? LIMIT 1").get(store.owner(root), STATE_FILE);
+}
+// Conversion can rename or omit a selected file. Save its pixels with the new Mod, leaving
+// the source and the new resource tree alone. Generated frames belong to their own contents.
+function copySelectedImage(root, destination) {
+  const key = store.owner(root);
+  if (store.get(key, "selection") === CUSTOM) {
+    if (typeof store.get(key, "arknightsPreview") === "number") return;
+    const mime = store.get(key, "mime"), bytes = store.get(key, "image");
+    if (mime && bytes?.length) customImage(destination, bytes, "." + mime);
+    return;
+  }
+  const file = selectedImage(root);
+  if (file) customImage(destination, fs.readFileSync(file), path.extname(file));
 }
 function entries(root) {
   try {
@@ -88,8 +116,14 @@ async function listImages(root, options) {
 function selectImage(root, id) {
   const file = id === CUSTOM ? customUrl(root) : imagePath(root, id);
   if (!file) throw Error("Preview image is missing or outside the Mod folder");
-  store.set(store.owner(root), "selection", id);
+  const key = store.owner(root);
+  store.transaction(() => {
+    store.set(key, "selection", id);
+    store.set(key, "arknightsPreview", null);
+    // Older Arknights imports also wrote selection when guessing a resource.
+    store.set(key, "previewPicked", 1);
+  });
   return file;
 }
 
-module.exports = { STATE_FILE, CUSTOM, customImage, imagePath, findPreviewImageFile, listImages, selectImage };
+module.exports = { STATE_FILE, CUSTOM, customImage, copySelectedImage, hasLegacyChoice, imagePath, findPreviewImageFile, listImages, selectImage };

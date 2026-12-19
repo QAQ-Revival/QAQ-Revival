@@ -113,11 +113,23 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     // Light theme, as the user runs it.
     await evaluate(`document.documentElement.setAttribute('data-theme', 'light')`);
     await evaluate(`localStorage.removeItem('qaqr.arknights.previewHeight')`);
-    // The detail panel shows the content itself in rows of tabs, the Mod's own picture last.
-    await evaluate(`document.querySelector('[data-mod-name="PC sample"]').click()`);
-    await waitFor(`document.querySelector('.ak-inline-preview')?.dataset.ready === 'true' && document.querySelector('.ak-inline-rows .ak-preview-tabs')?.lastElementChild.textContent === '预览图'`, 'inline content tabs');
-    await evaluate(`[...document.querySelectorAll('.ak-inline-preview .ak-preview-tab')].find(tab => tab.textContent === '动态立绘')?.click()`);
-    await waitFor(`!!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView && !document.querySelector('.ak-inline-view .ak-preview-status')`, 'inline skeleton loaded');
+    // Even the lazy module's first mount must not flash the card picture.
+    await evaluate(`(() => {
+      window.akCoverFlashed = false;
+      window.akCoverObserver = new MutationObserver(changes => {
+        for (const change of changes) for (const node of change.addedNodes) {
+          if (node.matches?.('.mod-detail-preview') || node.querySelector?.('.mod-detail-preview')) window.akCoverFlashed = true;
+        }
+      });
+      akCoverObserver.observe(document.querySelector('.mod-view-container'), { childList: true, subtree: true });
+      document.querySelector('[data-mod-name="PC sample"]').click();
+    })()`);
+    try {
+      await waitFor(`document.querySelector('.ak-inline-preview')?.dataset.ready === 'true' && !!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`, 'preferred dynamic artwork opens directly');
+      assert.equal(await evaluate(`akCoverFlashed || [...document.querySelectorAll('.ak-inline-rows .ak-preview-tab')].some(tab => tab.textContent === '预览图')`), false);
+    } finally {
+      await evaluate('akCoverObserver.disconnect(); delete window.akCoverObserver; delete window.akCoverFlashed');
+    }
     // The white square the skeleton draws covers the middle of the canvas.
     await waitFor(canvasDrawn, 'inline skeleton drawn');
     // The controls start where the panel's other sections do; the default framing lies inside the canvas.
@@ -152,8 +164,9 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   fs.writeFileSync(path.join(dynamicDir, model + '.json'), JSON.stringify({ skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }], skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }], animations: { Idle: {} } }));
   fs.writeFileSync(path.join(dynamicDir, model + '.atlas'), `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
   fs.writeFileSync(path.join(dynamicDir, model + '.png'), electron.nativeImage.createFromBitmap(Buffer.from(Array.from({ length: 16 }, (_, index) => index % 2 ? [0x20, 0x40, 0xe0, 0xff] : [0xe0, 0x40, 0x20, 0x80]).flat()), { width: 4, height: 4 }).toPNG());
-  const pageUrl = await call('select-mod-preview', { characterName: '艾露猫', modName: 'PC dynamic', imageId: model + '.png', gameId: 'arknights' });
-  assert.equal(pageUrl.success, true, JSON.stringify(pageUrl));
+  // Simulate a legacy automatic import. Explicit selections are protected now.
+  const store = runtimeRequire('./out/main/mods/store.cjs');
+  store.set(store.owner(dynamicDir), 'selection', model + '.png');
   fs.copyFileSync(path.join(dynamicDir, model + '.png'), path.join(root, 'arknights-card-before.png'));
   await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
   const card = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic');
@@ -165,6 +178,11 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   // Drawn once: a second look leaves it, and a picture the user picks is never replaced.
   await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
   assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic').previewUrl, card.previewUrl);
+  const pageUrl = await call('select-mod-preview', { characterName: '艾露猫', modName: 'PC dynamic', imageId: model + '.png', gameId: 'arknights' });
+  assert.equal(pageUrl.success, true, JSON.stringify(pageUrl));
+  await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
+  assert.equal(store.get(store.owner(dynamicDir), 'selection'), model + '.png');
+  assert.deepEqual(fs.readdirSync(dynamicDir).sort(), ['.atlas', '.json', '.png'].map(ext => model + ext));
   fs.rmSync(dynamicDir, { recursive: true });
   passed('A Mod card showing an atlas page gets a rendered frame of its skeleton in the background, once');
   await captureUI('arknights-library.png');

@@ -120,11 +120,7 @@ function prepareImportedMod(modPath) {
   // Import into the normal QAQR library; only explicit enabling deploys resources.
   const destination = path.join(path.dirname(modPath), `DISABLED_${path.basename(modPath).replace(files.DISABLED, "")}`);
   if (destination !== modPath) files.renameDirectory(modPath, destination);
-  // Remember the nested source image without duplicating an asset.
-  const preview = report.resources.find(file => file.ext === ".png" && /(?:illust_|char_)/i.test(file.name));
-  if (preview && !fs.existsSync(path.join(destination, "preview.png"))) require("../../mods/preview-gallery.cjs").selectImage(destination, preview.relative.split(path.sep).join("/"));
-  // A Mod with a Spine model gets a frame of it on its card once the import is done.
-  if (supportsCapability("preview-serve-v1")) setTimeout(() => { for (const mod of spineMods(destination)) thumbnails.add(mod); }, 0);
+  scheduleCard(destination);
   return destination;
 }
 function status() {
@@ -399,28 +395,36 @@ const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod
     const [characterName, ...rest] = entry.name.split("/");
     return { characterName, modName: rest.join("/"), bundles: [...new Set([...files.readBindings(entry.path).bindings.values()].map(binding => binding.bundle.toLowerCase()))] };
   }) });
-// Every library Mod with a Spine file (or a bundle that may hold one), for the card previews.
-function spineMods(only, characterName) {
+// Queue the imported or converted Mod directly, even for a batch of many characters.
+function scheduleCard(modPath) {
+  setImmediate(() => {
+    try {
+      if (!supportsCapability("preview-serve-v1")) return;
+      const folder = path.basename(path.dirname(modPath));
+      const characterName = require("../../characters/catalog.cjs").getCharacterMappingEntry(folder, GAME)?.displayName || folder;
+      thumbnails.add({ path: modPath, characterName, modName: path.basename(modPath).replace(files.DISABLED, "") });
+    } catch { /* A later library sweep retries it. */ }
+  });
+}
+// Enumerate Mod folders only. The worker classifies resources as each pending card is opened.
+function cardMods(characterName) {
   const p = paths(), mods = [];
   if (!fs.existsSync(p.library)) return mods;
-  for (const character of directories.listCharacterDirectories(p.library, GAME)) {
-    if (characterName && character.displayName !== characterName) continue;
+  const listings = new Map();
+  const characters = characterName ? [directories.resolveCharacterEntry(characterName, GAME)].filter(Boolean) : directories.listCharacterDirectories(p.library, GAME, listings);
+  for (const character of characters) {
     let entries;
-    try { entries = fs.readdirSync(character.characterRootPath, { withFileTypes: true }); } catch { continue; }
+    try { entries = listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
-      const modPath = path.join(character.characterRootPath, entry.name);
-      if (!entry.isDirectory() || entry.name.startsWith(".") || (only && path.resolve(only).toLowerCase() !== modPath.toLowerCase())) continue;
-      try {
-        if (!files.walk(modPath, { includeStats: false, includeDisabled: true }).some(file => /\.(?:skel|ab|bundle|unity3d)$/i.test(file.name) || /^(?:(?:sp_|entry_)?dyn_|front_|back_|build_).*\.json$/i.test(file.name))) continue;
-      } catch { continue; }
-      mods.push({ path: modPath, characterName: character.displayName, modName: entry.name.replace(files.DISABLED, "") });
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      mods.push({ path: path.join(character.characterRootPath, entry.name), characterName: character.displayName, modName: entry.name.replace(files.DISABLED, "") });
     }
   }
   return mods;
 }
 const thumbnails = require("./thumbnails.cjs").createThumbnails({
   store: require("../../mods/store.cjs"), gallery: require("../../mods/preview-gallery.cjs"), preview: modPreview, jobs,
-  listMods: characterName => spineMods(null, characterName), busy: () => processing,
+  listMods: cardMods, busy: () => processing,
   rendererPage: () => path.join(require("../../runtime/paths.cjs").mainDir, "../renderer/arknights-thumbnail.html"),
   notify: (characterName, modName, previewUrl) => require("../../desktop/notifications.cjs").notifyAllModWindowsChanged(characterName, { gameId: GAME, modName, success: true, previewUrl, previewImageId: require("../../mods/preview-gallery.cjs").CUSTOM, reason: "mod-preview-changed", resourcesChanged: false, galleryChanged: true })
 });
@@ -581,10 +585,6 @@ async function createCopy({ token, selectedIds }) {
     if (files.fingerprint(source) !== report.fingerprint) throw Error(i18n.t("arknights.errors.changed"));
     if (result.baselineFingerprint !== report.result.baselineFingerprint || JSON.stringify(result.plans) !== JSON.stringify(report.result.plans)) throw Error(i18n.t("arknights.errors.changed"));
     files.assertLoadable(stage);
-    for (const name of ["tags.json", "preview.png", "preview.jpg", "preview.webp"]) if (fs.existsSync(path.join(source, name))) {
-      files.assertNoLinks(path.join(source, name));
-      fs.copyFileSync(path.join(source, name), path.join(stage, name));
-    }
     // Keep author notes and licenses with the copy, outside deployed resources.
     for (const entry of fs.readdirSync(source, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !/^(?:readme|licen[cs]e|copying)(?:\.|$)/i.test(entry.name)) continue;
@@ -598,18 +598,21 @@ async function createCopy({ token, selectedIds }) {
     const appearances = require("../../characters/skins.cjs").getOfficialAppearanceSections(report.characterName, GAME);
     const scope = require("./appearance.cjs").classifyResources(selected, appearances);
     const store = require("../../mods/store.cjs");
-    const binding = path.join(stage, files.RESOURCE_MANIFEST);
-    if (fs.existsSync(binding)) {
-      store.set(store.owner(stage), "arknights-bindings", fs.readFileSync(binding, "utf8"));
-      fs.unlinkSync(binding);
-    }
-    store.set(store.owner(stage), "conversion", conversion);
-    require("../../mods/appearance.cjs").writeModAppearanceSectionMetadata(stage, report.characterName, scope.sectionId, { gameId: GAME, source: "arknights-resources" });
+    const metadata = require("../../mods/metadata.cjs");
+    files.assertNoLinks(path.join(source, "tags.json"));
+    const { tags, notes } = metadata.readModMetadataFromDir(source);
     store.transaction(() => {
+      for (const file of files.storeBindings(stage)) fs.unlinkSync(path.join(stage, file.relative));
+      store.set(store.owner(stage), "conversion", conversion);
+      // The metadata reader merges author tags (on disk or archived) with the user's edits.
+      if (Array.isArray(tags) || typeof notes === "string") metadata.updateMetadata(stage, { tags, notes });
+      require("../../mods/preview-gallery.cjs").copySelectedImage(source, stage);
+      require("../../mods/appearance.cjs").writeModAppearanceSectionMetadata(stage, report.characterName, scope.sectionId, { gameId: GAME, source: "arknights-resources" });
       store.move(stage, target);
       require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
     });
     reports.delete(token);
+    scheduleCard(target);
     require("../../desktop/notifications.cjs").notifyCharacterListChanged(report.characterName, { gameId: GAME, reason: "arknights-copy" });
     return { success: true, modName: path.basename(target).replace(/^DISABLED_/, ""), path: target, count: result.written, scope, warnings: result.warnings };
   } finally {
@@ -662,7 +665,7 @@ function registerIpc() {
       return { success: true, token: modPreview.remember(picked.filePaths[0]), name: path.basename(picked.filePaths[0]) };
     } catch (error) { return { success: false, error: error.message }; }
   });
-  // Cards of Mods imported before the content preview existed get their frame in the background.
+  // Revisit old cards in the background, including Mods with only pictures or story portraits.
   electron.app.whenReady().then(() => setTimeout(() => {
     try { if (supportsCapability("preview-serve-v1")) thumbnails.sweep(); } catch { /* The next start tries again. */ }
   }, 20000));

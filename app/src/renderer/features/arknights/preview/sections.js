@@ -58,11 +58,13 @@ const LEAVES = [
   ["build", item => item.kind === "spine" && item.role === "build"]
 ];
 const leafKind = item => LEAVES.find(([, test]) => test(item))?.[0] || null;
-const isVoice = item => item.title || /(?:^|\/)voice[^/]*\//i.test(item.source || "");
-const voiceLanguage = item => (item.source || "").match(/(?:^|\/)(voice(?:_[a-z]+)?)\//i)?.[1].toLowerCase() || "voice";
+const isVoice = item => item.title || /(?:^|\/)voice[^/]*\//i.test(item.bundle || item.source || "");
+const voiceLanguage = item => (item.bundle || item.source || "").match(/(?:^|\/)(voice(?:_[a-z]+)?)\//i)?.[1].toLowerCase() || "voice";
 // Groups of their own outside the outfits, in this order.
 const OTHERS = [
   ["story", item => item.kind === "portrait" || (item.kind === "image" && item.category === "storyPortrait")],
+  ["cg", item => item.kind === "image" && item.category === "cg"],
+  ["background", item => item.kind === "image" && item.category === "background"],
   ["voice", item => item.kind === "audio" && isVoice(item)],
   ["music", item => item.kind === "audio" && !isVoice(item) && /^m_/i.test(item.name)],
   ["sound", item => item.kind === "audio" && !isVoice(item) && !/^m_/i.test(item.name)],
@@ -112,7 +114,13 @@ function othersNodes(items, prefix) {
       }
       continue;
     }
-    nodes.push(group(prefix + kind, t(`arknights.preview.tabs.${kind}`), distinct(matched.map(item => leaf(item, kind === "models" ? item.name : item.title || item.name)))));
+    const entries = matched.map(item => {
+      const title = item.title || item.name;
+      if (kind === "story") return leaf(item, title.replace(/\.png$/i, "").replace(/^avg_npc_(\d+)(?:_(\d+))?$/i, (_, id, variant) => variant ? `NPC ${id} · ${variant}` : `NPC ${id}`));
+      if (kind === "cg" || kind === "background") return leaf(item, title.replace(/\.png$/i, ""));
+      return leaf(item, title);
+    });
+    nodes.push(group(prefix + kind, t(`arknights.preview.tabs.${kind}`), distinct(entries)));
   }
   return nodes;
 }
@@ -153,6 +161,19 @@ export function buildTree(items, { raw = false } = {}) {
     if (bundles.length) nodes.push(group("raw", t("arknights.preview.tabs.raw"), bundles.map(entry => group(entry.id, shared(base(entry)) ? name(entry).split("/").slice(-2).join("/") : base(entry), entry.items.map(item => leaf(item, item.name))))));
   }
   return group("root", "", nodes);
+}
+
+export function initialPath(tree, itemId) {
+  if (!tree || !itemId) return [];
+  function find(node) {
+    if (node.item?.id === itemId) return [];
+    for (const child of node.children || []) {
+      const trail = find(child);
+      if (trail) return [child.id, ...trail];
+    }
+    return null;
+  }
+  return find(tree) || [];
 }
 
 // The node at each level a selection path leads to; a missing or stale step takes the first child.

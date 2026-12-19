@@ -143,7 +143,7 @@ export function ModDetailsPanel({
               <button type="button" role="switch" aria-checked={selectedLit} aria-disabled={selectedQueued !== undefined || selectedMod.dormant || undefined} title={selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.dormant ? t("mods.loaders.dormantHint", { loader: selectedMod.loaderLabel }) : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""} ${selectedMod.dormant ? "dormant" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
             </div>
           </header>
-          {(cover => activeGameId === "arknights" && !companion ? <React.Suspense fallback={cover}>
+          {(cover => activeGameId === "arknights" && !companion ? <React.Suspense fallback={<div className="ak-inline-preview-placeholder" aria-hidden="true" />}>
               <ArknightsInlinePreview source={{ kind: "mod", characterName, modName: selectedMod.name }} title={t("arknights.preview.title", { name: selectedMod.displayName || selectedMod.name })} cover={cover} key={`${characterName}/${selectedMod.name}`} />
             </React.Suspense> : cover)(<div className={`image-drop-zone mod-detail-preview ${previewImage ? "has-image" : "is-empty"} ${isDragging ? "dragging" : ""} `} style={{
         aspectRatio: previewImage ? getPreviewAspectRatioStyle(previewImageAspectRatio) : void 0,

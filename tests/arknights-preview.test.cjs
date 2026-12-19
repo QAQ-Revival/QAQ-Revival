@@ -211,6 +211,24 @@ test('rows of tabs: outfits first, elite stages, the forms of Amiya, voices by l
   assert.deepEqual(labels(amiya), ['术师', '近卫']);
 });
 
+test('the preferred item opens directly and story portraits, CGs and backgrounds have their own tabs', async () => {
+  const { buildTree, initialPath, resolvePath } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const tree = buildTree([
+    { id: 'p', kind: 'portrait', name: 'avg_npc_083_2' },
+    { id: 'q', kind: 'image', name: 'avg_npc_085.png', category: 'storyPortrait' },
+    { id: 'a', kind: 'image', name: 'avg_0_1.png', category: 'cg' },
+    { id: 'b', kind: 'image', name: 'bg_0_am.png', category: 'background' },
+    { id: 'v', kind: 'audio', name: 'CN_001.wav', bundle: 'audio/sound_beta_2/voice_cn/char_001_demo.ab', source: 'resources/abc/a.wav' },
+    { id: 'f', kind: 'image', name: 'illust_char_001_demo.png', category: 'illustration', base: true },
+    { id: 'd', kind: 'spine', name: 'dyn_illust_char_001_demo', role: 'dynamic', base: true }
+  ]);
+  assert.deepEqual(tree.children.map(n => n.label), ['原皮', '剧情立绘', '剧情 CG', '背景', '语音 · 中文']);
+  assert.deepEqual(tree.children[1].children.map(n => n.label), ['NPC 083 · 2', 'NPC 085']);
+  assert.equal(resolvePath(tree, initialPath(tree, 'd')).item.id, 'd');
+  assert.equal(resolvePath(tree, initialPath(tree, 'v')).item.id, 'v');
+  assert.equal(resolvePath(tree, initialPath(tree, 'missing')).item.id, 'f');
+});
+
 test('a card frame replaces only a missing picture, an atlas page or an earlier frame of its own', () => {
   const { createThumbnails, VERSION, MARK, pickModel } = require('../app/src/main/games/arknights/thumbnails.cjs');
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-arknights-card-'));

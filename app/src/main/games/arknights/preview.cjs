@@ -10,8 +10,8 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
-// Raised when what the tools write changes (3: transparency told from the pixels), so older results are not reused.
-const GENERATION = 3;
+// Generation 4 adds ranked card items and bundle identities for loose resources.
+const GENERATION = 4;
 const KEEP = 24;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
@@ -28,10 +28,6 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   const picked = new Map();
   const root = () => path.join(paths().root, "Preview");
   const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
-  // The bindings of converted copies live in the manager's store, not next to the files.
-  function bindings(modPath) {
-    return [...files.readBindings(modPath).bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target }));
-  }
   // What the worker reads, and the key of its results.
   function resolve(source) {
     const { gamePath, library } = paths();
@@ -49,8 +45,13 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     }
     const modPath = resolveMod(source?.characterName, source?.modName);
     const relative = path.relative(library, modPath).split(path.sep).map(part => part.replace(files.DISABLED, "")).join("/");
-    const entries = [...files.walk(modPath), ...files.readBindings(modPath).manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
-    return { request: { source: modPath, gamePath, bindings: bindings(modPath) }, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]), characterName: source?.characterName, modPath };
+    // One directory listing serves both the cache key and the worker's binding list.
+    const directoryEntries = new Map();
+    const resources = files.walk(modPath, { directoryEntries });
+    const { manifests, bindings } = files.readBindings(modPath, { directoryEntries });
+    const entries = [...resources, ...manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
+    const request = { source: modPath, gamePath, bindings: [...bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target })) };
+    return { request, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]), characterName: source?.characterName };
   }
   function prune(current) {
     let entries;
@@ -87,31 +88,29 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return own.some(id => subject === id || (subject.startsWith(id + "_") && /^_\d\+?$/.test(subject.slice(id.length)))) ? { ...item, skin: "", base: true } : item;
     });
   }
-  // `checkPreview` also asks whether the picture at the Mod's root is one of its atlas pages (card pictures
-  // need that; it reads large images, so other listings leave it out).
-  async function open(source, { priority = "user", checkPreview = false } = {}) {
+  async function open(source, { priority = "user" } = {}) {
     if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
     const { request, key, characterName } = resolve(source);
     const directory = path.join(root(), key);
     files.assertOutsideGame(directory, paths().gamePath);
     const indexFile = path.join(directory, "index.json");
-    const index = await once(key + (checkPreview ? ":check" : ""), async () => {
+    const index = await once(key, async () => {
       if (fs.existsSync(indexFile)) {
         const stored = JSON.parse(fs.readFileSync(indexFile, "utf8"));
-        if (!checkPreview || "previewIsAtlas" in stored) {
-          const now = new Date();
-          fs.utimesSync(indexFile, now, now);
-          return stored;
-        }
+        const now = new Date();
+        fs.utimesSync(indexFile, now, now);
+        return stored;
       }
-      const result = await ask({ action: "preview-index", ...request, cacheKey: key, checkPreview }, priority);
+      const result = await ask({ action: "preview-index", ...request, cacheKey: key }, priority);
       fs.mkdirSync(directory, { recursive: true });
-      const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], ...("previewIsAtlas" in result ? { previewIsAtlas: result.previewIsAtlas === true } : {}), warnings: result.warnings };
+      // An empty list is authoritative. Only older workers omit the field.
+      const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], warnings: result.warnings };
+      if (Array.isArray(result.cardItems)) stored.cardItems = result.cardItems;
       fs.writeFileSync(indexFile, JSON.stringify(stored));
       prune(key);
       return stored;
     });
-    const result = { success: true, key, ...index, items: annotate(index.items, characterName) };
+    const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
     // What of the game on screen is replaced by enabled Mods, by bundle.
     if (source?.kind === "game") {
       const replacements = {};
@@ -133,13 +132,16 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       try { return JSON.parse(fs.readFileSync(path.join(directory, id, "result.json"), "utf8")); }
       catch { return null; }
     };
-    const missing = ids.filter(id => !read(id));
+    const cached = new Map(ids.map(id => [id, read(id)]));
+    const missing = ids.filter(id => !cached.get(id));
     if (missing.length) {
-      await once(key + ":" + missing.join(","), () => ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user"));
+      const written = await once(key + ":" + missing.join(","), () => ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user"));
+      // Current workers return the JSON they just wrote. Older ones only leave it on disk.
+      for (const id of missing) cached.set(id, written?.results?.[id] || read(id));
     }
     const results = {};
     for (const id of ids) {
-      const result = read(id) || { error: i18n.t("arknights.preview.errors.missing") };
+      const result = cached.get(id) || { error: i18n.t("arknights.preview.errors.missing") };
       results[id] = { ...result, base: pathToFileURL(path.join(directory, id) + path.sep).href, directory: path.join(directory, id) };
     }
     return { success: true, results };

@@ -3,24 +3,33 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { pathToFileURL } = require("node:url");
 
-// Library cards of Mods with a Spine model show a frame of it instead of the atlas page an import
-// picked. The frame is the Mod's custom preview in the manager's store, marked with VERSION, so a
-// later version renders again; earlier managers only see a custom preview. Previews the Mod brings
-// or the user chose stay: only a missing preview, an atlas page or an effect texture is replaced.
-// A Mod looked at and left alone is marked "kept" and not read again, whatever VERSION becomes; a new
-// VERSION redraws only the frames an earlier one drew (version 1 took every page as premultiplied).
-const VERSION = 2;
+// Both generated pictures and empty listings are versioned. The old "kept" and "kept:1"
+// knew only about Spine models and must be reconsidered once.
+const VERSION = 3;
 const MARK = "arknightsPreview";
-const KEPT = "kept";
-// Version 1 wrote "kept:1".
-const isKept = mark => typeof mark === "string" && mark.startsWith(KEPT);
-// The model a card shows: the dynamic illustration, else a battle chibi, else any other model.
-const ORDER = ["dynamic", "front", "build", "back", "other"];
+const KEPT = "kept:" + VERSION;
+const ORDER = ["dynamic", "front", "build", "other", "back"];
+const LONG_SIDE = 960;
 
 function pickModel(items) {
   const models = items.filter(item => item.kind === "spine" && ORDER.includes(item.role));
   return models.sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role))[0] || null;
+}
+function candidates(index) {
+  if (Array.isArray(index.cardItems)) {
+    const byId = new Map(index.items.map(item => [item.id, item]));
+    return index.cardItems.map(id => byId.get(id)).filter(item => item && ["spine", "image", "portrait"].includes(item.kind));
+  }
+  // Older preview workers have no ranked list. Prefer the dynamic model, artwork and
+  // assembled portraits over chibis. Never use a loose alpha channel or an atlas page.
+  const model = pickModel(index.items);
+  const images = index.items.filter(item => item.kind === "portrait" || (item.kind === "image" &&
+    !index.atlasFiles?.includes(item.source) && !/(?:\[alph[ae]\]|_alpha|__page\d+)(?:\.png)?$/i.test(item.name) &&
+    (["illustration", "storyPortrait", "cg", "background"].includes(item.category) || (!model && (!item.category || item.category === "other")))));
+  if (!model) return images;
+  return model.role === "dynamic" ? [model, ...images] : [...images, model];
 }
 function sameFile(a, b) {
   try {
@@ -34,46 +43,98 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
   const queue = [];
   let running = null;
   let window = null;
-  // Whether the card's picture is one this may replace. `index` is the tools' listing of the Mod: its
-  // atlas pages and effect textures, and whether the picture at its root is one of them.
-  function replaceable(modPath, index) {
-    const atlasFiles = index.atlasFiles || [];
+  // Only cheap database checks during library enumeration. Files are opened one Mod at a time.
+  function pending(modPath, imported = false) {
     const owner = store.owner(modPath);
     const mark = store.get(owner, MARK);
-    if (mark === VERSION || isKept(mark)) return false;
+    if (!imported && (mark === VERSION || mark === KEPT)) return false;
     const selection = store.get(owner, "selection");
     if (selection === gallery.CUSTOM) return typeof mark === "number";
-    if (selection) return atlasFiles.includes(selection);
+    return !selection || !store.get(owner, "previewPicked");
+  }
+  function replaceable(modPath, index, imported = false) {
+    if (!pending(modPath, imported)) return false;
+    const owner = store.owner(modPath);
+    const selection = store.get(owner, "selection");
+    if (selection === gallery.CUSTOM) return true;
+    if (selection && gallery.imagePath && !gallery.imagePath(modPath, selection)) return true;
+    if (gallery.hasLegacyChoice?.(modPath, selection)) return false;
+    const atlasFiles = index.atlasFiles || [];
+    if (selection) return atlasFiles.includes(selection) || /(?:\[alph[ae]\]|_alpha)\.png$/i.test(selection);
+    // A ranked index supersedes any implicit root image. No root image comparison or decoding.
+    if (Array.isArray(index.cardItems)) return true;
+    // Legacy workers may only know about an atlas. Keep their existing author-cover fallback.
     const shown = gallery.findPreviewImageFile(modPath);
     if (!shown) return true;
-    if (index.previewIsAtlas === true && /^preview\./i.test(path.basename(shown))) return true;
+    if (store.get(owner, MARK) === "kept") return false;
+    if (!/^preview\./i.test(path.basename(shown))) return true;
+    if (index.previewIsAtlas === true) return true;
     return atlasFiles.some(relative => sameFile(shown, path.join(modPath, ...relative.split("/"))));
   }
-  async function render(result) {
+  async function render(script) {
     if (!window || window.isDestroyed()) {
       const { BrowserWindow } = require("electron");
-      window = new BrowserWindow({ show: false, width: 960, height: 960, webPreferences: { webSecurity: false, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+      window = new BrowserWindow({ show: false, width: LONG_SIDE, height: LONG_SIDE, webPreferences: { webSecurity: false, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
       await window.loadFile(rendererPage());
     }
-    const dataUrl = await window.webContents.executeJavaScript(`window.renderThumbnail(${JSON.stringify({ model: new URL(result.model, result.base).href, base: result.base })})`);
+    const dataUrl = await window.webContents.executeJavaScript(script);
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
   }
-  async function refresh(mod) {
-    const source = { kind: "mod", characterName: mod.characterName, modName: mod.modName };
-    const index = await preview.open(source, { priority: "background", checkPreview: true });
-    const model = pickModel(index.items);
-    if (!model || !replaceable(mod.path, index)) {
-      // Nothing to draw or not ours to replace: the next start does not read this Mod again.
-      if (typeof store.get(store.owner(mod.path), MARK) !== "number") store.set(store.owner(mod.path), MARK, KEPT);
-      return false;
+  async function picture(item, result) {
+    if (!result || result.error) return null;
+    if (item.kind === "spine") {
+      if (!result.model) return null;
+      const args = { model: new URL(result.model, result.base).href, base: result.base };
+      return render(`window.renderThumbnail(${JSON.stringify(args)})`);
     }
-    const result = (await preview.extract({ source, key: index.key, ids: [model.id], priority: "background" })).results[model.id];
-    if (!result?.model) return false;
-    const bytes = await render(result);
-    const url = gallery.customImage(mod.path, bytes, ".png");
-    store.set(store.owner(mod.path), MARK, VERSION);
-    notify(mod.characterName, mod.modName, url);
-    return true;
+    const art = item.kind === "portrait" ? result.variants?.[0] : result;
+    const file = art?.image && gallery.imagePath(result.directory, art.image);
+    if (!file) return null;
+    if (Math.max(art.width || 0, art.height || 0) <= LONG_SIDE) return fs.promises.readFile(file);
+    // Only a card-sized PNG crosses IPC and enters SQLite. The full picture stays in the
+    // preview cache. Use a separate canvas because the Spine canvas has a WebGL context.
+    return render(`(async () => {
+      const image = new Image();
+      image.src = ${JSON.stringify(pathToFileURL(file).href)};
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const scale = ${LONG_SIDE} / Math.max(image.naturalWidth, image.naturalHeight);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png");
+    })()`);
+  }
+  async function refresh(mod) {
+    if (!pending(mod.path, mod.imported)) return;
+    const source = { kind: "mod", characterName: mod.characterName, modName: mod.modName };
+    const index = await preview.open(source, { priority: "background" });
+    const items = candidates(index);
+    if (!items.length || !replaceable(mod.path, index, mod.imported)) {
+      if (pending(mod.path, mod.imported)) {
+        const owner = store.owner(mod.path);
+        store.set(owner, MARK, typeof store.get(owner, MARK) === "number" ? VERSION : KEPT);
+      }
+      return;
+    }
+    let failure;
+    for (const item of items) {
+      let bytes;
+      try {
+        const { results } = await preview.extract({ source, key: index.key, ids: [item.id], priority: "background" });
+        bytes = await picture(item, results[item.id]);
+      } catch (error) { failure = error; }
+      // The user may have picked or pasted a picture while extraction or rendering was running.
+      if (!pending(mod.path, mod.imported)) return;
+      if (!bytes?.length) continue;
+      const url = gallery.customImage(mod.path, bytes, ".png", { arknightsPreview: VERSION });
+      notify(mod.characterName, mod.modName, url);
+      return;
+    }
+    // A failed extraction is retryable. Don't save it as an empty listing.
+    if (failure) throw failure;
   }
   async function drain(label) {
     if (running) return running;
@@ -82,9 +143,12 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
       job.onCancel(() => { canceled = true; });
       try {
         while (queue.length) {
-          if (canceled) throw Object.assign(Error("canceled"), { canceled: true });
           // Builds and toggles go first; this waits until they are done.
-          while (busy()) await new Promise(resolve => setTimeout(resolve, 2000));
+          while (!canceled && busy()) await new Promise(resolve => setTimeout(resolve, 2000));
+          if (canceled) {
+            queue.length = 0;
+            throw Object.assign(Error("canceled"), { canceled: true });
+          }
           const mod = queue.shift();
           job.progress({ phase: "downloads.jobs.phases.thumbnail", done, total: done + queue.length + 1 });
           try { await refresh(mod); }
@@ -99,30 +163,28 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
     }).catch(() => {}).finally(() => { running = null; if (queue.length) drain(label); });
     return running;
   }
-  // Every Mod whose card may still show an atlas page, in the background. Mods without a Spine
-  // file, and those whose card shows a picture of the user's or the Mod's own, are not read.
-  const pending = mod => {
-    const owner = store.owner(mod.path), mark = store.get(owner, MARK), selection = store.get(owner, "selection");
-    return !(mark === VERSION || isKept(mark) || (selection === gallery.CUSTOM && typeof mark !== "number"));
-  };
   function sweep() {
-    for (const mod of listMods()) if (pending(mod) && !queue.some(entry => entry.path === mod.path)) queue.push(mod);
+    const queued = new Set(queue.map(mod => mod.path));
+    for (const mod of listMods()) if (!queued.has(mod.path) && pending(mod.path)) queue.push(mod);
     return queue.length ? drain("sweep") : Promise.resolve();
   }
   // The operator the user is looking at goes first, so its cards do not wait for the whole library.
   function prioritize(characterName) {
-    const mods = listMods(characterName).filter(pending);
+    const mods = listMods(characterName).filter(mod => pending(mod.path));
     for (const mod of mods.reverse()) {
       const at = queue.findIndex(entry => entry.path === mod.path);
-      if (at >= 0) queue.splice(at, 1);
-      queue.unshift(mod);
+      queue.unshift(at >= 0 ? queue.splice(at, 1)[0] : mod);
     }
     return queue.length ? drain("sweep") : Promise.resolve();
   }
-  // A Mod that was just imported.
+  // A fresh import can reuse a deleted Mod's name. Re-evaluate the content, keeping user choices.
   function add(mod) {
-    if (!queue.some(entry => entry.path === mod.path)) queue.push(mod);
-    drain("import");
+    if (pending(mod.path, true)) {
+      const at = queue.findIndex(entry => entry.path === mod.path);
+      if (at >= 0) queue.splice(at, 1);
+      queue.unshift({ ...mod, imported: true });
+    }
+    if (queue.length) return drain("import");
   }
   return { sweep, add, prioritize, replaceable };
 }
