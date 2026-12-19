@@ -313,3 +313,49 @@ test('a parked primary loader lists its Mods by folder prefix, and switching it 
   assert.ok(fs.existsSync(path.join(root, 'efmi/小刻/礼服')));
   assert.deepEqual(loaders.primaryFields('endfield'), { loader: 'efmr', loaderLabel: 'EFMR' });
 });
+
+test('presets record the enabled Mods and state of the loaders beside the primary one, and touch only those recorded', async t => {
+  const { loaders, write } = fixture(t);
+  const disk = new Map([['小刻/泳装', true], ['小刻/礼服', false], ['佩丽卡/默认', true]]);
+  const restored = [];
+  const eff = service({
+    characterMods: name => [...disk].filter(([key]) => key.startsWith(name + '/')).map(([key, enabled]) => ({ folder: key.split('/')[1], path: key, enabled })),
+    setCharacterModEnabled: (mod, enabled) => disk.set(mod.path, enabled),
+    readModState: mod => mod.path === '小刻/泳装' ? { 'state.ini': '[Values]\nskirt=1\n' } : {},
+    restoreModStates: async entries => { restored.push(...entries.map(entry => [entry.mod.path, entry.state])); return { restored: entries.length, skipped: 0 }; }
+  });
+  loaders.register('endfield', 'eff', eff);
+  for (const name of ['小刻', '佩丽卡']) write(`data/EFF/Mods/${name}/.keep`);
+  // A Mod at the top of EFF's folder belongs to no character.
+  write('data/EFF/Mods/Loose/mod.ini', '[Mod]\nformat=3\n');
+  write('data/EFMR/Mods/小刻/停放/x.txt');
+  const recorded = loaders.snapshotPresetLoaders('endfield');
+  assert.deepEqual(Object.keys(recorded), ['eff'], 'the parked primary loader does not run, so it is not recorded');
+  assert.deepEqual(recorded.eff.mods.sort((a, b) => a.modName.localeCompare(b.modName)), [
+    { characterName: '小刻', modName: '泳装', state: { 'state.ini': '[Values]\nskirt=1\n' } },
+    { characterName: '佩丽卡', modName: '默认' }
+  ].sort((a, b) => a.modName.localeCompare(b.modName)));
+
+  disk.set('小刻/泳装', false).set('小刻/礼服', true);
+  assert.deepEqual(await loaders.applyPresetLoaders('endfield', undefined), { enabled: 0, disabled: 0, missing: 0, errors: [], statesRestored: 0, statesSkipped: 0, skippedLoaders: [], byLoader: [] });
+  assert.equal(disk.get('小刻/礼服'), true, 'a preset without a record leaves the loader as it is');
+
+  const withGone = { eff: { ...recorded.eff, mods: [...recorded.eff.mods, { characterName: '小刻', modName: '已删除' }] } };
+  const result = await loaders.applyPresetLoaders('endfield', withGone, { skip: name => name === '佩丽卡' });
+  assert.deepEqual([...disk], [['小刻/泳装', true], ['小刻/礼服', false], ['佩丽卡/默认', false]]);
+  assert.deepEqual({ ...result, errors: result.errors.length }, { enabled: 1, disabled: 2, missing: 1, errors: 0, statesRestored: 1, statesSkipped: 0, skippedLoaders: [], byLoader: [{ label: 'EFF', disabled: 2 }] });
+  assert.deepEqual(restored, [['小刻/泳装', { 'state.ini': '[Values]\nskirt=1\n' }]]);
+
+  eff.restoreModStates = async entries => ({ restored: 0, skipped: entries.length });
+  const running = await loaders.applyPresetLoaders('endfield', recorded);
+  assert.deepEqual([running.statesSkipped, running.skippedLoaders], [1, ['EFF']]);
+
+  // The built-in "no Mod" preset switches off every Mod of every loader beside the primary one, recorded or not,
+  // and leaves their state alone; the parked primary loader's Mods stay as they are.
+  restored.length = 0;
+  disk.set('佩丽卡/默认', true);
+  const none = await loaders.applyPresetLoaders('endfield', undefined, { disableAll: true });
+  assert.deepEqual([...disk].filter(([, enabled]) => enabled), []);
+  assert.deepEqual([none.disabled, none.byLoader, restored], [2, [{ label: 'EFF', disabled: 2 }], []]);
+  assert.ok(fs.existsSync(path.join(process.env.QAQR_DATA_DIR, 'EFMR/Mods/小刻/停放')));
+});

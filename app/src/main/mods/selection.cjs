@@ -64,18 +64,40 @@ function createSelectionController({ scope, conflicts, apply, commit = async () 
       session.selectionChanged.add(key);
       return { success: true, cancelledPending: true };
     }
+    let displaced = [];
     if (context.enable) {
-      const found = (await conflicts(context, [...selected, context.modName])).filter(item => item.mods.includes(context.modName));
+      let found = (await conflicts(context, [...selected, context.modName])).filter(item => item.mods.includes(context.modName));
+      // With `displace`, the Mods it overlaps give way: enabled ones are switched off, pending ones dropped.
+      // Whatever still overlaps afterwards (such as another character's Mod) waits for confirmation as usual.
+      if (found.length && context.displace) {
+        ({ displaced, found } = await displace(context, session, selected, found));
+      }
       if (found.length) {
         selected.add(context.modName);
         pending.set(key, selected);
         session.selectionChanged.add(key);
-        return { success: false, pending: true, conflicts: found };
+        return { success: false, pending: true, conflicts: found, ...(displaced.length ? { displaced } : {}) };
       }
     }
     const result = await apply(context, session);
     if (result.success) { selected.delete(context.modName); if (!result.alreadyInState) session.renamed.add(key); }
-    return result;
+    return displaced.length ? { ...result, displaced } : result;
+  }
+  async function displace(context, session, selected, found) {
+    const key = scope(context), displaced = [];
+    const others = new Set(found.flatMap(item => item.mods).filter(name => name !== context.modName && !name.includes("/")));
+    for (const modName of others) {
+      if (selected.has(modName)) {
+        selected.delete(modName);
+        session.selectionChanged.add(key);
+        continue;
+      }
+      const result = await apply({ ...context, modName, enable: false, displace: undefined }, session);
+      if (!result.success) continue;
+      if (!result.alreadyInState) { session.renamed.add(key); displaced.push(modName); }
+    }
+    const remaining = (await conflicts(context, [...selected, context.modName])).filter(item => item.mods.includes(context.modName));
+    return { displaced, found: remaining };
   }
   async function run(batch) {
     const session = createSession(), touched = new Map(), results = new Map();

@@ -371,7 +371,9 @@ export function useCharacterImport({
         name: selected[i]?.name || r.realName,
         type: selected[i]?.type,
         importMode: selected[i]?.importMode || "",
+        importPlanRoot: selected[i]?.importPlanRoot || "",
         importDisplayPath: getBatchImportDisplayPath(selected[i]),
+        loader: selected[i]?.loader || "",
         realName: r.realName,
         modName: managedInstall
           ? getInstallContentTypeLabel(installContentType)
@@ -508,6 +510,8 @@ export function useCharacterImport({
             i.integratedPackageCharacterCount || 0,
           multiModCount: i.multiModCount || 0,
           multiModNames: i.multiModNames || [],
+          importPlanRoot: i.importPlanRoot || "",
+          loader: i.loader || "",
         })),
       });
     if (cleanup) cleanup();

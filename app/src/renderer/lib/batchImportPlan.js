@@ -172,7 +172,12 @@ export function getSelectedBatchPlanItems(item) {
   ];
 }
 export function expandBatchPlanItems(items) {
-  return (items || []).flatMap((item) => getSelectedBatchPlanItems(item));
+  // A loader picked for the whole download applies to every Mod planned from it.
+  return (items || []).flatMap((item) =>
+    getSelectedBatchPlanItems(item).map((entry) =>
+      item.loader ? { ...entry, loader: item.loader } : entry,
+    ),
+  );
 }
 export function getBatchPlanModeLabel(mode) {
   if (mode === "integrated") return t("characters.import.integratedPackage");

@@ -24,6 +24,7 @@ const gamesSettings = require("../games/settings.cjs");
 const importsBatchScan = require("./batch-scan.cjs");
 const importsIntegrated = require("./integrated.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
+const modsSourceLinks = require("../mods/source-links.cjs");
 const stage = require("./stage.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
@@ -85,7 +86,12 @@ async function installMultipleModsFromRootAsync(sourceRoot, characterPath, gameI
   }
   return installed;
 }
-async function importModFromLocalPath({
+async function importModFromLocalPath(options = {}) {
+  const result = await installFromLocalPath(options);
+  if (result?.success) modsSourceLinks.recordSourceUrl(options.filePath, result.installedModDirs || result.targetPath);
+  return result;
+}
+async function installFromLocalPath({
   characterName,
   filePath,
   modInfo = {},

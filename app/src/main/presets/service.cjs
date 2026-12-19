@@ -22,6 +22,7 @@ const coreLogger = require("../core/logger.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
+const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayWindow = require("../overlay/window.cjs");
 const persistService = require("../persist/service.cjs");
@@ -116,6 +117,11 @@ function snapshotEnabledPresetMods(gameId2 = gamesSettings.getActiveGameScopeId(
     }
   }
   return presetMods;
+}
+// The Mods of the loaders that run beside the primary one, under `loaders`; nothing while there are none.
+function presetLoaders(gameId2) {
+  const loaders = modLoaders.snapshotPresetLoaders(gameId2);
+  return Object.keys(loaders).length ? { loaders } : {};
 }
 async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const enableSet = new Set(normalizePresetMods(preset.mods, gameId2).filter(mod => mod.enabled !== false && !charactersHidden.isCharacterHidden(mod.characterName, gameId2)).map(mod => `${mod.characterName}/${mod.modName}`));
@@ -214,6 +220,20 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
   }
   if (record) await persistService.prepare(gameId2);
   modsConflicts.clearConflictCache();
+  // Loaders beside the primary one, only those the preset recorded (older presets recorded none); the built-in
+  // "no Mod" preset switches off the Mods of all of them. A parked primary loader is never loaded, so it stays as is.
+  const primaryDisabled = results.disabled;
+  const companions = await modLoaders.applyPresetLoaders(gameId2, preset.loaders, { skip: name => charactersHidden.isCharacterHidden(name, gameId2), disableAll: preset.id === BUILTIN_NO_MOD_PRESET_ID });
+  results.enabled += companions.enabled;
+  results.disabled += companions.disabled;
+  results.missing += companions.missing;
+  results.errors.push(...companions.errors);
+  if (companions.statesSkipped) Object.assign(results, { statesSkipped: companions.statesSkipped, statesSkippedLoaders: companions.skippedLoaders });
+  // Switched-off counts per loader, once a loader beside the primary one switched any off.
+  if (companions.byLoader.length) {
+    const primaryLabel = modLoaders.primaryFields(gameId2).loaderLabel;
+    results.disabledByLoader = [...(primaryDisabled && primaryLabel ? [{ label: primaryLabel, disabled: primaryDisabled }] : []), ...companions.byLoader];
+  }
   for (const mod of normalizePresetMods(preset.mods, gameId2)) {
     if (mod.enabled === false) continue;
     const charPath = charactersDirectories.resolveCharacterPath(mod.characterName, gameId2);
@@ -383,6 +403,7 @@ function registerIpc() {
         name: name.trim(),
         description: description || "",
         mods: presetMods,
+        ...(mods ? {} : presetLoaders(gamesSettings.getActiveGameScopeId())),
         createdAt: now,
         updatedAt: now
       };
@@ -548,6 +569,9 @@ function registerIpc() {
       };
       const currentMods = snapshotEnabledPresetMods(gamesSettings.getActiveGameScopeId());
       preset.mods = currentMods;
+      const { loaders } = presetLoaders(gamesSettings.getActiveGameScopeId());
+      if (loaders) preset.loaders = loaders;
+      else delete preset.loaders;
       preset.updatedAt = new Date().toISOString();
       savePresets(data);
       return {

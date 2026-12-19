@@ -148,18 +148,21 @@ function readModViewPreferences(storageKey) {
       return {
         localCollectionsEnabled: false,
         exclusiveMode: false,
+        partExclusive: false,
         selectionModeVersion: 2,
       };
     const parsed = JSON.parse(raw);
     return {
       localCollectionsEnabled: parsed?.localCollectionsEnabled === true,
       exclusiveMode: parsed?.selectionModeVersion === 2 && parsed?.exclusiveMode === true,
+      partExclusive: parsed?.partExclusive === true,
       selectionModeVersion: 2,
     };
   } catch {
     return {
       localCollectionsEnabled: false,
       exclusiveMode: false,
+      partExclusive: false,
       selectionModeVersion: 2,
     };
   }

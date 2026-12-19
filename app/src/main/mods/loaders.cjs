@@ -86,6 +86,24 @@ function folderService(gameId, loader) {
     setCharacterModEnabled,
     removeCharacterMod: mod => require("../system/files.cjs").movePathToRecycleBin(mod.path, "delete parked loader mod"),
     adoptImported: () => null,
+    // Only an explicit choice installs into a parked loader; it never claims imports by itself.
+    install(characterName, dir, name) {
+      const target = characterDir(characterName);
+      if (!target) throw Error(i18n.t("backend.games.launch.loaderUnavailable"));
+      fs.mkdirSync(target, { recursive: true });
+      const base = String(name || path.basename(dir)).replace(/^DISABLED_/i, "");
+      let folder = base;
+      for (let index = 2; [folder, prefix + folder].some(item => fs.existsSync(path.join(target, item))); index++) folder = `${base} (${index})`;
+      const destination = path.join(target, folder);
+      try {
+        fs.renameSync(dir, destination);
+      } catch (error) {
+        if (error.code !== "EXDEV") throw error;
+        fs.cpSync(dir, destination, { recursive: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      return { name: folder, path: destination };
+    },
     prepareLaunch: async () => undefined,
     cancelLaunch: () => {}
   };
@@ -260,6 +278,7 @@ function entries({ gameId, characterName, primaryCharacterPath, taken, addedAtAc
       tags: metadata.tags || [],
       notes: metadata.notes || "",
       hotkeyAliases: metadata.hotkeyAliases || {},
+      sourceUrl: require("./source-links.cjs").readSourceUrl(metadata),
       appearanceSectionId: "base",
       framework: loader.id,
       loader: loader.id,
@@ -273,8 +292,17 @@ function previewOptions({ loader, mod }) {
   const key = crypto.createHash("sha256").update(path.resolve(mod.path).toLowerCase()).digest("hex");
   return { stateFile: path.join(electron.app.getPath("userData"), "mod-previews", loader.id, key + ".json") };
 }
-// An imported Mod belongs to the first companion loader that recognises it.
-function adoptImported(gameId, characterName, directory, name) {
+// An imported Mod belongs to the first companion loader that recognises it. A `loaderId` the user picked wins:
+// the current primary loader keeps the Mod, any other declared loader must take it or the import fails.
+function adoptImported(gameId, characterName, directory, name, loaderId = "") {
+  if (loaderId) {
+    if (loaderId === current(gameId)?.id) return null;
+    const loader = companions(gameId).find(item => item.id === loaderId);
+    if (!loader || !loader.primary && !loader.service.installed()) throw Error(i18n.t("backend.games.launch.loaderUnavailable"));
+    const adopted = loader.primary ? loader.service.install(characterName, directory, name) : loader.service.adoptImported(characterName, directory, name);
+    if (!adopted) throw Error(i18n.t("backend.imports.batch.loaderRejected", { loader: loader.label }));
+    return { ...adopted, loader };
+  }
   for (const loader of companions(gameId)) {
     const adopted = loader.service.adoptImported(characterName, directory, name);
     if (adopted) return { ...adopted, loader };
@@ -301,6 +329,90 @@ async function prepareLaunch(gameId, startGame = null) {
 function cancelLaunch(gameId) {
   for (const loader of companions(gameId)) loader.service.cancelLaunch();
 }
+// Presets record the loaders that run beside the primary one: each one's enabled Mods per character and, where its
+// service offers readModState/restoreModStates, the state it keeps beside each Mod. A parked primary loader does not
+// run, so it is left out. A top-level folder that is itself a Mod, by the loader's convention, is not a character.
+const presetLoaders = gameId => companions(gameId).filter(loader => !loader.primary && loader.service.installed());
+function presetCharacters(gameId, loader) {
+  const root = loaderModsRoot(gameId, loader);
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const { modState } = loader;
+  const isMod = dir => modState.kind === "marker-file" && [modState.file, "DISABLED_" + modState.file, ...modState.disabledSuffixes.map(suffix => modState.file + suffix)].some(name => isFile(path.join(dir, name)));
+  return entries.filter(entry => entry.isDirectory() && SEGMENT.test(entry.name) && !isMod(path.join(root, entry.name))).map(entry => entry.name);
+}
+function presetMods(loader, characterName) {
+  try {
+    return loader.service.characterMods(characterName);
+  } catch {
+    return [];
+  }
+}
+function snapshotPresetLoaders(gameId) {
+  const recorded = {};
+  for (const loader of presetLoaders(gameId)) {
+    const mods = [];
+    for (const characterName of presetCharacters(gameId, loader)) {
+      for (const mod of presetMods(loader, characterName)) {
+        if (!mod.enabled) continue;
+        const state = loader.service.readModState?.(mod);
+        mods.push({ characterName, modName: mod.folder, ...(state && Object.keys(state).length ? { state } : {}) });
+      }
+    }
+    recorded[loader.id] = { label: loader.label, mods };
+  }
+  return recorded;
+}
+// Puts each recorded loader's Mods back as recorded; a loader the preset did not record is not touched. Mods of a
+// character for which `skip` holds are switched off, as the primary loader's are. Recorded state is restored only
+// where the service can do so now (EFF refuses while the game runs, since it would write its own state back).
+// With `disableAll` (the built-in "no Mod" preset) every such loader counts as recorded with no Mods: all of their
+// Mods go off and the state beside them stays as it is.
+async function applyPresetLoaders(gameId, recorded, { skip = () => false, disableAll = false } = {}) {
+  const results = { enabled: 0, disabled: 0, missing: 0, errors: [], statesRestored: 0, statesSkipped: 0, skippedLoaders: [], byLoader: [] };
+  if (!disableAll && (!recorded || typeof recorded !== "object")) return results;
+  for (const loader of presetLoaders(gameId)) {
+    const entry = disableAll ? { mods: [] } : recorded[loader.id];
+    if (!entry || !Array.isArray(entry.mods)) continue;
+    const disabledBefore = results.disabled;
+    const wanted = new Map();
+    for (const mod of entry.mods) {
+      if (!mod || typeof mod.characterName !== "string" || typeof mod.modName !== "string" || skip(mod.characterName)) continue;
+      wanted.set(`${mod.characterName}/${mod.modName}`, mod);
+    }
+    const found = new Set(), states = [];
+    for (const characterName of presetCharacters(gameId, loader)) {
+      for (const mod of presetMods(loader, characterName)) {
+        const key = `${characterName}/${mod.folder}`, want = wanted.get(key);
+        if (want) found.add(key);
+        if (!!want !== mod.enabled) {
+          try {
+            await loader.service.setCharacterModEnabled(mod, !!want);
+            results[want ? "enabled" : "disabled"] += 1;
+          } catch (error) {
+            results.errors.push(`${loader.label} ${key}: ${error.message}`);
+          }
+        }
+        if (want?.state && typeof want.state === "object") states.push({ mod, state: want.state });
+      }
+    }
+    results.missing += [...wanted.keys()].filter(key => !found.has(key)).length;
+    if (results.disabled > disabledBefore) results.byLoader.push({ label: loader.label, disabled: results.disabled - disabledBefore });
+    if (states.length && loader.service.restoreModStates) {
+      const restored = await loader.service.restoreModStates(states);
+      results.statesRestored += restored.restored;
+      if (restored.skipped) {
+        results.statesSkipped += restored.skipped;
+        results.skippedLoaders.push(loader.label);
+      }
+    }
+  }
+  return results;
+}
 module.exports = {
   register,
   loaderModsRoot,
@@ -316,5 +428,7 @@ module.exports = {
   previewOptions,
   adoptImported,
   prepareLaunch,
-  cancelLaunch
+  cancelLaunch,
+  snapshotPresetLoaders,
+  applyPresetLoaders
 };

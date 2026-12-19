@@ -469,6 +469,9 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
             <StatusIcon status={item.success ? "done" : "error"} />
             <span className="batch-import-item-main">
               <span className="batch-import-result-name">{item.modName}</span>
+              {item.success && item.sharedNamespace && (
+                <span className="batch-import-item-note">{t("characters.import.sharedSettings")}</span>
+              )}
               {!item.success && (
                 <span className="batch-import-item-error selectable">{item.error}</span>
               )}

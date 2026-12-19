@@ -7,6 +7,14 @@ import { Dialog } from "../settings/SettingsControls.jsx";
 const presetName = (preset) =>
   preset.isBuiltIn ? t("settings.presets.noModName") : preset.name;
 
+// The primary loader's Mods, then those recorded for the loaders beside it, marked with the loader's name.
+function presetEntries(preset) {
+  const companions = Object.values(preset?.loaders || {}).flatMap((loader) =>
+    (Array.isArray(loader?.mods) ? loader.mods : []).map((mod) => ({ ...mod, loaderLabel: loader.label })),
+  );
+  return [...(preset?.mods || []), ...companions];
+}
+
 function groupMods(mods) {
   const groups = {};
   for (const m of mods) {
@@ -28,9 +36,10 @@ function PresetRow({
   onDelete,
 }) {
   const isBuiltIn = !!preset.isBuiltIn;
-  const modGroups = groupMods(preset.mods || []);
+  const entries = presetEntries(preset);
+  const modGroups = groupMods(entries);
   const charCount = Object.keys(modGroups).length;
-  const modCount = (preset.mods || []).length;
+  const modCount = entries.length;
   return (
     <li
       className={`preset-row${isActive ? " is-active" : ""}${isBuiltIn ? " is-builtin" : ""}${isExpanded ? " is-expanded" : ""}`}
@@ -141,11 +150,14 @@ function PresetRow({
                   <span>{mods.length}</span>
                 </div>
                 <div className="preset-character-mods">
-                  {mods.map((m, i) => (
-                    <span key={i} className="chip" title={m.modName}>
-                      {m.modName}
-                    </span>
-                  ))}
+                  {mods.map((m, i) => {
+                    const label = m.loaderLabel ? `${m.modName} (${m.loaderLabel})` : m.modName;
+                    return (
+                      <span key={i} className="chip" title={label}>
+                        {label}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             ))
@@ -278,6 +290,18 @@ function PresetView() {
             missing: r.missing,
           });
         }
+        if (r.disabledByLoader?.length) {
+          msg += t("mods.presets.disabledByLoader", {
+            list: r.disabledByLoader
+              .map((item) => t("mods.presets.loaderCount", { loader: item.label, count: item.disabled }))
+              .join(t("common.listSeparator")),
+          });
+        }
+        if (r.statesSkipped > 0) {
+          msg += t("mods.presets.statesSkipped", {
+            loader: (r.statesSkippedLoaders || []).join(t("common.listSeparator")),
+          });
+        }
         setToast({
           type: r.missing > 0 ? "error" : "success",
           message: msg,
@@ -306,7 +330,7 @@ function PresetView() {
           type: "success",
           message: t("mods.presets.updated", {
             name: preset.name,
-            modsCount: result.preset.mods.length,
+            modsCount: presetEntries(result.preset).length,
           }),
         });
         loadPresets();

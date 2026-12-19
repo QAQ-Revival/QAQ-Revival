@@ -19,7 +19,7 @@ function checkDestination(target) {
     throw Error(i18n.t("backend.ipc.mods.targetNameExists", { newName: name }));
   }
 }
-function publish(payload, destination, { gameId, characterName } = {}) {
+function publish(payload, destination, { gameId, characterName, loader = "" } = {}) {
   checkDestination(destination);
   const st = fs.lstatSync(payload);
   if (st.isSymbolicLink()) throw Error("Linked Mod package");
@@ -38,7 +38,7 @@ function publish(payload, destination, { gameId, characterName } = {}) {
     // Give the other loaders first choice before processing primary-loader metadata.
     if (gameId && characterName) {
       const name = path.basename(destination);
-      const adopted = require("../mods/loaders.cjs").adoptImported(gameId, characterName, payload, name);
+      const adopted = require("../mods/loaders.cjs").adoptImported(gameId, characterName, payload, name, loader);
       if (adopted) return {
         modMode: adopted.loader.id,
         framework: adopted.loader.id,

@@ -124,3 +124,30 @@ test('a failed commit reports every Mod in its batch as failed', async () => {
   assert.deepEqual(results.map(result => result.error), ['deploy failed', 'deploy failed']);
   assert.deepEqual(controller.queueState(context).items, []);
 });
+
+test('with displace, enabling a Mod switches off the enabled Mods it overlaps and drops pending ones', async () => {
+  const enabled = new Set(['body', 'hair', 'voice']), writes = [];
+  const overlaps = { skinA: ['body', 'skinB'], skinB: ['body', 'skinA'] };
+  const context = { characterName: 'operator', gameId: 'game' };
+  const controller = createSelectionController({
+    scope: c => c.gameId + '/' + c.characterName,
+    conflicts: (_, selected) => selected.flatMap(name => (overlaps[name] || [])
+      .filter(other => enabled.has(other) || selected.includes(other)).map(other => ({ hash: name + other, mods: [name, other] }))),
+    apply: async c => {
+      writes.push(c.modName + (c.enable ? '+' : '-'));
+      if (c.enable) enabled.add(c.modName); else enabled.delete(c.modName);
+      return { success: true };
+    },
+    notify: () => {}
+  });
+  const request = (modName, enable, displace) => controller.request({ ...context, modName, enable, ...(displace ? { displace } : {}) });
+  assert.equal((await request('skinB', true)).pending, true, 'without displace a conflict still waits for confirmation');
+  const result = await request('skinA', true, true);
+  assert.equal(result.success, true);
+  assert.deepEqual(result.displaced, ['body']);
+  assert.deepEqual(writes, ['body-', 'skinA+']);
+  assert.deepEqual([...enabled].sort(), ['hair', 'skinA', 'voice']);
+  const rows = ['body', 'skinA', 'skinB'].map(name => ({ name, enabled: enabled.has(name) }));
+  assert.equal((await controller.snapshot(context, rows)).find(row => row.name === 'skinB').pendingEnabled, false);
+  assert.equal((await request('hair', true, true)).displaced, undefined, 'a Mod without overlaps displaces nothing');
+});

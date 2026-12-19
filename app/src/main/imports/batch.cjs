@@ -19,11 +19,13 @@ const gamesSettings = require("../games/settings.cjs");
 const importsBatchScan = require("./batch-scan.cjs");
 const importsIntegrated = require("./integrated.cjs");
 const importsLocal = require("./local.cjs");
+const importsSharedNamespaces = require("./shared-namespaces.cjs");
 const installManaged = require("../install/managed.cjs");
 const installPaths = require("../install/paths.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const stage = require("./stage.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
+const modsSourceLinks = require("../mods/source-links.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const persistService = require("../persist/service.cjs");
@@ -431,6 +433,68 @@ function registerIpc() {
       completedProgress += itemWeight;
       sendBatchProgress(completedProgress, payload);
     }
+    // Folders split out of one collection, by the collection's root folder.
+    const collections = new Map();
+    function noteCollectionMember(item, dir, characterName) {
+      const root = typeof item.importPlanRoot === "string" && item.importPlanRoot && !item.tempPath ? path.resolve(item.importPlanRoot) : "";
+      const relative = root && path.relative(root, path.resolve(dir));
+      if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return;
+      if (!collections.has(root)) collections.set(root, []);
+      collections.get(root).push({ dir, characterName, item });
+    }
+    // Install the namespace INIs the split Mods still refer to once, as one more Mod beside them.
+    async function installSharedNamespaces() {
+      for (const [root, members] of collections) {
+        let work, characterName = members[0].characterName;
+        try {
+          const shared = importsSharedNamespaces.findSharedNamespaceFiles(root, members.map(member => member.dir));
+          if (!shared.files.length) continue;
+          const owner = members[shared.users[0] ?? 0];
+          characterName = owner.characterName;
+          const charPath = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2).characterPath;
+          if (!charPath) throw Error(i18n.t("backend.imports.batch.modsDirectoryUnresolved"));
+          const target = importsLocal.getAvailableModFolderName(charPath, path.basename(root));
+          work = stage.create(gamesSettings.getModsPath(gameId2));
+          for (const file of shared.files) {
+            const destination = path.join(work.payload, file);
+            await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+            await fs.promises.copyFile(path.join(root, file), destination);
+          }
+          const adopted = stage.publish(work.payload, target.path, { gameId: gameId2, characterName });
+          let appearanceSectionId = null;
+          if (!adopted) {
+            appearanceSectionId = modsAppearance.assignInstalledModAppearance({
+              characterName,
+              modName: target.name,
+              modDir: target.path,
+              requested: owner.item,
+              gameId: gameId2,
+              source: modsAppearance.extractRequestedAppearanceTarget(owner.item).sectionId || modsAppearance.extractRequestedAppearanceTarget(owner.item).skinId ? "explicit-batch" : "name-match"
+            }).sectionId;
+            modsConflicts.clearConflictCache(characterName, gameId2);
+            installedPaths.push(target.path);
+          }
+          results.push({
+            modName: adopted?.modName || target.name,
+            characterName,
+            modMode: adopted?.modMode || "d3d",
+            appearanceSectionId,
+            sharedNamespace: true,
+            success: true
+          });
+        } catch (e) {
+          results.push({
+            modName: path.basename(root),
+            characterName,
+            sharedNamespace: true,
+            success: false,
+            error: systemWindows.formatWindowsFileOperationError(e, { path: root, operation: "batch-add-mod" })
+          });
+        } finally {
+          work?.close();
+        }
+      }
+    }
     for (let idx = 0; idx < total; idx++) {
       const item = batchItems[idx];
       const {
@@ -438,7 +502,7 @@ function registerIpc() {
       } = item;
       let characterName = String(item.characterName || "").trim();
       let modName = String(item.modName || (item.expectedIntegratedPackage ? "整合包" : "")).replace(/^DISABLED_/i, "").trim();
-      let targetPath = null, work;
+      let targetPath = null, work, sourceDirs = [];
       try {
         const installTarget = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2, {
           ensure: false
@@ -450,6 +514,7 @@ function registerIpc() {
         });
         if (gameId2 === "arknights" && !item.installAsMultipleMods && !item.installAsIntegratedPackage && !item.expectedIntegratedPackage) {
           const result = await importsLocal.importModFromLocalPath({ characterName, filePath: item.tempPath || filePath, modInfo: { ...item, name: modName }, gameIdOverride: gameId2 });
+          if (result.success) sourceDirs = [result.targetPath];
           results.push({ modName, characterName, ...result });
           completeBatchItem(idx, { modName, success: !!result.success });
           continue;
@@ -465,6 +530,7 @@ function registerIpc() {
               gameId: gameId2,
               notify: false
             });
+            if (result?.success) sourceDirs = [result.targetPath];
             results.push({
               modName,
               characterName,
@@ -499,6 +565,7 @@ function registerIpc() {
           });
           if (integratedResult?.success) {
             installedPaths.push(...(integratedResult.installedModDirs || []));
+            sourceDirs = integratedResult.installedModDirs || [];
             results.push({
               ...integratedResult,
               modName: modName || "整合包",
@@ -559,6 +626,7 @@ function registerIpc() {
             modsConflicts.clearConflictCache(characterName, gameId2);
             installedPaths.push(entry.targetPath);
           }
+          sourceDirs = installed.map(entry => entry.targetPath);
           results.push({
             modName: modName || `${installed.length} Mods`,
             characterName,
@@ -657,8 +725,10 @@ function registerIpc() {
           }
         }
         systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
-        const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName });
+        const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName, loader: typeof item.loader === "string" ? item.loader : "" });
         if (adopted) {
+          sourceDirs = [adopted.targetPath];
+          noteCollectionMember(item, filePath, characterName);
           results.push({ characterName, ...adopted, success: true });
           completeBatchItem(idx, { modName: adopted.modName, success: true });
           continue;
@@ -674,6 +744,8 @@ function registerIpc() {
           source: modsAppearance.extractRequestedAppearanceTarget(item).sectionId || modsAppearance.extractRequestedAppearanceTarget(item).skinId ? "explicit-batch" : "name-match"
         });
         installedPaths.push(targetPath);
+        sourceDirs = [targetPath];
+        noteCollectionMember(item, filePath, characterName);
         results.push({
           modName,
           characterName,
@@ -704,8 +776,10 @@ function registerIpc() {
         if (preparedFolders.delete(item.tempPath)) {
           await fs.promises.rm(item.tempPath, { recursive: true, force: true }).catch(() => {});
         }
+        if (sourceDirs.length) modsSourceLinks.recordSourceUrl(filePath, sourceDirs);
       }
     }
+    await installSharedNamespaces();
     if (gamesNevernessLoader.isNevernessGame(gameId2) && results.some(item => item.success && item.modMode === "pak")) {
       gamesNevernessLoader.setNevernessModMode("dx12");
     }

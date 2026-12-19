@@ -212,6 +212,7 @@ export function useModImport({
           name: sourceItem.name || r.realName,
           type: sourceItem.type,
           importMode: sourceItem.importMode || "",
+          importPlanRoot: sourceItem.importPlanRoot || "",
           importDisplayPath: getBatchImportDisplayPath(sourceItem),
           realName: r.realName,
           modName: managedInstall
@@ -367,6 +368,7 @@ export function useModImport({
               item.integratedPackageCharacterCount || 0,
             multiModCount: item.multiModCount || 0,
             multiModNames: item.multiModNames || [],
+            importPlanRoot: item.importPlanRoot || "",
           })),
         });
       const modResults = modResult?.results || [];

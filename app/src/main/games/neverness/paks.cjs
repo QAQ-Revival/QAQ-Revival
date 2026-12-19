@@ -37,6 +37,7 @@ const importsLocal = require("../../imports/local.cjs");
 const modsAppearance = require("../../mods/appearance.cjs");
 const modsConflicts = require("../../mods/conflicts.cjs");
 const modsMetadata = require("../../mods/metadata.cjs");
+const modsSourceLinks = require("../../mods/source-links.cjs");
 const systemFiles = require("../../system/files.cjs");
 const systemPaths = require("../../system/paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
@@ -593,6 +594,7 @@ function getNevernessDx12Mods(characterName) {
       tags,
       notes,
       hotkeyAliases: {},
+      sourceUrl: modsSourceLinks.readSourceUrl(tagMeta),
       appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
         characterName,
         modName: displayName,
