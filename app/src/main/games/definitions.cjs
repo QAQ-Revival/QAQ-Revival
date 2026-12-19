@@ -1,6 +1,7 @@
 "use strict";
 
 const i18n = require("../../shared/i18n/core.cjs");
+const { profiles } = require("../system/diagnostic-capabilities.cjs");
 const WUWA_FIX_GAME_ID = "wuthering-waves";
 // A game's Mod loaders, in the order the interface lists them. Filters, counts and launch modes come from here.
 // A game with several switches each of them on and off; a launch loads those that are on.
@@ -11,7 +12,8 @@ const WUWA_FIX_GAME_ID = "wuthering-waves";
 //   service registered under the same id in mods/loaders.cjs.
 // - modState: how a Mod of it is told apart and switched off. "folder-prefix" renames the Mod's folder,
 //   "marker-file" renames the file that makes a folder a Mod (the first suffix is the one written).
-const folderLoader = (id, label) => ({ id, label, primary: true, modState: { kind: "folder-prefix", prefix: "DISABLED_" } });
+// - capabilities: local requirements and associated packages used by both diagnostic surfaces.
+const folderLoader = (id, label) => ({ id, label, capabilities: profiles[id], primary: true, modState: { kind: "folder-prefix", prefix: "DISABLED_" } });
 const BUILTIN_GAMES = [{
   id: "arknights",
   name: "明日方舟",
@@ -51,6 +53,7 @@ const BUILTIN_GAMES = [{
   loaders: [{ ...folderLoader("efmr", "EFMR"), dataRoot: "EFMR" }, folderLoader("efmi", "EFMI"), {
     id: "eff",
     label: "EFF",
+    capabilities: profiles.eff,
     dataRoot: "EFF",
     modState: { kind: "marker-file", file: "mod.ini", disabledSuffixes: [".effmm-disabled", ".disable"] }
   }],

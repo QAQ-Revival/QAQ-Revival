@@ -7,6 +7,7 @@ import { isImageOnlyDrag } from "../../../app/background.js";
 import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
+import EfmrPreviewButton from "../../endfield/preview3d/EfmrPreviewButton.jsx";
 const ArknightsInlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
 // EFF binds keys in its own Ins panel and rejects files it was not told about, so notes and hotkey edits stay off.
 function EffModInfo({ mod }) {
@@ -184,6 +185,8 @@ export function ModDetailsPanel({
                 {t("mods.preview.releaseHint")}
               </div>}
           </div>)}
+          {activeGameId === "endfield" && selectedMod.loader === "efmr" && !detailCollapsed &&
+            <EfmrPreviewButton key={JSON.stringify([characterName, selectedMod.name])} characterName={characterName} mod={selectedMod} />}
           {!companion && <div className="mod-appearance-assignment">
             <div className="mod-appearance-assignment-copy">
               <span>{t("mods.sections.title")}</span>

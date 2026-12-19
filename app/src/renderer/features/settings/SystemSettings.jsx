@@ -52,6 +52,11 @@ function getCategories() {
       label: t("settings.categories.shortcuts"),
     },
     {
+      id: "capabilities",
+      icon: "grid",
+      label: t("capabilities.title"),
+    },
+    {
       id: "maintenance",
       icon: "wrench",
       label: t("settings.categories.maintenance"),

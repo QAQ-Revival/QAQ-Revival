@@ -16,6 +16,8 @@ const installPaths = require("../install/paths.cjs");
 const marketSources = require("../market/sources.cjs");
 const dataPaths = require("../runtime/data-paths.cjs");
 const systemPaths = require("../system/paths.cjs");
+const { registerLoaderHandlers } = require("../../shared/ipc/loaders.cjs");
+const { createCapabilityQuery } = require("../system/capability-query.cjs");
 function registerIpc() {
   electron.ipcMain.handle("game:get-settings", async (_, gameId) => {
     try {
@@ -109,33 +111,44 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("game:set-loader-enabled", async (_, {
-    gameId,
-    loaderId,
-    enabled
-  } = {}) => {
-    try {
-      if (require("../install/xxmi.cjs").isBusy()) throw new Error(i18n.t("settings.mi.busy"));
-      await require("../mods/loaders.cjs").setEnabled(gameId, loaderId, enabled);
-      return { success: true, enabled };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
-  // In-game keys of a game's Mod loaders: `loader` is "xxmi" (d3dx.ini) or "eff".
-  electron.ipcMain.handle("game:hotkeys", async (_, { gameId, loader } = {}) => {
-    try {
-      return { success: true, ...require("../games/loader-hotkeys.cjs").status(gamesSettings.getSettingsGame(gameId).id, loader) };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
-  // `key` is { code, ctrl, alt, shift } from a keydown, or null to restore the loader's own key.
-  electron.ipcMain.handle("game:set-hotkey", async (_, { gameId, loader, id, key } = {}) => {
-    try {
-      return { success: true, ...(await require("../games/loader-hotkeys.cjs").set(gamesSettings.getSettingsGame(gameId).id, loader, id, key ?? null)) };
-    } catch (error) {
-      return { success: false, error: error.message };
+  const capabilities = createCapabilityQuery(() => ({
+    installRoot: electron.app.isPackaged ? path.dirname(process.execPath) : path.resolve(__dirname, "../../../.."),
+    userData: electron.app.getPath("userData"),
+    dataRoot: dataPaths.getDataRoot()
+  }));
+  registerLoaderHandlers(electron.ipcMain, {
+    gameLoaderCapabilities: async request => {
+      try {
+        return { success: true, ...await capabilities.read(request?.refresh === true) };
+      } catch {
+        return { success: false, error: i18n.t("capabilities.unavailable") };
+      }
+    },
+    async gameSetLoaderEnabled({ gameId, loaderId, enabled } = {}) {
+      try {
+        if (require("../install/xxmi.cjs").isBusy()) throw new Error(i18n.t("settings.mi.busy"));
+        await require("../mods/loaders.cjs").setEnabled(gameId, loaderId, enabled);
+        capabilities.invalidate();
+        return { success: true, enabled };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    },
+    // The loader is "xxmi" (d3dx.ini) or "eff".
+    async gameHotkeys({ gameId, loader } = {}) {
+      try {
+        return { success: true, ...require("../games/loader-hotkeys.cjs").status(gamesSettings.getSettingsGame(gameId).id, loader) };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    },
+    // A keydown chord, or null to restore the loader's own key.
+    async gameSetHotkey({ gameId, loader, id, key } = {}) {
+      try {
+        return { success: true, ...(await require("../games/loader-hotkeys.cjs").set(gamesSettings.getSettingsGame(gameId).id, loader, id, key ?? null)) };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
     }
   });
   electron.ipcMain.handle("game:update", async (_, {

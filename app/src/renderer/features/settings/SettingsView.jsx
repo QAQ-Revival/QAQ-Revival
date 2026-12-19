@@ -5,6 +5,7 @@ import { GameTile } from "../../components/GameSelector.jsx";
 import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { GameSettingsPanel } from "./GameSettingsPanel.jsx";
 import { GeneralSettings, getCategories } from "./SystemSettings.jsx";
+import { LoaderCapabilities } from "./LoaderCapabilities.jsx";
 import { getGameModules, resolveGamePage } from "./gamePages.js";
 import {
   CATEGORY_KEY,
@@ -173,14 +174,18 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
         )}
         {opened.current.general && (
           <div className="settings-content" hidden={isGame}>
-            <GeneralSettings
-              category={category}
-              active={!isGame}
-              games={games}
-              allGames={allGames}
-              notify={notify}
-              onBusyChange={setGeneralBusy}
-            />
+            {category.id === "capabilities" ? (
+              !isGame && <LoaderCapabilities key={gameId} activeGameId={gameId} />
+            ) : (
+              <GeneralSettings
+                category={category}
+                active={!isGame}
+                games={games}
+                allGames={allGames}
+                notify={notify}
+                onBusyChange={setGeneralBusy}
+              />
+            )}
           </div>
         )}
       </div>

@@ -1,0 +1,120 @@
+.ef3 {
+  width: min(1190px, 95vw);
+  height: min(850px, 91vh);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--fg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  font-size: var(--text-sm);
+}
+
+.ef3[open] { display: flex; flex-direction: column; }
+.ef3::backdrop { background: var(--scrim); }
+.ef3 :is(button, input, select, canvas) { -webkit-app-region: no-drag; }
+.ef3 .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ef3-heading,
+.ef3-picker,
+.ef3-covers,
+.ef3-parts header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ef3-heading strong { font-size: var(--text-lg); }
+.ef3-heading > span,
+.ef3-part label span,
+.ef3-parts h4,
+.ef3-covers strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ef3-heading > span { flex: 1; color: var(--fg-2); }
+.ef3-picker { background: var(--bg-raised); justify-content: space-between; }
+.ef3-picker label { display: flex; gap: 10px; align-items: center; min-width: 0; flex: 1; white-space: nowrap; }
+.ef3-picker select { min-width: 0; width: min(100%, 520px); }
+.ef3-picker > div { display: flex; gap: 5px; max-width: 52%; overflow: auto; }
+.ef3-picker .btn { flex: none; font-variant-numeric: tabular-nums; }
+.ef3-covers {
+  background: var(--accent-soft);
+  flex-wrap: wrap;
+  max-height: 28%;
+  overflow: auto;
+}
+.ef3-covers > div { flex: 1; min-width: 0; display: grid; gap: 4px; color: var(--fg-2); }
+.ef3-covers progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.ef3-covers details { width: 100%; }
+.ef3 details { font-size: var(--text-xs); overflow-wrap: anywhere; color: var(--warning); }
+.ef3 summary { cursor: pointer; }
+.ef3 details p { margin: 6px 0; color: var(--fg-2); }
+
+.ef3-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(216px, 26vw, 310px); }
+.ef3-stage {
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 42%, #424c5f, #191d28 90%);
+  overflow: hidden;
+}
+.ef3-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.ef3-stage canvas:active { cursor: grabbing; }
+.ef3-tools {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.ef3-gesture {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  pointer-events: none;
+  text-align: center;
+  color: #d7dbe5;
+  text-shadow: 0 1px 4px #101218;
+  font-size: var(--text-xs);
+}
+.ef3-empty { display: grid; flex: 1; place-items: center; text-align: center; padding: 20px; color: var(--fg-2); }
+.ef3-stage .ef3-empty { position: absolute; inset: 0; pointer-events: none; color: #d7dbe5; }
+
+.ef3-parts { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.ef3-parts header { justify-content: space-between; }
+.ef3-parts header div { display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+.ef3-parts header strong { font-size: var(--text-lg); }
+.ef3-parts header span, .ef3-parts footer { color: var(--fg-2); font-size: var(--text-xs); }
+.ef3-scroll { min-height: 0; overflow: auto; padding: 0 10px 12px; flex: 1; }
+.ef3-parts h4 { margin: 14px 6px 5px; font-size: var(--text-xs); color: var(--fg-2); }
+.ef3-part, .ef3-part label { display: flex; align-items: center; gap: 6px; }
+.ef3-part { border-radius: var(--radius-sm); padding: 2px 4px 2px 6px; }
+.ef3-part:hover { background: var(--surface-2); }
+.ef3-part label { flex: 1; min-width: 0; cursor: pointer; }
+.ef3-part label span { flex: 1; }
+.ef3-part input { accent-color: var(--accent); flex: none; }
+.ef3-part input:not(:checked) + span { color: var(--fg-3); }
+.ef3-part small { font-variant-numeric: tabular-nums; color: var(--fg-2); font-size: var(--text-xs); }
+.ef3-parts footer { border-top: 1px solid var(--line); padding: 12px 16px; line-height: 1.6; overflow: auto; max-height: 32%; }

@@ -308,6 +308,7 @@ async function confirmModConflicts(characterName, overlay = false) {
 }
 
 function registerIpc() {
+  require("../games/endfield/preview3d/index.cjs").register(electron.ipcMain, resolvePreviewMod, notifyPreviewChanged);
   electron.ipcMain.handle("pin-mod", async (_, {
     characterName,
     modName,

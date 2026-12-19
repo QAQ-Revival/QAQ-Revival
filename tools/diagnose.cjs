@@ -15,13 +15,7 @@ const usage = [
   "  --help               显示此说明",
   "仅检查本地文件。不会联网、启动程序或修改配置。"
 ].join("\n");
-const labels = {
-  control: "控制管道", depthOfField: "景深", cameraPath: "相机轨迹", outline: "小队描边",
-  squadWeather: "小队天气效果", shortcuts: "扩展快捷键", cameraPad: "相机手柄设置",
-  inPlaceBuild: "原地构建", incrementalValidation: "增量校验", bindingCheck: "绑定检查",
-  singleReload: "单个 Mod 重载", multiReload: "批量重载", preview: "预览服务", resize: "窗口缩放",
-  mouse: "鼠标事件合并", activity: "活动通道"
-};
+const { features: labels, advice } = require("../app/src/shared/i18n/locales/zh-CN/capabilities.json");
 const origin = { bundled: "内置", downloaded: "下载" };
 const status = { ok: "可用", invalid: "无效", missing: "缺失", unreadable: "无法读取" };
 const comparisons = { versionMismatch: "版本不同", buildMismatch: "构建不同", match: "一致", versionOnly: "仅版本相同", unknown: "未知" };
@@ -30,30 +24,11 @@ const version = item => (item?.version || "版本未知") + (item?.build ? " (" 
 
 // The machine-readable codes stay language independent in the main module.
 function addAdvice(report) {
-  const advice = {
-    managerIncomplete: "请核对安装目录是否包含管理器程序、应用清单和主进程文件。",
-    configUnavailable: "无法读取游戏配置。请核对用户数据目录及 config.json，开关状态可能未知。",
-    packageInvalid: "组件包无法校验。请检查文件权限，或在管理器中重新安装对应组件。",
-    packageMissing: "找不到可用的 EFMR 包。请检查内置组件或在管理器中更新 EFMR。",
-    loaderMissing: "EFMR 文件不全。请在游戏关闭时通过管理器安装 EFMR。",
-    unknownRuntime: "活动目录的 DLL 缺少 EFMR 标记。请核对组件来源并重新安装。",
-    hdrInactive: "EFMR 的原生 HDR 已开启，但当前启动方式不会加载 EFMR。请核对终末地的主加载器开关。",
-    packageMismatch: "EFMR 包与磁盘版本或文件不一致。关闭游戏后从管理器启动 EFMR 以同步文件，再复查。",
-    logMismatch: "上次日志与磁盘 DLL 不一致。请重启游戏后复查新日志，F10 无法更换 DLL。",
-    externalLoaderMissing: "外部加载文件不全或运行库不支持外部数据。请通过管理器重新安装 EFF 修复版。",
-    effVulkan: "EFF 与 Vulkan 同开尚待游戏内验证。遇到问题时可只开 EFF 复测。",
-    importerIncomplete: "请核对 XXMI 启动器、导入器目录设置、d3dx.ini 和 d3d11.dll。",
-    legacyNative: "EFMI 目录中仍有旧原生运行库。请检查管理器的 EFMR 迁移状态。",
-    rendererMismatch: report.loaders.efmi.backend === "vulkan"
-      ? "Vulkan 桥接版不应强制指定渲染器。请核对 XXMI 的 EFMI 启动参数。"
-      : "DX11 运行库需要 -force-d3d11。请核对 XXMI 的 EFMI 启动参数。",
-    hdrMismatch: "请核对 RenoDX 安装文件和 EFMI DX11 开关。EFMR 使用自己的 HDR 设置。",
-    addonUnavailable: "请核对鸣潮游戏目录、ReShade 和 WWMI DX12 插件路径及禁用列表。",
-    buildUnsupported: "明日方舟组件未声明原地构建能力。请核对管理器与内置工具版本，避免整库重建失败。",
-    lastLaunchFailed: "上次记录为启动失败或超时。请在管理器中检查游戏路径和加载器状态。",
-    versionTooOld: "部分功能需要更高的运行库版本。请在游戏关闭后通过管理器更新组件。"
-  };
-  return { ...report, findings: report.findings.map(item => ({ ...item, advice: advice[item.code] })) };
+  const findings = report.findings.map(item => {
+    const key = item.code === "rendererMismatch" && report.loaders.efmi.backend === "vulkan" ? "rendererVulkan" : item.code;
+    return { ...item, advice: advice[key] };
+  });
+  return { ...report, findings };
 }
 
 function formatText({ manager, components, games, loaders, findings }) {

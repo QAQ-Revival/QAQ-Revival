@@ -4,6 +4,7 @@ module.exports = {
   "zh-CN": {
     translation: {
       common: require("./locales/zh-CN/common.json"),
+      capabilities: require("./locales/zh-CN/capabilities.json"),
       navigation: require("./locales/zh-CN/navigation.json"),
       settings: require("./locales/zh-CN/settings.json"),
       characters: require("./locales/zh-CN/characters.json"),
@@ -21,6 +22,7 @@ module.exports = {
   en: {
     translation: {
       common: require("./locales/en/common.json"),
+      capabilities: require("./locales/en/capabilities.json"),
       navigation: require("./locales/en/navigation.json"),
       settings: require("./locales/en/settings.json"),
       characters: require("./locales/en/characters.json"),
