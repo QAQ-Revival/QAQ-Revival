@@ -41,12 +41,13 @@ export function gameUpdateItems(gameId, state, views) {
     add(component + "-fork", "mi", name, "fork", outdated ? local.version : fork?.version,
       forkUpdates?.updateAvailable ? forkUpdates.latest : fork?.version, action, component === "runtime" ? dx11 : null);
   }
-  const { vulkan, eff, hdr, dx12 } = views;
-  if (vulkan?.nativeUpdates?.updateAvailable || vulkan?.nativeOutdated)
-    add("ef-vulkan-libs", "vulkan", "EF-Vulkan-Libs", null,
-      vulkan.nativeOutdated ? t("settings.efmiVulkan.olderNative") : vulkan.sources.native?.version,
-      vulkan.nativeUpdates?.updateAvailable ? vulkan.nativeUpdates.latest : vulkan.sources.native?.version,
-      () => window.api.efmiVulkanUpdateNative(), "vulkan-native");
+  const { efmr, vulkan, eff, hdr, dx12 } = views;
+  // A released build is downloaded; files older than the bundled build are reinstalled from it.
+  if (efmr?.installed && (efmr.nativeUpdates?.updateAvailable || efmr.outdated))
+    add("efmr", "efmr", "EFMR", null, efmr.version,
+      efmr.nativeUpdates?.updateAvailable ? efmr.nativeUpdates.latest : efmr.sources.native?.version,
+      efmr.nativeUpdates?.updateAvailable ? () => window.api.efmrUpdate() : () => window.api.efmrInstall(),
+      null, "efmr");
   if (vulkan?.updates.updateAvailable)
     add("vulkan-official", "vulkan", "XXMI-Libs", "official", vulkan.sources.official.version,
       vulkan.updates.available, () => window.api.efmiVulkanUpdate(), "vulkan");

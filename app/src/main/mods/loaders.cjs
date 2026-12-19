@@ -5,28 +5,106 @@ const electron = require("electron");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("node:crypto");
-const { getGameLoaders, getGameLoader } = require("../games/definitions.cjs");
+const { getGameLoaders, getGameLoader, currentPrimaryLoader } = require("../games/definitions.cjs");
 const { getLoaderDataRoot } = require("../runtime/data-paths.cjs");
 const previews = require("./preview-gallery.cjs");
 // The Mod loaders games/definitions.cjs declares, at work: which are there and switched on, what their Mods count
-// to, and the service behind every loader that does not own the game's Mod folder. A service brings
+// to, and the service behind every loader that does not own the game's Mod folder right now.
+//
+// A game may declare several primary loaders (Endfield: EFMR and EFMI). The game configuration's primaryLoader names
+// the current one: it owns the game's Mod folder (games/settings.cjs getModsPath follows it), the game's own launch
+// starts it and its switch is the disabledLoaders entry. The others are parked: listed with their switch off, their
+// Mods shown on the Mods page like a companion loader's through a folder service made here, and left out of launches.
+// Switching a parked one on makes it the current one. A primary loader may register { activate() }, which runs before
+// it becomes current (EFMR installs itself there).
+//
+// A companion service (a loader that is not primary) brings
 //   installed(), isEnabled(), setEnabled(enabled), characterMods(character), resolveCharacterMod(character, name, suffix),
 //   setCharacterModEnabled(mod, enabled), removeCharacterMod(mod),
 //   adoptImported(character, dir, name), describeMod(mod),
 //   prepareLaunch(startGame), which does nothing while it is off and may start the game itself when offered
 //   (returning { gameStarted: true }), and cancelLaunch().
 const services = new Map();
+const parked = new Map();
 const serviceKey = (gameId, loaderId) => `${gameId}/${loaderId}`;
 function register(gameId, loaderId, service) {
   if (!getGameLoader(gameId, loaderId)) throw Error(`Undeclared Mod loader: ${gameId}/${loaderId}`);
   services.set(serviceKey(gameId, loaderId), service);
 }
-// Loaders beside the primary one, with the service that runs each of them.
-const companions = gameId => getGameLoaders(gameId).flatMap(loader => {
-  const service = loader.primary ? null : services.get(serviceKey(gameId, loader.id));
-  return service ? [{ ...loader, service }] : [];
-});
-const installedCompanions = gameId => companions(gameId).filter(loader => loader.service.installed());
+const gameSettings = () => require("../games/settings.cjs");
+const current = gameId => currentPrimaryLoader(gameSettings().getGameById(gameId) || { id: gameId });
+// Where a loader keeps its Mods, whether or not it is the current one.
+function loaderModsRoot(gameId, loader) {
+  if (loader.dataRoot) return path.join(getLoaderDataRoot(loader.dataRoot), "Mods");
+  return gameSettings().getResolvedGamePaths(gameId).folderModsPath || "";
+}
+const SEGMENT = /^(?!\.)[^<>:"/\\|?*\u0000-\u001f]+(?<![. ])$/;
+// A parked primary loader's Mods, by its folder-prefix convention: <root>/<character>/[DISABLED_]<Mod>.
+function folderService(gameId, loader) {
+  const prefix = loader.modState.prefix;
+  const characterDir = characterName => {
+    const root = loaderModsRoot(gameId, loader);
+    if (!root || !SEGMENT.test(String(characterName || ""))) return null;
+    return path.join(root, characterName);
+  };
+  const describeFolder = (dir, folder) => {
+    const enabled = !folder.startsWith(prefix);
+    return { folder: enabled ? folder : folder.slice(prefix.length), path: path.join(dir, folder), enabled };
+  };
+  function characterMods(characterName) {
+    const dir = characterDir(characterName);
+    if (!dir) return [];
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".")).map(entry => describeFolder(dir, entry.name));
+  }
+  function resolveCharacterMod(characterName, name, suffix = "") {
+    const dir = characterDir(characterName);
+    if (!dir) return null;
+    for (const base of [name, suffix && name.endsWith(suffix) ? name.slice(0, -suffix.length) : null]) {
+      if (!base || !SEGMENT.test(base)) continue;
+      for (const folder of [base, prefix + base]) if (isDirectory(path.join(dir, folder))) return describeFolder(dir, folder);
+    }
+    return null;
+  }
+  function setCharacterModEnabled(mod, enabled) {
+    const dir = path.dirname(mod.path);
+    const target = path.join(dir, enabled ? mod.folder : prefix + mod.folder);
+    if (path.resolve(target) === path.resolve(mod.path)) return;
+    if (fs.existsSync(target)) throw Error(i18n.t("backend.games.launch.parkedModExists"));
+    fs.renameSync(mod.path, target);
+  }
+  return {
+    installed: () => true,
+    isEnabled: () => false,
+    characterMods,
+    resolveCharacterMod,
+    setCharacterModEnabled,
+    removeCharacterMod: mod => require("../system/files.cjs").movePathToRecycleBin(mod.path, "delete parked loader mod"),
+    adoptImported: () => null,
+    prepareLaunch: async () => undefined,
+    cancelLaunch: () => {}
+  };
+}
+function parkedService(gameId, loader) {
+  const key = serviceKey(gameId, loader.id);
+  if (!parked.has(key)) parked.set(key, folderService(gameId, loader));
+  return parked.get(key);
+}
+// Loaders beside the current primary one, with the service that runs each of them.
+const companions = gameId => {
+  const primary = current(gameId);
+  return getGameLoaders(gameId).flatMap(loader => {
+    if (loader.id === primary?.id) return [];
+    const service = loader.primary ? parkedService(gameId, loader) : services.get(serviceKey(gameId, loader.id));
+    return service ? [{ ...loader, service }] : [];
+  });
+};
+const installedCompanions = gameId => companions(gameId).filter(loader => !loader.primary && loader.service.installed());
 function present(gameId) {
   const installed = new Set(installedCompanions(gameId).map(loader => loader.id));
   return getGameLoaders(gameId).filter(loader => loader.primary || installed.has(loader.id));
@@ -34,13 +112,12 @@ function present(gameId) {
 // Loaders are peers: each has a switch, and a launch loads those that are on. With a single declared loader there
 // is nothing to choose between, so it has none and is always on.
 const switchable = gameId => getGameLoaders(gameId).length > 1;
-const gameSettings = () => require("../games/settings.cjs");
 const switchedOff = gameId => {
   const ids = gameSettings().getGameById(gameId)?.disabledLoaders;
   return Array.isArray(ids) ? ids : [];
 };
 function primaryEnabled(gameId) {
-  const primary = getGameLoaders(gameId).find(loader => loader.primary);
+  const primary = current(gameId);
   return !switchable(gameId) || !primary || !switchedOff(gameId).includes(primary.id);
 }
 async function setEnabled(gameId, loaderId, enabled) {
@@ -48,7 +125,14 @@ async function setEnabled(gameId, loaderId, enabled) {
   if (!loader || typeof enabled !== "boolean") throw Error(i18n.t("backend.games.launch.loaderUnavailable"));
   if (loader.primary) {
     const others = switchedOff(gameId).filter(id => id !== loaderId);
-    gameSettings().updateActiveGameConfig({ disabledLoaders: enabled ? others : [...others, loaderId] }, gameId);
+    if (loader.id === current(gameId)?.id) {
+      gameSettings().updateActiveGameConfig({ disabledLoaders: enabled ? others : [...others, loaderId] }, gameId);
+      return;
+    }
+    // A parked primary loader is off already; switched on, it takes over from the current one.
+    if (!enabled) return;
+    await services.get(serviceKey(gameId, loaderId))?.activate?.();
+    gameSettings().updateActiveGameConfig({ primaryLoader: loaderId, loaderPicked: true, disabledLoaders: others }, gameId);
     return;
   }
   const service = services.get(serviceKey(gameId, loaderId));
@@ -56,21 +140,32 @@ async function setEnabled(gameId, loaderId, enabled) {
   await service.setEnabled(enabled);
 }
 // What the interface needs. One entry means there is nothing to tell apart.
-const describe = gameId => present(gameId).map(loader => ({
-  id: loader.id,
-  label: loader.label,
-  primary: !!loader.primary,
-  switchable: switchable(gameId),
-  enabled: loader.primary ? primaryEnabled(gameId) : services.get(serviceKey(gameId, loader.id)).isEnabled()
-}));
-// The loader fields of the primary loader's Mods, none while it is the only loader.
+// `primary` marks the current primary loader.
+function describe(gameId) {
+  const primary = current(gameId)?.id;
+  return present(gameId).map(loader => ({
+    id: loader.id,
+    label: loader.label,
+    primary: loader.id === primary,
+    switchable: switchable(gameId),
+    enabled: loader.id === primary ? primaryEnabled(gameId) : !loader.primary && services.get(serviceKey(gameId, loader.id)).isEnabled()
+  }));
+}
+// The loader fields of the current primary loader's Mods, none while it is the only loader.
 function primaryFields(gameId) {
-  const loaders = present(gameId), primary = loaders.find(loader => loader.primary);
+  const loaders = present(gameId), primary = current(gameId);
   return loaders.length > 1 && primary ? { loader: primary.id, loaderLabel: primary.label } : {};
 }
 const isFile = file => {
   try {
     return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+const isDirectory = file => {
+  try {
+    return fs.statSync(file).isDirectory();
   } catch {
     return false;
   }
@@ -97,16 +192,16 @@ function countMods(directory, modState) {
   }
   return counts;
 }
-const modsRoot = loader => path.join(getLoaderDataRoot(loader.dataRoot), "Mods");
-// A character's counts per loader and in total, from the primary loader's own.
+// A character's counts per loader and in total, from the current primary loader's own.
 function characterCounts(gameId, characterName, primary) {
   const own = { modCount: Number(primary?.modCount || 0), enabledCount: Number(primary?.enabledCount || 0) };
   const loaders = present(gameId);
   if (loaders.length < 2) return own;
-  const byLoader = {}, total = { modCount: 0, enabledCount: 0 };
+  const byLoader = {}, total = { modCount: 0, enabledCount: 0 }, currentId = current(gameId)?.id;
   for (const loader of loaders) {
-    const counts = loader.primary ? own
-      : path.basename(String(characterName || "")) === characterName ? countMods(path.join(modsRoot(loader), characterName), loader.modState)
+    const root = loader.id === currentId ? "" : loaderModsRoot(gameId, loader);
+    const counts = loader.id === currentId ? own
+      : root && path.basename(String(characterName || "")) === characterName ? countMods(path.join(root, characterName), loader.modState)
         : { modCount: 0, enabledCount: 0 };
     byLoader[loader.id] = counts;
     total.modCount += counts.modCount;
@@ -118,7 +213,7 @@ function characterCounts(gameId, characterName, primary) {
 const withCounts = (entries, gameId) => entries.map(entry => ({ ...entry, ...characterCounts(gameId, entry.displayName, entry) }));
 const nameSuffix = loader => ` (${loader.label})`;
 function primaryHas(gameId, characterPath, name) {
-  const prefix = getGameLoaders(gameId).find(loader => loader.primary)?.modState.prefix || "";
+  const prefix = current(gameId)?.modState.prefix || "";
   return !!characterPath && [name, prefix + name].some(folder => fs.existsSync(path.join(characterPath, folder)));
 }
 // The companion Mod an action on the Mods page addresses, if that is what it names. A Mod of the primary loader
@@ -208,6 +303,7 @@ function cancelLaunch(gameId) {
 }
 module.exports = {
   register,
+  loaderModsRoot,
   describe,
   primaryEnabled,
   setEnabled,

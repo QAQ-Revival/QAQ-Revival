@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const i18n = require("../../shared/i18n/core.cjs");
-const { bundleDirectory, loadBundleAt, runtimePackage, FORK_MARK, VULKAN_MARK, runtimeBackend } = require("./mi-forks.cjs");
+const { bundleDirectory, loadBundleAt, runtimePackage, FORK_MARK, VULKAN_MARK, EFMR_MARK, runtimeBackend } = require("./mi-forks.cjs");
 const { createComponentUpdates } = require("./component-updates.cjs");
 const invalid = () => Object.assign(Error(i18n.t("settings.mi.fork.invalidBundle")), { code: "invalidBundle" });
 // A bundled copy from before packages were numbered ranks below every release.
@@ -27,10 +27,9 @@ function described(repository, files, accept = () => true) {
 const PACKAGES = {
   "xxmi-runtime": runtimePackage,
   "efmi-core": described("QAQ-Revival/EFMI-Package", [], bundle => !!bundle.manifest.official?.version && !!bundle.manifest.compatibleFiles),
-  "ef-vulkan-libs": described("QAQ-Revival/EF-Vulkan-Libs", ["d3d11.dll"], bundle => {
+  efmr: described("QAQ-Revival/EFMR", ["efmr.dll", "EFMRLoader.exe"], bundle => {
     if (bundle.manifest.backend !== "vulkan-native" || bundle.manifest.vendor !== "nvidia" || !bundle.manifest.version) return false;
-    const bytes = fs.readFileSync(bundle.files["d3d11.dll"]);
-    return runtimeBackend(bytes) === "vulkan-native" && !bytes.includes(FORK_MARK) && !bytes.includes(VULKAN_MARK);
+    return fs.readFileSync(bundle.files["efmr.dll"]).includes(EFMR_MARK);
   }),
   "xxmi-runtime-vulkan": described("QAQ-Revival/XXMI-Libs-Vulkan", ["d3d11.dll"], (bundle, downloaded) => {
     if (bundle.manifest.backend !== "vulkan") return false;

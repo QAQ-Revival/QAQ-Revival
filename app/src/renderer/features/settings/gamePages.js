@@ -16,9 +16,15 @@ function loaderName(gameId) {
   return t("settings.game.loaderModule");
 }
 
-// A game's settings as peer modules: the game itself, its Mod loader and, for Endfield, EFF.
-// Page ids are stable; other views and tests open pages by them. `backend` is the rendering backend in use.
-function getGameModules(gameId, { backend } = {}) {
+// The loader a game's second module switches: the one named after it, else the game's only one.
+const moduleLoader = (game) =>
+  game?.modLoaders?.find((loader) =>
+    game.id === "endfield" ? loader.id === "efmi" : loader.primary,
+  );
+
+// A game's settings as peer modules: the game itself and its Mod loaders; Endfield has EFMR, EFMI and EFF.
+// Page ids are stable; other views and tests open pages by them.
+function getGameModules(gameId) {
   const when = (condition, ...pages) => (condition ? pages : []);
   const page = ([id, icon, label]) => ({ id, icon, label });
   return [
@@ -33,6 +39,14 @@ function getGameModules(gameId, { backend } = {}) {
         ...when(["endfield", "wuthering-waves"].includes(gameId), ["steam-bridge", "link", t("settings.game.steamBridge")]),
       ].map(page),
     },
+    ...when(gameId === "endfield", {
+      id: "efmr",
+      label: "EFMR",
+      pages: [
+        ["efmr", "grid", t("settings.game.overview")],
+        ["efmr-native", "sparkles", t("settings.game.nativeVulkan")],
+      ].map(page),
+    }),
     {
       id: "loader",
       label: loaderName(gameId),
@@ -42,7 +56,6 @@ function getGameModules(gameId, { backend } = {}) {
           usesXxmi(gameId),
           ["loader-components", "box", t("settings.game.components")],
         ),
-        ...when(gameId === "endfield" && backend === "vulkan-native", ["efmi-native", "sparkles", t("settings.game.nativeVulkan")]),
         ...when(usesXxmi(gameId), ["loader-hotkeys", "keyboard", t("settings.game.hotkeys")]),
         ...when(
           gameId === "genshin-impact",
@@ -73,8 +86,13 @@ function getGameModules(gameId, { backend } = {}) {
 const getGamePages = (gameId) => getGameModules(gameId).flatMap((module) => module.pages);
 
 // Pages that became part of another one. A remembered or linked id still opens where its content went:
-// the Vulkan and DX12 backends are switched from the runtime card under Components.
-const MOVED_PAGES = { "efmi-vulkan": "loader-components", "wuwa-dx12": "loader-components" };
+// the Vulkan and DX12 backends are switched from the runtime card under Components, and the native
+// Vulkan features went with that runtime to EFMR.
+const MOVED_PAGES = {
+  "efmi-vulkan": "loader-components",
+  "wuwa-dx12": "loader-components",
+  "efmi-native": "efmr-native",
+};
 const resolveGamePage = (id) => MOVED_PAGES[id] || id;
 
-export { getGameModules, getGamePages, loaderName, resolveGamePage, usesXxmi };
+export { getGameModules, getGamePages, loaderName, moduleLoader, resolveGamePage, usesXxmi };

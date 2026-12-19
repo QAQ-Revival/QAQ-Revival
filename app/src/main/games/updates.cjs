@@ -131,8 +131,8 @@ function mergeInstalled(previous = [], local) {
 
 function extraSources(gameId) {
   if (gameId === "endfield") {
-    const { efmiVulkanService, effService, hdrService } = require("./endfield/service.cjs");
-    return { vulkan: efmiVulkanService, eff: effService, hdr: hdrService };
+    const { efmiVulkanService, effService, hdrService, efmrService } = require("./endfield/service.cjs");
+    return { efmr: efmrService, vulkan: efmiVulkanService, eff: effService, hdr: hdrService };
   }
   if (gameId === "wuthering-waves") return { dx12: require("./wuwa/service.cjs").wuwaDx12Service };
   return {};

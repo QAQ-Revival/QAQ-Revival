@@ -22,7 +22,8 @@ export function ModContextMenu({
   setToast,
   confirmDelete,
 }) {
-  const isEff = modContextMenu?.mod?.framework === "eff";
+  // A Mod of another loader than the primary one; moving, fixing and INI rollback work on the primary folder.
+  const companion = !!modContextMenu?.mod?.framework;
   return (
     modContextMenu &&
     ReactDOM.createPortal(
@@ -106,22 +107,21 @@ export function ModContextMenu({
           >
             {t("mods.actions.copyPath")}
           </button>
-          {/* EFF Mods live in the game's plugin folder; moving, fixing and INI rollback are EFMI tools. */}
-          {!isEff && <button
+          {!companion && <button
             onClick={() => handleRequestMoveMod(modContextMenu.mod)}
             className="mod-context-menu-action-emphasis"
           >
             {t("common.actions.move")}
           </button>}
-          {!isEff && <div className="mod-context-menu-content" />}
-          {!isEff && <button
+          {!companion && <div className="mod-context-menu-content" />}
+          {!companion && <button
             onClick={() => handleFixMod(modContextMenu.mod, "external")}
             disabled={fixRunning}
             className="mod-context-menu-fixer-action"
           >
             {t(isArknights ? "arknights.tools" : "characters.fixer.title")}
           </button>}
-          {!isArknights && !isEff && <><div
+          {!isArknights && !companion && <><div
             className="qaqm-context-submenu-wrap"
             onMouseEnter={() => loadModIniBackups(modContextMenu.mod.name)}
           >

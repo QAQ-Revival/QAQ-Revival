@@ -37,16 +37,16 @@ function getDirectLaunchInfo(activeGame) {
       hint: t("games.launch.plainHint"),
     };
   if (id === "endfield") {
+    if (activeGame.primaryLoader === "efmr") {
+      return {
+        label: t("games.launch.efmr"),
+        hint: t("games.launch.efmrHint"),
+      };
+    }
     if (activeGame.efmiBackend === "vulkan") {
       return {
         label: t("games.launch.vulkanBridge"),
         hint: t("settings.efmiVulkan.vulkanHint"),
-      };
-    }
-    if (activeGame.efmiVulkanEnabled === true) {
-      return {
-        label: t("games.launch.vulkan"),
-        hint: t("games.launch.vulkanHint"),
       };
     }
     return {
@@ -104,8 +104,11 @@ function LaunchControls({ activeGame }) {
   const gameId = React.useRef(activeGame?.id);
   gameId.current = activeGame?.id;
   const { switches, primaryOff, severalLabels } = getLaunchLoaders(activeGame);
+  // XXMI opens only for a loader it starts: EFMR is started by the manager itself.
   const supportsXxmi =
-    !primaryOff && !["neverness-to-everness", "arknights"].includes(activeGame?.id);
+    !primaryOff &&
+    activeGame?.primaryLoader !== "efmr" &&
+    !["neverness-to-everness", "arknights"].includes(activeGame?.id);
   React.useEffect(() => {
     setError("");
     setNotice("");

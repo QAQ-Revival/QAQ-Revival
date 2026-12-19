@@ -44,7 +44,7 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   const card = name => `document.querySelector('.character-card[aria-label^="${name}，"] .card-stats-badge')?.textContent.replace(/\\s+/g, '')`;
   // EFF is off: its enabled Mod counts on its own page, never under 全部.
   await waitFor(`${card('佩丽卡')} === '1/5' && ${card('别礼')} === '1/1'`, 'a card counts the Mods of all loaders, enabled as a launch loads them');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.character-toolbar-controls .loader-filter button')].map(button => button.textContent.trim())`), ['全部', 'EFF', 'EFMI']);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.character-toolbar-controls .loader-filter button')].map(button => button.textContent.trim())`), ['全部', 'EFMR', 'EFMI', 'EFF']);
   await captureUI('loaders-characters.png');
   await press('.character-toolbar-controls .loader-filter button', 'EFF');
   await waitFor(`${card('佩丽卡')} === '1/2' && !${card('别礼')} && document.querySelectorAll('.character-card[aria-roledescription]').length === 1`, 'EFF shows the characters that have EFF Mods');
@@ -63,7 +63,7 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
 
   // The Mod page shares the choice.
   await evaluate(`document.querySelector('.character-card[aria-label^="佩丽卡，"]').click()`);
-  await counts(['全部1/5', 'EFF1/2', 'EFMI1/3']);
+  await counts(['全部1/5', 'EFMR0/0', 'EFMI1/3', 'EFF1/2']);
   await rows(efmiMods);
   const rail = `document.querySelector('.character-rail-item[title="佩丽卡"] .character-rail-count')?.textContent.replace(/\\s+/g, '')`;
   await waitFor(`${rail} === '1/3'`, 'the rail counts what is on view');
@@ -92,25 +92,25 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
   await press('.mod-row[data-mod-name="礼服"] .mod-toggle-wrap');
   await waitFor(`document.querySelector('.toast-info')?.textContent.includes('EFF 已关闭')`, 'a dormant switch says why');
   assert.ok(fs.existsSync(path.join(eff.mods, '佩丽卡/礼服/mod.ini.effmm-disabled')), 'a dormant switch changes nothing');
-  await counts(['全部1/5', 'EFF1/2', 'EFMI1/3']);
+  await counts(['全部1/5', 'EFMR0/0', 'EFMI1/3', 'EFF1/2']);
   // Switching a Mod of either loader moves the counts at once.
   await press('.mod-row[data-mod-name="无预览"] .mod-toggle-wrap');
-  await counts(['全部2/5', 'EFF1/2', 'EFMI2/3']);
+  await counts(['全部2/5', 'EFMR0/0', 'EFMI2/3', 'EFF1/2']);
   await waitFor(`${rail} === '2/5'`, 'rail after an EFMI switch');
   await press('.mod-view-titlebar .loader-filter button', 'EFF');
   await rows(effMods);
   await waitFor(`${rail} === '1/2' && ${toggleOf('泳装')}?.matches(':not(.dormant)[aria-checked="true"]')`, 'EFF shows its own switches');
   await press('.mod-row[data-mod-name="礼服"] .mod-toggle-wrap');
-  await counts(['全部2/5', 'EFF2/2', 'EFMI2/3']);
+  await counts(['全部2/5', 'EFMR0/0', 'EFMI2/3', 'EFF2/2']);
   await waitFor(`${rail} === '2/2' && document.querySelector('.mod-row.selected')?.dataset.modName && document.querySelector('.appearance-section-tab-stats')?.textContent.replace(/\\s+/g, '') === '2/2'`, 'sections and the rail follow EFF');
   await press('.mod-row[data-mod-name="泳装"] .mod-toggle-wrap');
-  await counts(['全部2/5', 'EFF1/2', 'EFMI2/3']);
+  await counts(['全部2/5', 'EFMR0/0', 'EFMI2/3', 'EFF1/2']);
   // A Mod that arrives while another loader is on view is not hidden from the person who added it.
   write(path.join(efmi, '佩丽卡/新来的/mod.ini'), ini());
   await evaluate(`window.api.getCharacters()`);
   for (const target of electron.BrowserWindow.getAllWindows()) target.webContents.send('mods-changed', { characterName: '佩丽卡', gameId: 'endfield' });
   await rows([...efmiMods, ...effMods, '新来的']);
-  await counts(['全部3/6', 'EFF1/2', 'EFMI3/4']);
+  await counts(['全部3/6', 'EFMR0/0', 'EFMI3/4', 'EFF1/2']);
   await resize(1000, 720);
   await inside('.mod-view-titlebar > *, .mod-row-thumb, .mod-row-more');
   await captureUI('loaders-mods-narrow.png');
@@ -154,12 +154,12 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     await press(toggle('eff'));
     await switches(true, true);
     assert.equal(fs.existsSync(disabled), false);
-    await counts(['全部4/6', 'EFF1/2', 'EFMI3/4']);
+    await counts(['全部4/6', 'EFMR0/0', 'EFMI3/4', 'EFF1/2']);
     await waitFor(`!document.querySelector('.mod-toggle-wrap.dormant')`, 'EFF Mods wake under 全部');
     await captureUI('loaders-launch-both.png');
     await press(toggle('efmi'));
     await switches(true, false);
-    await counts(['全部1/6', 'EFF1/2', 'EFMI3/4']);
+    await counts(['全部1/6', 'EFMR0/0', 'EFMI3/4', 'EFF1/2']);
     await modes('OFFICIAL');
     assert.equal(await evaluate(text(direct)), 'EFF 启动');
     assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar [data-loader="efmi"]').classList.contains('is-off') && !document.querySelector('.mod-view-titlebar [data-loader="eff"]').classList.contains('is-off')`), true, 'the Mod page follows');

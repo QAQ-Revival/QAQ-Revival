@@ -13,7 +13,9 @@ const EFMI_FILES = ["Core/EFMI/MergedSkeleton.ini", "Core/EFMI/Shaders/MergedSke
 const FORK_MARK = Buffer.from("QAQ-Revival/XXMI-Libs-", "utf16le");
 // Only builds with the Vulkan backend read this setting, whichever branch or release they came from.
 const VULKAN_MARK = Buffer.from("extended_rendering", "utf16le");
+// The native Vulkan runtime as EFMI's d3d11.dll, before it became EFMR. Only recognised so it can be moved out.
 const NATIVE_VULKAN_MARK = Buffer.from("QAQ-Revival/EF-Vulkan-Libs", "utf16le");
+const EFMR_MARK = Buffer.from("QAQ-Revival/EFMR", "utf16le");
 // Keep the legacy package ID "vulkan" for the DX12 bridge and its existing update catalog.
 function runtimeBackend(bytes) {
   if (bytes.includes(NATIVE_VULKAN_MARK)) return "vulkan-native";
@@ -285,4 +287,4 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
   return { status, change, dx11Runtime, preferForks };
 }
 
-module.exports = { createMiForksService, hasUnsafeApproval, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, runtimeBackend, peVersion, writeAtomic };
+module.exports = { createMiForksService, hasUnsafeApproval, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK, runtimeBackend, peVersion, writeAtomic };

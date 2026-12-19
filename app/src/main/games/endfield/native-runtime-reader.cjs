@@ -34,12 +34,12 @@ async function guard(file, offset) {
   return hash.digest('hex');
 }
 
-// One reader per EFMI service. Nothing is read by the regular update poll.
+// One reader per EFMR service. Nothing is read by the regular update poll.
 function createRuntimeReader(io = fs) {
   let cache, pending;
 
   async function read(root, complete) {
-    const file = path.join(root, 'ef-vulkan.log');
+    const file = path.join(root, 'efmr.log');
     const info = await io.lstat(file, { bigint: true });
     const size = Number(info.size);
     if (!info.isFile() || !Number.isSafeInteger(size) || !size) return null;
@@ -80,7 +80,7 @@ function createRuntimeReader(io = fs) {
   }
 
   return async function inspect(root, local, manifest, { complete = false } = {}) {
-    if (local?.backend !== 'vulkan-native' || !root) return null;
+    if (!local || !root) return null;
     // Closing and reopening the panel can overlap an in-flight request.
     // Keep the directory only for the lifetime of this one read.
     if (pending?.root !== root) {

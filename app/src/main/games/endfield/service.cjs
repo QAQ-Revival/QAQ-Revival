@@ -9,6 +9,8 @@ const { createEfmiVulkanService, assertEndfieldStopped } = require("./vulkan.cjs
 const { readPresentMethod } = require("./present-method.cjs");
 const { createEffPackages } = require("./eff-packages.cjs");
 const { createEffService } = require("./eff.cjs");
+const { createEfmrService } = require("./efmr.cjs");
+const { migrateLegacyNative, fallsBackToEfmi } = require("./efmr-migration.cjs");
 const { createEndfieldHdrService } = require("./hdr.cjs");
 const { createWindowsHdrPreferences } = require("./hdr-windows.cjs");
 const { runtimeBackend } = require("../../install/mi-forks.cjs");
@@ -23,13 +25,22 @@ const runtimePaths = require("../../runtime/paths.cjs");
 const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
 const { logger } = require("../../core/logger.cjs");
-let efmiVulkanService, effService, hdrService;
+let efmiVulkanService, effService, hdrService, efmrService;
 function runPowerShell(script) {
   const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe");
   return new Promise((resolve, reject) => childProcess.execFile(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
     windowsHide: true,
     timeout: 8000
   }, (error, stdout) => error ? reject(new Error(i18n.t("backend.efmiVulkan.processStateUnknown"))) : resolve(String(stdout))));
+}
+const efmrCurrent = () => gamesDefinitions.currentPrimaryLoader(gamesSettings.getGameById("endfield") || { id: "endfield" })?.id === "efmr";
+// The vendor does not change while the manager runs; an unknown answer is asked again.
+let present = null;
+async function readVendor() {
+  if (present) return present;
+  const result = await readPresentMethod();
+  if (result.vendor !== "unknown") present = result;
+  return result;
 }
 function initialize() {
   const installRoot = electron.app.isPackaged ? path.dirname(process.execPath) : path.resolve(runtimePaths.mainDir, "../../..");
@@ -43,8 +54,10 @@ function initialize() {
     return { ...installation, gamePath: game.gamePath };
   };
   const assertStopped = paths => assertEndfieldStopped(paths, runPowerShell);
+  const efmrRoot = getLoaderDataRoot(gamesDefinitions.getGameLoader("endfield", "efmr").dataRoot);
   hdrService = createEndfieldHdrService({
     storageRoot: getLoaderDataRoot("RenoDX/Endfield"),
+    efmrRoot,
     bundleRoots: installXxmi.componentRoots,
     forkPackage: installXxmi.componentPackages("endfield-hdr"),
     resolveInstallation,
@@ -61,7 +74,6 @@ function initialize() {
     miForks: installXxmi.miForks,
     bundleRoots: installXxmi.componentRoots,
     forkPackage: installXxmi.componentPackages("xxmi-runtime-vulkan"),
-    nativePackage: installXxmi.componentPackages("ef-vulkan-libs"),
     readPresent: readPresentMethod,
     assertStopped,
     resolveInstallation,
@@ -78,11 +90,12 @@ function initialize() {
     bundleRoots: installXxmi.componentRoots,
     forkPackage: installXxmi.componentPackages("eff"),
     resolveGame: resolveInstallation,
-    // The runtime on disk decides, as it is what the next launch loads.
+    // A Vulkan loader runs beside EFF: EFMR as the current loader, or EFMI with its bridge runtime on disk.
     efmiVulkanActive: () => {
+      if (efmrCurrent()) return true;
       const { miRoot } = installXxmi.resolveInstallation("endfield") || {};
       try {
-        return !!miRoot && runtimeBackend(fs.readFileSync(path.join(miRoot, "d3d11.dll"))) !== "dx11";
+        return !!miRoot && runtimeBackend(fs.readFileSync(path.join(miRoot, "d3d11.dll"))) === "vulkan";
       } catch {
         return false;
       }
@@ -115,6 +128,53 @@ function initialize() {
   });
   modLoaders.register("endfield", "eff", effService);
   effService.sync().catch(error => logger.warn("[EFF] Managed data migration pending:", error.message));
+  efmrService = createEfmrService({
+    root: efmrRoot,
+    componentPackage: installXxmi.componentPackages("efmr"),
+    resolveGame: resolveInstallation,
+    readPresent: readVendor,
+    assertStopped: () => assertStopped({ launcher: "" }),
+    startLoader: (executable, cwd, args) => systemWindows.launchElevated(executable, cwd, args),
+    isCurrent: efmrCurrent,
+    isEnabled: () => modLoaders.primaryEnabled("endfield"),
+    notifyChanged: notify("efmr")
+  });
+  // Becoming the current loader installs EFMR first.
+  modLoaders.register("endfield", "efmr", { activate: () => efmrService.prepareLaunch() });
+  initializeEfmr().catch(error => logger.warn("[EFMR] Start-up check pending:", error.message));
+}
+// At start-up: move users of the native runtime in EFMI over to EFMR, and fall back to EFMI as the default where
+// EFMR cannot run.
+async function initializeEfmr() {
+  const game = gamesSettings.getGameById("endfield");
+  if (!game) return;
+  const { miRoot } = installXxmi.resolveInstallation("endfield") || {};
+  const efmiMods = gamesSettings.getResolvedGamePaths("endfield").folderModsPath;
+  const result = await migrateLegacyNative({
+    efmiRoot: miRoot || (efmiMods ? path.dirname(efmiMods) : ""),
+    efmiMods,
+    efmrRoot: efmrService.root,
+    assertStopped: () => assertEndfieldStopped({ launcher: "" }, runPowerShell),
+    install: () => efmrService.prepareLaunch(),
+    restoreDx11: () => efmiVulkanService.setBackend("dx11"),
+    isDone: () => game.efmrMigrated === true,
+    finish: () => gamesSettings.updateActiveGameConfig({
+      efmrMigrated: true, primaryLoader: "efmr", loaderPicked: true,
+      disabledLoaders: (game.disabledLoaders || []).filter(id => id !== "efmr")
+    }, "endfield"),
+    log: logger
+  }).catch(error => {
+    logger.warn("[EFMR] Moving the native runtime out of EFMI is left for the next start:", error.message);
+    return { migrated: false };
+  });
+  if (result.migrated) {
+    logger.info(`[EFMR] Native runtime users moved over: ${result.mods.length} Mods`);
+    gamesSettings.notifyGamesChanged();
+    return;
+  }
+  const decide = vendor => fallsBackToEfmi({ current: efmrCurrent() ? "efmr" : "efmi", picked: game.loaderPicked, vendor });
+  // Only asks for the GPU when the answer could change something; the user may have picked a loader meanwhile.
+  if (decide("other") && decide((await readVendor()).vendor)) gamesSettings.updateActiveGameConfig({ primaryLoader: "efmi" }, "endfield");
 }
 function registerIpc() {
   for (const [channel, action] of Object.entries({
@@ -124,11 +184,13 @@ function registerIpc() {
     "endfield:hdr-install": () => hdrService.install(),
     "endfield:hdr-update-fork": () => hdrService.updateFork(),
     "efmi:vulkan-status": () => efmiVulkanService.status(),
-    "efmi:vulkan-runtime": () => efmiVulkanService.runtime(),
     "efmi:set-backend": ({ backend, confirmed } = {}) => efmiVulkanService.setBackend(backend, { confirmed: confirmed === true }),
-    "efmi:vulkan-update-native": () => efmiVulkanService.updateNative(),
-    "efmi:vulkan-set-uid": change => efmiVulkanService.setUid(change),
-    "efmi:vulkan-set-option": change => efmiVulkanService.setOption(change),
+    "efmr:status": () => efmrService.status(),
+    "efmr:runtime": () => efmrService.runtime(),
+    "efmr:set-uid": change => efmrService.setUid(change),
+    "efmr:set-option": change => efmrService.setOption(change),
+    "efmr:update": () => efmrService.update(),
+    "efmr:install": () => efmrService.install(),
     "efmi:vulkan-set-enabled": async ({ enabled, confirmed } = {}) => {
       const result = await efmiVulkanService.setEnabled(enabled, { confirmed: confirmed === true });
       return result;
@@ -167,5 +229,8 @@ module.exports = {
   },
   get hdrService() {
     return hdrService;
+  },
+  get efmrService() {
+    return efmrService;
   }
 };

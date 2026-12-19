@@ -4,9 +4,11 @@ const i18n = require("../../shared/i18n/core.cjs");
 const WUWA_FIX_GAME_ID = "wuthering-waves";
 // A game's Mod loaders, in the order the interface lists them. Filters, counts and launch modes come from here.
 // A game with several switches each of them on and off; a launch loads those that are on.
-// - primary: its Mods are the game's own Mod folder (modFolderPath), and the game's own launcher mode starts it.
-// - dataRoot: any other loader keeps its Mods in data/<dataRoot>/Mods/<character>/<Mod> and has a service
-//   registered under the same id in mods/loaders.cjs.
+// - primary: a loader that owns the game's Mod folder and is started by the game's own launch. A game may declare
+//   several; the game configuration's primaryLoader names the current one, the others are parked (see
+//   currentPrimaryLoader and mods/loaders.cjs). Without dataRoot its Mods are the game's modFolderPath.
+// - dataRoot: the loader keeps its Mods in data/<dataRoot>/Mods/<character>/<Mod>. One that is not primary has a
+//   service registered under the same id in mods/loaders.cjs.
 // - modState: how a Mod of it is told apart and switched off. "folder-prefix" renames the Mod's folder,
 //   "marker-file" renames the file that makes a folder a Mod (the first suffix is the one written).
 const folderLoader = (id, label) => ({ id, label, primary: true, modState: { kind: "folder-prefix", prefix: "DISABLED_" } });
@@ -46,12 +48,12 @@ const BUILTIN_GAMES = [{
   iconUrl: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/27/37/a1/2737a1b0-5428-64a6-0c4e-6fb34fc02e05/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/128x128bb.jpg",
   defaultLaunchMode: "EFMI",
   supportedLaunchModes: ["EFMI", "XXMI"],
-  loaders: [{
+  loaders: [{ ...folderLoader("efmr", "EFMR"), dataRoot: "EFMR" }, folderLoader("efmi", "EFMI"), {
     id: "eff",
     label: "EFF",
     dataRoot: "EFF",
     modState: { kind: "marker-file", file: "mod.ini", disabledSuffixes: [".effmm-disabled", ".disable"] }
-  }, folderLoader("efmi", "EFMI")],
+  }],
   modLoaderLabel: i18n.t("backend.games.definitions.efmiLoader"),
   executableHint: "Endfield.exe",
   marketGameId: "endfield"
@@ -114,9 +116,18 @@ const BUILTIN_GAMES = [{
 const BUILTIN_GAME_MAP = new Map(BUILTIN_GAMES.map(game => [game.id, game]));
 const getGameLoaders = gameId => BUILTIN_GAME_MAP.get(gameId)?.loaders || [];
 const getGameLoader = (gameId, loaderId) => getGameLoaders(gameId).find(loader => loader.id === loaderId) || null;
+const primaryLoaders = gameId => getGameLoaders(gameId).filter(loader => loader.primary);
+// The primary loader a game configuration runs. One from before primaryLoader existed keeps the loader of its own
+// Mod folder, the primary one without a dataRoot.
+function currentPrimaryLoader(game) {
+  const declared = primaryLoaders(game?.id);
+  return declared.find(loader => loader.id === game?.primaryLoader) || declared.find(loader => !loader.dataRoot) || declared[0] || null;
+}
 module.exports = {
   getGameLoaders,
   getGameLoader,
+  primaryLoaders,
+  currentPrimaryLoader,
   WUWA_FIX_GAME_ID,
   BUILTIN_GAMES,
   BUILTIN_GAME_MAP

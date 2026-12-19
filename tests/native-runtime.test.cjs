@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const { scan, snapshot } = require('../app/src/main/games/endfield/native-runtime.cjs');
 const { createRuntimeReader } = require('../app/src/main/games/endfield/native-runtime-reader.cjs');
 
-const local = { backend: 'vulkan-native', nativeVersion: '0.1.0.101', nativeOutdated: false };
+const local = { nativeVersion: '0.1.0.101', nativeOutdated: false };
 const manifest = { version: local.nativeVersion, sourceCommit: 'a'.repeat(40) };
-const header = 'EF-Vulkan-Libs ready 0.1.0.101 aaaaaaaaaaaa\r\n';
+const header = 'EFMR ready 0.1.0.101 aaaaaaaaaaaa\r\n';
 const request = 'UID controls requested=7 hidden=7\r\n';
 const verified = 'UID scripts verified=2 unrecognised=1\r\n';
 const startup = 'scripts=35 instructions=92 selectors=4 callbacks=3 compute_family=0 nativeEntries=17 fallbackPacks=2\r\n';
@@ -60,8 +60,8 @@ test('the HUD report accepts only configured function keys and known visibility 
   assert.equal(parse(start + 'HUD opacity hidden extra\n').hud.state, 'hold');
 });
 
-test('a .90 session has no readback or history even if all three fields were requested', () => {
-  const result = parse(session + 'EF-Vulkan-Libs ready 0.1.0.90 123456789abc\n' +
+test('a session that logs no readback has none, even if all three fields were requested', () => {
+  const result = parse(session + 'EFMR ready 0.1.0.90 123456789abc\n' +
     request + 'UID scripts verified=1 unrecognised=0\n' + startup + 'UID controls active confirmed=1\n');
   assert.equal(result.comparison, 'versionMismatch');
   assert.equal(result.loaded.version, '0.1.0.90');
@@ -100,7 +100,7 @@ test('rejects out-of-range, incomplete and unrelated fields without relaying log
   ].join('\n'));
   assert.deepEqual(data, parse(session));
   assert.ok(!JSON.stringify(data).includes(noise));
-  assert.equal(parse('EF-Vulkan-Libs ready 0.1.0.111 ' + noise + '\n' + startup).loaded, null);
+  assert.equal(parse('EFMR ready 0.1.0.111 ' + noise + '\n' + startup).loaded, null);
   assert.equal(parse('UID controls active confirmed=7\n').uid, null);
 });
 
@@ -179,9 +179,9 @@ test('an explicit status check reads the initial snapshot once even when it span
   assert.equal(f.read, before);
 });
 
-test('non-native backends do not read anything, and no filesystem error enters the response', async () => {
+test('nothing is read without an installed runtime, and no filesystem error enters the response', async () => {
   const f = fixture(session);
-  assert.equal(await f.inspect({ backend: 'dx11' }), null);
+  assert.equal(await f.inspect(null), null);
   assert.equal(f.opened, 0);
   f.stat = () => { throw Error('synthetic-private-value'); };
   const unavailable = await f.inspect();

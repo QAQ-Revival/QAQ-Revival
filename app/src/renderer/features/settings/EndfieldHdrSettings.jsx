@@ -20,21 +20,21 @@ import {
 
 const text = (key, values) => t("settings.endfieldHdr." + key, values);
 
-// What the runtime log says about the last swapchain. Missing for runtimes or logs without the line.
-function useLastRun(native, mode) {
+// What the EFMR log says about the last swapchain. Missing for runtimes or logs without the line.
+function useLastRun(ready, mode) {
   const [hdr, setHdr] = React.useState(null);
   React.useEffect(() => {
-    if (!native) {
+    if (!ready) {
       setHdr(null);
       return undefined;
     }
     let current = true;
-    window.api.efmiVulkanRuntime().then(
+    window.api.efmrRuntime().then(
       (result) => { if (current) setHdr(result?.success ? result.runtime?.hdr || null : null); },
       () => { if (current) setHdr(null); },
     );
     return () => { current = false; };
-  }, [native, mode]);
+  }, [ready, mode]);
   if (!hdr) return null;
   if (hdr.state === "on") return hdr.peak ? text("lastRunOn", { peak: hdr.peak }) : text("lastRunOnDefault");
   return text("lastRunOff", { reason: text("lastRunReasons." + hdr.reason) });
@@ -71,19 +71,21 @@ function VulkanTuning({ settings, disabled, run }) {
   );
 }
 
-function EndfieldHdrSettings() {
+// EFMR's native HDR and RenoDX for EFMI on DX11. Each applies only while its loader is the current one.
+function EndfieldHdrSettings({ primaryLoader }) {
   const { data, error, busy, notice, run, updates } = useUpdateSource("hdr");
   const choose = (mode) => run(() => window.api.endfieldHdrSetMode(mode), text("saved"));
   const release = forkRelease(data?.forkUpdates, data?.available?.version);
   const vulkanHdr = data?.vulkanHdr;
   const dx11 = !data?.backend || data.backend === "dx11";
-  const lastRun = useLastRun(data?.backend === "vulkan-native", data?.mode);
+  const lastRun = useLastRun(!!vulkanHdr?.ready, data?.mode);
   // Each unavailable method names what it is missing.
-  const vulkanDescription = !data || vulkanHdr?.ready
-    ? text("vulkanDescription")
-    : data.backend !== "vulkan-native"
-      ? text("vulkanNeedsBackend")
-      : text("vulkanNeedsVersion", { version: vulkanHdr?.required });
+  const vulkanDescription = text(!data || vulkanHdr?.ready ? "vulkanDescription" : "vulkanNeedsEfmr");
+  // A chosen method stays saved while the other loader is current, but that launch does not use it.
+  const idle = (mode) =>
+    data?.[mode] && primaryLoader === (mode === "vulkan" ? "efmi" : "efmr") && (
+      <p className="settings-footnote">{text(mode === "vulkan" ? "vulkanIdle" : "renodxIdle")}</p>
+    );
   const output = !!data?.native || !!data?.vulkan;
   return (
     <React.Fragment>
@@ -96,7 +98,12 @@ function EndfieldHdrSettings() {
         <Row
           title={text("vulkanTitle")}
           description={vulkanDescription}
-          details={data?.vulkan && lastRun && <p className="settings-footnote">{lastRun}</p>}
+          details={
+            <React.Fragment>
+              {data?.vulkan && lastRun && <p className="settings-footnote">{lastRun}</p>}
+              {idle("vulkan")}
+            </React.Fragment>
+          }
         >
           <Switch
             label={text("vulkanTitle")}
@@ -108,6 +115,7 @@ function EndfieldHdrSettings() {
         <Row
           title={text("nativeTitle")}
           description={text(data && !dx11 ? "renodxNeedsDx11" : "nativeDescription")}
+          details={idle("native")}
         >
           <Switch
             label={text("nativeTitle")}

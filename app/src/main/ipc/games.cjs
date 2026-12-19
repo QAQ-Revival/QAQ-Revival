@@ -26,7 +26,8 @@ function registerIpc() {
         success: true,
         game: {
           ...gamesSettings.serializeGameForRenderer(game),
-          modFolderPath: paths.modsPath,
+          // The folder the settings page edits, not the current primary loader's (see getResolvedGamePaths).
+          modFolderPath: paths.folderModsPath,
           gamePath: paths.gamePath,
           officialLauncherPath: resolveOfficialLauncherPath(game, { gamePath: paths.gamePath }),
           modLoaderPath: paths.modLoaderPath

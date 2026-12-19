@@ -9,7 +9,7 @@ XXMI DLL, QAQR fixed build (GPL-3.0)
 Project and corresponding source: https://github.com/QAQ-Revival/XXMI-Libs-Vulkan
 Its license, notices and source archive are in local-components/xxmi-runtime-vulkan.
 
-EF-Vulkan-Libs, native NVIDIA Vulkan preview (MIT)
-https://github.com/QAQ-Revival/EF-Vulkan-Libs
+EFMR, native NVIDIA Vulkan Mod loader (MIT)
+https://github.com/QAQ-Revival/EFMR
 The runtime license and notices for Vulkan-Headers, MinHook, glslang, SPIRV-Reflect,
-SPIRV-Tools, SPIRV-Headers and PCRE2 are in local-components/ef-vulkan-libs.
+SPIRV-Tools, SPIRV-Headers and PCRE2 are in local-components/efmr.

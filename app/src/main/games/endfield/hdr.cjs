@@ -5,14 +5,12 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const i18n = require("../../../shared/i18n/core.cjs");
 const { loadBundle, peVersion, replaceFiles, runtimeBackend } = require("../../install/mi-forks.cjs");
-const { compareVersions } = require("../../install/component-updates.cjs");
 const { autoHdrAllowed, withAutoHdr } = require("./hdr-windows.cjs");
 const { vulkanHdrSettings, setVulkanHdr, restoreVulkanHdr } = require("./native-hdr.cjs");
 const DLL = "dxgi.dll", ADDON = "renodx-endfield.addon64";
-// native: RenoDX on DX11. vulkan: HDR10 output of the native Vulkan runtime.
+// native: RenoDX on DX11, an add-on the XXMI Launcher loads with EFMI. vulkan: HDR10 output of EFMR.
 const MODES = ["off", "auto", "native", "vulkan"];
-const VULKAN_HDR_VERSION = "0.1.0.227";
-const supportsVulkanHdr = ctx => ctx.backend === "vulkan-native" && !!ctx.nativeVersion && compareVersions(ctx.nativeVersion, VULKAN_HDR_VERSION) >= 0;
+const supportsVulkanHdr = ctx => !!ctx.efmrVersion;
 const fields = ["extra_libraries", "extra_libraries_enabled", "extra_libraries_signature", "xxmi_dll_inject_mode"];
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const identity = file => path.resolve(file).toLowerCase();
@@ -30,7 +28,8 @@ function hasLibraryApproval(launcherRoot, importer) {
   } catch { return false; }
 }
 // `forkPackage` is the fork's own releases of the component: the newer of the bundled copy and a downloaded one.
-function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resolveInstallation, preferences, assertStopped, notifyChanged = () => {} }) {
+// `efmrRoot` is EFMR's folder, which holds efmr-hdr.ini once EFMR is installed there.
+function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPackage, resolveInstallation, preferences, assertStopped, notifyChanged = () => {} }) {
   let busy = false;
   const managedDll = path.join(storageRoot, DLL);
   const stateFile = path.join(storageRoot, "state.json");
@@ -43,10 +42,11 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
     const bytes = !!runtime && fs.existsSync(runtime) ? fs.readFileSync(runtime) : null;
     const backend = bytes ? runtimeBackend(bytes) : null;
     const vulkan = !!backend && backend !== "dx11";
-    const nativeVersion = backend === "vulkan-native" ? peVersion(bytes) : null;
+    const efmr = path.join(efmrRoot, "efmr.dll");
+    const efmrVersion = fs.existsSync(efmr) && fs.existsSync(path.join(efmrRoot, "EFMRLoader.exe")) ? peVersion(fs.readFileSync(efmr)) : null;
     const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")) : null;
     if (state && state.protocol !== 1) throw failure("invalidState");
-    return { ...found, configFile, config, importer, runtime, backend, vulkan, nativeVersion, state };
+    return { ...found, configFile, config, importer, runtime, backend, vulkan, efmrVersion, state };
   }
   function bundle() { return forkPackage ? forkPackage.active() : loadBundle(typeof bundleRoots === "function" ? bundleRoots() : bundleRoots, "endfield-hdr", "renodx"); }
   function installed() {
@@ -71,15 +71,15 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
     const gameReady = !!ctx.gamePath && fs.existsSync(ctx.gamePath);
     const loaderReady = !!ctx.importer && !!ctx.runtime && fs.existsSync(ctx.runtime);
     const vulkanReady = supportsVulkanHdr(ctx);
-    const settings = vulkanReady ? vulkanHdrSettings(ctx.miRoot) : null;
+    const settings = vulkanReady ? vulkanHdrSettings(efmrRoot) : null;
     const vulkan = settings?.enabled === "on";
     return {
       success: true, mode: native ? "native" : vulkan ? "vulkan" : auto ? "auto" : "off", native, auto, vulkan,
       conflict: (native || vulkan) && auto, installed: !!local, local, available,
       backend: ctx.backend,
-      // The DLL on disk decides, as it is what the next launch loads.
+      // The DLLs on disk decide, as they are what the next launch loads.
       vulkanHdr: {
-        ready: vulkanReady, version: ctx.nativeVersion, required: VULKAN_HDR_VERSION, settings,
+        ready: vulkanReady, version: ctx.efmrVersion, required: null, settings,
         canUse: vulkanReady && !!ctx.gamePath && !settings?.readOnly
       },
       forkUpdates: forkPackage ? forkPackage.state(available?.version) : null,
@@ -214,12 +214,12 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
           rollbackConfig = currentBytes;
         }
         // The modes exclude each other, so any other choice switches the runtime's HDR off.
-        if (mode === "vulkan") rollbackVulkan = setVulkanHdr(ctx.miRoot, { enabled: "on" });
-        else if (ctx.miRoot && vulkanHdrSettings(ctx.miRoot).enabled === "on") rollbackVulkan = setVulkanHdr(ctx.miRoot, { enabled: "off" });
+        if (mode === "vulkan") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "on" });
+        else if (supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot).enabled === "on") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "off" });
         replaceFiles(storageRoot, [{ relative: "state.json", bytes: JSON.stringify(nextState, null, 2) + "\n" }]);
       } catch (error) {
         const rollback = [];
-        if (rollbackVulkan !== undefined) { try { restoreVulkanHdr(ctx.miRoot, rollbackVulkan); } catch { rollback.push("vulkan"); } }
+        if (rollbackVulkan !== undefined) { try { restoreVulkanHdr(efmrRoot, rollbackVulkan); } catch { rollback.push("vulkan"); } }
         if (rollbackConfig) { try { replaceFiles(ctx.launcherRoot, [{ relative: "XXMI Launcher Config.json", bytes: rollbackConfig }]); } catch { rollback.push("launcher"); } }
         if (wrotePreferences) { try { await preferences.write(ctx.gamePath, previousPrefs.app ?? null); } catch { rollback.push("registry"); } }
         if (rollback.length) throw failure("rollbackFailed");
@@ -234,24 +234,29 @@ function createEndfieldHdrService({ storageRoot, bundleRoots, forkPackage, resol
       const ctx = context();
       if (!supportsVulkanHdr(ctx)) throw failure("vulkanRequired");
       if (!change || Object.hasOwn(change, "enabled")) throw failure("invalidValue");
-      setVulkanHdr(ctx.miRoot, change);
+      setVulkanHdr(efmrRoot, change);
       return status();
     });
   }
+  // RenoDX is an add-on of launches through the XXMI Launcher. EFMR starts the game without it, which skipped() tells.
   async function prepareLaunch(mode) {
     const ctx = context();
     if (!active(ctx) && ctx.state?.mode !== "native") return;
+    if (mode === "EFMR") return;
     if (!["EFMI", "XXMI"].includes(mode)) throw failure("useEfmi");
     if (!active(ctx) || !installed()) throw failure("repairRequired");
     if (ctx.vulkan) throw failure("dx11Required");
     const prefs = await preferences.read(ctx.gamePath);
     if (autoHdrAllowed(prefs.app, autoHdrAllowed(prefs.global))) throw failure("hdrConflict");
   }
-  // Native HDR is an add-on EFMI loads, so a launch without EFMI goes without it.
-  const nativeActive = () => {
+  // The HDR output a launch goes without: RenoDX loads only with EFMI through the XXMI Launcher, EFMR's own HDR only
+  // when EFMR starts the game. `launcher` is "EFMI", "EFMR" or null for a launch with neither.
+  function skipped(launcher) {
     const ctx = context();
-    return active(ctx) || ctx.state?.mode === "native";
-  };
-  return { status, install, checkUpdates, updateFork, setMode, setVulkan, prepareLaunch, nativeActive };
+    if (launcher !== "EFMI" && (active(ctx) || ctx.state?.mode === "native")) return "skippedRenodx";
+    if (launcher !== "EFMR" && supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot).enabled === "on") return "skippedVulkan";
+    return null;
+  }
+  return { status, install, checkUpdates, updateFork, setMode, setVulkan, prepareLaunch, skipped };
 }
 module.exports = { createEndfieldHdrService, hasLibraryApproval };

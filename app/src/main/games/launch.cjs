@@ -26,6 +26,12 @@ const modLoaders = require("../mods/loaders.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const systemWindows = require("../system/windows.cjs");
 let gameLaunchInProgress = false;
+// An Endfield HDR output that this launch goes without, said once with the result. `launcher`: "EFMI", "EFMR" or null.
+function withHdrNotice(game, result, launcher) {
+  if (!result?.success || game?.id !== "endfield") return result;
+  const key = gamesEndfieldServices.hdrService.skipped(launcher);
+  return key ? { ...result, notice: i18n.t(`backend.endfieldHdr.${key}`) } : result;
+}
 // Starts the game when no XXMI launcher does. The GRYPHLINK build of Endfield refuses a direct start ("open the
 // game through the official launcher"), so a loader that is on starts it under the launcher's Games.exe, as the
 // XXMI Launcher does; with no such loader the official launcher is opened instead and the loaders keep watching.
@@ -88,12 +94,10 @@ function registerIpc() {
         const result = await startWithoutPrimaryLoader(activeGame, gamePath, () =>
           systemWindows.windowsLauncher.launch(gamePath, path.dirname(gamePath), [], { windowsHide: false }), () => { loadersPrepared = activeGame.id; });
         loadersLaunched = !!result?.success;
-        return loadersLaunched && activeGame.id === "endfield" && gamesEndfieldServices.hdrService.nativeActive() ? {
-          ...result,
-          notice: i18n.t("backend.endfieldHdr.skipped")
-        } : result;
+        return withHdrNotice(activeGame, result, null);
       }
-      const resolvedLaunchMode = launchMode === "DIRECT" || launchMode === void 0 && activeGame?.id === "wuthering-waves" && activeGame.wuwaDx12Enabled === true ? getDirectLaunchMode(activeGame) : launchMode === void 0 ? activeGame?.launchMode || "VANILLA" : launchMode || "VANILLA";
+      const directByDefault = activeGame?.id === "wuthering-waves" && activeGame.wuwaDx12Enabled === true || getDirectLaunchMode(activeGame) === "EFMR";
+      const resolvedLaunchMode = launchMode === "DIRECT" || launchMode === void 0 && directByDefault ? getDirectLaunchMode(activeGame) : launchMode === void 0 ? activeGame?.launchMode || "VANILLA" : launchMode || "VANILLA";
       if (!resolvedLaunchMode) return {
         success: false,
         error: i18n.t("backend.games.launch.quickLaunchUnsupported")
@@ -133,6 +137,28 @@ function registerIpc() {
         await require("../persist/service.cjs").prepare(activeGame.id);
         return await gamesWuwaServices.wuwaDx12Service.launch(systemWindows.parseLaunchArgs(customLaunchArgs));
       }
+      if (resolvedLaunchMode === "EFMR") {
+        if (activeGame?.id !== "endfield" || getDirectLaunchMode(activeGame) !== "EFMR") return {
+          success: false,
+          error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame?.name || i18n.t("backend.games.launch.unknownGame"), resolvedLaunchMode })
+        };
+        if (!gamePath || !fs.existsSync(gamePath)) return { success: false, error: i18n.t("backend.games.launch.gamePathNotSetOrInvalid") };
+        const efmr = gamesEndfieldServices.efmrService;
+        // Installed first: the bridges below write into its folder and need its d3dx.ini.
+        await efmr.prepareLaunch();
+        await overlayKeypress.ensureKeypressBridgeForActiveGame();
+        // The other loaders watch the game's executable and load from their own data folders.
+        await modLoaders.prepareLaunch(activeGame.id);
+        loadersPrepared = activeGame.id;
+        coreLogger.logger.info("Launching Game through EFMR:", gamePath);
+        const result = await efmr.launch({
+          gamePath,
+          launchParent: resolveEndfieldLaunchParent(activeGame, { gamePath }),
+          args: systemWindows.parseLaunchArgs(customLaunchArgs)
+        });
+        loadersLaunched = true;
+        return withHdrNotice(activeGame, result, "EFMR");
+      }
       // The XXMI launcher GUI starts the same game root, so it needs the bridges too.
       if (resolvedLaunchMode !== "DX12") await overlayKeypress.ensureKeypressBridgeForActiveGame();
       if (resolvedLaunchMode === "VANILLA") {
@@ -169,6 +195,13 @@ function registerIpc() {
             })
           };
         }
+        // The XXMI Launcher runs EFMI; with EFMR as the current loader it has nothing to start.
+        if (resolvedLaunchMode === "XXMI" && getDirectLaunchMode(activeGame) === "EFMR") {
+          return {
+            success: false,
+            error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame.name, resolvedLaunchMode })
+          };
+        }
         if (resolvedLaunchMode === "XXMI" && activeGame?.id === "neverness-to-everness") {
           return {
             success: false,
@@ -197,7 +230,7 @@ function registerIpc() {
         return launchResult?.success && genshinLaunchNotice ? {
           ...launchResult,
           notice: genshinLaunchNotice
-        } : launchResult;
+        } : withHdrNotice(activeGame, launchResult, "EFMI");
       }
       if (resolvedLaunchMode === "DX12") {
         if (activeGame?.id && activeGame.id !== "neverness-to-everness") {

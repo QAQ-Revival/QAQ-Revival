@@ -3,7 +3,7 @@ import React from "react";
 import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
-import { NativeVulkanSettings } from "./NativeVulkanSettings.jsx";
+import { EfmrSettings } from "./EfmrSettings.jsx";
 import { EffSettings } from "./EffSettings.jsx";
 import { SteamBridgeSettings } from "./SteamBridgeSettings.jsx";
 import { GenshinCompatibilitySettings } from "./GenshinCompatibilitySettings.jsx";
@@ -14,7 +14,7 @@ import {
 } from "../arknights/ArknightsTools.jsx";
 import { GameVersionSettings } from "./GameVersionSettings.jsx";
 import { LoaderHotkeysSettings } from "./LoaderHotkeysSettings.jsx";
-import { loaderName } from "./gamePages.js";
+import { loaderName, moduleLoader } from "./gamePages.js";
 import {
   check,
   Button,
@@ -93,7 +93,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       </div>
     );
   // Version cards already know their rows and do not depend on the paths form.
-  if (!data && !["game-updates", "loader-components", "efmi-native", "eff-components", "endfield-hdr"].includes(page))
+  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "eff-components", "endfield-hdr"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
@@ -102,7 +102,9 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
     );
   const game = data?.game || initialGame,
     isNte = game.id === "neverness-to-everness",
-    primaryLoader = game.modLoaders?.find((loader) => loader.primary);
+    loader = moduleLoader(game),
+    // Endfield's EFMI and EFMR take turns: switching one on parks the other.
+    peer = game.id === "endfield" && game.modLoaders?.find((item) => item.id === "efmr");
   const consistency =
     data?.xxmiImporterInfo?.supported && game.modFolderPath && game.modLoaderPath
       ? evaluateXxmiImporterPathConsistency({
@@ -178,26 +180,31 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
               </Button>
             }
           />
-          {primaryLoader?.switchable && (
+          {loader?.switchable && (
             <Section id="loader-switch">
               <Row
-                title={t("settings.loaders.toggle", { loader: primaryLoader.label })}
-                description={t("settings.loaders.description", { loader: primaryLoader.label })}
+                title={t("settings.loaders.toggle", { loader: loader.label })}
+                description={t("settings.loaders.description", { loader: loader.label })}
+                details={peer && (
+                  <p className="settings-footnote">
+                    {t("settings.loaders.exclusive", { loader: loader.label, other: peer.label })}
+                  </p>
+                )}
               >
                 <Switch
-                  label={`${game.shortName} ${primaryLoader.label}`}
-                  checked={primaryLoader.enabled}
+                  label={`${game.shortName} ${loader.label}`}
+                  checked={loader.enabled}
                   disabled={busy}
                   onChange={(enabled) =>
                     act(
                       () =>
                         window.api.gameSetLoaderEnabled({
                           gameId: game.id,
-                          loaderId: primaryLoader.id,
+                          loaderId: loader.id,
                           enabled,
                         }),
                       t(enabled ? "settings.loaders.enabled" : "settings.loaders.disabled", {
-                        loader: primaryLoader.label,
+                        loader: loader.label,
                       }),
                     )
                   }
@@ -270,7 +277,8 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
           onPathsChanged={reload}
         />
       ))}
-      {pageOf("efmi-native", () => <NativeVulkanSettings notify={notify} />)}
+      {pageOf("efmr", () => <EfmrSettings part="overview" game={game} notify={notify} />)}
+      {pageOf("efmr-native", () => <EfmrSettings part="native" game={game} notify={notify} />)}
       {pageOf("loader-hotkeys", () => (
         <LoaderHotkeysSettings gameId={game.id} loader="xxmi" name={loaderName(game.id)} />
       ))}
@@ -286,7 +294,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       {pageOf("genshin-compatibility", () => (
         <GenshinCompatibilitySettings onPathsChanged={reload} />
       ))}
-      {pageOf("endfield-hdr", () => <EndfieldHdrSettings />)}
+      {pageOf("endfield-hdr", () => <EndfieldHdrSettings primaryLoader={game.primaryLoader} />)}
       {pageOf("eff", () => <EffSettings part="overview" />)}
       {pageOf("eff-components", () => <EffSettings part="components" />)}
       {pageOf("eff-hotkeys", () => (

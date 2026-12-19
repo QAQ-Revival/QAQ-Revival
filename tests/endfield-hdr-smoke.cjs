@@ -20,10 +20,11 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   await waitFor(`!!document.querySelector('[data-section="endfield-hdr"]')`, 'Endfield HDR navigation');
   await evaluate(`document.querySelector('[data-section="endfield-hdr"]').click()`);
   const auto = `document.querySelector('[aria-label="Windows Auto HDR"]')`;
-  const native = `document.querySelector('[aria-label="RenoDX HDR（DX11）"]')`;
-  const vulkan = `document.querySelector('[aria-label="Vulkan 原生 HDR"]')`;
+  const native = `document.querySelector('[aria-label="RenoDX HDR（EFMI DX11）"]')`;
+  const vulkan = `document.querySelector('[aria-label="EFMR 原生 HDR"]')`;
   await waitFor(`!!${auto} && !${auto}.disabled && !${native}.disabled`, 'HDR controls ready');
-  assert.equal(await evaluate(`${vulkan}.disabled`), true, 'Vulkan native HDR needs the native runtime');
+  const efmrInstalled = (await call('efmr:status')).installed;
+  if (!efmrInstalled) assert.equal(await evaluate(`${vulkan}.disabled && ${vulkan}.closest('.system-row').textContent.includes('需要先安装 EFMR')`), true, 'EFMR native HDR needs EFMR installed');
   assert.equal(await evaluate(`!!document.querySelector('#settings-endfield-hdr-vulkan')`), false);
   assert.equal(await evaluate(`${auto}.checked`), true);
   assert.equal(hdrPreferences.has(gamePath), false, 'opening the page does not write the registry');
@@ -56,4 +57,21 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   assert.deepEqual(fs.readdirSync(path.dirname(gamePath)), ['Endfield.exe']);
   await captureUI('endfield-hdr-off.png');
   passed('Endfield HDR switches exclusively, reuses verified Launcher approval across mode changes, restores EFMI settings, and keeps the game directory clean');
+
+  // EFMR's own HDR output: available once EFMR is installed, saved in EFMR's folder, and said to be idle while EFMI
+  // is the current loader.
+  if (!efmrInstalled) assert.equal((await call('efmr:install')).installed, true);
+  await waitFor(`!${vulkan}.disabled`, 'EFMR native HDR available after installing EFMR');
+  await evaluate(`${vulkan}.click()`);
+  await waitFor(`${vulkan}.checked && !${vulkan}.disabled && !!document.querySelector('#settings-endfield-hdr-vulkan')`, 'EFMR native HDR on with its tuning');
+  const efmrRoot = (await call('efmr:status')).paths.root;
+  assert.match(fs.readFileSync(path.join(efmrRoot, 'efmr-hdr.ini'), 'utf8'), /enabled=on/);
+  const { game } = await call('game:get-settings', 'endfield');
+  const idle = `${vulkan}.closest('.system-row').textContent.includes('当前加载器是 EFMI')`;
+  assert.equal(await evaluate(idle), game.primaryLoader === 'efmi', 'the EFMR HDR row says when EFMI is the current loader');
+  await captureUI('endfield-hdr-efmr.png');
+  await evaluate(`${vulkan}.click()`);
+  await waitFor(`!${vulkan}.checked && !${vulkan}.disabled`, 'EFMR native HDR off');
+  assert.match(fs.readFileSync(path.join(efmrRoot, 'efmr-hdr.ini'), 'utf8'), /enabled=off/);
+  passed('EFMR native HDR is offered once EFMR is installed and is saved in its own folder');
 };

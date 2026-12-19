@@ -17,7 +17,9 @@ function readers(gameId) {
   const api = window.api;
   return {
     ...(usesXxmi(gameId) && { mi: () => api.xxmiStatus(gameId) }),
-    ...(gameId === "endfield" && { vulkan: api.efmiVulkanStatus, eff: api.effStatus, hdr: api.endfieldHdrStatus }),
+    ...(gameId === "endfield" && {
+      efmr: api.efmrStatus, vulkan: api.efmiVulkanStatus, eff: api.effStatus, hdr: api.endfieldHdrStatus,
+    }),
     ...(gameId === "wuthering-waves" && { dx12: api.wuwaDx12Status }),
   };
 }
@@ -92,8 +94,11 @@ export function GameUpdatesProvider({ game, children }) {
       if (lock.current || event?.gameId !== gameId) return;
       // EFF also announces changes to its Mods. They do not invalidate the
       // Launcher, GPU or Windows HDR inspection.
-      if (event.source && event.source !== "vulkan") refresh(event.source);
-      else for (const id of Object.keys(sources)) refresh(id);
+      if (event.source && event.source !== "vulkan") {
+        refresh(event.source);
+        // The native HDR settings are EFMR's files.
+        if (event.source === "efmr") refresh("hdr");
+      } else for (const id of Object.keys(sources)) refresh(id);
     });
     // A fresh check delivers the views with the event. When throttled, disabled
     // or offline, recover the remaining local catalogs without another check.
@@ -110,6 +115,15 @@ export function GameUpdatesProvider({ game, children }) {
       clearInterval(timer);
     };
   }, [gameId, game?.gamePath, game?.modLoaderPath, game?.modFolderPath, sources, check, refresh, ensure, publish]);
+  // Switching a loader, here or from the launch menu, decides which loader is current and so what EFMR and HDR
+  // report. Only views already read are refreshed.
+  const loaderState = (game?.modLoaders || []).map(loader => `${loader.id}:${loader.primary}:${loader.enabled}`).join();
+  const seenLoaders = React.useRef(loaderState);
+  React.useEffect(() => {
+    if (seenLoaders.current === loaderState) return;
+    seenLoaders.current = loaderState;
+    for (const id of ["efmr", "hdr"]) if (sequence.current[id]) refresh(id);
+  }, [loaderState, refresh]);
 
   async function configure(patch) {
     try {
@@ -144,6 +158,8 @@ export function GameUpdatesProvider({ game, children }) {
           refresh("eff");
           refresh("hdr");
         }
+        // The native HDR settings are EFMR's files.
+        if (source === "efmr") refresh("hdr");
       }
       lock.current = false;
       setWorking(null);

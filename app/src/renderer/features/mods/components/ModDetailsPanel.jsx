@@ -103,6 +103,8 @@ export function ModDetailsPanel({
   const [isDragging, setIsDragging] = React.useState(false);
   const selectedQueued = selectedMod ? queuedToggles[selectedMod.name] : undefined;
   const selectedLit = selectedQueued ?? !!(selectedMod?.enabled || selectedMod?.pendingEnabled);
+  // A Mod of another loader than the primary one: the tools for the primary folder do not reach it.
+  const companion = !!selectedMod?.framework;
   const isEff = selectedMod?.framework === "eff";
   return <div id="mod-detail-panel" className={`mod-detail-panel ${viewMode === "gallery" ? "gallery-mode" : ""} ${!selectedMod || detailCollapsed ? "collapsed" : ""}`} aria-hidden={!selectedMod || detailCollapsed} inert={!selectedMod || detailCollapsed ? "" : void 0} style={{
     "--mod-detail-width": selectedMod && !detailCollapsed ? `${visibleDetailWidth}px` : "0px"
@@ -179,7 +181,7 @@ export function ModDetailsPanel({
                 {t("mods.preview.releaseHint")}
               </div>}
           </div>
-          {!isEff && <div className="mod-appearance-assignment">
+          {!companion && <div className="mod-appearance-assignment">
             <div className="mod-appearance-assignment-copy">
               <span>{t("mods.sections.title")}</span>
               <em>{t("mods.sections.movePreservesState")}</em>
@@ -221,7 +223,7 @@ export function ModDetailsPanel({
                   </button>;
         })}
             </div>}
-          {activeGameId !== "arknights" && !isEff && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
+          {activeGameId !== "arknights" && !companion && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
           {isEff ? <EffModInfo mod={selectedMod} /> : <React.Fragment>
           <div className="mod-detail-notes">
             <div className="mod-detail-section-head">
@@ -333,7 +335,7 @@ export function ModDetailsPanel({
             </div>
           </div>
           </React.Fragment>}
-          {devMode && !isEff && <div className="mod-details-panel-panel">
+          {devMode && !companion && <div className="mod-details-panel-panel">
               <div className="mod-details-panel-row-emphasis">
                 <span>{"DEV · TAGS"}</span>
                 <button onClick={() => {
@@ -387,7 +389,7 @@ export function ModDetailsPanel({
                     </div>}
               </div>
             </div>}
-          {devMode && !isEff && <div className="mod-details-panel-panel-spaced">
+          {devMode && !companion && <div className="mod-details-panel-panel-spaced">
               <div className="mod-details-panel-ai-section-heading">
                 <span>{t("mods.ai.developerLabel")}</span>
                 <div className="mod-details-panel-inline-actions">
@@ -454,7 +456,7 @@ export function ModDetailsPanel({
               <Icon name="folder" size={13} />
               {isDx12PakMod(selectedMod) ? t("mods.actions.open") : t("mods.actions.openSource")}
             </button>
-            {!isEff && <button className="btn btn-sm" onClick={() => handleFixMod(selectedMod)} disabled={fixRunning}>
+            {!companion && <button className="btn btn-sm" onClick={() => handleFixMod(selectedMod)} disabled={fixRunning}>
               <Icon name="wrench" size={13} />
               {fixRunning ? t("common.status.opening") : t("characters.fixer.title")}
             </button>}
@@ -462,7 +464,7 @@ export function ModDetailsPanel({
             <button className="btn btn-sm btn-danger" onClick={e => confirmDelete(selectedMod.name, e)}>
               {t("common.actions.delete")}
             </button>
-            {devMode && !isEff && <React.Fragment>
+            {devMode && !companion && <React.Fragment>
                 <button className="btn btn-sm mod-details-panel-btn-layout-emphasis" onClick={() => onOpenPublishMod?.({
             characterName,
             modName: selectedMod.name,

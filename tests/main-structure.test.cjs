@@ -167,7 +167,20 @@ test('application services share current settings and preserve ordinary RAR extr
     // Explorer drops use batch:add-mods even for one pre-extracted archive.
     const effRoot = path.join(profile, 'data/EFF'), efmiMods = path.join(profile, 'data/XXMI/EFMI/Mods');
     configStore.currentConfig.activeGameId = 'endfield';
-    configStore.currentConfig.games.find(game => game.id === 'endfield').modFolderPath = efmiMods;
+    // A new configuration runs EFMR, whose Mods are its own; modFolderPath stays EFMI's folder for the settings page.
+    const gamesSettings = require(path.join(main, 'games/settings.cjs'));
+    const endfield = configStore.currentConfig.games.find(game => game.id === 'endfield');
+    assert.equal(endfield.primaryLoader, 'efmr');
+    endfield.modFolderPath = efmiMods;
+    assert.equal(gamesSettings.getModsPath('endfield'), path.join(profile, 'data/EFMR/Mods'));
+    assert.equal(gamesSettings.getResolvedGamePaths('endfield').folderModsPath, efmiMods);
+    assert.equal((await invoke('game:get-settings', 'endfield')).game.modFolderPath, efmiMods);
+    assert.equal(gamesSettings.serializeGameForRenderer(endfield).primaryLoader, 'efmr');
+    // One from before EFMR keeps EFMI, and with it the Mod folder it had.
+    delete endfield.primaryLoader;
+    gamesSettings.ensureBuiltInGamesConfigured();
+    assert.equal(endfield.primaryLoader, 'efmi');
+    assert.equal(gamesSettings.getModsPath('endfield'), efmiMods);
     const source = path.join(profile, 'extracted-pack');
     const writeIni = (sub, text) => {
       fs.mkdirSync(path.join(source, sub), { recursive: true });

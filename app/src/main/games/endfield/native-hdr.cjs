@@ -6,9 +6,9 @@ const { isUtf8 } = require('node:buffer');
 const i18n = require('../../../shared/i18n/core.cjs');
 const { writeAtomic } = require('../../install/mi-forks.cjs');
 
-// ef-vulkan-hdr.ini beside the native runtime. The runtime discards the whole
+// efmr-hdr.ini beside the EFMR runtime. The runtime discards the whole
 // file for an unknown key or an out-of-range value, so nothing else is written.
-const FILE = 'ef-vulkan-hdr.ini', SECTION = '[hdr]', MAX_BYTES = 4096;
+const FILE = 'efmr-hdr.ini', SECTION = '[hdr]', MAX_BYTES = 4096;
 const DEFAULTS = { enabled: 'off', paper_white: 203, peak: 'auto', highlights: 1, curve: 'gamma22' };
 const number = (low, high) => value => {
   const n = typeof value === 'number' ? value : /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;

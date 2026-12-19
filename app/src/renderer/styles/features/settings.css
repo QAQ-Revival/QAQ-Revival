@@ -451,7 +451,6 @@ input.toggle-switch-refined {
 
 .backend-switch[data-active-backend="dx11"] [data-value="dx11"]::before,
 .backend-switch[data-active-backend="vulkan"] [data-value="vulkan"]::before,
-.backend-switch[data-active-backend="vulkan-native"] [data-value="vulkan-native"]::before,
 .backend-switch[data-active-backend="dx12"] [data-value="dx12"]::before {
   content: "";
   display: inline-block;
@@ -611,7 +610,7 @@ input.toggle-switch-refined {
 }
 
 /* Native Vulkan: where the profile shows up (rows) against what it shows (columns) */
-.efmi-uid-table {
+.efmr-uid-table {
   display: grid;
   grid-template-columns: minmax(72px, max-content) repeat(var(--columns), max-content);
   align-items: center;
@@ -620,27 +619,27 @@ input.toggle-switch-refined {
   overflow-x: auto;
 }
 
-.efmi-uid-head {
+.efmr-uid-head {
   color: var(--fg-3);
   font-size: var(--text-xs);
 }
 
-.efmi-uid-place {
+.efmr-uid-place {
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: 500;
 }
 
-.efmi-uid-none {
+.efmr-uid-none {
   padding-left: 10px;
   color: var(--fg-3);
 }
 
-.efmi-uid-table + .system-notice {
+.efmr-uid-table + .system-notice {
   margin-top: 0;
 }
 
-.efmi-runtime-status summary {
+.efmr-runtime-status summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -650,22 +649,22 @@ input.toggle-switch-refined {
   cursor: pointer;
 }
 
-.efmi-runtime-status summary svg {
+.efmr-runtime-status summary svg {
   color: var(--fg-3);
   transition: transform var(--dur-fast) var(--ease);
 }
 
-.efmi-runtime-status[open] summary svg {
+.efmr-runtime-status[open] summary svg {
   transform: rotate(180deg);
 }
 
-.efmi-runtime-status[open] {
+.efmr-runtime-status[open] {
   padding-bottom: 12px;
   color: var(--fg-2);
   font-size: var(--text-xs);
 }
 
-.efmi-runtime-status dl {
+.efmr-runtime-status dl {
   display: grid;
   grid-template-columns: fit-content(42%) minmax(0, 1fr);
   gap: 4px 12px;
@@ -674,20 +673,20 @@ input.toggle-switch-refined {
   font-variant-numeric: tabular-nums;
 }
 
-.efmi-runtime-status dd {
+.efmr-runtime-status dd {
   margin: 0;
   color: var(--fg);
 }
 
-.efmi-runtime-status code {
+.efmr-runtime-status code {
   color: var(--fg-2);
 }
 
-.efmi-runtime-status p {
+.efmr-runtime-status p {
   margin: 5px 0;
 }
 
-.efmi-runtime-status .settings-warning-text {
+.efmr-runtime-status .settings-warning-text {
   color: var(--warning);
 }
 

@@ -29,9 +29,10 @@ function fixture(t) {
     read: async game => ({ app: values.get(game) ?? null, global: 'AutoHDREnable=1;' }),
     write: async (game, value) => { if (failWrite) throw Error('Registry denied'); if (value === null) values.delete(game); else values.set(game, value); }
   };
-  const service = createEndfieldHdrService({ storageRoot, bundleRoots: [root], resolveInstallation: () => ({ gamePath, launcherRoot, miRoot }), preferences, assertStopped: async () => { if (running) throw Error('Game running'); } });
+  const efmrRoot = path.join(root, 'data/EFMR');
+  const service = createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots: [root], resolveInstallation: () => ({ gamePath, launcherRoot, miRoot }), preferences, assertStopped: async () => { if (running) throw Error('Game running'); } });
   const config = () => JSON.parse(fs.readFileSync(configFile));
-  return { root, gamePath, launcherRoot, miRoot, configFile, storageRoot, values, service, config, original, write, preferences,
+  return { root, efmrRoot, gamePath, launcherRoot, miRoot, configFile, storageRoot, values, service, config, original, write, preferences,
     setRunning: value => { running = value; }, setFailWrite: value => { failWrite = value; } };
 }
 
@@ -144,6 +145,9 @@ test('a switch preserves concurrent Launcher edits and backs out if the library 
 test('launch checks catch external HDR changes and broken native components', async t => {
   const f = fixture(t); await f.service.setMode('native'); await f.service.prepareLaunch('EFMI');
   await assert.rejects(f.service.prepareLaunch('VANILLA'), /EFMI/);
+  // EFMR starts the game without the XXMI Launcher, so RenoDX stays out and the launch says so.
+  await f.service.prepareLaunch('EFMR');
+  assert.deepEqual([f.service.skipped('EFMR'), f.service.skipped(null), f.service.skipped('EFMI')], ['skippedRenodx', 'skippedRenodx', null]);
   f.values.set(f.gamePath, 'AutoHDREnable=2097;');
   await assert.rejects(f.service.prepareLaunch('EFMI'), /Auto HDR/);
   await f.service.setMode('native'); f.write(path.join(f.storageRoot, 'renodx-endfield.addon64'), 'modified');
@@ -215,26 +219,28 @@ test('a tampered saved authorization cannot suppress the Launcher prompt', async
   assert.equal(f.config().Importers.EFMI.Importer.extra_libraries_signature, undefined);
 });
 
-function nativeBuild(revision) {
+function installEfmr(f, revision = 5) {
   const info = Buffer.alloc(24);
   info.writeUInt32LE(0xfeef04bd);
   info.writeUInt32LE(0x10000, 4);
-  info.writeUInt32LE(1, 8);
+  info.writeUInt32LE(0x10001, 8);
   info.writeUInt32LE(revision, 12);
-  return Buffer.concat([Buffer.from('native'), Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le'), info]);
+  f.write(path.join(f.efmrRoot, 'efmr.dll'), Buffer.concat([Buffer.from('efmr'), Buffer.from('QAQ-Revival/EFMR', 'utf16le'), info]));
+  f.write(path.join(f.efmrRoot, 'EFMRLoader.exe'), 'loader');
 }
 
-test('Vulkan native HDR needs the native runtime 0.1.0.227 and each method switches the others off', async t => {
-  const f = fixture(t), hdrFile = path.join(f.miRoot, 'ef-vulkan-hdr.ini');
+test('Vulkan native HDR belongs to EFMR and each method switches the others off', async t => {
+  const f = fixture(t), hdrFile = path.join(f.efmrRoot, 'efmr-hdr.ini');
   const dx11 = await f.service.status();
   assert.deepEqual([dx11.backend, dx11.vulkanHdr.ready, dx11.vulkanHdr.canUse, dx11.canUseNative], ['dx11', false, false, true]);
-  await assert.rejects(f.service.setMode('vulkan'), /0\.1\.0\.227/);
-  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(226));
+  await assert.rejects(f.service.setMode('vulkan'), /EFMR/);
+  // The runtime in EFMI's folder plays no part any more.
+  f.write(path.join(f.miRoot, 'd3d11.dll'), Buffer.concat([Buffer.from('native'), Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le')]));
   assert.equal((await f.service.status()).vulkanHdr.ready, false);
-  await assert.rejects(f.service.setMode('vulkan'), /0\.1\.0\.227/);
-  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(227));
+  f.write(path.join(f.miRoot, 'd3d11.dll'), 'DX11');
+  installEfmr(f);
   const ready = await f.service.status();
-  assert.deepEqual([ready.backend, ready.vulkanHdr.version, ready.vulkanHdr.canUse, ready.canUseNative, ready.mode], ['vulkan-native', '0.1.0.227', true, false, 'auto']);
+  assert.deepEqual([ready.backend, ready.vulkanHdr.version, ready.vulkanHdr.canUse, ready.canUseNative, ready.mode], ['dx11', '1.1.0.5', true, true, 'auto']);
   assert.equal(ready.vulkanHdr.settings.enabled, 'off');
   assert.equal(fs.existsSync(hdrFile), false, 'opening the page writes nothing');
   f.write(hdrFile, '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\n');
@@ -243,6 +249,7 @@ test('Vulkan native HDR needs the native runtime 0.1.0.227 and each method switc
   assert.equal(fs.readFileSync(hdrFile, 'utf8'), '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\nenabled=on\r\n');
   assert.equal(autoHdrAllowed(f.values.get(f.gamePath)), false);
   assert.deepEqual(f.config().Importers.EFMI.Importer, f.original, 'RenoDX injection stays untouched');
+  assert.deepEqual([f.service.skipped('EFMR'), f.service.skipped('EFMI'), f.service.skipped(null)], [null, 'skippedVulkan', 'skippedVulkan']);
   assert.equal((await f.service.setMode('auto')).mode, 'auto');
   assert.equal(fs.readFileSync(hdrFile, 'utf8'), '; tuned by hand\r\n[hdr]\r\npaper_white = 300\r\nenabled=off\r\n');
   await f.service.setMode('vulkan');
@@ -256,8 +263,8 @@ test('Vulkan native HDR needs the native runtime 0.1.0.227 and each method switc
 });
 
 test('Vulkan HDR tuning writes only values the runtime accepts and never replaces an unknown file', async t => {
-  const f = fixture(t), hdrFile = path.join(f.miRoot, 'ef-vulkan-hdr.ini');
-  f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(230));
+  const f = fixture(t), hdrFile = path.join(f.efmrRoot, 'efmr-hdr.ini');
+  installEfmr(f);
   await f.service.setMode('vulkan');
   assert.equal(fs.readFileSync(hdrFile, 'utf8'), '[hdr]\r\nenabled=on\r\npaper_white=203\r\npeak=auto\r\nhighlights=1\r\ncurve=gamma22\r\n');
   const before = fs.readFileSync(hdrFile);
@@ -276,8 +283,8 @@ test('Vulkan HDR tuning writes only values the runtime accepts and never replace
     f.write(hdrFile, text);
     const state = await f.service.status();
     assert.deepEqual([state.vulkan, state.vulkanHdr.settings, state.vulkanHdr.canUse], [false, { readOnly: true }, false], JSON.stringify(text));
-    await assert.rejects(f.service.setVulkan({ curve: 'srgb' }), /ef-vulkan-hdr\.ini/);
-    await assert.rejects(f.service.setMode('vulkan'), /ef-vulkan-hdr\.ini/);
+    await assert.rejects(f.service.setVulkan({ curve: 'srgb' }), /efmr-hdr\.ini/);
+    await assert.rejects(f.service.setMode('vulkan'), /efmr-hdr\.ini/);
     await f.service.setMode('off');
     assert.equal(fs.readFileSync(hdrFile, 'utf8'), text);
   }
@@ -297,7 +304,7 @@ function withRelease(t) {
     state: version => ({ latest: '0.1.0.4', updateAvailable: version !== '0.1.0.4', error: null }),
     update: async () => { state.downloads++; state.directory = released; return { version: '0.1.0.4', sourceCommit: 'b'.repeat(40) }; }
   };
-  const service = createEndfieldHdrService({ storageRoot: f.storageRoot, forkPackage, resolveInstallation: () => ({ gamePath: f.gamePath, launcherRoot: f.launcherRoot, miRoot: f.miRoot }),
+  const service = createEndfieldHdrService({ storageRoot: f.storageRoot, efmrRoot: f.efmrRoot, forkPackage, resolveInstallation: () => ({ gamePath: f.gamePath, launcherRoot: f.launcherRoot, miRoot: f.miRoot }),
     preferences: f.preferences, assertStopped: async () => { if (state.running) throw Error('Game running'); } });
   return { f, service, state };
 }

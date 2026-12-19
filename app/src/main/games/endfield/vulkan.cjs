@@ -3,23 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const os = require('node:os');
-const { compareVersions } = require('../../install/component-updates.cjs');
-const { uidSettings, setUidSetting, nativeOptions, setNativeOption } = require('./native-settings.cjs');
-const { supportsNames } = require('./native-runtime.cjs');
-const { createRuntimeReader } = require('./native-runtime-reader.cjs');
 const {
   hasUnsafeApproval,
   loadBundle,
-  peVersion,
   replaceFiles,
   FORK_MARK,
   runtimeBackend
 } = require("../../install/mi-forks.cjs");
 const RUNTIME = 'd3d11.dll';
-const supportsUid = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.89') >= 0;
-const supportsOptions = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.206') >= 0;
-const laterOptions = local => [['proportions', '0.1.0.209'], ['no_fade', '0.1.0.212'], ['radial_blur', '0.1.0.216'], ['lod0', '0.1.0.220']]
-  .filter(([, version]) => compareVersions(local.nativeVersion, version) >= 0).map(([key]) => key);
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
   try {
@@ -40,14 +31,12 @@ function createEfmiVulkanService({
   bundleRoots,
   // The fork's own releases of this runtime: the newer of the bundled copy and a downloaded one.
   forkPackage,
-  nativePackage,
   assertStopped,
   readPresent,
   notifyChanged = () => {},
   userName = os.userInfo().username
 }) {
   let busy = false;
-  const inspectRuntime = createRuntimeReader();
   const roots = () => typeof bundleRoots === 'function' ? bundleRoots() : bundleRoots;
   function forkBundle() {
     const bundle = forkPackage ? forkPackage.active() : loadBundle(roots(), 'xxmi-runtime-vulkan', 'XXMI-Libs-Vulkan');
@@ -61,13 +50,6 @@ function createEfmiVulkanService({
       return null;
     }
   };
-  function nativeBundle() {
-    try {
-      return nativePackage?.active() || null;
-    } catch {
-      return null;
-    }
-  }
   function installation() {
     const found = resolveInstallation();
     if (!found?.miRoot || !found.launcherRoot) return { miRoot: '', launcherRoot: '', gamePath: found?.gamePath || '' };
@@ -103,16 +85,15 @@ function createEfmiVulkanService({
     return known;
   }
   // Local state comes from the file on disk; the channel of a running game is whatever it loaded from there.
-  function readLocal(root, fork, native) {
+  function readLocal(root, fork) {
     const file = path.join(root, RUNTIME);
     if (!isFile(file)) return { backend: 'dx11', enabled: false, channel: null };
     const bytes = fs.readFileSync(file), current = hash(bytes);
     const backend = runtimeBackend(bytes);
     if (backend === 'dx11') return { backend, enabled: false, channel: null };
-    if (backend === 'vulkan-native') return {
-      backend, enabled: true, channel: 'native', nativeVersion: peVersion(bytes),
-      nativeOutdated: !!native && current !== native.manifest.files[RUNTIME]
-    };
+    // The native runtime this folder held before it became EFMR. The start-up migration moves it out; until then it
+    // is reported as it is, and switching to DX11 replaces it.
+    if (backend === 'vulkan-native') return { backend, enabled: true, channel: 'native', legacyNative: true };
     if (fork && fork.manifest.files[RUNTIME] === current) return { backend, enabled: true, channel: 'fork' };
     if (packages.selected().files[RUNTIME] === current || packages.pending()?.files[RUNTIME] === current) return { backend, enabled: true, channel: 'official' };
     return { backend, enabled: true, channel: bytes.includes(FORK_MARK) ? 'outdated' : 'other' };
@@ -122,9 +103,8 @@ function createEfmiVulkanService({
     const checks = [];
     const check = (id, title, ok, message) => checks.push({ id, title, ok: !!ok, message });
     const fork = tryFork();
-    const native = nativeBundle();
     const hasMi = !!miRoot && isFile(path.join(miRoot, 'd3dx.ini')) && isFile(path.join(miRoot, RUNTIME));
-    const local = hasMi ? readLocal(miRoot, fork, native) : { backend: 'dx11', enabled: false, channel: null };
+    const local = hasMi ? readLocal(miRoot, fork) : { backend: 'dx11', enabled: false, channel: null };
     check('game', i18n.t("backend.efmiVulkan.gameTitle"), isFile(gamePath), gamePath || i18n.t("backend.efmiVulkan.gameRequired"));
     check('mi', i18n.t("backend.efmiVulkan.miTitle"), hasMi, miRoot || i18n.t("backend.efmiVulkan.miRequired"));
     const approval = hasMi && hasUnsafeApproval(launcherRoot, 'EFMI', userName);
@@ -141,35 +121,24 @@ function createEfmiVulkanService({
     }
     const present = await readPresent();
     const presentKey = present.vendor !== 'nvidia' ? (present.vendor === 'other' ? 'presentOtherVendor' : 'presentUnknown') : present.value === 0 ? 'presentNative' : present.value === 1 ? 'presentLayered' : 'presentAuto';
-    const nativeChecks = [...checks, {
-      id: 'gpu', title: 'NVIDIA', ok: present.vendor === 'nvidia',
-      message: present.vendor === 'nvidia' ? present.gpu || 'NVIDIA' : i18n.t("backend.efmiVulkan.nativeGpu")
-    }];
     const bridgeChecks = [...checks, {
       id: 'present', title: i18n.t("backend.efmiVulkan.presentTitle"),
       ok: present.vendor === 'nvidia' && present.value !== 0, message: i18n.t(`backend.efmiVulkan.${presentKey}`)
     }];
-    const activeChecks = local.backend === 'vulkan-native' ? nativeChecks : bridgeChecks;
     const dx11 = hasMi && !local.enabled ? miForks.status('endfield').components?.find(item => item.id === 'runtime') : null;
     return {
       success: true,
       ...local,
-      uid: supportsUid(local) ? uidSettings(miRoot) : null,
-      names: supportsUid(local) && supportsNames(local.nativeVersion) ? uidSettings(miRoot, true) : null,
-      options: supportsOptions(local) ? nativeOptions(miRoot, laterOptions(local)) : null,
-      ready: activeChecks.every(item => item.ok),
-      checks: activeChecks,
+      ready: bridgeChecks.every(item => item.ok),
+      checks: bridgeChecks,
       bridgeChecks,
-      nativeChecks,
       confirmReplace: dx11?.confirmReplace === true,
       sources: {
         official: { version: packages.selected().version },
-        native: native ? { version: native.manifest.version, build: native.manifest.sourceCommit.slice(0, 12) } : null,
         fork: fork ? { version: fork.manifest.version || null, build: fork.manifest.sourceCommit.slice(0, 12) } : null
       },
       updates: packages.state(),
       forkUpdates: forkPackage ? forkPackage.state(fork?.manifest.version) : null,
-      nativeUpdates: nativePackage?.state(native?.manifest.version) || null,
       paths: { mi: miRoot, game: gamePath, launcher: launcherRoot }
     };
   }
@@ -183,41 +152,6 @@ function createEfmiVulkanService({
     } finally {
       busy = false;
     }
-  }
-  async function runtime() {
-    try {
-      const { miRoot } = installation();
-      if (!miRoot || !isFile(path.join(miRoot, 'd3dx.ini'))) return { success: false };
-      const native = nativeBundle();
-      const local = readLocal(miRoot, null, native);
-      const summary = await inspectRuntime(miRoot, local, native?.manifest, { complete: true });
-      return summary ? { success: true, runtime: summary } : { success: false };
-    } catch {
-      return { success: false };
-    }
-  }
-  function setUid(change) {
-    return locked(() => {
-      // A downloaded update or a preview tab says nothing about the DLL in use.
-      const { miRoot } = installation();
-      const local = miRoot && readLocal(miRoot);
-      if (!local || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsUid(local)) {
-        throw Error(i18n.t('backend.efmiVulkan.uidUnavailable'));
-      }
-      setUidSetting(miRoot, change, supportsNames(local.nativeVersion));
-      return status();
-    });
-  }
-  function setOption(change) {
-    return locked(() => {
-      const { miRoot } = installation();
-      const local = miRoot && readLocal(miRoot);
-      if (!local || !isFile(path.join(miRoot, 'd3dx.ini')) || !supportsOptions(local)) {
-        throw Error(i18n.t('backend.efmiVulkan.optionsUnavailable'));
-      }
-      setNativeOption(miRoot, change, laterOptions(local));
-      return status();
-    });
   }
   async function vulkanFiles(channel, fork, info) {
     if (channel === 'fork') {
@@ -240,8 +174,8 @@ function createEfmiVulkanService({
       throw error;
     }
   }
-  function requireReady(state, ids, checks = state.checks) {
-    const blocked = checks.filter(item => ids.includes(item.id) && !item.ok);
+  function requireReady(state, ids) {
+    const blocked = state.checks.filter(item => ids.includes(item.id) && !item.ok);
     if (blocked.length) throw Error(blocked.map(item => `${item.title}：${item.message}`).join('\n'));
   }
   function withoutBridge(root, fork, bytes) {
@@ -252,17 +186,12 @@ function createEfmiVulkanService({
     }
     return files;
   }
-  function nativeFiles(root, fork) {
-    const native = nativeBundle();
-    if (!native) throw Error(i18n.t("backend.efmiVulkan.nativeMissing"));
-    return withoutBridge(root, fork, fs.readFileSync(native.files[RUNTIME]));
-  }
   async function setEnabled(enabled, options) {
     if (typeof enabled !== 'boolean') throw Error(i18n.t("backend.efmiVulkan.invalidValue"));
     return setBackend(enabled ? 'vulkan' : 'dx11', options);
   }
   async function setBackend(backend, { confirmed = false } = {}) {
-    if (!['dx11', 'vulkan', 'vulkan-native'].includes(backend)) throw Error(i18n.t("backend.efmiVulkan.invalidValue"));
+    if (!['dx11', 'vulkan'].includes(backend)) throw Error(i18n.t("backend.efmiVulkan.invalidValue"));
     const enabled = backend !== 'dx11';
     return locked(async () => {
       const state = await status();
@@ -273,12 +202,10 @@ function createEfmiVulkanService({
       }
       const fork = tryFork();
       if (enabled) {
-        const native = backend === 'vulkan-native';
-        if (native) requireReady(state, ['game', 'mi', 'approval', 'gpu'], state.nativeChecks);
-        else requireReady(state, ['game', 'mi', 'approval']);
+        requireReady(state, ['game', 'mi', 'approval']);
         if (state.confirmReplace && !confirmed) throw Error(i18n.t("backend.efmiVulkan.confirmRequired"));
-        const channel = native ? 'native' : fork ? 'fork' : 'official';
-        const files = native ? nativeFiles(root, fork) : await vulkanFiles(channel, fork);
+        const channel = fork ? 'fork' : 'official';
+        const files = await vulkanFiles(channel, fork);
         await assertStopped(state.paths);
         apply(root, launcherRoot, files, true);
         return { success: true, enabled, backend, channel, restartRequired: true };
@@ -305,23 +232,8 @@ function createEfmiVulkanService({
     });
   }
   async function checkUpdates(options) {
-    await Promise.all([packages.checkUpdates(), forkPackage?.check(options), nativePackage?.check(options)]);
+    await Promise.all([packages.checkUpdates(), forkPackage?.check(options)]);
     return status();
-  }
-  async function updateNative() {
-    return locked(async () => {
-      const state = await status();
-      const inUse = state.backend === 'vulkan-native';
-      if (!state.nativeUpdates?.updateAvailable && !state.nativeOutdated) throw Error(i18n.t("backend.efmiVulkan.alreadyCurrent"));
-      if (inUse) {
-        requireReady(state, ['mi', 'approval', 'gpu']);
-        await assertStopped(state.paths);
-      }
-      if (state.nativeUpdates?.updateAvailable) await nativePackage.update(state.sources.native?.version);
-      if (inUse) apply(state.paths.mi, state.paths.launcher, nativeFiles(state.paths.mi, tryFork()), true);
-      const next = await status();
-      return { ...next, updated: next.sources.native?.version, applied: inUse, restartRequired: inUse };
-    });
   }
   // Takes the fix the fork released last. One that is in use is replaced with it, so the game has to be
   // closed before anything is downloaded; the official runtime is left in place.
@@ -369,11 +281,7 @@ function createEfmiVulkanService({
   }
   return {
     status,
-    runtime,
     setBackend,
-    setUid,
-    setOption,
-    updateNative,
     setEnabled,
     setChannel,
     checkUpdates,

@@ -13,7 +13,8 @@ function fixture(t) {
   const base = path.resolve(__dirname, "../test-results");
   fs.mkdirSync(base, { recursive: true });
   const work = fs.mkdtempSync(path.join(base, "state-"));
-  const data = path.join(work, "data"), root = path.join(data, "XXMI/EFMI"), mods = path.join(root, "Mods");
+  // EFMR's folder: it keeps the runtime's own saves beside the shared ones.
+  const data = path.join(work, "data"), root = path.join(data, "EFMR"), mods = path.join(root, "Mods");
   const profile = path.join(work, "profile"), mod = path.join(mods, "洛茜", "DISABLED_Pack");
   process.env.QAQR_USER_DATA = profile;
   process.env.QAQR_DATA_DIR = data;
@@ -26,7 +27,8 @@ function fixture(t) {
   };
   const manager = createPersistManager(api);
   const shared = write(path.join(root, "d3dx_user.ini"), "\ufeff; keep\r\n[Constants]\r\n$\\QAQM\\Persist\\Bridge_a1\\size = 1\r\n$\\other\\keep = 9\r\n$\\qaqm\\persist\\bridge_a1\\size = 3\r\n[Other]\r\nunchanged");
-  const native = write(path.join(root, "ef-vulkan-user.ini"), "[Constants]\n$\\qaqm\\persist\\bridge_a1\\size = 4\n$\\other\\keep = 8\n");
+  write(path.join(root, "efmr.dll"), "runtime");
+  const native = write(path.join(root, "efmr-user.ini"), "[Constants]\n$\\qaqm\\persist\\bridge_a1\\size = 4\n$\\other\\keep = 8\n");
   const cache = write(path.join(root, "qaqm/cache/qaqm_state_a1.ini"), "namespace=QAQM\\Persist\\Bridge_a1\n[Constants]\nglobal persist $size = 2\n");
   const ini = write(path.join(mod, "body.ini"), "; Persisted state is hosted by qaqm_state_a1.ini\n[Present]\n$\\QAQM\\Persist\\Bridge_a1\\size = 0\n");
   write(ini + ".qaqm-persistbak", "stale backup");
@@ -125,4 +127,60 @@ test("new imports keep author declarations, recover legacy metadata outside Mods
   fs.renameSync(f.mod, active);
   await f.manager.prepare("endfield");
   assert.match(fs.readFileSync(path.join(f.root, "qaqm/qaqr_saved.ini"), "utf8"), /hair = 5/);
+});
+
+test("a Mod moved to another Mod root takes its saved states, values, bindings and preferences along", async t => {
+  const { relocateMod, scopeOf } = require("../app/src/main/persist/relocate.cjs");
+  const base = path.resolve(__dirname, "../test-results");
+  fs.mkdirSync(base, { recursive: true });
+  const work = fs.mkdtempSync(path.join(base, "relocate-"));
+  t.after(() => { store.close(); assert.equal(path.dirname(work), base); fs.rmSync(work, { recursive: true, force: true }); });
+  const data = path.join(work, "data"), efmi = path.join(data, "XXMI/EFMI"), efmr = path.join(data, "EFMR");
+  const fromMods = path.join(efmi, "Mods"), toMods = path.join(efmr, "Mods");
+  process.env.QAQR_USER_DATA = path.join(work, "profile");
+  process.env.QAQR_DATA_DIR = data;
+  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
+  write(path.join(efmi, "d3dx.ini"), "[Include]\n");
+  write(path.join(efmi, "d3dx_user.ini"), "[Constants]\n$\\qaqm\\persist\\bridge_a1\\size = 3\n$\\pack\\hair = 5\n$\\stay\\tone = 2\n");
+  write(path.join(efmi, "qaqm/cache/qaqm_state_a1.ini"), "namespace=QAQM\\Persist\\Bridge_a1\n[Constants]\nglobal persist $size = 2\n");
+  const from = path.join(fromMods, "洛茜", "Pack"), to = path.join(toMods, "洛茜", "Pack");
+  write(path.join(from, "body.ini"), "; Persisted state is hosted by qaqm_state_a1.ini\nnamespace = Pack\n[Constants]\nglobal persist $hair = 1\n");
+  write(path.join(fromMods, "洛茜", "DISABLED_Stay", "stay.ini"), "namespace = Stay\n[Constants]\nglobal persist $tone = 0\n");
+  write(path.join(efmr, "d3dx.ini"), "[Include]\n");
+  write(path.join(efmr, "efmr.dll"), "runtime");
+  let current = fromMods;
+  const cfg = { games: [{ id: "endfield", name: "Test" }], persistBridgeByGame: { endfield: { enabled: true } } };
+  const manager = createPersistManager({
+    getGame: () => cfg.games[0], getModsPath: () => current, getConfig: () => cfg, saveConfig: () => true,
+    userData: path.join(work, "profile"), resolveMod: () => null, characterName: (_, name) => name,
+    describeSource: () => ({ characterName: "洛茜", modName: "Pack" })
+  });
+  const values = async () => Object.fromEntries((await manager.list("endfield")).entries.filter(entry => entry.kind !== "legacy")
+    .map(entry => [entry.id, entry.variables.map(variable => variable.name + "=" + variable.value).join(",")]));
+  const before = await values();
+  assert.deepEqual(before, { "bridge:qaqm_state_a1.ini": "size=3", "local:pack": "hair=5", "local:stay": "tone=2" });
+  store.set(store.owner(from), "selection", "cover.png");
+  const removed = await manager.remove("endfield", ["local:pack"]);
+  await manager.restore("endfield", removed.backupId);
+
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(from, to);
+  relocateMod({ gameId: "endfield", fromMods, toMods, fromDir: from, toDir: to });
+  const old = scopeOf("endfield", fromMods), next = scopeOf("endfield", toMods);
+  assert.equal(store.get(store.owner(to), "selection"), "cover.png");
+  assert.equal(store.get(store.owner(from), "selection"), undefined);
+  for (const table of ["bindings", "states"]) {
+    assert.deepEqual(store.sql(`SELECT id FROM ${table} WHERE scope=? ORDER BY id`).all(old).map(row => row.id), ["local:stay"], table);
+  }
+  assert.deepEqual(store.sql("SELECT ns FROM layers WHERE scope=? ORDER BY ns").all(old).map(row => row.ns), ["stay"]);
+  assert.equal(store.sql("SELECT count(*) n FROM history WHERE scope=?").get(old).n, 0);
+  assert.equal(store.sql("SELECT count(*) n FROM history WHERE scope=?").get(next).n, 1);
+  assert.equal(fs.readFileSync(path.join(efmr, "qaqm/cache/qaqm_state_a1.ini"), "utf8"), fs.readFileSync(path.join(efmi, "qaqm/cache/qaqm_state_a1.ini"), "utf8"));
+
+  // EFMR has no d3dx_user.ini of its own: the values carried over still read the same.
+  current = toMods;
+  const after = await values();
+  assert.deepEqual(after, { "bridge:qaqm_state_a1.ini": "size=3", "local:pack": "hair=5" });
+  current = fromMods;
+  assert.deepEqual(await values(), { "local:stay": "tone=2" });
 });

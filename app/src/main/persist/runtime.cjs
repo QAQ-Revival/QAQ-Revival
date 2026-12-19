@@ -29,9 +29,10 @@ function runtimeFiles(ctx) {
   }
   const { user } = configs.get(ini);
   // Loader-supplied paths must not turn reset into a write to a Mod or arbitrary file.
-  if (path.basename(user) !== user || !/\.ini$/i.test(user) || /:|^d3dx\.ini$|^ef-vulkan-user\.ini$/i.test(user)) conflict();
+  if (path.basename(user) !== user || !/\.ini$/i.test(user) || /:|^d3dx\.ini$|^efmr-user\.ini$/i.test(user)) conflict();
   const files = [{ layer: "shared", file: path.join(ctx.root, user) }];
-  if (ctx.game.id === "endfield") files.push({ layer: "native", file: path.join(ctx.root, "ef-vulkan-user.ini") });
+  // EFMR saves into its own file. Only its root has one; elsewhere the native values stay as they were.
+  if (ctx.game.id === "endfield" && fs.existsSync(path.join(ctx.root, "efmr.dll"))) files.push({ layer: "native", file: path.join(ctx.root, "efmr-user.ini") });
   return files;
 }
 function readStable(file) {

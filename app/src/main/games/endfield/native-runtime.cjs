@@ -1,11 +1,11 @@
 'use strict';
 
 // Only validated counts, version identifiers and known status values cross into the UI.
-const PREFIXES = ['EF-Vulkan-Libs ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=', 'HDR output ']
+const PREFIXES = ['EFMR ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=', 'HDR output ']
   .map(text => Buffer.from(text));
 const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
 const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
-const HEADER = /^EF-Vulkan-Libs ready ((?:\d{1,5}\.){3}\d{1,5}) (local|[a-f\d]{12})$/i;
+const HEADER = /^EFMR ready ((?:\d{1,5}\.){3}\d{1,5}) (local|[a-f\d]{12})$/i;
 const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}(?: privatePasses=\d+ privateGraphics=[01])?|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?(?: shaderOverrides=\d+ shaderConflicts=\d+)?$/;
 const REQUEST = /^UID controls requested=(\d{1,2}) hidden=(\d{1,2})$/;
 const LEGACY = /^UID scripts verified=(\d{1,9}) unrecognised=(\d{1,9})$/;
@@ -18,16 +18,10 @@ const HDR_ON = /^HDR output on layer=[^\s:]+ displayPeak=(\d{1,5}(?:\.\d+)?)(?: 
 const HDR_OFF = /^HDR output off layer=[^\s:]+: (.+)$/;
 const HDR_FAILED = /^HDR output failed layer=/;
 const HDR_REASONS = new Map([
-  ['disabled in ef-vulkan-hdr.ini', 'disabled'],
+  ['disabled in efmr-hdr.ini', 'disabled'],
   ['display offers no A2B10G10R10/HDR10_ST2084', 'display'],
   ['an earlier HDR swapchain failed in this session', 'failed']
 ]);
-
-function supportsNames(version) {
-  if (!VERSION.test(version)) return false;
-  const [major, minor, patch, revision] = version.split('.').map(Number);
-  return major > 0 || minor > 1 || (minor === 1 && (patch > 0 || revision >= 204));
-}
 
 function identity(version, commit) {
   if (typeof version !== 'string' || !VERSION.test(version) || version.split('.').some(n => Number(n) > 65535)) return null;
@@ -40,7 +34,7 @@ function blank() {
 }
 
 function consume(state, line) {
-  if (line.startsWith('EF-Vulkan-Libs ready ')) {
+  if (line.startsWith('EFMR ready ')) {
     const header = HEADER.exec(line);
     Object.assign(state, blank(), { loaded: header && identity(header[1], header[2]) });
     return;
@@ -62,7 +56,7 @@ function consume(state, line) {
     if (state.hud && state.hud.state !== 'conflict') state.hud = { ...state.hud, state: match[1] };
   } else if ((match = REQUEST.exec(line))) {
     const requested = Number(match[1]), hidden = Number(match[2]);
-    if (requested > (supportsNames(state.loaded.version) ? TARGET_MASK : 7)) return;
+    if (requested > TARGET_MASK) return;
     // The same targets can switch from hide to show on F10.
     state.next.request = (hidden & ~requested) ? null : requested | (hidden << TARGET_BITS);
   } else if ((match = LEGACY.exec(line))) {
@@ -80,7 +74,7 @@ function consume(state, line) {
   } else if ((match = SAMPLE.exec(line))) {
     const confirmed = Number(match[1]);
     const [seen, hiddenReadback, restored] = match.slice(2).map(value => value === undefined ? null : Number(value));
-    if ((confirmed | seen | hiddenReadback | restored) > (supportsNames(state.loaded.version) ? TARGET_MASK : 7)) return;
+    if ((confirmed | seen | hiddenReadback | restored) > TARGET_MASK) return;
     if (seen !== null && ((confirmed & ~seen) || (hiddenReadback & ~seen))) return;
     if (state.request !== null && (((seen ?? confirmed) & ~(state.request & TARGET_MASK)) ||
         (hiddenReadback !== null && (hiddenReadback & ~(state.request >> TARGET_BITS))))) return;
@@ -149,4 +143,4 @@ function snapshot(local, manifest, cursor, partial = false) {
   return result;
 }
 
-module.exports = { scan, snapshot, supportsNames };
+module.exports = { scan, snapshot };

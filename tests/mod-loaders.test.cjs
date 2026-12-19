@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const Module = require('node:module');
 const main = path.resolve(__dirname, '../app/src/main');
-const { getGameLoaders, BUILTIN_GAMES } = require(path.join(main, 'games/definitions.cjs'));
+const { getGameLoaders, currentPrimaryLoader, BUILTIN_GAMES } = require(path.join(main, 'games/definitions.cjs'));
 
 function fixture(t) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-loaders-'));
@@ -20,7 +20,8 @@ function fixture(t) {
   const electron = { app: { isPackaged: false, getAppPath: () => root, getPath: () => path.join(root, 'profile') }, nativeImage: {} };
   // The part of the settings the loaders use: one game's entry, read and updated.
   const games = { endfield: { id: 'endfield' } };
-  const settings = { getGameById: id => games[id] || null, updateActiveGameConfig: (updates, id) => Object.assign(games[id], updates) };
+  const settings = { getGameById: id => games[id] || null, updateActiveGameConfig: (updates, id) => Object.assign(games[id], updates),
+    getResolvedGamePaths: id => ({ folderModsPath: games[id]?.modFolderPath || '' }) };
   Module._load = function (name, ...rest) { return name === 'electron' ? electron : name === '../games/settings.cjs' ? settings : load.call(this, name, ...rest); };
   const file = require.resolve(path.join(main, 'mods/loaders.cjs'));
   delete require.cache[file];
@@ -47,18 +48,25 @@ const service = (overrides = {}) => ({
   ...overrides
 });
 
-test('every game declares its loaders and exactly one of them owns its Mod folder', () => {
+test('every game declares its loaders, and one primary loader at most keeps its Mods in the game\'s Mod folder', () => {
   for (const game of BUILTIN_GAMES) {
     const loaders = getGameLoaders(game.id);
-    assert.equal(loaders.filter(loader => loader.primary).length, 1, game.id);
+    assert.ok(loaders.some(loader => loader.primary), game.id);
+    assert.ok(loaders.filter(loader => !loader.dataRoot).length <= 1, game.id);
     assert.equal(new Set(loaders.map(loader => loader.id)).size, loaders.length, game.id);
     for (const loader of loaders) {
       assert.ok(loader.label && ['folder-prefix', 'marker-file'].includes(loader.modState.kind), `${game.id}/${loader.id}`);
-      assert.equal(!!loader.dataRoot, !loader.primary, `${game.id}/${loader.id} keeps its Mods in one declared place`);
+      assert.ok(loader.primary || loader.dataRoot, `${game.id}/${loader.id} keeps its Mods in one declared place`);
+      if (loader.primary) assert.equal(loader.modState.kind, 'folder-prefix', `${game.id}/${loader.id}`);
     }
   }
-  assert.deepEqual(getGameLoaders('endfield').map(loader => loader.label), ['EFF', 'EFMI']);
+  assert.deepEqual(getGameLoaders('endfield').map(loader => loader.label), ['EFMR', 'EFMI', 'EFF']);
   assert.deepEqual(getGameLoaders('unknown'), []);
+  // A configuration from before EFMR keeps EFMI; one that names its loader runs it.
+  assert.equal(currentPrimaryLoader({ id: 'endfield' }).id, 'efmi');
+  assert.equal(currentPrimaryLoader({ id: 'endfield', primaryLoader: 'efmr' }).id, 'efmr');
+  assert.equal(currentPrimaryLoader({ id: 'endfield', primaryLoader: 'eff' }).id, 'efmi');
+  assert.equal(currentPrimaryLoader({ id: 'wuthering-waves' }).id, 'wwmi');
 });
 
 test('a game with one installed loader has nothing to filter or count apart', t => {
@@ -67,11 +75,13 @@ test('a game with one installed loader has nothing to filter or count apart', t 
   const eff = service({ installed: () => false });
   assert.throws(() => loaders.register('genshin-impact', 'eff', eff), /Undeclared/);
   loaders.register('endfield', 'eff', eff);
-  for (const id of ['endfield', 'wuthering-waves', 'arknights']) {
+  for (const id of ['wuthering-waves', 'arknights']) {
     assert.equal(loaders.describe(id).length, 1);
     assert.deepEqual(loaders.characterCounts(id, '小刻', counts), counts);
     assert.deepEqual(loaders.primaryFields(id), {});
   }
+  // Both primary loaders of Endfield are always listed; EFF only once it is installed.
+  assert.deepEqual(loaders.describe('endfield').map(loader => loader.id), ['efmr', 'efmi']);
 });
 
 test('counts and Mod types follow the declared conventions and what is on disk', t => {
@@ -86,12 +96,13 @@ test('counts and Mod types follow the declared conventions and what is on disk',
     describeMod: () => ({ format: '3' })
   }));
   assert.deepEqual(loaders.describe('endfield'), [
-    { id: 'eff', label: 'EFF', primary: false, switchable: true, enabled: true },
-    { id: 'efmi', label: 'EFMI', primary: true, switchable: true, enabled: true }
+    { id: 'efmr', label: 'EFMR', primary: false, switchable: true, enabled: false },
+    { id: 'efmi', label: 'EFMI', primary: true, switchable: true, enabled: true },
+    { id: 'eff', label: 'EFF', primary: false, switchable: true, enabled: true }
   ]);
   const own = { modCount: 4, enabledCount: 1 };
   assert.deepEqual(loaders.characterCounts('endfield', '小刻', own), {
-    modCount: 7, enabledCount: 2, loaders: { eff: { modCount: 3, enabledCount: 1 }, efmi: own }
+    modCount: 7, enabledCount: 2, loaders: { efmr: { modCount: 0, enabledCount: 0 }, eff: { modCount: 3, enabledCount: 1 }, efmi: own }
   });
   fs.renameSync(path.join(process.env.QAQR_DATA_DIR, 'EFF/Mods/小刻/泳装/mod.ini'), path.join(process.env.QAQR_DATA_DIR, 'EFF/Mods/小刻/泳装/mod.ini.effmm-disabled'));
   assert.deepEqual(loaders.characterCounts('endfield', '小刻', own).loaders.eff, { modCount: 3, enabledCount: 0 }, 'a switched Mod counts at once');
@@ -122,15 +133,15 @@ test('every loader of a game with several switches on and off the same way, and 
   const eff = service();
   loaders.register('endfield', 'eff', eff);
   const states = () => Object.fromEntries(loaders.describe('endfield').map(loader => [loader.id, loader.enabled]));
-  assert.deepEqual(states(), { eff: true, efmi: true });
+  assert.deepEqual(states(), { efmr: false, eff: true, efmi: true });
   await loaders.setEnabled('endfield', 'efmi', false);
-  assert.deepEqual([states(), games.endfield.disabledLoaders, loaders.primaryEnabled('endfield')], [{ eff: true, efmi: false }, ['efmi'], false]);
+  assert.deepEqual([states(), games.endfield.disabledLoaders, loaders.primaryEnabled('endfield')], [{ efmr: false, eff: true, efmi: false }, ['efmi'], false]);
   await loaders.setEnabled('endfield', 'efmi', false);
   assert.deepEqual(games.endfield.disabledLoaders, ['efmi']);
   await loaders.setEnabled('endfield', 'eff', false);
-  assert.deepEqual(states(), { eff: false, efmi: false });
+  assert.deepEqual(states(), { efmr: false, eff: false, efmi: false });
   await loaders.setEnabled('endfield', 'efmi', true);
-  assert.deepEqual([states(), games.endfield.disabledLoaders], [{ eff: false, efmi: true }, []]);
+  assert.deepEqual([states(), games.endfield.disabledLoaders], [{ efmr: false, eff: false, efmi: true }, []]);
   eff.installed = () => false;
   await assert.rejects(loaders.setEnabled('endfield', 'eff', true));
   await assert.rejects(loaders.setEnabled('endfield', 'other', true));
@@ -141,14 +152,14 @@ test('every loader of a game with several switches on and off the same way, and 
 });
 
 // The real launch handler with the machine around it replaced.
-function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {} }) {
+function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}, direct = 'EFMI', efmr = {} }) {
   const unexpected = name => new Proxy({}, { get: (_, key) => () => assert.fail(`${name}.${String(key)} must stay out of this launch`) });
   let handler;
   const dependencies = {
     electron: { ipcMain: { handle: (_channel, callback) => { handler = callback; } } },
     '../../shared/i18n/core.cjs': { t: key => key },
     '../runtime/random-executable.cjs': { getRandomLaunchSettings: () => ({}) },
-    '../system/launch.cjs': { getDirectLaunchMode: () => 'EFMI' },
+    '../system/launch.cjs': { getDirectLaunchMode: () => direct },
     '../core/logger.cjs': { logger: { error() {}, warn() {}, info() {} } },
     '../config/store.cjs': {},
     '../install/paths.cjs': { BUNDLED_GAME_IMPORTERS: ['EFMI'] },
@@ -159,8 +170,12 @@ function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}
     },
     './settings.cjs': { getActiveGame: () => ({ id: 'endfield', launchArgs: '--xxmi-only' }), getResolvedActiveGamePaths: () => ({ gamePath, modLoaderPath: gamePath }) },
     './endfield/service.cjs': {
-      hdrService: { prepareLaunch: async mode => { calls.push('hdr ' + mode); }, nativeActive: () => hdr.native },
-      efmiVulkanService: { prepareLaunch: async () => { calls.push('backend'); } }
+      hdrService: { prepareLaunch: async mode => { calls.push('hdr ' + mode); }, skipped: by => hdr.native && by !== 'EFMI' ? 'skippedRenodx' : null },
+      efmiVulkanService: { prepareLaunch: async () => { calls.push('backend'); } },
+      efmrService: {
+        prepareLaunch: async () => { calls.push('efmr files'); },
+        launch: async options => { calls.push('efmr'); efmr.options = options; if (efmr.error) throw Error(efmr.error); return { success: true }; }
+      }
     },
     '../overlay/keypress.cjs': { ensureKeypressBridgeForActiveGame: async () => { calls.push('bridge'); } },
     '../system/windows.cjs': {
@@ -206,7 +221,7 @@ test('a launch loads exactly the loaders that are on, in every combination', asy
   assert.equal(started[2].length, 0, 'XXMI arguments never reach the game');
   assert.equal(started[3].windowsHide, false, 'the game window is not started hidden');
   hdr.native = true;
-  assert.equal((await launch('DIRECT')).notice, 'backend.endfieldHdr.skipped');
+  assert.equal((await launch('DIRECT')).notice, 'backend.endfieldHdr.skippedRenodx');
 
   eff.calls.length = calls.length = 0;
   result = { success: false, error: 'cancelled' };
@@ -242,4 +257,59 @@ test('the GRYPHLINK build starts under the launcher: by EFF when it is on, else 
   started = null;
   await launch('DIRECT');
   assert.equal(started[0], gamePath, 'the Steam build still starts directly');
+});
+
+test('EFMR starts the game itself after its files, the bridges and the other loaders are ready', async t => {
+  const { loaders, write, games } = fixture(t);
+  const eff = service(), calls = [], efmr = {}, gamePath = write('game/Endfield.exe');
+  const official = { parent: write('launcher/1.6.0/Games.exe') };
+  games.endfield.primaryLoader = 'efmr';
+  loaders.register('endfield', 'eff', eff);
+  const launch = launcher(t, { loaders, gamePath, calls, official, efmr, direct: 'EFMR', launch: () => ({ success: true }) });
+  assert.deepEqual(await launch('DIRECT'), { success: true });
+  assert.deepEqual([calls, eff.calls], [['hdr EFMR', 'efmr files', 'bridge', 'efmr'], ['prepare']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(efmr.options)), { gamePath, launchParent: official.parent, args: ['--xxmi-only'] });
+
+  calls.length = eff.calls.length = 0;
+  efmr.error = 'loader failed';
+  assert.equal((await launch('DIRECT')).error, 'loader failed');
+  assert.deepEqual(eff.calls, ['prepare', 'cancel'], 'a game EFMR did not start leaves nothing waiting for it');
+
+  calls.length = 0;
+  assert.equal((await launch('XXMI')).success, false, 'the XXMI Launcher has nothing to start while EFMR is the loader');
+  assert.equal((await launch('EFMI')).success, false);
+  assert.ok(!calls.includes('xxmi'));
+});
+
+test('a parked primary loader lists its Mods by folder prefix, and switching it on makes it the current one', async t => {
+  const { root, loaders, write, games } = fixture(t);
+  games.endfield.modFolderPath = path.join(root, 'efmi');
+  write('efmi/小刻/泳装/mod.ini');
+  write('efmi/小刻/DISABLED_礼服/mod.ini');
+  write('data/EFMR/Mods/小刻/原生/mod.ini');
+  let activated = 0;
+  loaders.register('endfield', 'efmr', { activate: async () => { activated += 1; } });
+  // EFMI runs, EFMR is parked: its Mods are listed beside EFMI's and never join a launch.
+  const ownFolder = () => path.join(root, games.endfield.primaryLoader === 'efmr' ? 'data/EFMR/Mods/小刻' : 'efmi/小刻');
+  const list = () => loaders.entries({ gameId: 'endfield', characterName: '小刻', primaryCharacterPath: ownFolder(), taken: [],
+    addedAtAccessor: { get: () => ({}) }, imageUrl: file => file });
+  assert.deepEqual(list().map(entry => [entry.name, entry.enabled, entry.framework, entry.loader, entry.loaderLabel]), [['原生', true, 'efmr', 'efmr', 'EFMR']]);
+  const parked = loaders.route('endfield', '小刻', '原生', path.join(root, 'efmi/小刻'));
+  parked.service.setCharacterModEnabled(parked.mod, false);
+  assert.ok(fs.existsSync(path.join(root, 'data/EFMR/Mods/小刻/DISABLED_原生')));
+  assert.equal(loaders.characterCounts('endfield', '小刻', { modCount: 2, enabledCount: 1 }).loaders.efmr.enabledCount, 0);
+  assert.deepEqual(await loaders.prepareLaunch('endfield'), { gameStarted: false });
+
+  await loaders.setEnabled('endfield', 'efmr', false);
+  assert.equal(games.endfield.primaryLoader, undefined, 'switching a parked loader off changes nothing');
+  games.endfield.disabledLoaders = ['efmr'];
+  await loaders.setEnabled('endfield', 'efmr', true);
+  assert.deepEqual([activated, games.endfield.primaryLoader, games.endfield.loaderPicked, games.endfield.disabledLoaders], [1, 'efmr', true, []]);
+  assert.deepEqual(loaders.describe('endfield').map(loader => [loader.id, loader.primary, loader.enabled]), [['efmr', true, true], ['efmi', false, false]]);
+  // Now EFMI is the parked one, read from the game's Mod folder.
+  assert.deepEqual(list().map(entry => [entry.name, entry.enabled, entry.loader]).sort(), [['泳装', true, 'efmi'], ['礼服', false, 'efmi']].sort());
+  const disabled = loaders.route('endfield', '小刻', '礼服', path.join(root, 'data/EFMR/Mods/小刻'));
+  disabled.service.setCharacterModEnabled(disabled.mod, true);
+  assert.ok(fs.existsSync(path.join(root, 'efmi/小刻/礼服')));
+  assert.deepEqual(loaders.primaryFields('endfield'), { loader: 'efmr', loaderLabel: 'EFMR' });
 });

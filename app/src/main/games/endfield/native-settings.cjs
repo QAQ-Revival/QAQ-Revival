@@ -7,23 +7,13 @@ const i18n = require('../../../shared/i18n/core.cjs');
 const { writeAtomic } = require('../../install/mi-forks.cjs');
 
 const MAX_BYTES = 4096; // The runtime counts the entire UTF-8 file, including any BOM.
-const ids = { file: 'ef-vulkan-uid.ini', section: '[uid]', fields: ['watermark', 'menu', 'card'], error: 'uid' };
-const names = { file: 'ef-vulkan-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
+const ids = { file: 'efmr-uid.ini', section: '[uid]', fields: ['watermark', 'menu', 'card'], error: 'uid' };
+const names = { file: 'efmr-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
-const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on' };
-// Later runtimes add switches that default to on. An earlier runtime rejects
-// a file naming one, so only the switches the active runtime reads are offered.
-const later = ['proportions', 'no_fade', 'radial_blur', 'lod0'];
-const options = (extra = []) => {
-  const added = later.filter(key => extra.includes(key));
-  return {
-    file: 'ef-vulkan-options.ini', section: '[native]', error: 'options',
-    fields: [...Object.keys(defaults), ...added],
-    defaults: { ...defaults, ...Object.fromEntries(added.map(key => [key, 'on'])) }
-  };
-};
-const fail = key => Error(i18n.t(`backend.efmiVulkan.${key}`));
+const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on' };
+const options = { file: 'efmr-options.ini', section: '[native]', error: 'options', fields: Object.keys(defaults), defaults };
+const fail = key => Error(i18n.t(`backend.efmr.${key}`));
 
 function choices(group, key) {
   if (!group.defaults) return modes;
@@ -67,25 +57,24 @@ function settings(root, group) {
 }
 
 const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
-const nativeOptions = (root, extra) => settings(root, options(extra));
+const nativeOptions = root => settings(root, options);
 
 function checked(change) {
   return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
 }
 
-function setNativeOption(root, change, extra) {
-  const group = options(extra);
+function setNativeOption(root, change) {
+  const group = options;
   if (!checked(change) || !group.fields.includes(change.field) || !choices(group, change.field).includes(change.value)) {
     throw fail('invalidValue');
   }
   write(root, group, change.field, change.value);
 }
 
-function setUidSetting(root, change, namesEnabled = false) {
+function setUidSetting(root, change) {
   if (!checked(change)) throw fail('invalidValue');
   const { value } = change;
   const isName = nicknameFields.has(change.field);
-  if (isName && !namesEnabled) throw fail('namesUnavailable');
   const group = isName ? names : ids;
   const { fields } = group;
   const field = isName ? nicknameFields.get(change.field) : change.field;
@@ -115,10 +104,7 @@ function write(root, group, field, value) {
     }
     values[key] = value;
   }
-  // Avoid writing a later switch into an older runtime's file when the
-  // user edits a different field and still uses that switch's default.
-  const keys = fields.filter(key => !later.includes(key) || values[key] !== 'on');
-  const text = lines ? lines.join('\n') : [group.section, ...keys.map(key => `${key}=${values[key]}`), ''].join('\r\n');
+  const text = lines ? lines.join('\n') : [group.section, ...fields.map(key => `${key}=${values[key]}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length > MAX_BYTES) throw fail(group.error + 'TooLarge');
   try { writeAtomic(file, bytes); } catch { throw fail(group.error + 'WriteFailed'); }

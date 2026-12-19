@@ -143,16 +143,16 @@
       }
     }
   },
-  "ef-vulkan-libs": {
+  "efmr": {
     "source": "native/efmr",
-    "repository": "QAQ-Revival/EF-Vulkan-Libs",
+    "repository": "QAQ-Revival/EFMR",
     "branch": "main",
     "build": "build.cjs",
     "release": true,
     "targets": {
-      "ef-vulkan-libs": {
-        "output": "local-components/ef-vulkan-libs",
-        "work": "build/ef-vulkan-libs"
+      "efmr": {
+        "output": "local-components/efmr",
+        "work": "build/efmr"
       }
     }
   },

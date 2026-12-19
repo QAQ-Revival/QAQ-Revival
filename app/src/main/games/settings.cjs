@@ -103,9 +103,17 @@ function ensureBuiltInGamesConfigured() {
   };
   for (const definition of gamesDefinitions.BUILTIN_GAMES) {
     let game = configStore.currentConfig.games.find(item => item.id === definition.id || item.name === definition.name);
+    const primaries = gamesDefinitions.primaryLoaders(definition.id);
     if (!game) {
       game = createBuiltInGameConfig(definition, definition.id === "endfield" ? legacyEndfieldOverrides : {});
+      // A new configuration runs the first primary loader declared.
+      if (primaries.length > 1) game.primaryLoader = primaries[0].id;
       configStore.currentConfig.games.push(game);
+      changed = true;
+    }
+    // An existing one keeps running the loader of its own Mod folder.
+    if (primaries.length > 1 && !primaries.some(loader => loader.id === game.primaryLoader)) {
+      game.primaryLoader = gamesDefinitions.currentPrimaryLoader({ id: game.id }).id;
       changed = true;
     }
     const normalizedGame = createBuiltInGameConfig(definition, game);
@@ -162,6 +170,8 @@ function ensureBuiltInGamesConfigured() {
     }
     const defaultModsPath = dataPaths.getDefaultModsPath(game.id);
     if (systemPaths.isSameResolvedPath(game.modFolderPath, defaultModsPath)) fs.mkdirSync(defaultModsPath, { recursive: true });
+    const current = gamesDefinitions.currentPrimaryLoader(game);
+    if (current?.dataRoot) fs.mkdirSync(path.join(dataPaths.getLoaderDataRoot(current.dataRoot), "Mods"), { recursive: true });
     const importer = dataPaths.IMPORTERS[game.id];
     const managedRoot = configStore.currentConfig.managedXxmiRoot || path.join(dataPaths.getDataRoot(), "XXMI");
     if (importer && !game.modLoaderPath && systemPaths.isSameResolvedPath(game.modFolderPath, path.join(managedRoot, importer, "Mods"))) {
@@ -234,6 +244,7 @@ function serializeGameForRenderer(game) {
     modLoaderLabel: definition?.modLoaderLabel || i18n.t("backend.games.settings.modLoader"),
     executableHint: definition?.executableHint || i18n.t("backend.games.settings.gameExecutable"),
     iconUrl: getBuiltInGameIconUrl(definition),
+    primaryLoader: gamesDefinitions.currentPrimaryLoader(game)?.id || null,
     modLoaders: require("../mods/loaders.cjs").describe(game.id),
     ...(efmiBackend ? { efmiBackend, efmiVulkanEnabled: efmiBackend !== "dx11" } : {}),
     coverUrl: getImageDataUrl(iconPath)
@@ -243,9 +254,14 @@ function getResolvedGamePaths(gameId2 = getActiveGameScopeId()) {
   const targetGame = getGameById(gameId2);
   if (targetGame) {
     const allowLegacyFallback = targetGame.id === "endfield";
+    const folderModsPath = targetGame.modFolderPath || (allowLegacyFallback ? configStore.currentConfig.modsPath || "" : "");
+    const primary = gamesDefinitions.currentPrimaryLoader(targetGame);
     return {
       activeGame: targetGame,
-      modsPath: targetGame.modFolderPath || (allowLegacyFallback ? configStore.currentConfig.modsPath || "" : ""),
+      // Every Mod feature follows the current primary loader; modFolderPath stays the folder of the one without a
+      // dataRoot, which the settings page edits.
+      modsPath: primary?.dataRoot ? path.join(dataPaths.getLoaderDataRoot(primary.dataRoot), "Mods") : folderModsPath,
+      folderModsPath,
       gamePath: targetGame.gamePath || (allowLegacyFallback ? configStore.currentConfig.gamePath || "" : ""),
       modLoaderPath: targetGame.modLoaderPath || (allowLegacyFallback ? configStore.currentConfig.xxmiPath || configStore.currentConfig.efmiPath || configStore.currentConfig.loaderPath || "" : "")
     };

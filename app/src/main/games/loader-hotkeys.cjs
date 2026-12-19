@@ -10,7 +10,7 @@ const path = require("node:path");
 const { parseHotkeyExpression } = require("../overlay/hotkey-expression.cjs");
 const layout = require("../persist/layout.cjs");
 const { getLoaderDataRoot, IMPORTERS } = require("../runtime/data-paths.cjs");
-const { resolveActiveGameEnvRoot } = require("./environment.cjs");
+const { resolveXxmiEnvRoot } = require("./environment.cjs");
 const gamesSettings = require("./settings.cjs");
 
 const fail = (key, values) => Error(i18n.t(`backend.hotkeys.${key}`, values));
@@ -157,7 +157,7 @@ const SECTION_NAMES = { hunting: "Hunting", input: "Input" };
 
 function miPaths(gameId) {
   if (!IMPORTERS[gameId]) throw fail("unknownLoader");
-  const env = resolveActiveGameEnvRoot(gameId);
+  const env = resolveXxmiEnvRoot(gameId);
   return env && { ...env, overrides: layout.getQaqmBridgeFilePath(env.root, layout.QAQR_HOTKEYS_FILE), includer: layout.getQaqmBridgeFilePath(env.root, layout.QAQR_INCLUDER_FILE) };
 }
 function readOverrides(file) {
@@ -310,7 +310,9 @@ async function set(gameId, loader, id, input) {
 // The keys QAQR presses to reload the active game's Mods, when they are not plain F10 (which it presses by default).
 function customReloadKeys(gameId = gamesSettings.getActiveGameScopeId()) {
   try {
-    const paths = IMPORTERS[gameId] && miPaths(gameId);
+    // These are d3dx.ini's keys, which only XXMI reads.
+    const primary = require("./definitions.cjs").currentPrimaryLoader(gamesSettings.getGameById(gameId) || { id: gameId });
+    const paths = IMPORTERS[gameId] && !primary?.dataRoot && miPaths(gameId);
     const text = paths && miState(paths).rows.find(row => row.id === "reload").text;
     return text && !sameChord(parseMigoto(text), { ctrl: false, alt: false, shift: false, key: "F10" }) ? text : null;
   } catch {

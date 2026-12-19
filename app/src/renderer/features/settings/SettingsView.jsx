@@ -20,7 +20,7 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   const isGame = scope === "game";
   const categories = getCategories();
   const updates = useGameUpdates();
-  const modules = gameId ? getGameModules(gameId, { backend: updates.activeBackend }) : [];
+  const modules = gameId ? getGameModules(gameId) : [];
   const pages = modules.flatMap((module) => module.pages);
   const [categoryId, setCategoryId] = React.useState(() =>
     remembered(CATEGORY_KEY, "general"),

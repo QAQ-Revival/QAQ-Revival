@@ -3,14 +3,14 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
 import { Button, Section } from "./SettingsControls.jsx";
 
-const field = (key, values) => t("settings.efmiVulkan.runtime." + key, values);
+const field = (key, values) => t("settings.efmr.runtime." + key, values);
 
 function targets(mask) {
   if (mask == null) return field("missing");
   if (!mask) return field("none");
   return ["watermark", "menu", "card", "menuName", "cardName"]
     .filter((_, index) => mask & (1 << index))
-    .map(name => t("settings.efmiVulkan.uid." + name))
+    .map(name => t("settings.efmr.uid." + name))
     .join(field("separator"));
 }
 
@@ -73,7 +73,7 @@ function RuntimeCheck({ disabled }) {
   React.useEffect(() => {
     let current = true;
     setData(undefined);
-    Promise.resolve().then(() => current && window.api.efmiVulkanRuntime()).then(
+    Promise.resolve().then(() => current && window.api.efmrRuntime()).then(
       result => { if (current) setData(result?.success ? (result.runtime ?? null) : null); },
       () => { if (current) setData(null); },
     );
@@ -83,7 +83,7 @@ function RuntimeCheck({ disabled }) {
     <>
       {data ? <Snapshot data={data} /> : <p role="status">{field(data === undefined ? "loading" : "unavailable")}</p>}
       <Button small ghost disabled={disabled || data === undefined} onClick={() => setCheck(n => n + 1)}>
-        {data?.partial ? field("continue") : t("settings.efmiVulkan.detectAgain")}
+        {data?.partial ? field("continue") : t("settings.efmr.detectAgain")}
       </Button>
     </>
   );
@@ -93,8 +93,8 @@ function RuntimeCheck({ disabled }) {
 export function NativeRuntimeStatus({ disabled }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <Section id="efmi-native-runtime" title={field("title")}>
-      <details className="efmi-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
+    <Section id="efmr-native-runtime" title={field("title")}>
+      <details className="efmr-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
         <summary>{field("show")}<Icon name="chevron-down" size={14} /></summary>
         {open && <RuntimeCheck disabled={disabled} />}
       </details>

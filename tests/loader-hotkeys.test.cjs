@@ -14,7 +14,7 @@ const originalLoad = Module._load, previousDataDir = process.env.QAQR_DATA_DIR;
 process.env.QAQR_DATA_DIR = path.join(root, 'data');
 Module._load = function (name, parent, isMain) {
   if (name === 'electron') return { app: { getPath: () => root, getAppPath: () => root, isPackaged: false } };
-  if (parent && Module._resolveFilename(name, parent) === settingsFile) return { getActiveGameScopeId: () => games.active, getModsPath: id => games.mods[id] };
+  if (parent && Module._resolveFilename(name, parent) === settingsFile) return { getActiveGameScopeId: () => games.active, getModsPath: id => games.mods[id], getGameById: () => null };
   return originalLoad.call(this, name, parent, isMain);
 };
 const hotkeys = require(path.join(main, 'games/loader-hotkeys.cjs'));
