@@ -1,8 +1,9 @@
-// Observe existing per-frame Mod flags; never rewrite a Mod's own INI.
+// Observe existing per-frame Mod flags; never rewrite a Mod's own scripts.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createActivityChannel, supportsActivityChannel, MAX_SENSORS } = require('./activity-channel.cjs');
+const { isScriptFile, readScript, selectScripts } = require('../mods/ini-files.cjs');
 const NS = 'QAQM\\Activity';
 const INCLUDE = '[IncludeQAQMActivity]\ninclude = qaqm\\qaqm_activity.ini';
 const MAX_AGE = 6500;
@@ -28,29 +29,36 @@ function findActivityFlags(content) {
 async function collectProbes(env, characters, cache) {
   const probes = [];
   const visited = new Set();
-  async function visit(dir, characterName, modName) {
+  async function list(dir, files) {
     for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
       if (/^(disabled|desktop)/i.test(entry.name) || entry.isSymbolicLink()) continue;
       const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) await visit(file, characterName, modName);
-      else if (entry.isFile() && /\.ini$/i.test(entry.name)) {
-        visited.add(file);
-        const stat = await fs.promises.stat(file);
-        const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
-        let parsed = cache.get(file);
-        if (parsed?.fingerprint !== fingerprint) {
-          const content = await fs.promises.readFile(file, 'utf8');
-          parsed = { fingerprint, flags: findActivityFlags(content),
-            namespace: content.match(/^\s*namespace\s*=\s*([^\r\n;]+)/im)?.[1].trim()
-              || path.relative(env.root, file).replace(/\//g, '\\'),
-            enabled: /^\s*global\s+\$mod_enabled\b/im.test(content) };
-          cache.set(file, parsed);
-        }
-        const { flags, namespace, enabled } = parsed;
-        if (!flags.length) continue;
-        if (/[\r\n$]/.test(namespace)) continue;
-        probes.push({ characterName, modName, namespace, flags, enabled });
+      if (entry.isDirectory()) await list(file, files);
+      else if (entry.isFile() && isScriptFile(file)) files.push(file);
+    }
+    return files;
+  }
+  // A native package is read through its .efvk entries (with parts); INI files are the fallback.
+  async function visit(dir, characterName, modName) {
+    for (const script of selectScripts(await list(dir, []))) {
+      const members = [script.file, ...script.parts];
+      visited.add(script.file);
+      const stats = await Promise.all(members.map(file => fs.promises.stat(file)));
+      const fingerprint = stats.map(stat => `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`).join('|');
+      let parsed = cache.get(script.file);
+      if (parsed?.fingerprint !== fingerprint) {
+        const texts = await Promise.all(members.map(file => fs.promises.readFile(file, 'utf8')));
+        const content = readScript(script, file => texts[members.indexOf(file)]);
+        parsed = { fingerprint, flags: findActivityFlags(content),
+          namespace: content.match(/^\s*namespace\s*=\s*([^\r\n;]+)/im)?.[1].trim()
+            || path.relative(env.root, script.logical).replace(/\//g, '\\'),
+          enabled: /^\s*global\s+\$mod_enabled\b/im.test(content) };
+        cache.set(script.file, parsed);
       }
+      const { flags, namespace, enabled } = parsed;
+      if (!flags.length) continue;
+      if (/[\r\n$]/.test(namespace)) continue;
+      probes.push({ characterName, modName, namespace, flags, enabled });
     }
   }
   for (const character of characters) {

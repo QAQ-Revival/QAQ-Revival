@@ -370,19 +370,19 @@ function registerIpc() {
         }
       }
       const previewUrl = gallery.previewUrl || (imagePath && fs.existsSync(imagePath) ? charactersImages.getLocalImageUrl(imagePath) : null);
-      const iniFiles = fs.existsSync(modPath) ? modsIniFiles.getIniFiles(modPath) : [];
+      const scripts = fs.existsSync(modPath) ? modsIniFiles.getModScripts(modPath) : [];
       let hotkeys = [];
       let hotkeyGroups = [];
-      // Always read the current INI files when a detail panel is opened or refreshed.
+      // Always read the current scripts (native entries first) when a detail panel is opened or refreshed.
       if (fs.existsSync(modPath)) {
         try {
           const allHotkeys = [];
           const groupsByDirectory = new Map();
-          iniFiles.forEach(iniPath => {
-            const fileHotkeys = modsHotkeys.parseIniForHotkeys(iniPath);
+          scripts.forEach(script => {
+            const fileHotkeys = modsHotkeys.parseIniForHotkeys(script.file, modsIniFiles.readScript(script));
             if (fileHotkeys.length > 0) {
               allHotkeys.push(...fileHotkeys);
-              const directory = path.dirname(iniPath);
+              const directory = path.dirname(script.file);
               const relativePath = path.relative(modPath, directory).split(path.sep).join("/");
               if (!groupsByDirectory.has(relativePath)) {
                 groupsByDirectory.set(relativePath, {

@@ -62,6 +62,22 @@ test('bridge setup preserves Mod files, excludes disabled Mods and restores load
   assert.match(fs.readFileSync(env.d3dxPath, 'utf8'), /settings_auto_save_interval = 30/, 'a user change while disabled becomes the new restore value');
 });
 
+test('native packages are observed through their .efvk entries, not the legacy INI', async t => {
+  const env = fixture(t), dir = path.join(env.root, 'Mods/Character/Native');
+  fs.mkdirSync(path.join(dir, 'Core'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ef-vulkan.mod'), 'version = 1\nrequires = base-textures, entry-parts\nentry = Core/mod.ini\npart = Core/present.efpart\n');
+  fs.writeFileSync(path.join(dir, 'Core/mod.efvk'), 'namespace = Native\\Pack\n[Constants]\nglobal $object_detected = 0\n[TextureOverrideBody]\nhash = 12345678\n$object_detected = 1\n');
+  fs.writeFileSync(path.join(dir, 'Core/present.efpart'), '[Present]\npost $object_detected = 0\n');
+  fs.writeFileSync(path.join(dir, 'Core/mod.ini'), modIni.replace('[Constants]', 'namespace = Legacy\\Pack\n[Constants]'));
+  const state = await createActivityTracker().prepare(env, [{ characterRootPath: path.dirname(dir), displayName: 'Character' }]);
+  assert.deepEqual(state.mods, [{ characterName: 'Character', modName: 'Native' }]);
+  const observerDir = path.join(env.root, 'qaqm/activity_probes');
+  const observers = fs.readdirSync(observerDir).map(name => fs.readFileSync(path.join(observerDir, name), 'utf8'));
+  assert.equal(observers.length, 1);
+  assert.match(observers[0], /^namespace = Native\\Pack$/m);
+  assert.ok(observers[0].includes('if ($object_detected > 0)\n'));
+});
+
 test('snapshots need a matching bridge, an advancing game clock and fresh data', t => {
   const env = fixture(t);
   const state = { token: 123, preparedAt: 0, mods: [{ characterName: 'A', modName: 'M' }, { characterName: 'B', modName: 'N' }] };

@@ -71,8 +71,7 @@ function dedupeHotkeysBySemanticBinding(hotkeys) {
   }
   return deduped;
 }
-function parseIniForHotkeys(filePath) {
-  const content = fs.readFileSync(filePath, "utf-8");
+function parseIniForHotkeys(filePath, content = fs.readFileSync(filePath, "utf-8")) {
   const lines = content.split(/\r?\n/);
   const hotkeys = [];
   let currentSection = null;

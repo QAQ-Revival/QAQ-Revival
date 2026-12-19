@@ -13,9 +13,9 @@ const charactersOrganization = require("../characters/organization.cjs");
 const coreLogger = require("../core/logger.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsIniFiles = require("./ini-files.cjs");
-function extractHashesFromIni(filePath) {
+function extractScriptHashes(script) {
   try {
-    const content = fs.readFileSync(filePath, "utf-8");
+    const content = modsIniFiles.readScript(script);
     const lines = content.split(/\r?\n/);
     const hashes = [];
     const hashRegex = /^hash\s*=\s*([a-fA-F0-9]+)/i;
@@ -78,9 +78,8 @@ function detectConflictsForCharacter(charPath, { includeDisabledNames } = {}) {
   const hashMap = new Map();
   for (const mod of modDirs) {
     const modPath = path.join(charPath, mod.name);
-    const iniFiles = modsIniFiles.getIniFiles(modPath);
-    for (const iniPath of iniFiles) {
-      const hashes = extractHashesFromIni(iniPath);
+    for (const script of modsIniFiles.getModScripts(modPath)) {
+      const hashes = extractScriptHashes(script);
       for (const hash of hashes) {
         if (!hashMap.has(hash)) {
           hashMap.set(hash, new Set());
