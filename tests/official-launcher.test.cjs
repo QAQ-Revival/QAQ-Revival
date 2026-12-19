@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { isOfficialLauncherPath, resolveOfficialLauncherPath, resolveEndfieldLaunchParent } = require('../app/src/main/games/official-launcher.cjs');
+const { isOfficialLauncherPath, resolveOfficialLauncherPath, resolveEndfieldLaunchParent, buildEndfieldGamePathCandidates } = require('../app/src/main/games/official-launcher.cjs');
 
 function fixture(t) {
   const directory = path.resolve(__dirname, '../test-results');
@@ -112,4 +112,39 @@ test('Endfield starts under the newest Games.exe of its official launcher; the S
   assert.equal(resolveEndfieldLaunchParent(game, { roots: [root] }), newest);
   assert.equal(resolveEndfieldLaunchParent({ ...game, gamePath: write('steamapps/common/Endfield/Endfield.exe') }, { roots: [root] }), '');
   assert.equal(resolveEndfieldLaunchParent({ id: 'arknights', gamePath: game.gamePath }, { roots: [root] }), '');
+});
+
+test('a client outside its launcher finds the GRYPHLINK folder or the launcher recorded in the registry', t => {
+  const { root, write } = fixture(t);
+  const game = { id: 'endfield', gamePath: write('Games/EndField Game/Endfield.exe') };
+  write('GRYPHLINK/Launcher.exe');
+  const global = write('GRYPHLINK/1.2.0/Games.exe');
+  assert.equal(resolveEndfieldLaunchParent(game, { roots: [root], installPaths: [] }), global);
+  write('Custom/Hypergryph Launcher/Launcher.exe');
+  const recorded = write('Custom/Hypergryph Launcher/1.7.4/Games.exe');
+  assert.equal(resolveEndfieldLaunchParent(game, { roots: [root], installPaths: [path.join(root, 'Custom/Hypergryph Launcher')] }), recorded,
+    'a launcher recorded in the registry comes before a folder search');
+});
+
+test('Endfield game detection covers both launchers, their registry records and Steam libraries', t => {
+  const { root, write } = fixture(t);
+  const candidates = buildEndfieldGamePathCandidates({ installPaths: [path.join(root, 'Elsewhere')], roots: [root], steamPath: path.join(root, 'Steam') });
+  for (const file of ['Elsewhere/games/Arknights Endfield/Endfield.exe', 'Hypergryph Launcher/games/Arknights Endfield/Endfield.exe', 'GRYPHLINK/games/EndField Game/Endfield.exe'])
+    assert.ok(candidates.includes(path.join(root, file)), file);
+  assert.ok(candidates.indexOf(path.join(root, 'Elsewhere/games/Arknights Endfield/Endfield.exe')) < candidates.indexOf(path.join(root, 'Hypergryph Launcher/games/Arknights Endfield/Endfield.exe')));
+
+  const library = path.join(root, 'Library A');
+  fs.mkdirSync(path.join(root, 'Steam/steamapps'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Steam/steamapps/libraryfolders.vdf'),
+    `"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"${path.join(root, 'Steam').replace(/\\/g, '\\\\')}"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"${library.replace(/\\/g, '\\\\')}"\n\t}\n}\n`);
+  fs.mkdirSync(path.join(library, 'steamapps'), { recursive: true });
+  fs.writeFileSync(path.join(library, 'steamapps/appmanifest_4732690.acf'), '"AppState"\n{\n\t"appid"\t\t"4732690"\n\t"installdir"\t\t"Arknights Endfield"\n}\n');
+  const steamGame = write(path.relative(root, path.join(library, 'steamapps/common/Arknights Endfield/Endfield.exe')));
+  assert.deepEqual(buildEndfieldGamePathCandidates({ installPaths: [], roots: [], steamPath: path.join(root, 'Steam') }), [], 'no client data, no candidate');
+  fs.mkdirSync(path.join(path.dirname(steamGame), 'Endfield_Data'));
+  assert.deepEqual(buildEndfieldGamePathCandidates({ installPaths: [], roots: [], steamPath: path.join(root, 'Steam') }), [steamGame]);
+  // A Steam bridge folder holds only a starter copy of the client.
+  fs.writeFileSync(path.join(root, 'Steam/steamapps/appmanifest_4732690.acf'), '"AppState"\n{\n\t"installdir"\t\t"Endfield Steam CN Bridge"\n}\n');
+  write('Steam/steamapps/common/Endfield Steam CN Bridge/Endfield.exe');
+  assert.deepEqual(buildEndfieldGamePathCandidates({ installPaths: [], roots: [], steamPath: path.join(root, 'Steam') }), [steamGame]);
 });

@@ -89,6 +89,7 @@ function buildGenshinGamePathCandidates() {
 module.exports = {
   readRegistryValue,
   buildHonkaiStarRailGamePathCandidates,
+  buildEndfieldGamePathCandidates: require("./official-launcher.cjs").buildEndfieldGamePathCandidates,
   getGenshinLauncherCandidates,
   buildGenshinGamePathCandidates
 };
