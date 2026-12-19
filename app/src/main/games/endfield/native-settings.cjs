@@ -11,7 +11,7 @@ const ids = { file: 'efmr-uid.ini', section: '[uid]', fields: ['watermark', 'men
 const names = { file: 'efmr-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
-const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on' };
+const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on' };
 const options = { file: 'efmr-options.ini', section: '[native]', error: 'options', fields: Object.keys(defaults), defaults };
 const fail = key => Error(i18n.t(`backend.efmr.${key}`));
 

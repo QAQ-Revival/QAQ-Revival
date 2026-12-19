@@ -73,13 +73,21 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
   passed('The EFMR runtime inspector distinguishes installed and last loaded builds and refreshes UID history');
 
   const options = (await status()).options;
-  for (const field of ['proportions', 'no_fade', 'radial_blur', 'lod0']) assert.ok(options[field] !== undefined, field);
+  for (const field of ['proportions', 'no_fade', 'radial_blur', 'lod0', 'block_log_upload']) assert.ok(options[field] !== undefined, field);
   const file = path.join(root, 'efmr-options.ini');
   const control = `${nativePage}.querySelector('[data-native-option="proportions"]')`;
   await waitFor(`${control}?.checked && !${control}.disabled`, 'character proportions default on');
   await evaluate(`${control}.click()`);
   await waitFor(`!${control}.checked && !${control}.disabled`, 'use default proportions');
   assert.match(fs.readFileSync(file, 'utf8'), /proportions=off/);
+  const blockLog = `${nativePage}.querySelector('[data-native-option="block_log_upload"]')`;
+  await waitFor(`${blockLog}?.checked && !${blockLog}.disabled`, 'crash log upload block default on');
+  await evaluate(`${blockLog}.click()`);
+  await waitFor(`!${blockLog}.checked && !${blockLog}.disabled`, 'crash log upload block toggled off');
+  assert.match(fs.readFileSync(file, 'utf8'), /block_log_upload=off/);
+  await evaluate(`${blockLog}.click()`);
+  await waitFor(`${blockLog}.checked && !${blockLog}.disabled`, 'crash log upload block toggled back on');
+  assert.match(fs.readFileSync(file, 'utf8'), /block_log_upload=on/);
   if (options.hud_key !== undefined) {
     const key = value => `${nativePage}.querySelector('[data-native-option="hud_key"] [data-value="${value}"]')`;
     await evaluate(`${key('f7')}.click()`);

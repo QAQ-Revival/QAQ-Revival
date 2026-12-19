@@ -187,12 +187,13 @@ test('feature options offer every switch and preserve unrelated keys, comments a
   const file = path.join(f.efmrRoot, 'efmr-options.ini');
   const user = f.write(path.join(f.efmrRoot, 'efmr-user.ini'), '[Constants]\n$scale=1.25\n');
   const save = (field, value) => f.service.setOption({ field, value });
-  const defaults = { glow: 'on', rain: 'on', menu: 'on', translucency: 'on', hud_key: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on' };
+  const defaults = { glow: 'on', rain: 'on', menu: 'on', translucency: 'on', hud_key: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on' };
   assert.deepEqual((await f.service.status()).options, defaults);
   for (const [key, value] of [['glow', 'hide'], ['hud_key', 'f10'], ['unknown', 'on'], ['menu', 'F7']]) await assert.rejects(save(key, value));
   assert.equal(fs.existsSync(file), false);
   await save('hud_key', 'f7');
   assert.deepEqual((await save('lod0', 'off')).options, { ...defaults, lod0: 'off', hud_key: 'f7' });
+  assert.deepEqual((await save('block_log_upload', 'off')).options, { ...defaults, lod0: 'off', block_log_upload: 'off', hud_key: 'f7' });
   const manual = '\uFEFF[native]\r\n; original setting\r\nrain = off\r\n';
   f.write(file, manual);
   await save('no_fade', 'off');

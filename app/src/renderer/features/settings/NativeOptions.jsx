@@ -5,7 +5,7 @@ import { Choices, Notice, Row, Section, Switch } from "./SettingsControls.jsx";
 const text = key => t("settings.efmr.options." + key);
 // A runtime only lists the switches it reads, so a group can come out shorter or empty.
 const groups = {
-  mod: ["menu", "proportions", "lod0", "no_fade"],
+  mod: ["menu", "proportions", "lod0", "no_fade", "block_log_upload"],
   material: ["glow", "rain", "translucency"],
   screen: ["radial_blur", "hud_key"],
 };
