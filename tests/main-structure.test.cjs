@@ -164,6 +164,45 @@ test('application services share current settings and preserve ordinary RAR extr
     assert.equal(batchScan.batchArchiveItem(path.join(profile, cachePrefix + 'Mod.7z')).name, cachePrefix + 'Mod');
     assert.equal(batchScan.batchArchiveItem(path.join(customCache, '普通 Mod.7z')).name, '普通 Mod');
 
+    // Explorer drops use batch:add-mods even for one pre-extracted archive.
+    const effRoot = path.join(profile, 'data/EFF'), efmiMods = path.join(profile, 'data/XXMI/EFMI/Mods');
+    configStore.currentConfig.activeGameId = 'endfield';
+    configStore.currentConfig.games.find(game => game.id === 'endfield').modFolderPath = efmiMods;
+    const source = path.join(profile, 'extracted-pack');
+    const writeIni = (sub, text) => {
+      fs.mkdirSync(path.join(source, sub), { recursive: true });
+      fs.writeFileSync(path.join(source, sub, 'mod.ini'), text);
+    };
+    const batch = async item => {
+      const { results } = await handlers.get('batch:add-mods')({ sender: { send() {} } }, {
+        items: [{ characterName: '米米诺', modName: '外套', filePath: source, ...item }]
+      });
+      return results[0];
+    };
+    const effIni = '[Mod]\nformat=3\nid=__\n';
+    writeIni('外套', effIni);
+    const single = { tempPath: path.join(source, '外套'), filePath: path.join(profile, '外套.7z') };
+    assert.match((await batch(single)).error, /EFF/);
+    assert.ok(!fs.existsSync(path.join(efmiMods, '米米诺/外套')));
+    fs.mkdirSync(effRoot, { recursive: true });
+    fs.writeFileSync(path.join(effRoot, 'eff.dll'), 'test');
+    fs.writeFileSync(path.join(effRoot, 'disabled'), '');
+    const imported = await batch(single);
+    assert.equal(imported.framework, 'eff', imported.error);
+    assert.equal(fs.readFileSync(path.join(effRoot, 'Mods/米米诺/外套/mod.ini'), 'utf8'), effIni);
+    assert.ok(!fs.existsSync(path.join(efmiMods, '米米诺/外套')));
+    writeIni('日常', '[TextureOverrideTest]\nhash = deadbeef\n');
+    const split = await batch({ installAsMultipleMods: true });
+    assert.equal(split.modCount, 2, split.error);
+    assert.ok(fs.existsSync(path.join(efmiMods, '米米诺/日常/mod.ini')));
+    assert.ok(fs.existsSync(path.join(effRoot, 'Mods/米米诺/外套 (2)/mod.ini')));
+    writeIni('Mods/米米诺/DISABLED_礼服', effIni);
+    const integrated = await batch({ expectedIntegratedPackage: true, filePath: path.join(source, 'Mods') });
+    assert.equal(integrated.modCount, 1, integrated.error);
+    assert.deepEqual(integrated.installedModDirs, []);
+    assert.ok(fs.existsSync(path.join(effRoot, 'Mods/米米诺/礼服/DISABLED_mod.ini')));
+    assert.ok(fs.existsSync(path.join(source, 'Mods/米米诺/DISABLED_礼服/mod.ini')));
+
     const helperPaths = require(path.join(main, 'overlay/helper-paths.cjs'));
     const helper = path.join(profile, 'resources', 'QaqrKeyHelper.exe');
     fs.mkdirSync(path.dirname(helper), { recursive: true });

@@ -19,7 +19,7 @@ function checkDestination(target) {
     throw Error(i18n.t("backend.ipc.mods.targetNameExists", { newName: name }));
   }
 }
-function publish(payload, destination) {
+function publish(payload, destination, { gameId, characterName } = {}) {
   checkDestination(destination);
   const st = fs.lstatSync(payload);
   if (st.isSymbolicLink()) throw Error("Linked Mod package");
@@ -34,6 +34,18 @@ function publish(payload, destination) {
       }
     }
     scan(payload);
+    // Every import path reaches this point with a private, link-free copy.
+    // Give the other loaders first choice before processing primary-loader metadata.
+    if (gameId && characterName) {
+      const name = path.basename(destination);
+      const adopted = require("../mods/loaders.cjs").adoptImported(gameId, characterName, payload, name);
+      if (adopted) return {
+        modMode: adopted.loader.id,
+        framework: adopted.loader.id,
+        modName: adopted.name,
+        targetPath: adopted.path
+      };
+    }
   }
   if (files.length) {
     const owner = store.owner(destination);
@@ -58,11 +70,11 @@ function publish(payload, destination) {
   }
   fs.renameSync(payload, destination);
 }
-async function copyPackage(source, target, mods) {
+async function copyPackage(source, target, mods, options) {
   const stage = create(mods);
   try {
     await fs.promises.cp(source, stage.payload, { recursive: true, verbatimSymlinks: true });
-    publish(stage.payload, target);
+    return publish(stage.payload, target, options);
   } finally { stage.close(); }
 }
 module.exports = { create, checkDestination, publish, copyPackage };

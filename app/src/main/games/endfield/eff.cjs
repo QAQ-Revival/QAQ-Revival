@@ -380,6 +380,11 @@ function createEffService({
     const dir = modsDir();
     return { success: true, path: dir, mods: fs.existsSync(dir) ? findMods(dir) : [] };
   }
+  function disableManifest(enabledFile) {
+    const target = disabledCandidates(enabledFile)[0];
+    if (isFile(target)) throw fail("modConflict");
+    fs.renameSync(enabledFile, target);
+  }
   function setModEnabled(id, enabled) {
     if (typeof enabled !== "boolean") throw fail("invalidValue");
     const dir = modPath(id), enabledFile = path.join(dir, MOD_FILE);
@@ -393,9 +398,7 @@ function createEffService({
         if (disabledFile) return { success: true, enabled };
         throw fail("modMissing");
       }
-      const target = disabledCandidates(enabledFile)[0];
-      if (isFile(target)) throw fail("modConflict");
-      fs.renameSync(enabledFile, target);
+      disableManifest(enabledFile);
     }
     notifyChanged();
     return { success: true, enabled };
@@ -506,7 +509,14 @@ function createEffService({
     if (!installed()) throw fail("importNeedsEff");
     const target = characterDir(characterName);
     fs.mkdirSync(target, { recursive: true });
-    const folder = uniqueName(target, name || path.basename(dir));
+    // An integrated package may disable an entire folder, including for a hidden character.
+    const requested = name || path.basename(dir);
+    if (/^DISABLED_/i.test(requested)) {
+      const own = path.join(dir, MOD_FILE);
+      if (isFile(own)) disableManifest(own);
+      for (const mod of findMods(dir)) if (mod.enabled) disableManifest(path.join(mod.path, MOD_FILE));
+    }
+    const folder = uniqueName(target, requested.replace(/^DISABLED_/i, ""));
     const destination = path.join(target, folder);
     try {
       fs.renameSync(dir, destination);

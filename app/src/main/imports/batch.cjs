@@ -543,8 +543,9 @@ function registerIpc() {
             });
             continue;
           }
-          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2);
+          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName);
           for (const entry of installed) {
+            if (entry.framework) continue;
             const appearance2 = modsAppearance.assignInstalledModAppearance({
               characterName,
               modName: entry.modName,
@@ -561,13 +562,14 @@ function registerIpc() {
           results.push({
             modName: modName || `${installed.length} Mods`,
             characterName,
-            modMode: "d3d",
+            modMode: installed.every(entry => entry.framework) ? installed[0].modMode : "d3d",
             success: true,
             multipleMods: true,
             modCount: installed.length,
             installedMods: installed.map(entry => entry.modName),
             installedModDetails: installed.map(entry => ({
               modName: entry.modName,
+              framework: entry.framework,
               appearanceSectionId: entry.appearanceSectionId
             }))
           });
@@ -655,8 +657,13 @@ function registerIpc() {
           }
         }
         systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
+        const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName });
+        if (adopted) {
+          results.push({ characterName, ...adopted, success: true });
+          completeBatchItem(idx, { modName: adopted.modName, success: true });
+          continue;
+        }
         modsConflicts.clearConflictCache(characterName, gameId2);
-        stage.publish(targetPath, destination);
         targetPath = destination;
         const appearance = modsAppearance.assignInstalledModAppearance({
           characterName,
@@ -704,7 +711,7 @@ function registerIpc() {
     }
     try {
       const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
-      if (env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
+      if (installedPaths.length && env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
         await persistService.prepare(gameId2, { dirs: installedPaths });
       }
       if (gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();

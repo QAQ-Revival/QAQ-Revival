@@ -241,9 +241,11 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
     await fs.promises.mkdir(path.dirname(item.targetPath), {
       recursive: true
     });
-    await stage.copyPackage(item.sourcePath, item.targetPath, targetModsDir);
-    movedFiles += item.sourceIsDirectory ? systemFiles.countFilesInPath(item.targetPath) : 1;
-    if (item.countsAsMod && systemFiles.directoryHasAnyFile(item.targetPath)) {
+    const adopted = await stage.copyPackage(item.sourcePath, item.targetPath, targetModsDir, { gameId: gameId2, characterName: item.characterName });
+    movedFiles += item.sourceIsDirectory ? systemFiles.countFilesInPath(adopted?.targetPath || item.targetPath) : 1;
+    if (adopted) {
+      modCount++;
+    } else if (item.countsAsMod && systemFiles.directoryHasAnyFile(item.targetPath)) {
       try {
         const useRequestedAppearance = !!appearanceRequest && !!requestedCharacterKey && charactersCatalog.normalizeCharacterFolderKey(item.characterName) === requestedCharacterKey;
         modsAppearance.assignInstalledModAppearance({
