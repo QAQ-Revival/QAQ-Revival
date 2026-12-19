@@ -2,13 +2,14 @@
 
 // Every in-game key of EFMR on one page: the runtime's own shortcuts, the free camera and the keys that Mods declare,
 // with the conflicts the runtime resolves and how it resolves them. The rules follow native/efmr:
-//   reload F10 and the capture keys are fixed in src/vulkan/frame/frame.cpp;
+//   reload and capture keys in src/vulkan/frame/frame.cpp;
 //   script and menu keys that claim a key: Scripts::uses_single_key in src/script/scripts.cpp;
 //   hud_key in src/uid/hud.cpp, mods_key in src/script/mods_shortcut.cpp, outline_key in src/game/squad_shortcut.cpp,
 //   free camera keys in claim() of src/game/camera.cpp;
 //   controller names and their places in src/script/virtual_key.cpp and follow_pad_layout in src/script/key_latch.cpp.
 const fs = require("node:fs");
 const path = require("node:path");
+const { shortcutDefaults, legacyChoices, allowsCtrl } = require("../../../shared/efmr-shortcuts.mjs");
 const { readScript, keyFiles } = require("./efmr-key-files.cjs");
 
 // Modifier tokens of a chord, by the runtime's names (virtual_key.cpp: control and ctrl, alt and menu).
@@ -98,12 +99,8 @@ const singleKey = (chord, key) => {
 };
 
 const ON = value => value === "on";
-const FRAMEWORK_SHORTCUTS = ["hud_key", "mods_key", "outline_key"];
-const SHORTCUT_CHOICES = {
-  hud_key: ["off", "f6", "f7", "f8", "f9"],
-  mods_key: ["off", "f6", "f7", "f8", "f9", "f11"],
-  outline_key: ["off", "f6", "f7", "f8", "f9"]
-};
+const FRAMEWORK_SHORTCUTS = ["reload_key", "hud_key", "mods_key", "outline_key", "capture_key", "skip_key"];
+const FRAMEWORK_ACTIONS = { reload_key: "reload", capture_key: "capture", skip_key: "skip" };
 // Free camera actions whose key a script, the HUD, mods or outline shortcut can take (claim() in camera.cpp).
 const CAMERA_CLAIMED = ["toggle", "hold", "focus_closer", "focus_farther", "blur_less", "blur_more", "path_add", "path_play", "path_clear"];
 const CAMERA_GROUP = { focus_closer: "dof", focus_farther: "dof", blur_less: "dof", blur_more: "dof", path_add: "path", path_play: "path", path_clear: "path" };
@@ -163,31 +160,42 @@ function summarizeKeys({ options = {}, camera = {}, hunting = false, scripts = [
       const row = winner.row ?? owners.get(winner.key !== undefined ? `key:${winner.key}` : `menu:${winner.menu}:${winner.binding}`);
       return row ? { row } : null;
     }
-    const winner = rows.find(row => row.active && (row.source === "mod" || row.edit?.kind === "option") &&
-      row.chords.some(chord => singleKey(chord, key)));
+    // Reload stays available even beside a Mod. Ctrl combinations only yield to an identical capture binding.
+    if (id === "framework:reload") return null;
+    const reload = rows.find(row => row.action === "reload" && row.key === key);
+    if (reload) return { row: reload.id };
+    const winner = rows.find(row => {
+      if (!row.active) return false;
+      if (row.source === "mod") return row.chords.some(chord => singleKey(chord, key));
+      if (row.action === "capture") return id === "framework:skip" && row.key === key;
+      return !!legacyChoices[row.action] && row.key === key;
+    });
     return winner ? { row: winner.id } : null;
   };
 
-  add({ id: "framework:reload", source: "framework", action: "reload", chords: ["f10"], fixed: "runtime" });
+  const extended = options.reload_key !== undefined || (options.readOnly && reported.has("framework:reload"));
   const outlineOn = snapshot?.outline ?? ON(options.outline);
+  const huntingOn = snapshot?.hunting ?? hunting;
   for (const field of FRAMEWORK_SHORTCUTS) {
-    const id = "framework:" + field;
-    const key = reported.get(id)?.key ?? options[field];
+    const action = FRAMEWORK_ACTIONS[field] || field, id = "framework:" + action;
+    const actual = reported.get(id);
+    const optional = allowsCtrl(field);
+    const legacyFixed = !!FRAMEWORK_ACTIONS[field] && !extended;
+    if (optional && legacyFixed && !huntingOn && !actual) continue;
+    // .258/.259 only reported the old three shortcuts, even if a newer DLL is now on disk.
+    const key = actual?.key ?? (FRAMEWORK_ACTIONS[field] && (snapshot || legacyFixed) ? shortcutDefaults[field] : options[field]);
     if (key === undefined) continue;
-    const active = field !== "outline_key" || outlineOn;
+    const inactive = optional && !huntingOn ? "huntingOff" : field === "outline_key" && !outlineOn ? "outlineOff" : null;
     const bound = key !== "off";
+    const plain = !key.startsWith("ctrl ") && key !== "f10";
     const item = add({
-      id, source: "framework", action: field, chords: bound ? [key + " no_modifiers"] : [],
-      edit: { kind: "option", field, choices: SHORTCUT_CHOICES[field], value: options[field] ?? key },
-      reported: reported.has(id), disabledBy: active && bound ? claimed(id, key) : null,
-      active, inactive: active ? null : "outlineOff"
+      id, source: "framework", action, key, chords: bound ? [plain ? key + " no_modifiers" : key] : [],
+      ...(legacyFixed ? { fixed: "runtime" } : { edit: { kind: "option", field, extended, value: options[field] ?? key } }),
+      reported: !!actual || !!(snapshot && FRAMEWORK_ACTIONS[field]), disabledBy: !inactive && bound ? claimed(id, key) : null,
+      active: !inactive, inactive
     });
     if (field === "hud_key" && bound && !item.disabledBy)
       add({ id: "framework:hud_escape", source: "framework", action: "hud_escape", chords: ["escape"], fixed: "runtime" });
-  }
-  if (hunting) {
-    add({ id: "framework:capture", source: "framework", action: "capture", chords: ["ctrl f8"], fixed: "runtime" });
-    add({ id: "framework:skip", source: "framework", action: "skip", chords: ["ctrl f9"], fixed: "runtime" });
   }
 
   const live = snapshot?.camera;
@@ -327,7 +335,7 @@ function isSnapshot(reply) {
     Array.isArray(reply.shortcuts) && reply.shortcuts.every(item => typeof item?.key === "string" && typeof item.id === "string");
 }
 
-// A successful snapshot is complete, even when it contains zero bindings. Do not mix in files edited since F10.
+// A successful snapshot is complete, even when it contains zero bindings. Ignore files edited since the reload.
 // A pre-hotkeys DLL can still supply live [Key…] states via list. Avoid probing a missing or blocked pipe twice.
 async function modKeys(root, control) {
   let tooLarge = false;
@@ -366,7 +374,7 @@ function huntingOn(root) {
   try {
     const file = readScript(fs.readFileSync(path.join(root, "efmr-hunting.ini"), "utf8"));
     const value = file.sections.find(section => section.name === "hunting")?.lines.find(([field]) => field === "enabled")?.[1];
-    return !!value && value !== "0";
+    return value === "1";
   } catch {
     return false;
   }
@@ -379,7 +387,7 @@ async function efmrHotkeys(root, version, { control = null } = {}) {
   const { scripts, menus, source, snapshot, status, tooLarge } = await modKeys(root, control);
   const options = nativeOptions(root, version), camera = cameraKeys(root, version);
   const summary = summarizeKeys({
-    options: options.readOnly ? {} : options, camera, hunting: huntingOn(root), scripts, menus, snapshot,
+    options, camera, hunting: snapshot?.hunting ?? huntingOn(root), scripts, menus, snapshot,
     menuOnly: snapshot?.menuOnly ?? status?.menuOnly ?? ON(options.menu_only)
   });
   return {

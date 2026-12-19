@@ -1,5 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
+import { shortcutDefaults } from "../../../shared/efmr-shortcuts.mjs";
+import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
 import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
 
 const text = key => t("settings.efmr.options." + key);
@@ -8,6 +10,7 @@ const groups = {
   mod: ["menu", "menu_only", "proportions", "lod0", "no_fade", "block_log_upload"],
   material: ["glow", "rain", "translucency", "texture_max_size"],
   screen: ["radial_blur", "hud_key", "mods_key"],
+  shortcuts: ["reload_key", "capture_key", "skip_key"],
   outline: ["outline", "outline_key", "outline_color", "outline_width"],
   weather: ["squad_wet", "squad_rain", "squad_snow"],
 };
@@ -20,14 +23,7 @@ const STRENGTH = "1";
 // Rows shown only while the option they belong to is on.
 const under = { outline_key: "outline", outline_color: "outline", outline_width: "outline" };
 // Options picked from a list rather than switched on and off.
-const lists = {
-  hud_key: ["off", "f6", "f7", "f8", "f9"],
-  mods_key: ["off", "f6", "f7", "f8", "f9", "f11"],
-  texture_max_size: ["off", "1024", "2048", "4096"],
-  outline_key: ["off", "f6", "f7", "f8", "f9"],
-};
-// The shortcuts cannot share a key.
-const shortcuts = ["hud_key", "mods_key", "outline_key"];
+const lists = { texture_max_size: ["off", "1024", "2048", "4096"] };
 
 // A colour picker beside its hexadecimal value, as the accent colour on the appearance page. Saved when the picker
 // closes or the text is confirmed, not on every step of a drag.
@@ -60,7 +56,7 @@ function ColorControl({ label, value, disabled, onChange }) {
   );
 }
 
-// `camera` is the free camera's settings, whose switch and hold keys give way to the outline key.
+// The camera's switch and hold keys yield to these shortcuts, including the outline only while enabled.
 export function NativeOptions({ settings, camera, disabled, run }) {
   if (settings.readOnly) {
     return (
@@ -74,13 +70,27 @@ export function NativeOptions({ settings, camera, disabled, run }) {
       run(() => window.api.efmrSetOption({ field, value }), text("saved"));
     }
   }
-  const control = field => lists[field] ? (
+  function cameraWarning(field) {
+    if (!["hud_key", "mods_key", "outline_key", "reload_key"].includes(field) || settings[field] === "off" ||
+        !camera?.exists || camera.enabled !== "on") return null;
+    const action = ["toggle", "hold"].find(name => camera[name] === settings[field]);
+    return action && (
+      <Notice kind="warning" role="status">
+        {t("settings.efmr.options.cameraKey", { name: t("settings.efmr.camera." + action), key: shortcutLabel(settings[field]) })}
+      </Notice>
+    );
+  }
+  const control = field => Object.hasOwn(shortcutDefaults, field) ? (
+    <span data-native-option={field} style={{ display: "contents" }}>
+      <EfmrShortcut field={field} label={text(field)} value={settings[field]} settings={settings}
+        extended={settings.reload_key !== undefined} disabled={disabled} onChange={value => save(field, value)} />
+    </span>
+  ) : lists[field] ? (
     <span data-native-option={field}>
       <Choices label={text(field)} value={settings[field]} disabled={disabled}
         options={lists[field].map(value => ({
           value,
-          label: value === "off" ? text(field === "texture_max_size" ? "unlimited" : "off") : value.toUpperCase(),
-          disabled: value !== "off" && shortcuts.some(other => other !== field && settings[other] === value),
+          label: value === "off" ? text("unlimited") : value,
         }))}
         onChange={value => save(field, value)} />
     </span>
@@ -109,9 +119,6 @@ export function NativeOptions({ settings, camera, disabled, run }) {
   );
   return Object.entries(groups).map(([group, fields]) => {
     const shown = fields.filter(field => settings[field] !== undefined && (!under[field] || settings[under[field]] === "on"));
-    // While the outline is on, the free camera gives up a switch or hold key that the outline key also uses.
-    const outlineKey = settings.outline === "on" && settings.outline_key !== "off" ? settings.outline_key : null;
-    const yielded = outlineKey && camera?.exists && camera.enabled === "on" ? ["toggle", "hold"].find(action => camera[action] === outlineKey) : null;
     return shown.length > 0 && (
       <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}
         description={summaries[group] && text(summaries[group])}>
@@ -120,11 +127,7 @@ export function NativeOptions({ settings, camera, disabled, run }) {
             <Row title={text(field)} description={text("hints." + field)}>
               {control(field)}
             </Row>
-            {field === "outline_key" && yielded && (
-              <Notice kind="warning" role="status">
-                {t("settings.efmr.options.outlineCameraKey", { name: t("settings.efmr.camera." + yielded), key: outlineKey.toUpperCase() })}
-              </Notice>
-            )}
+            {cameraWarning(field)}
           </React.Fragment>
         ))}
       </Section>

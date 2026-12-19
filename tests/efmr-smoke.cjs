@@ -95,11 +95,28 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     assert.match(fs.readFileSync(file, 'utf8'), /hud_key=f7/);
   }
   const choice = (field, value) => `${nativePage}.querySelector('[data-native-option="${field}"] [data-value="${value}"]')`;
+  const shortcut = (container, action) => `${container}.querySelector('[data-shortcut-action="${action}"]')`;
+  async function recordShortcut(container, code, ctrlKey = false) {
+    const input = `${container}.querySelector('input')`;
+    const submit = shortcut(container, 'save');
+    await evaluate(`${shortcut(container, 'change')}.click()`);
+    await waitFor(`!!${input} && ${submit}.disabled`, 'shortcut recorder opened');
+    await evaluate(`${input}.dispatchEvent(new KeyboardEvent('keydown', { code: "${code}", ctrlKey: ${ctrlKey}, bubbles: true }))`);
+    await waitFor(`!${submit}.disabled`, 'recorded shortcut is valid');
+    await evaluate(`${submit}.click()`);
+    await waitFor(`${shortcut(container, 'change')}?.disabled === false`, 'shortcut saved');
+  }
   await waitFor(`${choice('mods_key', 'f11')}?.getAttribute('aria-pressed') === 'true' && ${choice('mods_key', 'f7')}.disabled === ${options.hud_key !== undefined}`,
     'hide-all-Mods key defaults to F11 and skips the HUD key');
   await evaluate(`${choice('mods_key', 'f9')}.click()`);
   await waitFor(`${choice('mods_key', 'f9')}.getAttribute('aria-pressed') === 'true' && !${control}.disabled`, 'hide-all-Mods key selected');
   assert.match(fs.readFileSync(file, 'utf8'), /mods_key=f9/);
+  if (options.capture_key !== undefined) {
+    const capture = `${nativePage}.querySelector('[data-native-option="capture_key"]')`;
+    assert.equal(options.capture_key, 'ctrl f8');
+    await recordShortcut(capture, 'NumpadAdd', true);
+    assert.equal((await status()).options.capture_key, 'ctrl add');
+  }
   await waitFor(`${choice('texture_max_size', 'off')}?.getAttribute('aria-pressed') === 'true'`, 'texture size limit defaults to none');
   await evaluate(`${choice('texture_max_size', '2048')}.click()`);
   await waitFor(`${choice('texture_max_size', '2048')}.getAttribute('aria-pressed') === 'true' && !${control}.disabled`, 'texture size limit selected');
@@ -209,6 +226,16 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
   const keySection = id => `${keysPage}.querySelector('#settings-efmr-keys-${id}')`;
   await waitFor(`!!${keySection('framework')} && !!${keySection('camera')} && !!${keySection('mods')}`, 'runtime, free camera and Mod keys listed');
   assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="framework:reload"]').textContent`), 'F10');
+  if (options.reload_key !== undefined) {
+    const reload = `${keysPage}.querySelector('[data-efmr-key="reload_key"]')`;
+    assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="framework:capture"]').textContent`), 'Ctrl + Num +');
+    await recordShortcut(reload, 'KeyR');
+    assert.equal((await status()).options.reload_key, 'r');
+    await evaluate(`${shortcut(reload, 'restore')}.click()`);
+    await waitFor(`${reload}.querySelector('kbd')?.textContent === 'F10' && !${shortcut(reload, 'change')}.disabled`, 'reload key restored');
+    assert.equal((await status()).options.reload_key, 'f10');
+    passed('EFMR records Ctrl with a keypad operator and restores a custom reload key');
+  }
   assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="camera:forward"]').textContent`), 'W');
   const hudChoice = value => `${keysPage}.querySelector('[data-efmr-key="hud_key"] [data-value="${value}"]')`;
   await waitFor(`${hudChoice('f7')}?.getAttribute('aria-pressed') === 'true' && ${hudChoice('f9')}.disabled`, 'the HUD key shows the native features value and skips the mods key');

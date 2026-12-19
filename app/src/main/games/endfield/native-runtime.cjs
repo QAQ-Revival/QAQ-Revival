@@ -1,17 +1,20 @@
 'use strict';
 
 // Only validated counts, version identifiers and known status values cross into the UI.
-const PREFIXES = ['EFMR ready ', 'F10 reloaded ', 'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=', 'HDR output ']
+const { validShortcut } = require('../../../shared/efmr-shortcuts.mjs');
+const PREFIXES = ['EFMR ready ', 'F10 reloaded ', 'F10 preparing ', 'Control reload preparing ', 'Reload shortcut key=',
+  'UID controls ', 'UID scripts verified=', 'HUD ', 'scripts=', 'HDR output ']
   .map(text => Buffer.from(text));
 const VERSION = /^(?:\d{1,5}\.){3}\d{1,5}$/;
 const COMMIT = /^(?:[a-f\d]{12}|[a-f\d]{40})$/i;
 const HEADER = /^EFMR ready ((?:\d{1,5}\.){3}\d{1,5}) (local|[a-f\d]{12})$/i;
-const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}(?: privatePasses=\d+ privateGraphics=[01])?|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?(?: shaderOverrides=\d+ shaderConflicts=\d+)?$/;
+const SCRIPTS = /^(?:scripts=\d+(?: (?:instructions|selectors|callbacks|compute_family)=\d+){0,4}(?: privatePasses=\d+ privateGraphics=[01])?|F10 reloaded \d+ scripts) nativeEntries=(\d{1,9}) fallbackPacks=(\d{1,9})(?: shaderPredicates=\d+ unsupportedRegex=\d+)?(?: shaderOverrides=\d+ shaderConflicts=\d+)?(?: unprovided=\d+)?$/;
 const REQUEST = /^UID controls requested=(\d{1,2}) hidden=(\d{1,2})$/;
 const LEGACY = /^UID scripts verified=(\d{1,9}) unrecognised=(\d{1,9})$/;
 const SAMPLE = /^UID controls (?:off|waiting for Unity|starting|unavailable|external controller|waiting for canvas|active) confirmed=(\d{1,2})(?: seen=(\d{1,2}) hiddenReadback=(\d{1,2}) restored=(\d{1,2}))?$/;
 const TARGET_BITS = 5, TARGET_MASK = (1 << TARGET_BITS) - 1;
-const SHORTCUT = /^HUD shortcut (hold|conflict) key=(f[6-9])$/;
+const SHORTCUT = /^HUD shortcut (hold|toggle|conflict) key=(\w+)$/;
+const RELOAD = /^Reload shortcut key=(\w+)$/;
 const OPACITY = /^HUD opacity (idle|hidden|unavailable|restored|pending)$/;
 // The last swapchain of the session decides. Reasons map to known codes only.
 const HDR_ON = /^HDR output on layer=[^\s:]+ displayPeak=(\d{1,5}(?:\.\d+)?)(?: \(default 1000\))? windowsHdr=(on|off)(?: |$)/;
@@ -30,7 +33,8 @@ function identity(version, commit) {
 }
 
 function blank() {
-  return { loaded: null, scripts: null, request: null, legacy: null, sample: null, hdr: null, next: {} };
+  return { loaded: null, scripts: null, request: null, legacy: null, sample: null, hdr: null, next: {},
+    reloadKey: 'f10', pendingReloadKey: null };
 }
 
 function consume(state, line) {
@@ -50,7 +54,13 @@ function consume(state, line) {
     } else if (HDR_FAILED.test(line)) {
       state.hdr = { state: 'off', reason: 'failed' };
     }
-  } else if ((match = SHORTCUT.exec(line))) {
+  } else if (/^(?:F10|Control reload) preparing scripts in background$/.test(line)) {
+    // Only a successful reload commits the new key. The default F10 has no log line of its own.
+    state.pendingReloadKey = 'f10';
+  } else if ((match = RELOAD.exec(line)) && validShortcut('reload_key', match[1], true)) {
+    if (state.pendingReloadKey === null) state.reloadKey = match[1];
+    else state.pendingReloadKey = match[1];
+  } else if ((match = SHORTCUT.exec(line)) && match[2] !== 'off' && validShortcut('hud_key', match[2], true)) {
     state.next.hud = { state: match[1], key: match[2] };
   } else if ((match = OPACITY.exec(line))) {
     if (state.hud && state.hud.state !== 'conflict') state.hud = { ...state.hud, state: match[1] };
@@ -62,6 +72,8 @@ function consume(state, line) {
   } else if ((match = LEGACY.exec(line))) {
     state.next.legacy = { verified: Number(match[1]), review: Number(match[2]) > 0 };
   } else if ((match = SCRIPTS.exec(line))) {
+    if (line.startsWith('F10 reloaded ')) state.reloadKey = state.pendingReloadKey ?? 'f10';
+    state.pendingReloadKey = null;
     // These two optional lines precede the initial script summary and every
     // F10 summary. An omitted record must not inherit an older conflict.
     const next = state.next.request ?? null;
@@ -128,6 +140,7 @@ function snapshot(local, manifest, cursor, partial = false) {
   // Do not mix a half-written reload with the preceding script summary.
   if (Object.keys(state.next).length) return { ...result, partial: true };
   result.scripts = state.scripts;
+  if (state.scripts) result.reloadKey = state.reloadKey;
   if (state.hud) result.hud = state.hud;
   if (state.legacy || state.request !== null || state.sample) {
     result.uid = {

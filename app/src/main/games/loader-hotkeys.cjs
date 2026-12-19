@@ -284,10 +284,17 @@ async function set(gameId, loader, id, input) {
   return status(gameId, loader);
 }
 // The keys QAQR presses to reload the active game's Mods, when they are not plain F10 (which it presses by default).
-function customReloadKeys(gameId = gamesSettings.getActiveGameScopeId()) {
+function customReloadKeys(gameId = gamesSettings.getActiveGameScopeId(), loadedKey = null) {
+  const primary = require("./definitions.cjs").currentPrimaryLoader(gamesSettings.getGameById(gameId) || { id: gameId });
+  if (primary?.id === "efmr") {
+    const { savedShortcuts, helperToken } = require("./endfield/native-settings.cjs");
+    const key = loadedKey || savedShortcuts(getLoaderDataRoot(primary.dataRoot)).reload_key;
+    if (!key) throw Error(i18n.t("backend.efmr.optionsProtected"));
+    if (key === "numpad_enter") throw Error(i18n.t("settings.efmrKeys.manualEnter"));
+    return key === "f10" ? null : "no_modifiers " + helperToken(key);
+  }
   try {
     // These are d3dx.ini's keys, which only XXMI reads.
-    const primary = require("./definitions.cjs").currentPrimaryLoader(gamesSettings.getGameById(gameId) || { id: gameId });
     const paths = IMPORTERS[gameId] && !primary?.dataRoot && miPaths(gameId);
     const text = paths && miState(paths).rows.find(row => row.id === "reload").text;
     return text && !sameChord(parseMigoto(text), { ctrl: false, alt: false, shift: false, key: "F10" }) ? text : null;
@@ -296,4 +303,9 @@ function customReloadKeys(gameId = gamesSettings.getActiveGameScopeId()) {
   }
 }
 
-module.exports = { status, set, customReloadKeys, chordFromInput, parseEff, effText, parseMigoto, migotoText, migotoLabel, writeEffValue, effRows };
+function companionReloadKeys() {
+  const { chord } = effRows(readEffText(effPaths().ini)).find(row => row.id === "reload");
+  return chord ? migotoText(chord) : null;
+}
+
+module.exports = { status, set, customReloadKeys, companionReloadKeys, chordFromInput, parseEff, effText, parseMigoto, migotoText, migotoLabel, writeEffValue, effRows };

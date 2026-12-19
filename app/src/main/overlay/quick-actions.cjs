@@ -3,7 +3,7 @@
 // Overlay quick actions, both temporary: pause every Mod of the game, and put one character back in its original
 // look. Neither changes a preset.
 //
-// EFMR hides all Mods itself; that state lives only in the game process and F10 or a new game shows the Mods again.
+// EFMR hides all Mods itself; that state lives only in the game process and a reload or a new game shows them again.
 // The manager asks it through its control pipe, which also reports the real state, and presses its mods_key only
 // when the pipe cannot be reached (an older runtime). Otherwise the enabled Mods are disabled through the
 // regular Mod switch, after the list of them is written here, and a restore enables exactly those again. A list
@@ -258,7 +258,7 @@ function productionDependencies() {
     let modsKey = null, running = false;
     if (loader?.id === "efmr") {
       const root = getLoaderDataRoot(loader.dataRoot);
-      const options = require("../games/endfield/native-settings.cjs").nativeOptions(root);
+      const options = require("../games/endfield/native-settings.cjs").savedShortcuts(root);
       modsKey = options.readOnly ? null : options.mods_key;
       running = !!efmrControl.gameProcessId(root);
     }
@@ -348,8 +348,10 @@ function productionDependencies() {
   }
 
   async function pressKey(key) {
+    const { helperToken } = require("../games/endfield/native-settings.cjs");
+    if (key === "NUMPAD_ENTER") throw Error(require("../../shared/i18n/core.cjs").t("settings.efmrKeys.manualEnter"));
     await handFocusToGame();
-    await require("./helper.cjs").applyOverlayHotkey([key]);
+    await require("./helper.cjs").applyOverlayHotkey([helperToken(key.toLowerCase())]);
   }
 
   return { inspect, enabledMods, setMods, reload, pressKey, control: efmrControl.controlFor, effControl: require("../games/endfield/eff-control.cjs").effControlFor };

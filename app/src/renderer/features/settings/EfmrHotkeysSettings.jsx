@@ -1,5 +1,7 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { shortcutCodes } from "../../../shared/efmr-shortcuts.mjs";
+import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
 import { Icon } from "../../components/Icon.jsx";
 import { PageShown, usePageResult } from "../../hooks/usePageResult.js";
 import { Button, Choices, Notice, PageHead, Row, Section, Switch, check } from "./SettingsControls.jsx";
@@ -32,13 +34,7 @@ function keyLabel(token) {
 const chordLabel = (chord) => chord.trim().split(/\s+/).filter((token) => !token.startsWith("no_")).map(keyLabel).join(" + ");
 // A keydown as the runtime names the key: one key, no modifiers (efmr-camera.ini takes one key per action).
 const RECORDED = {
-  ...Object.fromEntries("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => [`Key${c}`, c.toLowerCase()])),
-  ...Object.fromEntries("0123456789".split("").map((d) => [`Digit${d}`, d])),
-  ...Object.fromEntries("0123456789".split("").map((d) => [`Numpad${d}`, `numpad${d}`])),
-  ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`F${i + 1}`, `f${i + 1}`])),
-  NumpadAdd: "add", NumpadSubtract: "subtract", NumpadMultiply: "multiply", NumpadDivide: "divide", NumpadDecimal: "decimal",
-  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", PageUp: "prior", PageDown: "next", Home: "home",
-  End: "end", Insert: "insert", Delete: "delete", Space: "space", Enter: "return", Backspace: "back", ShiftLeft: "shift",
+  ...shortcutCodes, NumpadEnter: null, Space: "space", Enter: "return", Backspace: "back", ShiftLeft: "shift",
   ShiftRight: "shift", ControlLeft: "control", ControlRight: "control", AltLeft: "alt", AltRight: "alt", Slash: "oem_2",
   Backslash: "oem_5",
 };
@@ -137,8 +133,9 @@ function EfmrHotkeysSettings() {
     }
   }, []);
   React.useEffect(() => {
-    load();
-  }, [load]);
+    // The native features page edits these same settings while this page stays mounted.
+    if (pageShown) load();
+  }, [load, pageShown]);
   async function save(action) {
     if (busy) return;
     setBusy(true);
@@ -159,6 +156,7 @@ function EfmrHotkeysSettings() {
   const setCamera = (field, value) => save(() => window.api.efmrSetCamera({ [field]: value }));
 
   const rows = data?.rows || [];
+  const savedShortcuts = Object.fromEntries(rows.filter(row => row.edit?.kind === "option").map(row => [row.edit.field, row.edit.value]));
   const byId = new Map(rows.map((row) => [row.id, row]));
   const conflicted = new Set((data?.conflicts || []).flatMap((item) => item.rows));
   const title = (row) =>
@@ -195,9 +193,9 @@ function EfmrHotkeysSettings() {
       parts.push(text("hints." + row.action));
     }
     if (row.inactive) parts.push(text("inactive." + row.inactive));
-    const current = row.chords[0]?.split(/\s+/)[0] || "off";
+    const current = row.key ?? row.chords[0]?.split(/\s+/)[0] ?? "off";
     if (row.reported && current !== rowValue(row) && !["dof", "path"].includes(row.inactive))
-      parts.push(text("currentKey", { key: current === "off" ? text("off") : keyLabel(current) }));
+      parts.push(text("currentKey", { key: row.source === "framework" ? shortcutLabel(current) : current === "off" ? text("off") : keyLabel(current) }));
     if (row.disabledBy) {
       const winner = byId.get(row.disabledBy.row);
       const name = winner ? itemName(winner) : row.disabledBy.row;
@@ -216,7 +214,7 @@ function EfmrHotkeysSettings() {
   }
 
   function control(row) {
-    // Editable controls always show the saved setting, including before the next F10.
+    // Editable controls always show the saved setting, including before the next reload.
     const keyboard = row.edit?.kind === "camera" ? (rowValue(row) === "off" ? [] : [rowValue(row)]) : row.layout.keyboard;
     const keys = keyboard.map((chord, index) => (
       <kbd key={index} className="kbd-key" data-hotkey={row.id} title={chord}>
@@ -226,14 +224,9 @@ function EfmrHotkeysSettings() {
     const edit = row.edit;
     if (edit?.kind === "option") {
       return (
-        <span data-efmr-key={edit.field}>
-          <Choices label={title(row)} value={rowValue(row)} disabled={busy || data.optionsReadOnly}
-            options={edit.choices.map((value) => ({
-              value,
-              label: value === "off" ? text("off") : value.toUpperCase(),
-              disabled: value !== "off" && rows.some((other) => other.edit?.kind === "option" && other.id !== row.id && rowValue(other) === value),
-            }))}
-            onChange={(value) => value !== rowValue(row) && setOption(edit.field, value)} />
+        <span data-efmr-key={edit.field} style={{ display: "contents" }}>
+          <EfmrShortcut field={edit.field} label={title(row)} value={edit.value} settings={savedShortcuts}
+            extended={edit.extended} disabled={busy || data.optionsReadOnly} hotkey={row.id} onChange={value => setOption(edit.field, value)} />
         </span>
       );
     }

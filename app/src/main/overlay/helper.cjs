@@ -65,17 +65,16 @@ async function runManagedOverlayHelper(kind, hotkeyBase64 = "") {
 // EFMR reloads through its control pipe and answers when the reload has settled: { route: "channel", scripts,
 // failures, ... }, or a rejection with the reason it kept the old scripts. Other loaders, and an EFMR the pipe cannot
 // reach, get the reload key: { route: "keys" }. `beforeKeys` runs only before a key is sent.
-// EFF runs beside EFMR in the same game and listens for the same key. When EFMR goes by its pipe, EFF goes by its own
-// too and its result comes as `eff`; an EFF without a pipe makes the whole reload go by the key, as it did before.
+// EFF can run beside EFMR. When one needs keyboard fallback the two reload bindings need not match.
 async function triggerOverlayReload({ gameId = null, beforeKeys = null } = {}) {
   overlayActivity.overlayActivity.invalidate();
   await overlayActivity.prepareOverlayActivity();
   const pipe = require("../games/endfield/control-pipe.cjs");
   const game = gameId || require("../games/settings.cjs").getActiveGameScopeId();
   const control = require("../games/endfield/efmr-control.cjs").controlFor(game);
-  const byKeys = async () => {
+  const byKeys = async (includeEff = false) => {
     if (beforeKeys) await beforeKeys();
-    await reloadByKeys();
+    await reloadByKeys(game, control, includeEff);
     return { route: "keys" };
   };
   if (!control) return byKeys();
@@ -87,29 +86,45 @@ async function triggerOverlayReload({ gameId = null, beforeKeys = null } = {}) {
     } catch (error) {
       if (!pipe.isUnreachable(error)) effError = error;
       // Not loaded into this game: nothing of EFF to reload.
-      else if (error.code !== "notRunning") return byKeys();
+      else if (error.code !== "notRunning") return byKeys(true);
     }
   }
   const result = await pipe.preferChannel(async () => {
     const { generation, scripts, nativeEntries, fallbackPacks, shaderConflicts, failures, ms } = await control.reload();
     return { route: "channel", generation, scripts, nativeEntries, fallbackPacks, shaderConflicts, failures, ms };
-  }, byKeys);
+  }, () => byKeys());
   if (effError) throw effError;
   if (!effReply) return result;
   const { mods, refreshed, failed, ms } = effReply;
   return { ...result, eff: { mods, refreshed, failed, ms } };
 }
-async function reloadByKeys() {
+const inspectEfmr = require("../games/endfield/native-runtime-reader.cjs").createRuntimeReader();
+async function reloadByKeys(game, control, includeEff) {
   const cmd = (configStore.currentConfig.overlayAutoReloadCommand || "").trim();
   if (!cmd) return;
   if (overlayHelperPaths.isManagedOverlayHelperCommand(cmd, "press_f10")) {
-    // The reload key may have been changed from F10 in the loader's key settings.
-    const custom = require("../games/loader-hotkeys.cjs").customReloadKeys();
-    const payload = custom && overlayHotkeyExpression.resolveHotkeyApplyPayload([custom]);
-    const handled = payload && overlayHotkeyExpression.canAutoApplyHotkeyPayload(payload)
-      ? await runManagedOverlayHelper("hotkey", Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url"))
-      : await runManagedOverlayHelper("reload");
-    if (handled) return;
+    const keys = require("../games/loader-hotkeys.cjs");
+    // Newly saved settings do not take effect until the previous key has reloaded them.
+    const live = control && require("../games/endfield/efmr-control.cjs").gameProcessId(control.root)
+      ? await inspectEfmr(control.root, {}, null) : null;
+    const custom = keys.customReloadKeys(game, live?.reloadKey);
+    const send = async binding => {
+      const payload = binding && overlayHotkeyExpression.resolveHotkeyApplyPayload([binding]);
+      if (payload && overlayHotkeyExpression.canAutoApplyHotkeyPayload(payload))
+        return runManagedOverlayHelper("hotkey", Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url"));
+      if (control && binding) throw Error(overlayHotkeyExpression.getApplyHotkeyUnsupportedMessage([binding]));
+      return runManagedOverlayHelper("reload");
+    };
+    if (await send(custom)) {
+      if (includeEff) {
+        const companion = keys.companionReloadKeys();
+        // EFF distinguishes its global keys by the main key alone.
+        if (companion && keys.parseMigoto(companion)?.key !== keys.parseMigoto(custom || "F10")?.key && !await send(companion))
+          throw Error(i18n.t("backend.overlay.helper.hotkeyScriptMissing"));
+      }
+      return;
+    }
+    if (control && custom) throw Error(i18n.t("backend.overlay.helper.hotkeyScriptMissing"));
   }
   return new Promise(resolve => {
     child_process.exec(cmd, error => {
