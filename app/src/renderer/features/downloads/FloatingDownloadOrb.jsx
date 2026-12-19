@@ -8,6 +8,12 @@ import {
   getMarketNetdiskLinks,
 } from "../../lib/downloadErrors.js";
 import { recordMarketModDownload } from "../../lib/marketDownloadHistory.js";
+import {
+  BackgroundJobItem,
+  formatDuration,
+  runningJobCount,
+  useBackgroundJobs,
+} from "./BackgroundJobs.jsx";
 const PANEL_WIDTH = 400;
 const WINDOW_MARGIN = 12;
 const ACTIVE_STATUSES = [
@@ -74,6 +80,72 @@ function shouldShowNetworkTip(task) {
 function isStoredDownload(task) {
   return task?.provider === "mega" || task?.provider === "archive";
 }
+// A market download keeps its archive after installing; it can be installed again from it until it is cleaned.
+function hasMarketArchive(task) {
+  return (
+    !isStoredDownload(task) &&
+    !!task?.archivePath &&
+    (task.status === "completed" ||
+      (task.status === "error" && task.code === "INSTALL_FAILED"))
+  );
+}
+// Installs a finished download again. With several loaders it offers each one; the loader picked at download time
+// is marked. The import review that follows picks the character and the way of importing.
+function InstallTargetButton({ task, loaders, label, title, busy, disabled, primary, onPick }) {
+  const className = `btn btn-sm${primary ? " btn-primary" : ""}`;
+  const text = busy ? t("downloads.status.preparingImport") : label;
+  if (!loaders.length)
+    return (
+      <button
+        type="button"
+        className={className}
+        disabled={disabled}
+        title={title}
+        onClick={() => onPick({})}
+      >
+        {text}
+      </button>
+    );
+  return (
+    <Menu
+      portal={true}
+      className="qaqm-download-menu"
+      align="end"
+      minWidth={176}
+      label={title}
+      trigger={({ props }) => (
+        <button
+          type="button"
+          className={className}
+          disabled={disabled}
+          title={title}
+          {...props}
+        >
+          {text}
+          <Icon name="chevron-down" size={12} />
+        </button>
+      )}
+    >
+      <MenuItem
+        icon={<Icon name={task.loader ? "dot" : "check"} size={15} />}
+        hint={t("downloads.reinstall.autoLoaderHint")}
+        onClick={() => onPick({ loader: "" })}
+      >
+        {t("downloads.reinstall.autoLoader")}
+      </MenuItem>
+      {loaders.map((loader) => (
+        <MenuItem
+          key={loader.id}
+          icon={<Icon name={loader.id === task.loader ? "check" : "dot"} size={15} />}
+          hint={loader.id === task.loader ? t("downloads.reinstall.pickedAtDownload") : ""}
+          onClick={() => onPick({ loader: loader.id })}
+        >
+          {t("downloads.reinstall.toLoader", { loader: loader.label })}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
 function taskStatus(task, percent) {
   switch (task.status) {
     case "queued":
@@ -119,8 +191,10 @@ function taskStatus(task, percent) {
   }
 }
 // The download manager: a popover under the top bar button, fed by download events.
-function FloatingDownloadOrb({ onImportTask }) {
+function FloatingDownloadOrb({ onImportTask, loaders = [] }) {
   const [tasks, setTasks] = React.useState([]);
+  const jobs = useBackgroundJobs();
+  const endedJobCount = jobs.length - runningJobCount(jobs);
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [panelAnchor, setPanelAnchor] = React.useState({
     right: WINDOW_MARGIN,
@@ -178,8 +252,9 @@ function FloatingDownloadOrb({ onImportTask }) {
         new CustomEvent("qaqm:download-summary", {
           detail: {
             open: panelOpen,
-            count: tasks.filter((task) => ACTIVE_STATUSES.includes(task.status))
-              .length,
+            count:
+              tasks.filter((task) => ACTIVE_STATUSES.includes(task.status))
+                .length + runningJobCount(jobs),
           },
         }),
       );
@@ -187,7 +262,7 @@ function FloatingDownloadOrb({ onImportTask }) {
     window.addEventListener("qaqm:request-download-summary", report);
     return () =>
       window.removeEventListener("qaqm:request-download-summary", report);
-  }, [tasks, panelOpen]);
+  }, [tasks, jobs, panelOpen]);
   React.useEffect(() => {
     const toggle = () => {
       setPanelOpen((value) => {
@@ -272,7 +347,7 @@ function FloatingDownloadOrb({ onImportTask }) {
         ),
       );
   }
-  async function handleImportTask(task) {
+  async function handleImportTask(task, options = {}) {
     if (importLock.current) return;
     importLock.current = true;
     setImportingTaskId(task.taskId);
@@ -287,7 +362,7 @@ function FloatingDownloadOrb({ onImportTask }) {
       ),
     );
     try {
-      await onImportTask(task);
+      await onImportTask(task, options);
       panelDismissedRef.current = true;
       setPanelOpen(false);
     } catch (error) {
@@ -538,7 +613,6 @@ function FloatingDownloadOrb({ onImportTask }) {
           item.taskId === task.taskId
             ? {
                 ...item,
-                status: "error",
                 error: result?.error || t("downloads.errors.openSourceFolder"),
                 updatedAt: Date.now(),
               }
@@ -682,6 +756,29 @@ function FloatingDownloadOrb({ onImportTask }) {
       }
       return;
     }
+    if (deleteFiles && hasMarketArchive(task)) {
+      setDeletingTaskId(task.taskId);
+      let failure = "";
+      try {
+        const result = await window.api.marketRemoveDownloadedArchive({
+          archivePath: task.archivePath,
+        });
+        if (!result?.success)
+          failure = result?.error || t("downloads.errors.deleteTask");
+      } catch (error) {
+        failure = error?.message || t("downloads.errors.deleteTask");
+      } finally {
+        setDeletingTaskId((current) => (current === task.taskId ? "" : current));
+      }
+      if (failure) {
+        setTasks((previous) =>
+          previous.map((item) =>
+            item.taskId === task.taskId ? { ...item, deleteError: failure } : item,
+          ),
+        );
+        return;
+      }
+    }
     deletedTaskIdsRef.current.add(task.taskId);
     setTasks((prev) => prev.filter((item) => item.taskId !== task.taskId));
     if (
@@ -702,14 +799,40 @@ function FloatingDownloadOrb({ onImportTask }) {
       const ended = tasks.filter((task) =>
         ENDED_STATUSES.includes(task.status),
       );
-      if (!ended.length) {
+      if (!ended.length && !endedJobCount) {
         setPendingClearFiles(false);
         return;
       }
       setClearing(true);
       setPanelError("");
       try {
-        const requests = [];
+        // Finished background jobs have no files; their records go with the download records.
+        const requests = endedJobCount
+          ? [window.api.jobsClear().then((result) => ({ ...result, removedIds: [] }))]
+          : [];
+        // Market archives kept for installing again are deleted one by one; a failure keeps the task.
+        const marketFailures = new Map();
+        if (deleteFiles) {
+          for (const task of ended.filter(hasMarketArchive)) {
+            try {
+              const result = await window.api.marketRemoveDownloadedArchive({
+                archivePath: task.archivePath,
+              });
+              if (!result?.success)
+                marketFailures.set(task.taskId, result?.error || "");
+            } catch (error) {
+              marketFailures.set(task.taskId, error?.message || "");
+            }
+          }
+        }
+        if (marketFailures.size)
+          requests.push(
+            Promise.resolve({
+              success: true,
+              removedIds: [],
+              failed: [...marketFailures].map(([taskId, error]) => ({ taskId, error })),
+            }),
+          );
         if (
           ended.some((task) => task.provider === "archive") &&
           window.api.attachmentClear
@@ -725,7 +848,10 @@ function FloatingDownloadOrb({ onImportTask }) {
         const results = await Promise.all(requests);
         const removedIds = new Set(
           ended
-            .filter((task) => !isStoredDownload(task))
+            .filter(
+              (task) =>
+                !isStoredDownload(task) && !marketFailures.has(task.taskId),
+            )
             .map((task) => task.taskId),
         );
         const failedMap = new Map();
@@ -772,7 +898,7 @@ function FloatingDownloadOrb({ onImportTask }) {
         setClearing(false);
       }
     },
-    [clearing, tasks],
+    [clearing, tasks, endedJobCount],
   );
   const handleOpenInstalledTask = React.useCallback((task) => {
     if (task?.integratedPackage || task?.modMode === "integrated") return;
@@ -807,11 +933,11 @@ function FloatingDownloadOrb({ onImportTask }) {
         maxHeight: `calc(100vh - ${panelAnchor.top + WINDOW_MARGIN}px)`,
       }}
       role="region"
-      aria-label={t("downloads.tasks.title")}
+      aria-label={t("downloads.center.title")}
     >
       <div className="qaqm-download-panel-head">
-        <strong>{t("downloads.tasks.title")}</strong>
-        {tasks.length > 0 && (
+        <strong>{t("downloads.center.title")}</strong>
+        {(tasks.length > 0 || jobs.length > 0) && (
           <Menu
             portal={true}
             className="qaqm-download-menu"
@@ -822,9 +948,9 @@ function FloatingDownloadOrb({ onImportTask }) {
               <button
                 type="button"
                 className="btn btn-sm btn-ghost qaqm-download-clear-trigger"
-                disabled={clearableCount === 0 || clearing}
+                disabled={clearableCount + endedJobCount === 0 || clearing}
                 title={
-                  clearableCount > 0
+                  clearableCount + endedJobCount > 0
                     ? t("downloads.actions.clearMenu")
                     : t("downloads.hints.noClearableTasks")
                 }
@@ -838,7 +964,7 @@ function FloatingDownloadOrb({ onImportTask }) {
           >
             <MenuItem
               icon={<Icon name="x" size={15} />}
-              disabled={clearableCount === 0 || clearing}
+              disabled={clearableCount + endedJobCount === 0 || clearing}
               onClick={() => handleClearTasks(false)}
             >
               {t("downloads.actions.clearRecords")}
@@ -950,10 +1076,19 @@ function FloatingDownloadOrb({ onImportTask }) {
         </div>
       )}
       <div className="qaqm-download-list">
-        {tasks.length === 0 && (
+        {tasks.length === 0 && jobs.length === 0 && (
           <div className="empty-state qaqm-download-empty">
             <div className="empty-title">{t("downloads.empty")}</div>
           </div>
+        )}
+        {jobs.length > 0 && (
+          <div className="qaqm-download-section">{t("downloads.center.jobs")}</div>
+        )}
+        {jobs.map((job) => (
+          <BackgroundJobItem job={job} key={job.id} />
+        ))}
+        {jobs.length > 0 && tasks.length > 0 && (
+          <div className="qaqm-download-section">{t("downloads.center.downloads")}</div>
         )}
         {tasks.map((task) => {
           const taskPercent = Math.max(
@@ -970,9 +1105,11 @@ function FloatingDownloadOrb({ onImportTask }) {
             task.status === "error" &&
             task.archivePath &&
             task.code === "INSTALL_FAILED";
+          const canReinstall = hasMarketArchive(task);
           const canOpenArchive =
             task.archivePath &&
             (task.status === "error" ||
+              canReinstall ||
               (isStoredDownload(task) &&
                 ["completed", "paused", "canceled"].includes(task.status)));
           const canRetryDownload =
@@ -1022,6 +1159,15 @@ function FloatingDownloadOrb({ onImportTask }) {
                       : [
                           formatBytes(task.downloaded),
                           task.speed ? `${formatBytes(task.speed)}/s` : "",
+                          task.status === "completed" &&
+                          task.createdAt &&
+                          task.updatedAt > task.createdAt
+                            ? t("downloads.jobs.took", {
+                                duration: formatDuration(
+                                  task.updatedAt - task.createdAt,
+                                ),
+                              })
+                            : "",
                         ]
                           .filter(Boolean)
                           .join(" · ");
@@ -1067,7 +1213,7 @@ function FloatingDownloadOrb({ onImportTask }) {
                   >
                     {t("downloads.actions.deleteTaskOnly")}
                   </MenuItem>
-                  {isStoredDownload(task) && (
+                  {(isStoredDownload(task) || canReinstall) && (
                     <MenuItem
                       danger={true}
                       icon={<Icon name="trash" size={15} />}
@@ -1140,6 +1286,7 @@ function FloatingDownloadOrb({ onImportTask }) {
                 canOpenArchive ||
                 canOpenInstalled ||
                 canImport ||
+                canReinstall ||
                 netdiskLinks.length > 0) && (
                 <div className="qaqm-download-task-actions">
                   {PAUSABLE_STATUSES.includes(task.status) && (
@@ -1212,18 +1359,25 @@ function FloatingDownloadOrb({ onImportTask }) {
                       {t("downloads.actions.openManager")}
                     </button>
                   )}
-                  {canImport && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={!!importingTaskId}
-                      title={t("downloads.actions.importToCurrentGame")}
-                      onClick={() => handleImportTask(task)}
-                    >
-                      {importingTaskId === task.taskId
-                        ? t("downloads.status.preparingImport")
-                        : t("characters.import.title")}
-                    </button>
+                  {(canImport || canReinstall) && (
+                    <InstallTargetButton
+                      task={task}
+                      loaders={loaders}
+                      primary={canImport}
+                      label={
+                        canImport
+                          ? t("characters.import.title")
+                          : t("downloads.reinstall.action")
+                      }
+                      title={
+                        canImport
+                          ? t("downloads.actions.importToCurrentGame")
+                          : t("downloads.reinstall.hint")
+                      }
+                      busy={importingTaskId === task.taskId}
+                      disabled={!!importingTaskId || taskBusy}
+                      onPick={(options) => handleImportTask(task, options)}
+                    />
                   )}
                 </div>
               )}

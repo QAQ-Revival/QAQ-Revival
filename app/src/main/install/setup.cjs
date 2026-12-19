@@ -1071,15 +1071,7 @@ function registerIpc() {
   electron.ipcMain.handle("autoinstall:detect-game-path", async (_, gameId2) => {
     try {
       const gameDetection = {
-        endfield: (() => {
-          const candidates2 = [];
-          const regPath = gamesDetection.readRegistryValue("HKCU\\SOFTWARE\\Hypergryph\\Launcher", "InstallPath");
-          if (regPath) candidates2.push(path.join(regPath, "games", "Endfield Game", "Endfield.exe"));
-          for (const drive of ["G", "C", "D", "E", "F"]) {
-            candidates2.push(`${drive}:\\Hypergryph Launcher\\games\\Endfield Game\\Endfield.exe`);
-          }
-          return candidates2;
-        })(),
+        endfield: gamesDetection.buildEndfieldGamePathCandidates(),
         zzz: (() => {
           const candidates2 = [];
           const regInstall = gamesDetection.readRegistryValue("HKCU\\SOFTWARE\\miHoYo\\HYP\\1_1\\nap_cn", "GameInstallPath");

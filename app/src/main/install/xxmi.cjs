@@ -13,6 +13,7 @@ const installPaths = require("./paths.cjs");
 const { isPathInsideDirectory } = require("../system/paths.cjs");
 const { createMiForksService } = require("./mi-forks.cjs");
 const { createComponentPackages } = require("./component-packages.cjs");
+const { jobs } = require("../core/jobs.cjs");
 const componentRoots = () => [path.dirname(process.execPath), path.resolve(electron.app.getAppPath(), "../.."), path.resolve(electron.app.getAppPath(), "..")];
 function resolveInstallation(gameId) {
   const game = settings.getGameById(gameId);
@@ -28,6 +29,11 @@ const forkUpdates = { runtime: runtimeUpdates, core: coreUpdates };
 const maintained = createMiForksService({ bundleRoots: componentRoots, resolveInstallation, runtimeBundle: () => runtimeUpdates.active(), coreBundle: () => coreUpdates.active() });
 const cache = new Map();
 let operation = null;
+// The installer's progress messages, as the task list shows them: the same stage text as the settings page.
+function reportProgress(job, progress) {
+  if (!/^\w+$/.test(progress?.stage || "")) return;
+  job.progress({ phase: `settings.mi.progress.${progress.stage}`, values: { name: progress.package || "" }, done: Number(progress.downloaded) || 0, total: Number(progress.total) || 0, bytes: true });
+}
 // After an operation, only the installed side needs to be read again.
 async function finished(gameId) {
   operation = null;
@@ -135,9 +141,10 @@ async function install({ gameId } = {}) {
   const newInstall = !fs.existsSync(path.join(resolved.root, "Resources/Bin/XXMI Launcher.exe"));
   operation = { gameId };
   try {
-    const result = await runWorker({ ...resolved, action: "install" }, progress => {
+    const result = await jobs.track({ kind: "xxmi-install", title: "downloads.jobs.kinds.xxmiInstall" }, job => runWorker({ ...resolved, action: "install" }, progress => {
+      reportProgress(job, progress);
       for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:progress", { ...progress, gameId });
-    });
+    }));
     const next = structuredClone(config.currentConfig);
     const game = next.games.find(game => game.id === gameId);
     game.modLoaderPath = path.join(resolved.root, "Resources/Bin/XXMI Launcher.exe");
@@ -199,10 +206,12 @@ async function updateOfficial({ gameId, component } = {}) {
   };
   changed();
   try {
-    return await runWorker({ action: "update-component", root: installation.launcherRoot, miRoot: installation.miRoot,
-      importer: state.importer, component, deployRuntime: component === "runtime" && entry.local.kind === "official" }, progress => {
-      for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:progress", { ...progress, gameId });
-    });
+    return await jobs.track({ kind: "xxmi-update", title: "downloads.jobs.kinds.officialUpdate", values: { name: component === "runtime" ? "XXMI" : state.importer } },
+      job => runWorker({ action: "update-component", root: installation.launcherRoot, miRoot: installation.miRoot,
+        importer: state.importer, component, deployRuntime: component === "runtime" && entry.local.kind === "official" }, progress => {
+        reportProgress(job, progress);
+        for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("xxmi:progress", { ...progress, gameId });
+      }));
   } finally {
     await finished(gameId);
     changed();

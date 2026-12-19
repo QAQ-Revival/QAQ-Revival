@@ -17,8 +17,8 @@ function DownloadManagerButton() {
     <button
       type="button"
       className="icon-btn topbar-download-button"
-      title={t("downloads.title")}
-      aria-label={t("downloads.title")}
+      title={t("downloads.center.title")}
+      aria-label={t("downloads.center.title")}
       aria-expanded={summary.open}
       onClick={(event) => {
         event.stopPropagation();

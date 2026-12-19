@@ -13,6 +13,7 @@ const {
 } = require('./archive-media.cjs');
 const {
   SITES,
+  safeWebUrl,
   siteUrl
 } = require("./sites/definitions.cjs");
 const ENDED_STATUSES = new Set(['completed', 'error', 'canceled']);
@@ -191,6 +192,8 @@ function createArchiveDownloads({
       filePath
     } = payload;
     if (!Object.hasOwn(services, source) || typeof filePath !== 'string') throw Error(i18n.t("backend.archiveDownloads.invalidSource"));
+    // The loader picked for the later import; checked against the game's loaders when it is imported.
+    const loader = typeof payload.loader === 'string' && /^[a-z0-9-]{1,32}$/.test(payload.loader) ? payload.loader : '';
     const requestKey = JSON.stringify([source, post?.service, post?.user, post?.id, post?.gameId, filePath]);
     if (pending.has(requestKey)) return pending.get(requestKey);
     const request = (async () => {
@@ -198,9 +201,14 @@ function createArchiveDownloads({
       const file = [result.post.file, ...result.post.attachments].find(item => item?.path === filePath);
       if (!file || file.previewOnly || file.isImage || !allowedFileUrl(file.url, source)) throw Error(i18n.t("backend.archiveDownloads.attachmentUnavailable"));
       const existing = [...tasks.values()].find(task => task.download?.url === file.url && !['error', 'canceled'].includes(task.status) && (task.status !== 'completed' || fs.existsSync(task.archivePath || '')));
-      if (existing) return {
-        task: view(existing)
-      };
+      if (existing) {
+        if (loader && existing.loader !== loader) update(existing, {
+          loader
+        }, true);
+        return {
+          task: view(existing)
+        };
+      }
       const task = {
         taskId: 'attachment:' + crypto.randomUUID(),
         source,
@@ -211,6 +219,7 @@ function createArchiveDownloads({
           id: result.post.id,
           gameId: result.post.gameId
         },
+        sourceUrl: safeWebUrl(result.post.url) ? result.post.url : '',
         name: file.name,
         download: {
           url: file.url,
@@ -220,7 +229,10 @@ function createArchiveDownloads({
         },
         status: 'queued',
         percent: 0,
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        ...(loader ? {
+          loader
+        } : {})
       };
       tasks.set(task.taskId, task);
       try {
@@ -468,6 +480,12 @@ function createArchiveDownloads({
       paths: [task.archivePath]
     };
   }
+  // The page a completed download came from, for the Mod installed from its file.
+  function sourceUrlFor(filePath) {
+    const target = path.resolve(filePath).toLowerCase();
+    const task = [...tasks.values()].find(item => item.status === 'completed' && item.archivePath && path.resolve(item.archivePath).toLowerCase() === target);
+    return task && safeWebUrl(task.sourceUrl) ? task.sourceUrl : '';
+  }
   async function open({
     taskId
   } = {}) {
@@ -493,8 +511,15 @@ function createArchiveDownloads({
     control,
     clear,
     importPaths,
+    sourceUrlFor,
     open,
     shutdown,
+    // For cache cleaning: the files saved tasks still name, and whether a transfer is under way.
+    referencedPaths: () => {
+      if (stateError) throw Error(stateError);
+      return [...collectProtectedPaths(new Set())];
+    },
+    busy: () => running.size > 0 || browserItems.size > 0,
     list: () => {
       if (stateError) throw Error(stateError);
       return {

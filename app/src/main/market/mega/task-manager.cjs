@@ -472,6 +472,12 @@ function createMegaTaskManager({
         tasks: [...tasks.values()].map(view)
       };
     },
+    // For cache cleaning: the folders saved tasks still name, and whether a worker is running.
+    referencedPaths: () => {
+      if (stateError) throw new Error(stateError);
+      return [...tasks.values()].map(task => task.directory);
+    },
+    busy: () => workers.size > 0 || removing.size > 0,
     shutdown
   };
 }

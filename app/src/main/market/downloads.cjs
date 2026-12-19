@@ -447,9 +447,7 @@ async function installMarketArchiveFromPath({
       mod
     };
   }
-  try {
-    fs.unlinkSync(sourcePath);
-  } catch (_) {}
+  // The archive stays in the download folder so the task can install it again to another target.
   return {
     success: true,
     taskId,
@@ -626,6 +624,15 @@ function registerIpc() {
     getPartialPath: task => resolveMarketDownloadPath(task.download),
     removePath: target => systemFiles.movePathToRecycleBin(target, "delete downloaded file"),
     openFile: file => electron.shell.showItemInFolder(file)
+  });
+  require("../mods/source-links.cjs").registerSourceResolver(archiveDownloadManager.sourceUrlFor);
+  require("./reinstall.cjs").registerIpc({
+    ipcMain: electron.ipcMain,
+    archive: () => archiveDownloadManager,
+    mega: () => marketSources.megaDownloads,
+    cacheDir: marketSettings.getMarketDownloadCacheDir,
+    loaderIds: gameId => require("../mods/loaders.cjs").describe(gameId).map(loader => loader.id),
+    removePath: target => systemFiles.movePathToRecycleBin(target, "delete downloaded file")
   });
 }
 Object.assign(module.exports, {

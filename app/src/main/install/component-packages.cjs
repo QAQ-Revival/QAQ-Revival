@@ -42,6 +42,16 @@ const PACKAGES = {
   "endfield-hdr": described("QAQ-Revival/renodx", ["dxgi.dll", "renodx-endfield.addon64"])
 };
 
+// Product names the task list shows for an update.
+const LABELS = {
+  "xxmi-runtime": "XXMI Runtime",
+  "efmi-core": "EFMI Core",
+  efmr: "EFMR",
+  "xxmi-runtime-vulkan": "XXMI Runtime (Vulkan)",
+  "wwmi-dx12-qaqr": "WWMI DX12",
+  eff: "EFF",
+  "endfield-hdr": "Endfield HDR"
+};
 // One updater per component, made the first time a service asks for it.
 function createComponentPackages({ roots, storeRoot, fetch }) {
   const made = new Map();
@@ -50,7 +60,7 @@ function createComponentPackages({ roots, storeRoot, fetch }) {
     if (!known) throw Error("Unknown component package: " + name);
     if (!made.has(name)) {
       made.set(name, createComponentUpdates({
-        name, repository: known.repository, fetch,
+        name, label: LABELS[name] || name, repository: known.repository, fetch,
         storeDir: () => path.join(typeof storeRoot === "function" ? storeRoot() : storeRoot, name),
         bundled: () => known.load(bundleDirectory(typeof roots === "function" ? roots() : roots, name)),
         load: known.load, versionOf: known.version

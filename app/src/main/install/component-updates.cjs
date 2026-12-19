@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const AdmZip = require("adm-zip");
 const i18n = require("../../shared/i18n/core.cjs");
 const { readJsonFileSync, writeJsonFileSync } = require("../core/json-store.cjs");
+const { jobs } = require("../core/jobs.cjs");
 const MAX_MANIFEST = 64 * 1024;
 const MAX_PACKAGE = 96 * 1024 * 1024;
 const MAX_ENTRY = 64 * 1024 * 1024;
@@ -69,7 +70,8 @@ async function releasePage(fetchImpl, signal, repository, name) {
 
 // `bundled()` reads the copy in the installation, `load(directory, { downloaded })` reads and checks a
 // package wherever it lies, and `versionOf(bundle)` numbers it. All three throw on a package QAQR cannot use.
-function createComponentUpdates({ name, repository, storeDir, bundled, load, versionOf, fetch: fetchImpl, now = Date.now }) {
+// `label` names the component in the task list.
+function createComponentUpdates({ name, label = "", repository, storeDir, bundled, load, versionOf, fetch: fetchImpl, now = Date.now }) {
   const store = () => typeof storeDir === "function" ? storeDir() : storeDir;
   const assetUrl = (tag, asset) => `https://github.com/${repository}/releases/download/${tag}/${asset}`;
   let catalog = null, running = null;
@@ -110,17 +112,19 @@ function createComponentUpdates({ name, repository, storeDir, bundled, load, ver
     if (!best) throw missing;
     return { ...best.bundle, origin: best.origin };
   }
-  async function download(url, limit, timeout = 120000) {
+  async function download(url, limit, timeout = 120000, onBytes = () => {}) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
     try {
       const response = await fetchImpl(url, { signal: controller.signal });
       if (!response.ok) throw failure("downloadFailed", { status: response.status });
       const chunks = [];
+      const total = Number(response.headers?.get?.("content-length")) || 0;
       let size = 0;
       for await (const chunk of response.body) {
         size += chunk.length;
         if (size > limit) throw failure("downloadFailed", { status: "size" });
         chunks.push(Buffer.from(chunk));
+        onBytes(size, total);
       }
       return Buffer.concat(chunks);
     } catch (error) {
@@ -193,12 +197,19 @@ function createComponentUpdates({ name, repository, storeDir, bundled, load, ver
   }
   // Downloads the release found by the last check and puts it beside the bundled copy. The package is
   // complete and verified under a temporary name before it takes its place; any failure leaves things as they were.
-  async function update(current) {
+  // Listed in the task list while it runs; it cannot be stopped half-way, since it only lands a verified package.
+  function update(current) {
     const info = saved().available;
-    if (!info || current && compareVersions(info.version, current) <= 0) throw failure("nothingNew");
+    if (!info || current && compareVersions(info.version, current) <= 0) return Promise.reject(failure("nothingNew"));
+    return jobs.track({ kind: "component-update", title: "downloads.jobs.kinds.componentUpdate", values: { name: label || name, version: info.version } }, job => install(info, job));
+  }
+  async function install(info, job) {
+    job.progress({ phase: "downloads.jobs.phases.download" });
     const { bytes: manifestBytes, manifest } = await manifestOf(info);
     if (manifest.sourceCommit !== info.sourceCommit) throw failure("invalidRelease");
-    const archive = await download(assetUrl(info.tag, name + ".zip"), MAX_PACKAGE, 10 * 60 * 1000);
+    const archive = await download(assetUrl(info.tag, name + ".zip"), MAX_PACKAGE, 10 * 60 * 1000,
+      (done, total) => job.progress({ phase: "downloads.jobs.phases.download", done, total, bytes: true }));
+    job.progress({ phase: "downloads.jobs.phases.install" });
     if (hash(archive) !== info.archiveSha256) throw failure("checksumFailed", { name: name + ".zip" });
     let entries;
     try { entries = new Map(new AdmZip(archive).getEntries().filter(entry => !entry.isDirectory).map(entry => [entry.entryName.replace(/\\/g, "/").replace(/^\.\//, ""), entry])); }
