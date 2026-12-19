@@ -144,7 +144,7 @@
     }
   },
   "ef-vulkan-libs": {
-    "source": "native/ef-vulkan-libs",
+    "source": "native/efmr",
     "repository": "QAQ-Revival/EF-Vulkan-Libs",
     "branch": "main",
     "build": "build.cjs",

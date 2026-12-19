@@ -30,8 +30,8 @@
 	path = native/xxmi-runtime-vulkan
 	url = https://github.com/QAQ-Revival/XXMI-Libs-Vulkan.git
 	branch = master
-[submodule "native/ef-vulkan-libs"]
-	path = native/ef-vulkan-libs
+[submodule "native/efmr"]
+	path = native/efmr
 	url = https://github.com/QAQ-Revival/EF-Vulkan-Libs.git
 	branch = main
 [submodule "native/wwmi-dx12"]
