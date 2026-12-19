@@ -464,12 +464,12 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("overlay-toggle-mod", (_, { characterName, modName, enabled }) => require("../ipc/mods.cjs").toggleMod(characterName, modName, enabled, true));
+  electron.ipcMain.handle("overlay-toggle-mod", (_, { characterName, modName, enabled, displace }) => require("../ipc/mods.cjs").toggleMod(characterName, modName, enabled, true, { displace }));
   electron.ipcMain.handle("overlay-trigger-reload", async () => {
     try {
-      await overlayHelper.triggerOverlayReload();
       return {
-        success: true
+        success: true,
+        reload: await overlayHelper.triggerOverlayReload()
       };
     } catch (e) {
       return {
@@ -904,9 +904,9 @@ function registerIpc() {
           error: applyResult?.error || i18n.t("backend.overlay.window.presetApplyFailed")
         };
       }
-      if (configStore.currentConfig.overlayPresetAutoReloadEnabled) {
-        await overlayHelper.triggerOverlayReload();
-      }
+      const reloaded = configStore.currentConfig.overlayPresetAutoReloadEnabled
+        ? await overlayHelper.triggerOverlayReload({ gameId: gameId2 })
+        : null;
       const localPresetData = presetsService.loadPresets();
       localPresetData.activePresetId = preset.id;
       presetsService.savePresets(localPresetData);
@@ -914,6 +914,7 @@ function registerIpc() {
       return {
         success: true,
         autoReloaded: !!configStore.currentConfig.overlayPresetAutoReloadEnabled,
+        ...(reloaded?.route === "channel" ? { reloadReport: { scripts: reloaded.scripts, failures: reloaded.failures, ...(reloaded.eff ? { effFailed: reloaded.eff.failed } : {}) } } : {}),
         results: applyResult.results
       };
     } catch (e) {

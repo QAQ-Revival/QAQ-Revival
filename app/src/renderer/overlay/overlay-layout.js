@@ -26,6 +26,8 @@ export function renderLayout() {
         <div class="overlay-header">
             <div class="overlay-title">${t("overlay.title")}</div>
             <div class="overlay-actions">
+                <button type="button" class="icon-btn" id="modControlsBtn" title="${t("overlay.controls.title")}" hidden>${icon("sliders")}</button>
+                <button type="button" class="icon-btn" id="pauseAllBtn" title="${t("overlay.quick.pauseAll")}">${icon("eye-off")}</button>
                 <button type="button" class="icon-btn" id="settingsBtn" title="${t("overlay.settings.title")}">${icon("gear")}</button>
                 <button type="button" class="icon-btn" id="pinBtn" title="${t("overlay.pin.window")}">${icon("pin")}</button>
                 <button type="button" class="icon-btn" id="closeBtn" title="${t("overlay.actions.close")}">${icon("x")}</button>
@@ -61,6 +63,7 @@ export function renderLayout() {
             </div>
             <div class="toolbar-spacer"></div>
             <button type="button" class="icon-btn" id="focusEnabledBtn" title="${t("overlay.focus.enabledHint")}">${icon("target")}</button>
+            <button type="button" class="icon-btn" id="characterOriginalBtn" title="${t("overlay.quick.characterOriginal")}" disabled>${icon("shirt")}</button>
             <button type="button" class="icon-btn active" id="overlayCollectionBtn" title="${t("overlay.collections.hide")}" aria-pressed="true">${icon("layers")}</button>
             <button type="button" class="icon-btn sort-btn" id="exclusiveBtn" data-sort="exclusive" title="${t("overlay.selection.single")}">${icon("radio")}</button>
             <button type="button" class="icon-btn" id="viewModeBtn" title="${t("overlay.view.toggle")}">
@@ -128,6 +131,17 @@ export function renderLayout() {
                 ${switchRow("clickableHotkeysToggle", t("overlay.hotkeys.clickTitle"), t("overlay.hotkeys.clickDescription"))}
                 ${switchRow("persistBridgeToggle", t("overlay.persist.toggleTitle"), t("overlay.persist.restartHint"), `title="${t("overlay.persist.manageHint")}"`)}
             </div>
+        </div>
+
+        <div class="internal-panel" id="modControlsPanel">
+            <div class="panel-header">
+                <div class="panel-header-title">${t("overlay.controls.title")}</div>
+                <div class="overlay-actions">
+                    <button type="button" class="icon-btn" id="modControlsRefresh" title="${t("overlay.controls.refresh")}">${icon("refresh")}</button>
+                    <button type="button" class="icon-btn" id="modControlsClose" aria-label="${t("overlay.actions.close")}" title="${t("overlay.actions.close")}">${icon("x")}</button>
+                </div>
+            </div>
+            <div class="panel-body" id="modControlsBody"></div>
         </div>
 
         <div class="overlay-toast" id="toast"></div>

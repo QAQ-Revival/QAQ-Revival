@@ -3,6 +3,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
+import { NativeCamera } from "./NativeCamera.jsx";
 import { NativeOptions } from "./NativeOptions.jsx";
 import { NativeRuntimeStatus } from "./NativeRuntimeStatus.jsx";
 import { NativeUidSettings } from "./NativeUidSettings.jsx";
@@ -197,7 +198,8 @@ function EfmrNative({ data, busy, error, notice, run, updates, notify }) {
         ? <Notice kind="danger" role="alert">{loadError}</Notice>
         : <div className="settings-state" role="status"><span className="spinner" />{t("settings.status.loading")}</div>)}
       {data && !installed && <Notice role="status">{text("native.notInstalled")}</Notice>}
-      {installed && data.options && <NativeOptions settings={data.options} disabled={busy} run={run} />}
+      {installed && data.options && <NativeOptions settings={data.options} camera={data.camera} disabled={busy} run={run} />}
+      {installed && data.camera && <NativeCamera settings={data.camera} disabled={busy} run={run} />}
       {installed && data.uid && <NativeUidSettings settings={data.uid} names={data.names} disabled={busy} run={run} />}
       {installed && !data.options && !data.uid && <Notice role="status">{text("native.unsupported")}</Notice>}
       {installed && <NativeRuntimeStatus key={data.version} disabled={busy} />}

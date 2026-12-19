@@ -251,31 +251,7 @@ function effRows(text) {
     return { id, group: "common", chord, value: chord ? label(chord) : text, defaultValue: label(standard), customized: !sameChord(chord, standard), active: true };
   });
 }
-// Changes one [Hotkeys] value in place and leaves every other line of eff.ini as it was.
-function writeEffValue(text, key, value) {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n", bom = text.startsWith("﻿") ? "﻿" : "";
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/);
-  let section = "", last = -1, found = false;
-  for (let i = 0; i < lines.length && !found; i++) {
-    const line = lines[i].trim();
-    if (line.startsWith("[") && line.endsWith("]")) {
-      if (section === "hotkeys") break;
-      section = line.slice(1, -1).trim().toLowerCase();
-      if (section === "hotkeys") last = i;
-    } else if (section === "hotkeys" && line) {
-      if (!line.startsWith(";") && !line.startsWith("#") && line.slice(0, line.indexOf("=")).trim().toLowerCase() === key) {
-        lines[i] = `${key}=${value}`;
-        found = true;
-      } else last = i;
-    }
-  }
-  if (!found && last >= 0) lines.splice(last + 1, 0, `${key}=${value}`);
-  else if (!found) {
-    while (lines.length && !lines.at(-1).trim()) lines.pop();
-    lines.push(...(lines.length ? [""] : []), "[Hotkeys]", `${key}=${value}`, "");
-  }
-  return bom + lines.join(eol);
-}
+const { writeEffValue } = require("./endfield/eff-ini.cjs");
 function setEff(id, input) {
   const { ini, runtime } = effPaths();
   if (!fs.existsSync(ini) && !fs.existsSync(runtime)) throw fail("effMissing");

@@ -288,6 +288,19 @@ function EffSettings({ part = "overview" }) {
         )}
         {messages}
       </Section>
+      {data?.installed && (
+        <Section id="eff-options" title={t("settings.eff.optionsTitle")}>
+          <Row title={t("settings.eff.menuOnly")} description={t("settings.eff.menuOnlyHint")}>
+            <Switch
+              data-eff-option="menu_only"
+              label={t("settings.eff.menuOnly")}
+              checked={!!data.menuOnly}
+              disabled={busy}
+              onChange={(enabled) => run(() => window.api.effSetMenuOnly(enabled), t("settings.eff.optionSaved"))}
+            />
+          </Row>
+        </Section>
+      )}
       {data && (
         <Section id="eff-paths" title={t("settings.eff.pathsTitle")}>
           <Row title={t("settings.eff.modsFolder")} hint={t("settings.eff.modsFolderHint")} path={true}>

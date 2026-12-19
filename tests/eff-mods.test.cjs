@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createEffService } = require('../app/src/main/games/endfield/eff.cjs');
-function fixture(t, { installed = true } = {}) {
+function fixture(t, { installed = true, running = () => false } = {}) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-eff-mods-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
   const write = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, value); return file; };
@@ -18,7 +18,7 @@ function fixture(t, { installed = true } = {}) {
     resolveGame: () => ({ gamePath }),
     storageRoot: storage,
     packages: { selected: () => ({ version: '2.0.12', sha256: 'a'.repeat(64) }), pending: () => null, state: () => ({}) },
-    assertStopped: async () => {},
+    assertStopped: async () => { if (running()) throw Error('Close the game first'); },
     stateFile: path.join(root, 'state/state.json'),
     backupDir: path.join(root, 'state/backup'),
     trash: async target => { trashed.push(target); fs.rmSync(target, { recursive: true, force: true }); },
@@ -96,4 +96,31 @@ test('an import holding an EFF Mod moves to that character, and needs EFF instal
   assert.throws(() => bare.service.adoptImported('佩丽卡', dir, 'x'), /EFF/);
   assert.ok(fs.existsSync(dir), 'nothing moves when EFF is missing');
   assert.deepEqual(bare.service.characterMods('佩丽卡'), []);
+});
+
+test('presets read each EFF Mod\'s state.ini as text and restore it only while the game is closed', async t => {
+  let gameRunning = false;
+  const f = fixture(t, { running: () => gameRunning });
+  f.write(path.join(f.mods, '佩丽卡/泳装/mod.ini'), '[Mod]\nformat=3\nid=Swim\n');
+  f.write(path.join(f.mods, '佩丽卡/泳装/state.ini'), '; Swim\n[Values]\nskirt=1\n');
+  f.write(path.join(f.mods, '佩丽卡/泳装/props/伞/state.ini'), '[Values]\nopen=0\n');
+  f.write(path.join(f.mods, '佩丽卡/泳装/.staging/state.ini'), 'skipped');
+  f.write(path.join(f.mods, '佩丽卡/泳装/state.ini.tmp-42'), 'EFF temporary');
+  f.write(path.join(f.mods, '佩丽卡/礼服/mod.ini'), '[Mod]\nformat=3\n');
+  const mod = f.service.resolveCharacterMod('佩丽卡', '泳装');
+  const state = f.service.readModState(mod);
+  assert.deepEqual(state, { 'state.ini': '; Swim\n[Values]\nskirt=1\n', 'props/伞/state.ini': '[Values]\nopen=0\n' });
+  f.write(path.join(mod.path, 'state.ini'), '; Swim\n[Values]\nskirt=0\n');
+  gameRunning = true;
+  assert.deepEqual(await f.service.restoreModStates([{ mod, state }]), { restored: 0, skipped: 1 });
+  assert.equal(fs.readFileSync(path.join(mod.path, 'state.ini'), 'utf8'), '; Swim\n[Values]\nskirt=0\n');
+  gameRunning = false;
+  // Paths that leave the Mod, name another file or point into a folder that is gone are ignored.
+  const hostile = { ...state, '../礼服/state.ini': 'x', 'mod.ini': 'x', 'gone/state.ini': 'x' };
+  assert.deepEqual(await f.service.restoreModStates([{ mod, state: hostile }]), { restored: 1, skipped: 0 });
+  assert.equal(fs.readFileSync(path.join(mod.path, 'state.ini'), 'utf8'), '; Swim\n[Values]\nskirt=1\n');
+  assert.equal(fs.readFileSync(path.join(mod.path, 'mod.ini'), 'utf8'), '[Mod]\nformat=3\nid=Swim\n');
+  assert.ok(!fs.existsSync(path.join(f.mods, '佩丽卡/礼服/state.ini')));
+  assert.ok(!fs.existsSync(path.join(mod.path, 'gone')));
+  assert.ok(!fs.existsSync(path.join(mod.path, `state.ini.tmp-${process.pid}`)));
 });

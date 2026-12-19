@@ -8,6 +8,7 @@ const { readJsonFileSync, writeJsonFileSync } = require("../../core/json-store.c
 const { loadBundle, replaceFiles } = require("../../install/mi-forks.cjs");
 const { PROXIES, PLUGIN_FILES, SETTINGS_FILE, PROXY_MARK } = require("./eff-packages.cjs");
 const { stageLegacyFiles } = require("./eff-storage.cjs");
+const { menuOnly, writeEffValue } = require("./eff-ini.cjs");
 const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
 const { getGameLoader } = require("../definitions.cjs");
 const EXTERNAL_MARK = Buffer.from("EFF_ExternalData_v1");
@@ -19,6 +20,15 @@ const LEGACY_MODS = "plugin/mods";
 const { modState: { file: MOD_FILE, disabledSuffixes: DISABLED_SUFFIXES } } = getGameLoader("endfield", "eff");
 // The switch EFFLoader obeys too.
 const DISABLED = "disabled";
+const STATE_FILE = "state.ini";
+const MAX_STATE_BYTES = 64 * 1024;
+const isDirectory = file => {
+  try {
+    return fs.statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+};
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (key, values) => Error(i18n.t(`backend.eff.${key}`, values));
 const isFile = file => {
@@ -224,7 +234,8 @@ function createEffService({
       sources: { official: { version: packages.selected().version, externalData: false },
         fork: local.fork ? { version: local.fork.manifest.version || null, build: local.fork.manifest.sourceCommit.slice(0, 12), localBuild: !!local.fork.manifest.localBuild } : null },
       updates: packages.state(), forkUpdates: forkPackage ? forkPackage.state(local.fork?.manifest.version) : null,
-      paths: { game: root, plugin: storageRoot, mods: modsDir() }, loaderStatus };
+      paths: { game: root, plugin: storageRoot, mods: modsDir() }, loaderStatus,
+      menuOnly: local.installed ? menuOnly(read(at("eff.ini"))?.toString("utf8") || "") : false };
   }
   async function locked(action) {
     if (busy) throw fail("operationInProgress");
@@ -325,6 +336,15 @@ function createEffService({
     cancelLaunch();
     enabledMarker(enabled);
     return { success: true, enabled, restartRequired: true };
+  });
+  // Written as the key settings write eff.ini, leaving its other lines as they are. EFF reads it at F10.
+  const setMenuOnly = enabled => locked(async () => {
+    if (typeof enabled !== "boolean") throw fail("invalidValue");
+    if (!installed()) throw fail("notInstalled");
+    const file = at("eff.ini");
+    const text = read(file)?.toString("utf8") || "";
+    fs.writeFileSync(file, writeEffValue(text, "menu_only", String(enabled)), "utf8");
+    return status();
   });
   const setChannel = target => locked(async () => {
     if (!["official", "fork"].includes(target)) throw fail("invalidValue");
@@ -528,6 +548,63 @@ function createEffService({
     notifyChanged();
     return { name: folder, path: destination };
   }
+  // EFF keeps a Mod's player values (persisted variables, stage and key settings) in state.ini beside its mod.ini,
+  // and in each child Mod's folder. Presets record them as text, keyed by their path inside the Mod.
+  function stateFiles(dir) {
+    const files = [];
+    const walk = (current, depth) => {
+      let entries;
+      try {
+        entries = fs.readdirSync(current, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(current, entry.name);
+        if (entry.isFile() && entry.name === STATE_FILE) files.push(full);
+        else if (entry.isDirectory() && !entry.name.startsWith(".") && depth < 6 && !fs.lstatSync(full).isSymbolicLink()) walk(full, depth + 1);
+      }
+    };
+    walk(dir, 0);
+    return files;
+  }
+  function readModState(mod) {
+    const state = {};
+    for (const file of stateFiles(mod.path)) {
+      const bytes = fs.readFileSync(file);
+      const text = bytes.toString("utf8");
+      // Only what survives as text is recorded.
+      if (bytes.length > MAX_STATE_BYTES || !Buffer.from(text, "utf8").equals(bytes)) continue;
+      state[path.relative(mod.path, file).split(path.sep).join("/")] = text;
+    }
+    return state;
+  }
+  // EFF holds the live values while the game runs and writes them back over the file, so nothing is restored then.
+  // Written as state.ini.tmp-<pid> first, the temporary name EFF itself skips.
+  async function restoreModStates(entries) {
+    try {
+      await assertStopped();
+    } catch {
+      return { restored: 0, skipped: entries.length };
+    }
+    let restored = 0;
+    for (const { mod, state } of entries) {
+      const root = fs.realpathSync(mod.path);
+      for (const [relative, text] of Object.entries(state || {})) {
+        if (typeof text !== "string") continue;
+        const file = path.resolve(mod.path, relative);
+        if (path.basename(file) !== STATE_FILE || !isDirectory(path.dirname(file))) continue;
+        const parent = fs.realpathSync(path.dirname(file));
+        if (parent !== root && !parent.startsWith(root + path.sep)) continue;
+        if (read(file)?.toString("utf8") === text) continue;
+        const temporary = `${file}.tmp-${process.pid}`;
+        fs.writeFileSync(temporary, text);
+        fs.renameSync(temporary, file);
+        restored += 1;
+      }
+    }
+    return { restored, skipped: 0 };
+  }
   function unassignedMods() {
     if (!installed()) return [];
     const dir = modsDir();
@@ -541,12 +618,15 @@ function createEffService({
     resolveCharacterMod,
     setCharacterModEnabled: (mod, enabled) => setModEnabled(relativeId(mod), enabled),
     removeCharacterMod: mod => removeMod(relativeId(mod)),
+    readModState,
+    restoreModStates,
     isEffModDir,
     adoptImported,
     unassignedMods,
     status,
     setInstalled,
     setEnabled,
+    setMenuOnly,
     setChannel,
     checkUpdates,
     update,

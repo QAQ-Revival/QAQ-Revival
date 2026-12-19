@@ -189,6 +189,9 @@ function registerIpc() {
     "efmr:runtime": () => efmrService.runtime(),
     "efmr:set-uid": change => efmrService.setUid(change),
     "efmr:set-option": change => efmrService.setOption(change),
+    "efmr:set-camera": change => efmrService.setCamera(change),
+    "efmr:hotkeys": () => efmrService.hotkeys(),
+    "efmr:loaded-scripts": generation => efmrService.loadedScripts(generation),
     "efmr:update": () => efmrService.update(),
     "efmr:install": () => efmrService.install(),
     "efmi:vulkan-set-enabled": async ({ enabled, confirmed } = {}) => {
@@ -201,6 +204,7 @@ function registerIpc() {
     "eff:status": () => effService.status(),
     "eff:set-installed": installed => effService.setInstalled(installed === true),
     "eff:set-enabled": enabled => effService.setEnabled(enabled),
+    "eff:set-menu-only": enabled => effService.setMenuOnly(enabled),
     "eff:set-channel": target => effService.setChannel(target),
     "eff:update": () => effService.update(),
     "eff:update-fork": () => effService.updateFork()

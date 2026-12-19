@@ -112,6 +112,8 @@
     "enabled": "自动刷新已开启，游戏中按 F10",
     "disabled": "自动刷新已关闭",
     "completedSuffix": " · 已刷新",
+    "completedWithFailures": " · 已刷新，{{count}} 处加载出错（见 efmr.log）",
+    "effRefreshFailed": "，EFF 有 {{count}} 处没能刷新，下次加载时生效（见 eff_log.txt）",
     "title": "切换后自动刷新",
     "description": "首次使用先在游戏中按一次 F10"
   },
@@ -166,7 +168,9 @@
   "selection": {
     "singleEnabled": "单选已开启",
     "multiple": "已切换为多选",
-    "single": "单选"
+    "single": "单选",
+    "displacedNames": "，停用了 {{names}}",
+    "displacedCount": "，停用了 {{count}} 个 Mod"
   },
   "activity": {
     "noMarkers": "无可识别标记",
@@ -215,5 +219,47 @@
     "in": "放大",
     "reset": "重置缩放",
     "failed": "缩放失败"
+  },
+  "controls": {
+    "title": "Mod 控件",
+    "refresh": "刷新",
+    "empty": "当前加载的 Mod 没有可以在这里操作的按钮、滑条或按键",
+    "hiddenNote": "全部 Mod 正在隐藏，恢复显示后才能操作",
+    "press": "按下",
+    "previous": "上一项",
+    "use": "点击",
+    "selected": "已选",
+    "secondary": "右键",
+    "step": "第 {{current}}/{{steps}} 项",
+    "on": "开",
+    "off": "关",
+    "applied": "已应用"
+  },
+  "quick": {
+    "pauseAll": "暂停全部 Mod，临时看原版",
+    "resumeAll": "恢复暂停前的 {{count}} 个 Mod",
+    "keyToggle": "隐藏或显示全部 Mod（同游戏内按 {{key}}）",
+    "keySent": "已按 {{key}}，再点一次或按 F10 恢复",
+    "channelHide": "隐藏全部 Mod，临时看原版",
+    "channelShow": "全部 Mod 已隐藏，点击恢复显示",
+    "channelHidden": "已隐藏全部 Mod，再点一次或按 F10 恢复",
+    "channelShown": "已恢复显示全部 Mod",
+    "allPaused": "已暂停 {{count}} 个 Mod，再点一次恢复",
+    "pausedPartial": "已暂停 {{count}} 个 Mod，{{failed}} 个没能停用",
+    "allRestored": "已恢复 {{count}} 个 Mod",
+    "characterOriginal": "此角色暂时换回原皮",
+    "characterRestore": "恢复此角色的 Mod",
+    "characterPaused": "{{character}} 已换回原皮，再点一次恢复",
+    "characterRestored": "{{character}} 已恢复 {{count}} 个 Mod",
+    "interrupted": "上次暂停的 Mod 还有 {{count}} 个没恢复，点暂停按钮重试",
+    "errors": {
+      "notRunning": "游戏没有运行",
+      "keyOff": "“临时隐藏全部 Mod”快捷键已关闭，在 EFMR 设置的“原生功能”里打开",
+      "keyUnknown": "读不到 EFMR 的快捷键设置，在 EFMR 设置里检查",
+      "needsPersist": "先在悬浮窗设置里打开“保存此游戏的 Mod 状态”并重启管理器和游戏，否则暂停会丢掉 Mod 里的选择",
+      "nothing": "没有已启用的 Mod",
+      "partial": "{{count}} 个 Mod 没能恢复，再点一次重试",
+      "failed": "操作失败"
+    }
   }
 }

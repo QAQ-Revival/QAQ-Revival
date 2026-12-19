@@ -574,15 +574,7 @@ function registerIpc() {
           loaderCandidates: gamesDetection.getGenshinLauncherCandidates()
         },
         endfield: {
-          gameExeCandidates: (() => {
-            const candidates = [];
-            const regPath = gamesDetection.readRegistryValue("HKCU\\SOFTWARE\\Hypergryph\\Launcher", "InstallPath");
-            if (regPath) candidates.push(path.join(regPath, "games", "Endfield Game", "Endfield.exe"));
-            for (const drive of ["G", "C", "D", "E", "F"]) {
-              candidates.push(`${drive}:\\Hypergryph Launcher\\games\\Endfield Game\\Endfield.exe`);
-            }
-            return candidates;
-          })()
+          gameExeCandidates: gamesDetection.buildEndfieldGamePathCandidates()
         },
         zzz: {
           gameExeCandidates: (() => {

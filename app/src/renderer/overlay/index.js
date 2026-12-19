@@ -4,12 +4,14 @@ import { collectModTags } from "../lib/modPresentation.js";
 import { collectionSelectionKey, readCollectionSelections, saveCollectionSelection } from "../lib/collectionSelection.js";
 import { getAppearanceSectionStorageKey, getModViewPreferenceStorageKey, readModViewPreferences } from "../features/mods/model/modHelpers.js";
 import { getSectionName, getSectionId } from "../features/mods/model/appearanceSections.js";
+import { displacedBy, exclusiveModeOf, exclusivePreferences, isPrimaryLoaderMod } from "../features/mods/model/modOverlap.js";
 import { t } from "../../shared/i18n/index.mjs";
 import "./controls.css";
 import "./overlay.css";
 import { renderLayout } from "./overlay-layout.js";
 import { escapeHtml, encodeHotkeyPayload } from "./html.js";
 import { icon } from "./icons.js";
+import { createModControls } from "./mod-controls.js";
 import {
   cleanCollectionText,
   normalizeCollectionKey,
@@ -49,7 +51,12 @@ let activityRefreshPromise = null;
 let activityOpenRequest = 0;
 let activityEpoch = 0;
 let charactersGameId = null;
-let overlayExclusive = false;
+// The character's single-select mode as the Mods page sets it: "off", "character" or "part".
+let overlayExclusive = "off";
+let currentLoaders = [];
+// Temporary pauses from the main process: the whole game, and characters back in their original look.
+let quickStatus = { allMode: "files", paused: false, characters: [] };
+let quickBusy = false;
 // Keep display preferences across game sessions.
 let overlayViewMode = (() => {
   try {
@@ -194,6 +201,7 @@ function clearOverlaySelectionState() {
   document.getElementById("modList").innerHTML =
     `<div class="empty-state">${t("overlay.characters.empty")}</div>`;
   syncFocusEnabledUI();
+  syncQuickUI();
 }
 function renderCharacterEmptyState(message) {
   document.getElementById("charList").innerHTML =
@@ -360,7 +368,7 @@ function focusNextEnabledMod() {
 function syncExclusiveUI() {
   document
     .getElementById("exclusiveBtn")
-    .classList.toggle("active", !!overlayExclusive);
+    .classList.toggle("active", overlayExclusive !== "off");
 }
 function syncOverlayCollectionsUI() {
   const btn = document.getElementById("overlayCollectionBtn");
@@ -855,6 +863,10 @@ document.addEventListener("keydown", (e) => {
       document.getElementById("settingsPanel").classList.remove("visible");
       return;
     }
+    if (modControls.isOpen()) {
+      modControls.close();
+      return;
+    }
     // Hide side window if open
     window.overlayApi.hideSide();
     selectedModName = null;
@@ -1095,16 +1107,17 @@ syncViewModeUI();
 document.querySelectorAll(".sort-btn[data-sort]").forEach((btn) => {
   if (btn.id === "exclusiveBtn") {
     btn.addEventListener("click", () => {
-      overlayExclusive = !overlayExclusive;
+      // The button switches single select off, or on for the whole character; "part" is chosen on the Mods page.
+      overlayExclusive = overlayExclusive === "off" ? "character" : "off";
       try {
         localStorage.setItem(
           getModViewPreferenceStorageKey(charactersGameId, selectedChar),
-          JSON.stringify({ ...readModViewPreferences(getModViewPreferenceStorageKey(charactersGameId, selectedChar)), exclusiveMode: overlayExclusive, selectionModeVersion: 2 }),
+          JSON.stringify({ ...readModViewPreferences(getModViewPreferenceStorageKey(charactersGameId, selectedChar)), ...exclusivePreferences(overlayExclusive) }),
         );
       } catch {}
       syncExclusiveUI();
       showToast(
-        overlayExclusive
+        overlayExclusive !== "off"
           ? t("overlay.selection.singleEnabled")
           : t("overlay.selection.multiple"),
       );
@@ -1188,7 +1201,7 @@ window.addEventListener("storage", event => {
     renderMods();
   }
   if (event.key === getModViewPreferenceStorageKey(charactersGameId, selectedChar)) {
-    overlayExclusive = readModViewPreferences(event.key).exclusiveMode;
+    overlayExclusive = exclusiveModeOf(readModViewPreferences(event.key));
     syncExclusiveUI();
   }
   if (event.key === collectionSelectionKey(charactersGameId, selectedChar)) {
@@ -1573,8 +1586,9 @@ async function selectChar(name) {
   }
   selectedChar = name;
   overlayCollectionSelections = readCollectionSelections(charactersGameId, name);
-  overlayExclusive = readModViewPreferences(getModViewPreferenceStorageKey(charactersGameId, name)).exclusiveMode;
+  overlayExclusive = exclusiveModeOf(readModViewPreferences(getModViewPreferenceStorageKey(charactersGameId, name)));
   syncExclusiveUI();
+  syncQuickUI();
   selectedCharIndex = characters.findIndex((c) => c.name === name);
   renderCharChips();
   const active = document.querySelector(".char-chip.active");
@@ -1630,6 +1644,7 @@ async function loadMods(characterName, options = {}) {
         ? result.characterAliases
         : [];
       currentMods = nextMods;
+      currentLoaders = Array.isArray(result.loaders) ? result.loaders : [];
       appearanceSections = Array.isArray(result.sections) ? result.sections : [];
       if (!appearanceSections.some(section => getSectionId(section) === activeAppearanceSectionId)) activeAppearanceSectionId = getSectionId(appearanceSections[0]);
       currentCharacterAliases = nextAliases;
@@ -1669,10 +1684,10 @@ function queuedToggleMessage(enable) {
   return t(enable ? "mods.queue.enabling" : "mods.queue.disabling");
 }
 // Queues one Mod without waiting for it; the main process batches requests.
-function requestOverlayToggle(modName, enable) {
+function requestOverlayToggle(modName, enable, options) {
   const character = selectedChar;
   overlayLocalToggles = { ...overlayLocalToggles, [modName]: enable };
-  const request = window.overlayApi.toggleMod(character, modName, enable)
+  const request = window.overlayApi.toggleMod(character, modName, enable, options)
     .catch((error) => ({ success: false, error: error?.message }))
     .then((result) => {
       if (selectedChar === character) {
@@ -1684,6 +1699,7 @@ function requestOverlayToggle(modName, enable) {
         if (result.pending) applyOptimisticModState(modName, { pendingEnabled: true });
         else if (result.cancelledPending) applyOptimisticModState(modName, { pendingEnabled: false });
         else if (result.success) applyOptimisticModState(modName, { enabled: enable, pendingEnabled: false });
+        for (const name of result.displaced || []) applyOptimisticModState(name, { enabled: false, pendingEnabled: false });
         renderMods();
       }
       return result;
@@ -1813,16 +1829,29 @@ function renderMods() {
           scrollTop: container.scrollTop,
         });
         overlayLastLocalChangeAt = Date.now();
-        if (overlayExclusive && !currentlyEnabled) {
+        // The same single-select rule as the Mods page (see ModView handleToggle).
+        const target = currentMods.find(mod => mod.name === modName);
+        const displaced = [];
+        if (overlayExclusive === "character" && !currentlyEnabled) {
           for (const m of currentMods) {
             if (m.name === modName) continue;
             const queuedOther = queuedOverlayToggle(m.name);
-            if (queuedOther === undefined && m.enabled) requestOverlayToggle(m.name, false);
+            if (queuedOther === undefined && m.enabled) {
+              requestOverlayToggle(m.name, false);
+              displaced.push(m.name);
+            }
             // A Mod still waiting to be enabled is switched off once it is done.
             else if (queuedOther === true) overlayToggleRequests.get(m.name)?.then((done) => done.success && selectedChar === character && requestOverlayToggle(m.name, false));
           }
+        } else if (overlayExclusive === "part" && !currentlyEnabled) {
+          for (const m of displacedBy(currentMods, target, "part", currentLoaders)) {
+            if (queuedOverlayToggle(m.name) !== undefined) continue;
+            requestOverlayToggle(m.name, false);
+            displaced.push(m.name);
+          }
         }
-        const request = requestOverlayToggle(modName, !currentlyEnabled);
+        const displace = overlayExclusive === "part" && !currentlyEnabled && isPrimaryLoaderMod(target, currentLoaders);
+        const request = requestOverlayToggle(modName, !currentlyEnabled, displace ? { displace: true } : undefined);
         renderMods();
         const result = await request;
         if (result.busy) {
@@ -1839,13 +1868,15 @@ function renderMods() {
           const actionLabel = !currentlyEnabled
             ? t("overlay.mods.enabled")
             : t("overlay.mods.disabled");
-          const reloadLabel = result.autoReloaded
-            ? t("overlay.reload.completedSuffix")
-            : "";
+          const reloadLabel = reloadSuffix(result);
           const persistLabel = result.persistRestored
             ? t("overlay.persist.restoredSuffix")
             : "";
-          showToast(result.reloadError ? t("arknights.reloadToggleFailed", { error: result.reloadError }) : result.refreshRequired ? t("arknights.reloaded", result) : `${modName} ${actionLabel}${reloadLabel}${persistLabel}`);
+          const switchedOff = [...displaced, ...(result.displaced || [])];
+          const displacedLabel = !switchedOff.length ? ""
+            : switchedOff.length <= 3 ? t("overlay.selection.displacedNames", { names: switchedOff.join(t("common.listSeparator")) })
+              : t("overlay.selection.displacedCount", { count: switchedOff.length });
+          showToast(result.reloadError ? t("arknights.reloadToggleFailed", { error: result.reloadError }) : result.refreshRequired ? t("arknights.reloaded", result) : `${modName} ${actionLabel}${displacedLabel}${reloadLabel}${persistLabel}`);
         } else {
           pendingFocusState = null;
           showToast(result.error || t("overlay.mods.toggleFailed"));
@@ -2049,6 +2080,115 @@ async function openDetail(modName, { force = false, updateOnly = false } = {}) {
   }
 }
 
+// EFMR and EFF confirm their reloads and count what failed to load or refresh.
+function reloadSuffix(result) {
+  if (!result.autoReloaded) return "";
+  const failures = result.reloadReport?.failures || 0;
+  const effFailed = result.reloadReport?.effFailed || 0;
+  return (failures > 0
+    ? t("overlay.reload.completedWithFailures", { count: failures })
+    : t("overlay.reload.completedSuffix")) +
+    (effFailed > 0 ? t("overlay.reload.effRefreshFailed", { count: effFailed }) : "");
+}
+
+// ===== Quick pause and original look =====
+// With EFMR the game keeps the pause itself. The manager asks it directly and
+// shows its real state; with an older EFMR the button only sends its key.
+const QUICK_ERRORS = {
+  notRunning: () => t("overlay.quick.errors.notRunning"),
+  keyOff: () => t("overlay.quick.errors.keyOff"),
+  keyUnknown: () => t("overlay.quick.errors.keyUnknown"),
+  needsPersist: () => t("overlay.quick.errors.needsPersist"),
+  nothing: () => t("overlay.quick.errors.nothing"),
+  partial: (result) => t("overlay.quick.errors.partial", { count: result.count || 0 }),
+};
+function quickErrorMessage(result) {
+  return QUICK_ERRORS[result?.code]?.(result) || result?.error || t("overlay.quick.errors.failed");
+}
+function syncQuickUI() {
+  const pauseBtn = document.getElementById("pauseAllBtn");
+  const keyMode = quickStatus.allMode === "key";
+  const paused = !keyMode && !!quickStatus.paused;
+  pauseBtn.innerHTML = icon(paused ? "eye" : "eye-off");
+  pauseBtn.classList.toggle("active", paused);
+  if (keyMode) pauseBtn.removeAttribute("aria-pressed");
+  else pauseBtn.setAttribute("aria-pressed", String(paused));
+  pauseBtn.title = keyMode
+    ? t("overlay.quick.keyToggle", { key: quickStatus.key || "" })
+    : quickStatus.allMode === "channel"
+      ? t(paused ? "overlay.quick.channelShow" : "overlay.quick.channelHide")
+      : paused
+      ? t("overlay.quick.resumeAll", { count: quickStatus.pausedCount || 0 })
+      : t("overlay.quick.pauseAll");
+  document.getElementById("modControlsBtn").hidden = !quickStatus.controls;
+  if (!quickStatus.controls && modControls.isOpen()) modControls.close();
+  const charBtn = document.getElementById("characterOriginalBtn");
+  const original = !!selectedChar && (quickStatus.characters || []).includes(selectedChar);
+  charBtn.disabled = !selectedChar;
+  charBtn.classList.toggle("active", original);
+  charBtn.setAttribute("aria-pressed", String(original));
+  charBtn.title = original
+    ? t("overlay.quick.characterRestore")
+    : t("overlay.quick.characterOriginal");
+}
+async function loadQuickStatus() {
+  try {
+    const result = await window.overlayApi.getQuickStatus();
+    if (result?.success) quickStatus = result;
+  } catch {}
+  syncQuickUI();
+}
+async function runQuickAction(action, describe) {
+  if (quickBusy) return;
+  quickBusy = true;
+  try {
+    const result = await action();
+    showToast(result?.success ? describe(result) : quickErrorMessage(result));
+    if (result?.mode !== "key" && result?.mode !== "channel") await loadCharacters();
+  } catch {
+    showToast(t("overlay.quick.errors.failed"));
+  } finally {
+    quickBusy = false;
+    await loadQuickStatus();
+  }
+}
+document.getElementById("pauseAllBtn").addEventListener("click", () =>
+  runQuickAction(
+    () => window.overlayApi.toggleQuickPauseAll(),
+    (result) =>
+      result.mode === "key"
+        ? t("overlay.quick.keySent", { key: result.key })
+        : result.mode === "channel"
+          ? t(result.paused ? "overlay.quick.channelHidden" : "overlay.quick.channelShown")
+          : result.paused
+          ? result.failed
+            ? t("overlay.quick.pausedPartial", { count: result.count, failed: result.failed })
+            : t("overlay.quick.allPaused", { count: result.count })
+          : t("overlay.quick.allRestored", { count: result.restored }),
+  ),
+);
+document.getElementById("characterOriginalBtn").addEventListener("click", () => {
+  const character = selectedChar;
+  if (!character) return;
+  runQuickAction(
+    () => window.overlayApi.toggleQuickCharacter(character),
+    (result) =>
+      result.paused
+        ? t("overlay.quick.characterPaused", { character })
+        : t("overlay.quick.characterRestored", { character, count: result.restored }),
+  );
+});
+
+// ===== Mod controls through EFMR =====
+const modControls = createModControls({
+  panel: document.getElementById("modControlsPanel"),
+  body: document.getElementById("modControlsBody"),
+  showToast,
+});
+document.getElementById("modControlsBtn").addEventListener("click", () => modControls.open());
+document.getElementById("modControlsRefresh").addEventListener("click", () => modControls.refresh());
+document.getElementById("modControlsClose").addEventListener("click", () => modControls.close());
+
 // ===== Presets =====
 async function loadPresets() {
   const section = document.getElementById("presetSection");
@@ -2082,14 +2222,20 @@ async function loadPresets() {
             chip.dataset.name,
           );
           if (result.success) {
-            const reloadLabel = result.autoReloaded
-              ? t("overlay.reload.completedSuffix")
+            const reloadLabel = reloadSuffix(result);
+            // Switched-off counts per loader, worded as on the presets page.
+            const byLoader = result.results?.disabledByLoader?.length
+              ? t("mods.presets.disabledByLoader", {
+                  list: result.results.disabledByLoader
+                    .map((item) => t("mods.presets.loaderCount", { loader: item.label, count: item.disabled }))
+                    .join(t("common.listSeparator")),
+                })
               : "";
             showToast(
               t("overlay.presets.applied", {
                 name: chip.dataset.name,
                 reloadLabel: reloadLabel,
-              }),
+              }) + byLoader,
             );
             await loadCharacters();
             await loadPresets();
@@ -2119,9 +2265,11 @@ async function refreshOverlayForGameChange() {
   try {
     bubbleSideOpen = false;
     window.overlayApi.hideSide();
+    modControls.close();
     clearOverlaySelectionState();
     await loadCharacters();
     await loadPresets();
+    await loadQuickStatus();
   } finally {
     overlayRefreshingForGameChange = false;
   }
@@ -2208,6 +2356,7 @@ window.overlayApi.onOverlayScaleChanged((data) => {
 });
 window.overlayApi.onWindowHidden(() => {
   overlayIsOpen = false;
+  modControls.close();
   detailSideOpen = false;
   detailSideKey = null;
   activityOpenRequest++;
@@ -2228,6 +2377,9 @@ window.overlayApi.onWindowShown(async () => {
   await overlayInitialization;
   if (request !== activityOpenRequest) return;
   await loadOverlaySettings();
+  await loadQuickStatus();
+  if (quickStatus.interrupted > 0)
+    showToast(t("overlay.quick.interrupted", { count: quickStatus.interrupted }));
   // Mod directories may have changed while the overlay was hidden.
   await loadCharacters();
   if (request === activityOpenRequest) await focusActivityOnOpen(request);
@@ -2264,6 +2416,7 @@ const overlayInitialization = Promise.all([
   loadPresets(),
   loadCurrentHotkey(),
   loadOverlaySettings(),
+  loadQuickStatus(),
 ]);
 syncExclusiveUI();
 syncOverlayCollectionsUI();

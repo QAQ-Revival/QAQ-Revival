@@ -187,26 +187,113 @@ test('feature options offer every switch and preserve unrelated keys, comments a
   const file = path.join(f.efmrRoot, 'efmr-options.ini');
   const user = f.write(path.join(f.efmrRoot, 'efmr-user.ini'), '[Constants]\n$scale=1.25\n');
   const save = (field, value) => f.service.setOption({ field, value });
-  const defaults = { glow: 'on', rain: 'on', menu: 'on', translucency: 'on', hud_key: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on' };
+  const defaults = { glow: 'on', rain: 'on', menu: 'on', menu_only: 'off', translucency: 'on', hud_key: 'off', mods_key: 'f11', texture_max_size: 'off',
+    proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on' };
   assert.deepEqual((await f.service.status()).options, defaults);
-  for (const [key, value] of [['glow', 'hide'], ['hud_key', 'f10'], ['unknown', 'on'], ['menu', 'F7']]) await assert.rejects(save(key, value));
+  for (const [key, value] of [['glow', 'hide'], ['hud_key', 'f10'], ['hud_key', 'f11'], ['unknown', 'on'], ['menu', 'F7'], ['mods_key', 'f10'],
+    ['mods_key', 'on'], ['texture_max_size', '512'], ['texture_max_size', 'on'], ['texture_max_size', 1024], ['menu_only', 'f7']]) await assert.rejects(save(key, value));
   assert.equal(fs.existsSync(file), false);
   await save('hud_key', 'f7');
-  assert.deepEqual((await save('lod0', 'off')).options, { ...defaults, lod0: 'off', hud_key: 'f7' });
-  assert.deepEqual((await save('block_log_upload', 'off')).options, { ...defaults, lod0: 'off', block_log_upload: 'off', hud_key: 'f7' });
+  // The two shortcuts never share a key, in either direction.
+  await assert.rejects(save('mods_key', 'f7'));
+  await save('mods_key', 'f8');
+  await assert.rejects(save('hud_key', 'f8'));
+  await save('texture_max_size', '2048');
+  assert.match(fs.readFileSync(file, 'utf8'), /^\[native\]\r\nhud_key=f7\r\nmods_key=f8\r\ntexture_max_size=2048\r\nglow=on\r\n/);
+  await save('mods_key', 'off');
+  await save('hud_key', 'f8');
+  const picked = { hud_key: 'f8', mods_key: 'off', texture_max_size: '2048' };
+  assert.deepEqual((await save('lod0', 'off')).options, { ...defaults, ...picked, lod0: 'off' });
+  assert.deepEqual((await save('block_log_upload', 'off')).options, { ...defaults, ...picked, lod0: 'off', block_log_upload: 'off' });
+  assert.equal((await save('menu_only', 'on')).options.menu_only, 'on');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nmenu_only=on\r\n/);
   const manual = '\uFEFF[native]\r\n; original setting\r\nrain = off\r\n';
   f.write(file, manual);
   await save('no_fade', 'off');
   assert.equal(fs.readFileSync(file, 'utf8'), manual + 'no_fade=off\r\n');
   await save('rain', 'on');
   assert.equal(fs.readFileSync(file, 'utf8'), manual.replace('rain = off', 'rain = on') + 'no_fade=off\r\n');
-  for (const invalid of [manual + 'rain=on', manual + 'extra=off', manual + 'hud_key=f10', '[native]\n', 'x'.repeat(4097)]) {
+  for (const invalid of [manual + 'rain=on', manual + 'extra=off', manual + 'hud_key=f10', manual + 'mods_key=f12', manual + 'texture_max_size=512',
+    '[native]\n', 'x'.repeat(4097)]) {
     f.write(file, invalid);
     assert.deepEqual((await f.service.status()).options, { readOnly: true });
     await assert.rejects(save('glow', 'off'), /efmr-options\.ini/);
     assert.equal(fs.readFileSync(file, 'utf8'), invalid);
   }
   assert.equal(fs.readFileSync(user, 'utf8'), '[Constants]\n$scale=1.25\n');
+});
+
+test('the squad outline options show and write only for runtimes that read them, as the runtime parses them', t => {
+  const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-outline-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'efmr-options.ini');
+  const outline = { outline: 'off', outline_key: 'off', outline_color: 'FFFFFF', outline_width: '0.06' };
+  // A runtime before 1.1.0.256 sees none of them, gets none of them written, and a fresh file holds none of them.
+  assert.equal(nativeOptions(root, '1.1.0.255').outline, undefined);
+  assert.throws(() => setNativeOption(root, { field: 'outline', value: 'on' }, '1.1.0.255'));
+  setNativeOption(root, { field: 'glow', value: 'off' }, '1.1.0.255');
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /outline/);
+  assert.deepEqual(Object.fromEntries(Object.entries(nativeOptions(root, '1.1.0.256')).filter(([key]) => key.startsWith('outline'))), outline);
+  for (const [field, value] of [['outline', 'yes'], ['outline_key', 'f11'], ['outline_key', 'f10'], ['outline_color', 'FFF'], ['outline_color', '#FFFFFF'],
+    ['outline_color', 'GGGGGG'], ['outline_width', '0'], ['outline_width', '1.01'], ['outline_width', '-0.5'], ['outline_width', 0.1]]) {
+    assert.throws(() => setNativeOption(root, { field, value }, '1.1.0.256'), `${field}=${value}`);
+  }
+  for (const [field, value] of [['outline', 'on'], ['outline_color', 'ff8800'], ['outline_width', '1'], ['outline_width', '0.125']]) {
+    setNativeOption(root, { field, value }, '1.1.0.256');
+  }
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline=on\r\noutline_color=ff8800\r\noutline_width=0\.125\r\n$/);
+  assert.deepEqual([nativeOptions(root, '1.1.0.300').outline_color, nativeOptions(root, '1.1.0.300').outline_width], ['ff8800', '0.125']);
+  // An older runtime keeps the keys already in the file untouched while other options change.
+  setNativeOption(root, { field: 'rain', value: 'off' }, '1.1.0.255');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nrain=off\r\n[^]*\r\noutline=on\r\noutline_color=ff8800\r\noutline_width=0\.125\r\n$/);
+  // The three shortcuts never share a key, whichever is set last.
+  setNativeOption(root, { field: 'hud_key', value: 'f7' }, '1.1.0.256');
+  setNativeOption(root, { field: 'mods_key', value: 'f8' }, '1.1.0.256');
+  for (const value of ['f7', 'f8']) assert.throws(() => setNativeOption(root, { field: 'outline_key', value }, '1.1.0.256'), /另一个快捷键/);
+  setNativeOption(root, { field: 'outline_key', value: 'f9' }, '1.1.0.256');
+  assert.throws(() => setNativeOption(root, { field: 'hud_key', value: 'f9' }, '1.1.0.256'));
+  assert.throws(() => setNativeOption(root, { field: 'mods_key', value: 'f9' }, '1.1.0.256'));
+  // Without the outline in view the old pair still guards only itself.
+  setNativeOption(root, { field: 'mods_key', value: 'f9' }, '1.1.0.255');
+  for (const text of ['[native]\noutline_width=0\n', '[native]\noutline_color=FFFFF\n', '[native]\noutline_key=f11\n']) {
+    fs.writeFileSync(file, text);
+    assert.deepEqual(nativeOptions(root, '1.1.0.256'), { readOnly: true }, text);
+  }
+});
+
+test('squad wetness takes off or a strength from 0 to 1, and shows and writes only for runtimes that read it', t => {
+  const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-wetness-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'efmr-options.ini');
+  const pick = values => Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith('squad_')));
+  // 1.1.0.256 has the outline but not the wetness.
+  assert.deepEqual(pick(nativeOptions(root, '1.1.0.256')), {});
+  assert.equal(nativeOptions(root, '1.1.0.256').outline, 'off');
+  assert.throws(() => setNativeOption(root, { field: 'squad_wet', value: '1' }, '1.1.0.256'));
+  setNativeOption(root, { field: 'outline', value: 'on' }, '1.1.0.256');
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /squad_/);
+  assert.deepEqual(pick(nativeOptions(root, '1.1.0.257')), { squad_wet: 'off', squad_rain: 'off', squad_snow: 'off' });
+  for (const value of ['-0.1', '1.01', '2', 'on', 'auto', '', '0,5']) {
+    assert.throws(() => setNativeOption(root, { field: 'squad_rain', value }, '1.1.0.257'), value);
+  }
+  assert.throws(() => setNativeOption(root, { field: 'squad_rain', value: 0.5 }, '1.1.0.257'));
+  // 0 forces the squad dry and is kept apart from off, which leaves it to the game.
+  setNativeOption(root, { field: 'squad_wet', value: '0' }, '1.1.0.257');
+  setNativeOption(root, { field: 'squad_rain', value: '1' }, '1.1.0.257');
+  setNativeOption(root, { field: 'squad_snow', value: '0.35' }, '1.1.0.257');
+  assert.deepEqual(pick(nativeOptions(root, '1.1.0.257')), { squad_wet: '0', squad_rain: '1', squad_snow: '0.35' });
+  setNativeOption(root, { field: 'squad_wet', value: 'off' }, '1.1.0.257');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nsquad_wet=off\r\nsquad_rain=1\r\nsquad_snow=0\.35\r\n$/);
+  // An older runtime leaves the strengths in the file as they are.
+  setNativeOption(root, { field: 'glow', value: 'off' }, '1.1.0.256');
+  assert.match(fs.readFileSync(file, 'utf8'), /squad_rain=1\r\nsquad_snow=0\.35\r\n$/);
+  assert.equal(nativeOptions(root, '1.1.0.256').squad_rain, undefined);
+  for (const text of ['[native]\nsquad_wet=1.5\n', '[native]\nsquad_snow=-1\n', '[native]\nsquad_rain=on\n']) {
+    fs.writeFileSync(file, text);
+    assert.deepEqual(nativeOptions(root, '1.1.0.257'), { readOnly: true }, text);
+  }
 });
 
 test('UID edits refuse unknown, malformed or oversized files and reset all fields in one replacement', async t => {

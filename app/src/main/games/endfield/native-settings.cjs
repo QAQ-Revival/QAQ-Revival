@@ -11,13 +11,44 @@ const ids = { file: 'efmr-uid.ini', section: '[uid]', fields: ['watermark', 'men
 const names = { file: 'efmr-names.ini', section: '[names]', fields: ['menu', 'card'], error: 'names' };
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
-const defaults = { hud_key: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on' };
+const defaults = { hud_key: 'off', mods_key: 'f11', texture_max_size: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', menu_only: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on',
+  outline: 'off', outline_key: 'off', outline_color: 'FFFFFF', outline_width: '0.06', squad_wet: 'off', squad_rain: 'off', squad_snow: 'off' };
 const options = { file: 'efmr-options.ini', section: '[native]', error: 'options', fields: Object.keys(defaults), defaults };
+const optionChoices = {
+  hud_key: ['off', 'f6', 'f7', 'f8', 'f9'],
+  mods_key: ['off', 'f6', 'f7', 'f8', 'f9', 'f11'],
+  texture_max_size: ['off', '1024', '2048', '4096'],
+  outline_key: ['off', 'f6', 'f7', 'f8', 'f9']
+};
+const decimal = value => /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
+// `off` leaves the effect to the game; a strength from 0, which keeps the squad dry, to 1 replaces it.
+const strength = value => value === 'off' || (decimal(value) && Number(value) >= 0 && Number(value) <= 1);
+// Values checked as native/efmr/src/script/options.cpp reads them rather than picked from a list.
+const optionValues = {
+  squad_wet: strength, squad_rain: strength, squad_snow: strength,
+  outline_color: value => /^[0-9a-fA-F]{6}$/.test(value),
+  outline_width: value => decimal(value) && Number(value) > 0 && Number(value) <= 1
+};
+// The shortcut options cannot share a key; the runtime would give it to hud_key, then mods_key.
+const shortcutKeys = ['hud_key', 'mods_key', 'outline_key'];
+// Options a runtime reads only from a version on: one that does not know a key rejects the whole file.
+const since = {
+  outline: [1, 1, 0, 256], outline_key: [1, 1, 0, 256], outline_color: [1, 1, 0, 256], outline_width: [1, 1, 0, 256],
+  squad_wet: [1, 1, 0, 257], squad_rain: [1, 1, 0, 257], squad_snow: [1, 1, 0, 257]
+};
+function supports(version, field) {
+  if (!since[field]) return true;
+  const parts = String(version || '').split('.').map(Number);
+  if (parts.length !== 4 || parts.some(part => !Number.isInteger(part))) return false;
+  for (let i = 0; i < 4; i++) if (parts[i] !== since[field][i]) return parts[i] > since[field][i];
+  return true;
+}
 const fail = key => Error(i18n.t(`backend.efmr.${key}`));
 
-function choices(group, key) {
-  if (!group.defaults) return modes;
-  return key === 'hud_key' ? ['off', 'f6', 'f7', 'f8', 'f9'] : ['on', 'off'];
+function accepts(group, key, value) {
+  if (!group.defaults) return modes.includes(value);
+  if (optionValues[key]) return optionValues[key](value);
+  return (optionChoices[key] || ['on', 'off']).includes(value);
 }
 
 // Keep an existing file's comments, spacing, line endings and key order.
@@ -39,8 +70,8 @@ function read(file, group) {
       section = true;
       continue;
     }
-    const entry = /^(\w+)[ \t]*=[ \t]*(\w+)$/.exec(line);
-    if (!section || !entry || !fields.includes(entry[1]) || !choices(group, entry[1]).includes(entry[2]) || Object.hasOwn(values, entry[1])) return null;
+    const entry = /^(\w+)[ \t]*=[ \t]*(\S+)$/.exec(line);
+    if (!section || !entry || !fields.includes(entry[1]) || !accepts(group, entry[1], entry[2]) || Object.hasOwn(values, entry[1])) return null;
     values[entry[1]] = entry[2];
     positions[entry[1]] = index;
   }
@@ -55,18 +86,27 @@ function settings(root, group) {
     return { readOnly: true };
   }
 }
+// The options the runtime `version` reads; a newer option already in the file stays there unseen.
+function nativeOptions(root, version) {
+  const values = settings(root, options);
+  return values.readOnly ? values : Object.fromEntries(Object.entries(values).filter(([field]) => supports(version, field)));
+}
 
 const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
-const nativeOptions = root => settings(root, options);
 
 function checked(change) {
   return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
 }
 
-function setNativeOption(root, change) {
+function setNativeOption(root, change, version) {
   const group = options;
-  if (!checked(change) || !group.fields.includes(change.field) || !choices(group, change.field).includes(change.value)) {
+  if (!checked(change) || !group.fields.includes(change.field) || typeof change.value !== 'string' ||
+      !accepts(group, change.field, change.value) || !supports(version, change.field)) {
     throw fail('invalidValue');
+  }
+  if (shortcutKeys.includes(change.field) && change.value !== 'off') {
+    const current = nativeOptions(root, version);
+    if (shortcutKeys.some(other => other !== change.field && current[other] === change.value)) throw fail('optionsKeyTaken');
   }
   write(root, group, change.field, change.value);
 }
@@ -99,12 +139,14 @@ function write(root, group, field, value) {
         if (lines.at(-1) === '') lines.splice(-1, 0, key + '=' + value + cr);
         else lines.push(key + '=' + value);
       } else {
-        lines[index] = lines[index].replace(/(=[ \t]*)\w+/, '$1' + value);
+        lines[index] = lines[index].replace(/(=[ \t]*)\S+/, '$1' + value);
       }
     }
     values[key] = value;
   }
-  const text = lines ? lines.join('\n') : [group.section, ...fields.map(key => `${key}=${values[key]}`), ''].join('\r\n');
+  // A new file holds no option of a later runtime unless it is the one being set.
+  const written = fields.filter(key => !since[key] || targets.includes(key));
+  const text = lines ? lines.join('\n') : [group.section, ...written.map(key => `${key}=${values[key]}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length > MAX_BYTES) throw fail(group.error + 'TooLarge');
   try { writeAtomic(file, bytes); } catch { throw fail(group.error + 'WriteFailed'); }

@@ -15,11 +15,12 @@ contextBridge.exposeInMainWorld("overlayApi", {
   getMods: (characterName) =>
     ipcRenderer.invoke("overlay-get-mods", characterName),
   confirmModConflicts: (characterName) => ipcRenderer.invoke("confirm-mod-conflicts", { characterName, overlay: true }),
-  toggleMod: (characterName, modName, enabled) =>
+  toggleMod: (characterName, modName, enabled, options) =>
     ipcRenderer.invoke("overlay-toggle-mod", {
       characterName,
       modName,
       enabled,
+      displace: options?.displace === true,
     }),
   setModMarked: (characterName, modName, marked) =>
     ipcRenderer.invoke("overlay-set-mod-marked", {
@@ -42,6 +43,12 @@ contextBridge.exposeInMainWorld("overlayApi", {
   getPresets: () => ipcRenderer.invoke("overlay-get-presets"),
   activatePreset: (presetName) =>
     ipcRenderer.invoke("overlay-activate-preset", presetName),
+  getQuickStatus: () => ipcRenderer.invoke("overlay-quick-status"),
+  toggleQuickPauseAll: () => ipcRenderer.invoke("overlay-quick-toggle-all"),
+  toggleQuickCharacter: (characterName) =>
+    ipcRenderer.invoke("overlay-quick-toggle-character", characterName),
+  getModControls: () => ipcRenderer.invoke("overlay-mod-controls"),
+  useModControl: (action) => ipcRenderer.invoke("overlay-mod-control-use", action),
   togglePin: (pinned) => ipcRenderer.invoke("overlay-toggle-pin", pinned),
   changeHotkey: (hotkey) => ipcRenderer.invoke("overlay-change-hotkey", hotkey),
   getModDetails: (characterName, modName, refresh = false) =>

@@ -8,6 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { peVersion, replaceFiles } = require("../../install/mi-forks.cjs");
 const { uidSettings, setUidSetting, nativeOptions, setNativeOption } = require("./native-settings.cjs");
+const { cameraSettings, setCamera: writeCamera } = require("./native-camera.cjs");
 const { createRuntimeReader } = require("./native-runtime-reader.cjs");
 const RUNTIME = "efmr.dll";
 const LOADER = "EFMRLoader.exe";
@@ -87,7 +88,8 @@ function createEfmrService({
       checks,
       uid: current ? uidSettings(root) : null,
       names: current ? uidSettings(root, true) : null,
-      options: current ? nativeOptions(root) : null,
+      options: current ? nativeOptions(root, current.version) : null,
+      camera: current ? cameraSettings(root, current.version) : null,
       sources: { native: source ? { version: source.manifest.version, build: source.manifest.sourceCommit.slice(0, 12) } : null },
       nativeUpdates: componentPackage.state(source?.manifest.version) || null,
       paths: { root, mods: at("Mods"), game: gamePath }
@@ -137,7 +139,29 @@ function createEfmrService({
   });
   const setOption = change => locked(() => {
     if (!installed()) throw fail("notInstalled");
-    setNativeOption(root, change);
+    setNativeOption(root, change, local()?.version);
+    return status();
+  });
+  // Every in-game key of EFMR; the running game's pipe adds what it loaded (efmr-keys.cjs).
+  const control = () => require("./efmr-control.cjs").createEfmrControl({ root });
+  async function hotkeys() {
+    if (!installed()) throw fail("notInstalled");
+    const { efmrHotkeys } = require("./efmr-keys.cjs");
+    return efmrHotkeys(root, local()?.version, { control: control() });
+  }
+  async function loadedScripts(generation) {
+    try {
+      return { success: true, ...await control().files(generation) };
+    } catch (error) {
+      if (error.remote === "unknown_command" || error.remote === "unsupported")
+        throw Error(i18n.t("settings.efmrKeys.scripts.unsupported"));
+      if (error.remote === "stale") throw Error(i18n.t("settings.efmrKeys.scripts.stale"));
+      throw error;
+    }
+  }
+  const setCamera = change => locked(() => {
+    if (!installed()) throw fail("notInstalled");
+    writeCamera(root, change, local()?.version);
     return status();
   });
   async function checkUpdates(options) {
@@ -186,7 +210,7 @@ function createEfmrService({
     }
     throw fail("loaderFailed", { code: "timeout" });
   }
-  return { root, installed, status, install, runtime, setUid, setOption, checkUpdates, update, prepareLaunch, launch };
+  return { root, installed, status, install, runtime, setUid, setOption, setCamera, hotkeys, loadedScripts, checkUpdates, update, prepareLaunch, launch };
 }
 
 module.exports = { createEfmrService, gameArguments, RUNTIME, LOADER };

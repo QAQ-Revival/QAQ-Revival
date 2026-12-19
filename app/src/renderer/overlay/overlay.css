@@ -1059,3 +1059,42 @@ html.overlay-compat .mod-preview {
 html.overlay-compat .mod-item {
   padding-left: 12px;
 }
+
+/* Mod controls through EFMR */
+#modControlsBtn[hidden] {
+  display: none;
+}
+
+.mod-control-group {
+  padding: 4px 0;
+}
+
+.mod-control-title {
+  padding-top: 10px;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mod-control-row {
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.mod-control-row .settings-label,
+.mod-control-row .settings-switch-hint {
+  overflow-wrap: anywhere;
+}
+
+.mod-control-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.mod-control-note {
+  margin-top: 10px;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}

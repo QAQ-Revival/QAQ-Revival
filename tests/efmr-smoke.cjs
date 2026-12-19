@@ -94,9 +94,86 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     await waitFor(`${key('f7')}.getAttribute('aria-pressed') === 'true' && !${control}.disabled`, 'native HUD key selected');
     assert.match(fs.readFileSync(file, 'utf8'), /hud_key=f7/);
   }
+  const choice = (field, value) => `${nativePage}.querySelector('[data-native-option="${field}"] [data-value="${value}"]')`;
+  await waitFor(`${choice('mods_key', 'f11')}?.getAttribute('aria-pressed') === 'true' && ${choice('mods_key', 'f7')}.disabled === ${options.hud_key !== undefined}`,
+    'hide-all-Mods key defaults to F11 and skips the HUD key');
+  await evaluate(`${choice('mods_key', 'f9')}.click()`);
+  await waitFor(`${choice('mods_key', 'f9')}.getAttribute('aria-pressed') === 'true' && !${control}.disabled`, 'hide-all-Mods key selected');
+  assert.match(fs.readFileSync(file, 'utf8'), /mods_key=f9/);
+  await waitFor(`${choice('texture_max_size', 'off')}?.getAttribute('aria-pressed') === 'true'`, 'texture size limit defaults to none');
+  await evaluate(`${choice('texture_max_size', '2048')}.click()`);
+  await waitFor(`${choice('texture_max_size', '2048')}.getAttribute('aria-pressed') === 'true' && !${control}.disabled`, 'texture size limit selected');
+  assert.match(fs.readFileSync(file, 'utf8'), /texture_max_size=2048/);
+  const menuOnly = `${nativePage}.querySelector('[data-native-option="menu_only"]')`;
+  await waitFor(`${menuOnly} && !${menuOnly}.checked && !${menuOnly}.disabled`, 'menu-only control defaults off');
+  await evaluate(`${menuOnly}.click()`);
+  await waitFor(`${menuOnly}.checked && !${menuOnly}.disabled`, 'menu-only control switched on');
+  assert.match(fs.readFileSync(file, 'utf8'), /menu_only=on/);
   await evaluate(`${nativePage}.scrollIntoView({block:'start'})`);
   await captureUI('efmr-native-options.png');
+
+  // The bundled runtime reads the squad outline: its colour and width show once it is on, and each change is written.
+  assert.equal(options.outline, 'off', 'the bundled runtime offers the squad outline, off by default');
+  const outline = field => `${nativePage}.querySelector('[data-native-option="${field}"]')`;
+  const typeInto = (input, value) => evaluate(`(() => { const input = ${input}; input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const enter = input => evaluate(`${input}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await waitFor(`${outline('outline')} && !${outline('outline')}.checked && !${outline('outline_color')}`, 'outline off with its details folded');
+  await evaluate(`${outline('outline')}.click()`);
+  await waitFor(`${outline('outline')}.checked && !${outline('outline')}.disabled && !!${outline('outline_color')} && !!${outline('outline_width')}`, 'outline on with its details');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline=on\r\n/);
+  const hex = `${outline('outline_color')}.querySelector('.accent-hex')`;
+  await typeInto(hex, 'FF8800');
+  await enter(hex);
+  await waitFor(`${hex}.value === 'FF8800' && !${outline('outline')}.disabled && ${outline('outline_color')}.querySelector('input[type=color]').value === '#ff8800'`, 'outline colour saved');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline_color=FF8800\r\n/);
+  const width = `${outline('outline_width')}.querySelector('.settings-range-number')`;
+  await typeInto(width, '0.12');
+  await enter(width);
+  await waitFor(`${outline('outline_width')}.querySelector('input[type=range]').value === '0.12' && !${outline('outline')}.disabled`, 'outline width saved');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline_width=0\.12\r\n/);
+  passed('The squad outline switch, colour and width write efmr-options.ini');
+
+  // Squad wetness: left to the game until a strength is set, which then shows its slider and is written.
+  assert.equal(options.squad_wet, 'off', 'the bundled runtime offers squad wetness, left to the game');
+  const wet = choice('squad_wet', 'custom');
+  await waitFor(`${choice('squad_wet', 'off')}?.getAttribute('aria-pressed') === 'true' && !${outline('squad_wet')}.querySelector('input[type=range]')`, 'squad wetness left to the game');
+  await evaluate(`${wet}.click()`);
+  await waitFor(`${wet}.getAttribute('aria-pressed') === 'true' && ${outline('squad_wet')}.querySelector('input[type=range]')?.value === '1' && !${outline('outline')}.disabled`, 'squad wetness set');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nsquad_wet=1\r\n/);
+  const strength = `${outline('squad_wet')}.querySelector('.settings-range-number')`;
+  await typeInto(strength, '0');
+  await enter(strength);
+  await waitFor(`${outline('squad_wet')}.querySelector('input[type=range]').value === '0' && ${wet}.getAttribute('aria-pressed') === 'true' && !${outline('outline')}.disabled`, 'squad forced dry');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nsquad_wet=0\r\n/);
+  await evaluate(`${outline('outline')}.scrollIntoView({block:'start'})`);
+  await captureUI('efmr-native-outline-weather.png');
+  passed('Squad wetness keeps 0 apart from leaving it to the game and writes efmr-options.ini');
   passed('EFMR native options persist in its own folder');
+
+  const cameraFile = path.join(root, 'efmr-camera.ini');
+  assert.equal(fs.existsSync(cameraFile), false, 'opening the page leaves the free camera off');
+  const camera = field => `${nativePage}.querySelector('[data-camera-option="${field}"]')`;
+  await waitFor(`${camera('enabled')} && !${camera('enabled')}.checked && ${camera('follow')}.disabled`, 'free camera off without its file');
+  await evaluate(`${camera('enabled')}.click()`);
+  await waitFor(`${camera('enabled')}.checked && !${camera('follow')}.disabled`, 'free camera turned on');
+  assert.match(fs.readFileSync(cameraFile, 'utf8'), /enabled=on\r\ntoggle=f7\r\n/);
+  await evaluate(`${camera('follow')}.click()`);
+  await waitFor(`${camera('follow')}.checked && !${camera('follow')}.disabled`, 'free camera follows the character');
+  assert.match(fs.readFileSync(cameraFile, 'utf8'), /follow=on/);
+  await evaluate(`${camera('enabled')}.scrollIntoView({block:'center'})`);
+  await captureUI('efmr-native-camera.png');
+  // The bundled runtime reads the depth of field and keyframes, so both groups show and write their switch.
+  const features = (await status()).camera.features;
+  assert.ok(features?.dof && features?.path, 'the bundled runtime offers depth of field and keyframes');
+  for (const [field, row] of [['dof', 'dof_focus'], ['path', 'path_loop']]) {
+    await waitFor(`${camera(field)} && !${camera(field)}.checked && !${camera(field)}.disabled && !${camera(row)}`, `${field} off by default`);
+    await evaluate(`${camera(field)}.click()`);
+    await waitFor(`${camera(field)}.checked && !${camera(field)}.disabled && !!${camera(row)}`, `${field} switched on`);
+    assert.match(fs.readFileSync(cameraFile, 'utf8'), new RegExp(`\\r\\n${field}=on\\r\\n`));
+  }
+  await evaluate(`${camera('dof')}.scrollIntoView({block:'start'})`);
+  await captureUI('efmr-native-camera-dof-path.png');
+  passed('The free camera settings create and edit efmr-camera.ini');
 
   const uidFile = path.join(root, 'efmr-uid.ini');
   assert.equal(fs.existsSync(uidFile), false, 'opening the page leaves UID overrides unset');
@@ -125,6 +202,24 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     }
     passed('EFMR saves UID and nickname visibility in its own folder and restores them together');
   }
+
+  // The keys page lists the runtime's shortcuts, the free camera and the Mods' keys, and edits the same files.
+  await page('efmr-hotkeys');
+  const keysPage = `document.querySelector('.settings-page[data-page="efmr-hotkeys"]')`;
+  const keySection = id => `${keysPage}.querySelector('#settings-efmr-keys-${id}')`;
+  await waitFor(`!!${keySection('framework')} && !!${keySection('camera')} && !!${keySection('mods')}`, 'runtime, free camera and Mod keys listed');
+  assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="framework:reload"]').textContent`), 'F10');
+  assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="camera:forward"]').textContent`), 'W');
+  const hudChoice = value => `${keysPage}.querySelector('[data-efmr-key="hud_key"] [data-value="${value}"]')`;
+  await waitFor(`${hudChoice('f7')}?.getAttribute('aria-pressed') === 'true' && ${hudChoice('f9')}.disabled`, 'the HUD key shows the native features value and skips the mods key');
+  // F6 is also the free camera's default hold key: the HUD shortcut takes it and the page says so.
+  await evaluate(`${hudChoice('f6')}.click()`);
+  await waitFor(`${hudChoice('f6')}?.getAttribute('aria-pressed') === 'true' && !${hudChoice('f6')}.disabled && !!${keySection('conflicts')}`, 'HUD key moved to F6 with the hold key conflict shown');
+  assert.match(fs.readFileSync(file, 'utf8'), /\r\nhud_key=f6\r\n/);
+  assert.equal((await status()).options.hud_key, 'f6', 'the native features page reads the same value');
+  await evaluate(`${keySection('conflicts')}.scrollIntoView({block:'start'})`);
+  await captureUI('efmr-hotkeys.png');
+  passed('The EFMR keys page lists every source, shows conflicts and writes efmr-options.ini');
 
   // Switching EFMI back on parks EFMR again.
   await page('loader-overview');

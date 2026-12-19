@@ -62,9 +62,44 @@ async function runManagedOverlayHelper(kind, hotkeyBase64 = "") {
   if (lastError) throw lastError;
   return false;
 }
-async function triggerOverlayReload() {
+// EFMR reloads through its control pipe and answers when the reload has settled: { route: "channel", scripts,
+// failures, ... }, or a rejection with the reason it kept the old scripts. Other loaders, and an EFMR the pipe cannot
+// reach, get the reload key: { route: "keys" }. `beforeKeys` runs only before a key is sent.
+// EFF runs beside EFMR in the same game and listens for the same key. When EFMR goes by its pipe, EFF goes by its own
+// too and its result comes as `eff`; an EFF without a pipe makes the whole reload go by the key, as it did before.
+async function triggerOverlayReload({ gameId = null, beforeKeys = null } = {}) {
   overlayActivity.overlayActivity.invalidate();
   await overlayActivity.prepareOverlayActivity();
+  const pipe = require("../games/endfield/control-pipe.cjs");
+  const game = gameId || require("../games/settings.cjs").getActiveGameScopeId();
+  const control = require("../games/endfield/efmr-control.cjs").controlFor(game);
+  const byKeys = async () => {
+    if (beforeKeys) await beforeKeys();
+    await reloadByKeys();
+    return { route: "keys" };
+  };
+  if (!control) return byKeys();
+  const eff = require("../games/endfield/eff-control.cjs").effControlFor(game);
+  let effReply = null, effError = null;
+  if (eff) {
+    try {
+      effReply = await eff.reload();
+    } catch (error) {
+      if (!pipe.isUnreachable(error)) effError = error;
+      // Not loaded into this game: nothing of EFF to reload.
+      else if (error.code !== "notRunning") return byKeys();
+    }
+  }
+  const result = await pipe.preferChannel(async () => {
+    const { generation, scripts, nativeEntries, fallbackPacks, shaderConflicts, failures, ms } = await control.reload();
+    return { route: "channel", generation, scripts, nativeEntries, fallbackPacks, shaderConflicts, failures, ms };
+  }, byKeys);
+  if (effError) throw effError;
+  if (!effReply) return result;
+  const { mods, refreshed, failed, ms } = effReply;
+  return { ...result, eff: { mods, refreshed, failed, ms } };
+}
+async function reloadByKeys() {
   const cmd = (configStore.currentConfig.overlayAutoReloadCommand || "").trim();
   if (!cmd) return;
   if (overlayHelperPaths.isManagedOverlayHelperCommand(cmd, "press_f10")) {

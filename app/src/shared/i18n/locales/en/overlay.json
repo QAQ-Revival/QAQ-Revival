@@ -2,5 +2,55 @@
   "characters": {
     "search": "Search characters or pinyin…",
     "noMatches": "No matching characters"
+  },
+  "reload": {
+    "completedWithFailures": " · Reloaded, {{count}} loading errors (see efmr.log)",
+    "effRefreshFailed": ", EFF could not refresh {{count}} items yet; they update the next time they load (see eff_log.txt)"
+  },
+  "controls": {
+    "title": "Mod controls",
+    "refresh": "Refresh",
+    "empty": "The loaded Mods have no buttons, sliders or keys that can be used here",
+    "hiddenNote": "All Mods are hidden. Show them to use their controls",
+    "press": "Press",
+    "previous": "Previous",
+    "use": "Click",
+    "selected": "Selected",
+    "secondary": "Right-click",
+    "step": "Step {{current}} of {{steps}}",
+    "on": "On",
+    "off": "Off",
+    "applied": "Applied"
+  },
+  "quick": {
+    "pauseAll": "Pause all Mods to see the original game",
+    "resumeAll": "Restore the {{count}} Mods enabled before the pause",
+    "keyToggle": "Hide or show all Mods (same as {{key}} in game)",
+    "keySent": "Pressed {{key}}. Click again or press F10 to bring the Mods back",
+    "channelHide": "Hide all Mods to see the original game",
+    "channelShow": "All Mods are hidden. Click to show them",
+    "channelHidden": "All Mods hidden. Click again or press F10 to bring them back",
+    "channelShown": "All Mods shown again",
+    "allPaused": "Paused {{count}} Mods. Click again to restore",
+    "pausedPartial": "Paused {{count}} Mods. {{failed}} could not be disabled",
+    "allRestored": "Restored {{count}} Mods",
+    "characterOriginal": "Show this character's original look for now",
+    "characterRestore": "Restore this character's Mods",
+    "characterPaused": "{{character}} is back to the original look. Click again to restore",
+    "characterRestored": "Restored {{count}} Mods for {{character}}",
+    "interrupted": "{{count}} Mods from the last pause are still disabled. Click the pause button to retry",
+    "errors": {
+      "notRunning": "The game is not running",
+      "keyOff": "The \"hide all Mods\" shortcut is off. Turn it on under Native features in the EFMR settings",
+      "keyUnknown": "The EFMR shortcut settings cannot be read. Check them in the EFMR settings",
+      "needsPersist": "Turn on \"Save this game's Mod states\" in the overlay settings and restart the manager and the game first, or pausing would lose the choices made in the Mods",
+      "nothing": "No Mods are enabled",
+      "partial": "{{count}} Mods could not be restored. Click again to retry",
+      "failed": "The action failed"
+    }
+  },
+  "selection": {
+    "displacedNames": "; switched off {{names}}",
+    "displacedCount": "; switched off {{count}} Mods"
   }
 }

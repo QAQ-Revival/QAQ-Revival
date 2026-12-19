@@ -124,6 +124,15 @@ test('install, launch, toggle and uninstall keep all EFF files outside the game'
   await f.service.prepareLaunch();
   assert.equal(f.launches.length, 1);
   await f.service.setEnabled(true);
+  // menu_only goes into [Hotkeys] beside the other lines of eff.ini.
+  const settings = fs.readFileSync(f.at('eff.ini'), 'utf8');
+  assert.equal(state.menuOnly, false);
+  assert.equal((await f.service.setMenuOnly(true)).menuOnly, true);
+  assert.match(fs.readFileSync(f.at('eff.ini'), 'utf8'), /\[Hotkeys\][^[]*menu_only=true/i);
+  assert.equal((await f.service.setMenuOnly(false)).menuOnly, false);
+  await assert.rejects(f.service.setMenuOnly('on'));
+  const written = fs.readFileSync(f.at('eff.ini'), 'utf8').split(/\r?\n/);
+  for (const line of settings.split(/\r?\n/).filter(Boolean)) assert.ok(written.includes(line), line);
   f.setVulkan(true);
   await f.service.prepareLaunch();
   assert.equal(f.launches.length, 2, 'the external loader is independent of the EFMI backend');
