@@ -17,6 +17,7 @@ const hidden = require("../../characters/hidden.cjs");
 const sourceComponent = require("./component.cjs");
 const { getDataRoot } = require("../../runtime/data-paths.cjs");
 const configStore = require("../../config/store.cjs");
+const { jobs } = require("../../core/jobs.cjs");
 
 const GAME = "arknights";
 const BUILD_STATE = ".qaqr-build-state.json";
@@ -122,6 +123,8 @@ function prepareImportedMod(modPath) {
   // Remember the nested source image without duplicating an asset.
   const preview = report.resources.find(file => file.ext === ".png" && /(?:illust_|char_)/i.test(file.name));
   if (preview && !fs.existsSync(path.join(destination, "preview.png"))) require("../../mods/preview-gallery.cjs").selectImage(destination, preview.relative.split(path.sep).join("/"));
+  // A Mod with a Spine model gets a frame of it on its card once the import is done.
+  if (supportsCapability("preview-serve-v1")) setTimeout(() => { for (const mod of spineMods(destination)) thumbnails.add(mod); }, 0);
   return destination;
 }
 function status() {
@@ -193,7 +196,8 @@ async function checkBindings() {
       const cached = JSON.parse(fs.readFileSync(path.join(p.bundleRoot, BUILD_STATE), "utf8"));
       if (bundleCache.evaluate(cached, { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint }).reusable) cacheDirectory = p.bundleRoot;
     } catch { /* Nothing built yet. */ }
-    const checked = await runWorker({ action: "build-bundles", dryRun: true, source: p.destination, gamePath: p.gamePath, cacheDirectory, characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] });
+    const checked = await jobs.track({ kind: "arknights-check", title: "downloads.jobs.kinds.arknightsCheck" },
+      job => runWorker({ action: "build-bundles", dryRun: true, source: p.destination, gamePath: p.gamePath, cacheDirectory, characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] }, job));
     if (generatedFingerprint(p.destination) !== fingerprint || bindingSignature(p) !== signature) return null;
     return recordBindingCheck(p, signature, Array.isArray(checked.skippedMods) ? checked.skippedMods : []);
   })().finally(() => { bindingCheck = null; });
@@ -292,7 +296,9 @@ async function prepare(launchCached) {
   writeJson(stateFile, bundleCache.started(current));
   const reloads = path.join(p.bundleRoot, "reloads");
   const leftovers = bundleCache.leftoverBuilds(p.root);
-  const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] });
+  // A build stopped from the task list is taken up where it stopped by the next one, as after a quit.
+  const built = await jobs.track({ kind: "arknights-build", title: "downloads.jobs.kinds.arknightsBuild" },
+    job => runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] }, job));
   if (pendingSync || generatedFingerprint(p.destination) !== current.resourceFingerprint) throw Error(i18n.t("arknights.errors.changed"));
   const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
   writeJson(path.join(p.bundleRoot, "bundle-index.json"), { schemaVersion: 1, bundles: built.bundles, skippedMods });
@@ -315,7 +321,8 @@ async function launch() {
     return prepared.notice && result?.success ? { ...result, notice: prepared.notice } : result;
   } finally { finishProcessing(); }
 }
-function runWorker(payload) {
+// `job`, when given, is the task-list entry of a library build: it gets the worker's progress and stderr, and can stop it.
+function runWorker(payload, job = null) {
   const executable = workerPath();
   if (!executable) return Promise.reject(Error(i18n.t("arknights.errors.workerMissing")));
   // Every build compares files by content and reads only those it has not met in this state.
@@ -336,9 +343,21 @@ function runWorker(payload) {
     workers.add(child);
     child.on("error", fail);
     child.stdin.on("error", fail);
+    let pendingLine = "";
+    job?.onCancel(() => fail(Object.assign(Error(i18n.t("downloads.jobs.canceled")), { canceled: true })));
     child.stderr.on("data", chunk => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-16384);
+      const text = chunk.toString("utf8");
+      stderr = (stderr + text).slice(-16384);
       if (reporting && !failed) { clearTimeout(timeout); timeout = setTimeout(expire, BUILD_SILENCE_LIMIT); }
+      if (!job) return;
+      const lines = (pendingLine + text).split(/\r?\n/);
+      pendingLine = lines.pop();
+      for (const line of lines) {
+        // QAQR-PROGRESS <phase> <done> <total>, one per bundle; other lines are the worker's own output.
+        const progress = /^QAQR-PROGRESS\t(\w+)\t(\d+)\t(\d+)$/.exec(line);
+        if (progress) job.progress({ phase: `downloads.jobs.phases.${progress[1]}`, done: Number(progress[2]), total: Number(progress[3]) });
+        else job.log(line);
+      }
     });
     // The index of a full build lists every input of up to 4096 bundles.
     const outputLimit = (payload.action === "build-bundles" ? 64 : 8) * 1024 * 1024;
@@ -372,6 +391,39 @@ function resolveMod(characterName, modName) {
   return resolved;
 }
 const reloadMod = require("./reload.cjs").createModReloader({ paths, resolveMod, characterIds, sync, runNative: args => sourceComponent.runNative(args), runWorker });
+const previewWorker = require("./preview-worker.cjs").createPreviewWorker({ executable: workerPath });
+const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod, ask: (payload, priority) => previewWorker.request(payload, priority), gameVersion, characterIds, supported: () => supportsCapability("preview-serve-v1"),
+  sections: characterName => require("../../characters/skins.cjs").getMergedAppearanceSectionDefinitions(characterName, GAME),
+  // The bundles enabled Mods replace, from the bindings the deployment uses.
+  enabledBundles: () => enabledEntries().map(entry => {
+    const [characterName, ...rest] = entry.name.split("/");
+    return { characterName, modName: rest.join("/"), bundles: [...new Set([...files.readBindings(entry.path).bindings.values()].map(binding => binding.bundle.toLowerCase()))] };
+  }) });
+// Every library Mod with a Spine file (or a bundle that may hold one), for the card previews.
+function spineMods(only, characterName) {
+  const p = paths(), mods = [];
+  if (!fs.existsSync(p.library)) return mods;
+  for (const character of directories.listCharacterDirectories(p.library, GAME)) {
+    if (characterName && character.displayName !== characterName) continue;
+    let entries;
+    try { entries = fs.readdirSync(character.characterRootPath, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      const modPath = path.join(character.characterRootPath, entry.name);
+      if (!entry.isDirectory() || entry.name.startsWith(".") || (only && path.resolve(only).toLowerCase() !== modPath.toLowerCase())) continue;
+      try {
+        if (!files.walk(modPath, { includeStats: false, includeDisabled: true }).some(file => /\.(?:skel|ab|bundle|unity3d)$/i.test(file.name) || /^(?:(?:sp_|entry_)?dyn_|front_|back_|build_).*\.json$/i.test(file.name))) continue;
+      } catch { continue; }
+      mods.push({ path: modPath, characterName: character.displayName, modName: entry.name.replace(files.DISABLED, "") });
+    }
+  }
+  return mods;
+}
+const thumbnails = require("./thumbnails.cjs").createThumbnails({
+  store: require("../../mods/store.cjs"), gallery: require("../../mods/preview-gallery.cjs"), preview: modPreview, jobs,
+  listMods: characterName => spineMods(null, characterName), busy: () => processing,
+  rendererPage: () => path.join(require("../../runtime/paths.cjs").mainDir, "../renderer/arknights-thumbnail.html"),
+  notify: (characterName, modName, previewUrl) => require("../../desktop/notifications.cjs").notifyAllModWindowsChanged(characterName, { gameId: GAME, modName, success: true, previewUrl, previewImageId: require("../../mods/preview-gallery.cjs").CUSTOM, reason: "mod-preview-changed", resourcesChanged: false, galleryChanged: true })
+});
 const cursorService = require("./cursor.cjs").createCursorService({ getGamePath: () => paths().gamePath, getStateRoot: () => path.join(paths().root, "SystemCursor") });
 const launchOptions = require("./launch-option.cjs");
 const [windowService, mouseService] = ["window", "mouse"].map(name => launchOptions.createLaunchOption(name, {
@@ -431,10 +483,11 @@ async function commitToggles(staged) {
     Object.assign(item.result, { success: true, persistRestored: false, ...(item.reload || { autoReloaded: false }) });
   }
 }
-function supportsMultiModReload() {
-  try { return sourceComponent.packageInfo().manifest.capabilities?.includes("multi-mod-reload-v1") === true; }
+function supportsCapability(name) {
+  try { return sourceComponent.packageInfo().manifest.capabilities?.includes(name) === true; }
   catch { return false; }
 }
+function supportsMultiModReload() { return supportsCapability("multi-mod-reload-v1"); }
 async function toggleMod({ characterName, modName, enable, autoReload = true, confirmedConflictIds = [], batch = null }) {
   if (batch) return stageBatchToggle(batch, { characterName, modName, enable, autoReload, confirmedConflictIds });
   if (processing) return { success: false, error: i18n.t("arknights.errors.busy") };
@@ -565,7 +618,7 @@ async function createCopy({ token, selectedIds }) {
 }
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
-  electron.app.on("will-quit", () => { for (const child of workers) child.kill(); });
+  electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); });
   for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService]]) electron.ipcMain.handle(channel, async () => {
     try { return await service.status(); }
     catch (error) { return { success: false, error: error.message }; }
@@ -575,6 +628,44 @@ function registerIpc() {
     catch (error) { return { success: false, error: error.message }; }
   });
   electron.ipcMain.handle("arknights:check-bindings", () => checkBindings());
+  // Previews only read, so they neither wait for nor hold the other operations.
+  electron.ipcMain.handle("arknights:preview-open", async (_, source) => {
+    try { return await modPreview.open(source || {}); }
+    catch (error) { return { success: false, error: error.message }; }
+  });
+  electron.ipcMain.handle("arknights:preview-extract", async (_, args) => {
+    try {
+      const { results } = await modPreview.extract(args || {});
+      // Local paths stay in this process.
+      return { success: true, results: Object.fromEntries(Object.entries(results).map(([id, { directory: _directory, ...result }]) => [id, result])) };
+    } catch (error) { return { success: false, error: error.message }; }
+  });
+  // The operator pages warm the worker, and a Mod the pointer or the keyboard rests on is listed ahead.
+  electron.ipcMain.handle("arknights:preview-warm", async (_event, source) => {
+    if (!supportsCapability("preview-serve-v1")) return { success: false };
+    if (!source) await modPreview.warm();
+    if (source?.kind === "mod") await modPreview.open(source, { priority: "prefetch" }).catch(() => {});
+    return { success: true };
+  });
+  electron.ipcMain.handle("arknights:preview-prioritize", (_, characterName) => {
+    try {
+      if (typeof characterName === "string" && characterName && supportsCapability("preview-serve-v1")) thumbnails.prioritize(characterName);
+      return { success: true };
+    } catch (error) { return { success: false, error: error.message }; }
+  });
+  // The only way a bundle outside the library reaches a preview: the user picks it here.
+  electron.ipcMain.handle("arknights:preview-pick-file", async event => {
+    try {
+      const owner = electron.BrowserWindow.fromWebContents(event.sender);
+      const picked = await electron.dialog.showOpenDialog(owner, { properties: ["openFile"], filters: [{ name: "AssetBundle", extensions: ["ab", "bundle", "unity3d"] }] });
+      if (picked.canceled || !picked.filePaths[0]) return { success: false, canceled: true };
+      return { success: true, token: modPreview.remember(picked.filePaths[0]), name: path.basename(picked.filePaths[0]) };
+    } catch (error) { return { success: false, error: error.message }; }
+  });
+  // Cards of Mods imported before the content preview existed get their frame in the background.
+  electron.app.whenReady().then(() => setTimeout(() => {
+    try { if (supportsCapability("preview-serve-v1")) thumbnails.sweep(); } catch { /* The next start tries again. */ }
+  }, 20000));
   for (const [channel, action] of Object.entries({
     "arknights:status": status,
     "arknights:sync": () => sync({ force: true }),
@@ -595,4 +686,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, commitToggleBatch, registerIpc };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep() };

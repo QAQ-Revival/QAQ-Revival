@@ -1,0 +1,163 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { pathToFileURL } = require("node:url");
+const files = require("./files.cjs");
+const i18n = require("../../../shared/i18n/core.cjs");
+
+// The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
+// Each source's results stay in a directory named after its files' identities, so a changed Mod gets
+// a new one. The newest few are kept.
+// Raised when what the tools write changes (3: transparency told from the pixels), so older results are not reused.
+const GENERATION = 3;
+const KEEP = 24;
+const ID = /^[0-9a-f]{16}$/;
+const TOKEN = /^[0-9a-f]{32}$/;
+const normalize = value => String(value || "").toLowerCase().replace(/[#@]/g, "_");
+
+// A preview reads one of three sources: a Mod of the library ({ kind: "mod", characterName, modName }),
+// an operator's own resources in the game ({ kind: "game", characterName }), or one bundle file the user
+// picked in a system dialog ({ kind: "file", token }); the window never names a path itself.
+// `supported` tells whether the installed tools can read previews (content-preview-v1); `ask(payload,
+// priority)` sends a request to the long-lived preview worker.
+// `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
+function createModPreview({ paths, resolveMod, ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
+  const pending = new Map();
+  const picked = new Map();
+  const root = () => path.join(paths().root, "Preview");
+  const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
+  // The bindings of converted copies live in the manager's store, not next to the files.
+  function bindings(modPath) {
+    return [...files.readBindings(modPath).bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target }));
+  }
+  // What the worker reads, and the key of its results.
+  function resolve(source) {
+    const { gamePath, library } = paths();
+    const version = gamePath ? gameVersion(gamePath) : "";
+    if (source?.kind === "game") {
+      const ids = characterIds(source.characterName);
+      if (!ids.length || !gamePath || !fs.existsSync(gamePath)) throw Error(i18n.t("arknights.preview.errors.noGame"));
+      return { request: { gameCharacters: ids, gamePath }, key: digest(["game", ids, gamePath.toLowerCase(), version]), characterName: source.characterName };
+    }
+    if (source?.kind === "file") {
+      const file = TOKEN.test(source.token) && picked.get(source.token);
+      if (!file) throw Error(i18n.t("arknights.preview.errors.invalid"));
+      const stat = fs.statSync(file);
+      return { request: { source: file, gamePath }, key: digest(["file", file.toLowerCase(), stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "" };
+    }
+    const modPath = resolveMod(source?.characterName, source?.modName);
+    const relative = path.relative(library, modPath).split(path.sep).map(part => part.replace(files.DISABLED, "")).join("/");
+    const entries = [...files.walk(modPath), ...files.readBindings(modPath).manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
+    return { request: { source: modPath, gamePath, bindings: bindings(modPath) }, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]), characterName: source?.characterName, modPath };
+  }
+  function prune(current) {
+    let entries;
+    try { entries = fs.readdirSync(root(), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== current); }
+    catch { return; }
+    const dated = entries.map(entry => {
+      const directory = path.join(root(), entry.name);
+      try { return { directory, used: fs.statSync(path.join(directory, "index.json")).mtimeMs }; }
+      catch { return { directory, used: 0 }; }
+    }).sort((a, b) => b.used - a.used);
+    for (const { directory } of dated.slice(KEEP - 1)) {
+      try { fs.rmSync(directory, { recursive: true, force: true }); }
+      catch { /* In use; a later preview removes it. */ }
+    }
+  }
+  function once(key, work) {
+    if (!pending.has(key)) pending.set(key, work().finally(() => pending.delete(key)));
+    return pending.get(key);
+  }
+  // The outfit each model and picture belongs to, by the operator's skin aliases: the window shows
+  // "动态 · 方遒卷" rather than dyn_illust_char_2023_ling_nian#12.
+  function annotate(items, characterName) {
+    if (!characterName) return items;
+    const skins = sections(characterName).filter(section => Array.isArray(section.aliases) && section.aliases.length);
+    const ids = characterIds(characterName).map(normalize);
+    return items.map(item => {
+      if (!item.subject) return item;
+      const subject = normalize(item.subject);
+      const skin = skins.find(section => section.aliases.some(alias => normalize(alias) === subject));
+      if (skin) return { ...item, skin: skin.nameZh || skin.name };
+      // The operator's own art: char_002_amiya, its elite art char_002_amiya_2 or _1+; each of its forms
+      // (char_1001_amiya2) counts as the operator.
+      const own = item.form ? [...ids, subject.match(/^char_\d+_[a-z0-9]+/)?.[0]].filter(Boolean) : ids;
+      return own.some(id => subject === id || (subject.startsWith(id + "_") && /^_\d\+?$/.test(subject.slice(id.length)))) ? { ...item, skin: "", base: true } : item;
+    });
+  }
+  // `checkPreview` also asks whether the picture at the Mod's root is one of its atlas pages (card pictures
+  // need that; it reads large images, so other listings leave it out).
+  async function open(source, { priority = "user", checkPreview = false } = {}) {
+    if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
+    const { request, key, characterName } = resolve(source);
+    const directory = path.join(root(), key);
+    files.assertOutsideGame(directory, paths().gamePath);
+    const indexFile = path.join(directory, "index.json");
+    const index = await once(key + (checkPreview ? ":check" : ""), async () => {
+      if (fs.existsSync(indexFile)) {
+        const stored = JSON.parse(fs.readFileSync(indexFile, "utf8"));
+        if (!checkPreview || "previewIsAtlas" in stored) {
+          const now = new Date();
+          fs.utimesSync(indexFile, now, now);
+          return stored;
+        }
+      }
+      const result = await ask({ action: "preview-index", ...request, cacheKey: key, checkPreview }, priority);
+      fs.mkdirSync(directory, { recursive: true });
+      const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], ...("previewIsAtlas" in result ? { previewIsAtlas: result.previewIsAtlas === true } : {}), warnings: result.warnings };
+      fs.writeFileSync(indexFile, JSON.stringify(stored));
+      prune(key);
+      return stored;
+    });
+    const result = { success: true, key, ...index, items: annotate(index.items, characterName) };
+    // What of the game on screen is replaced by enabled Mods, by bundle.
+    if (source?.kind === "game") {
+      const replacements = {};
+      const wanted = new Set(index.bundles.map(bundle => bundle.toLowerCase()));
+      for (const mod of enabledBundles()) for (const bundle of mod.bundles) {
+        if (wanted.has(bundle)) (replacements[bundle] ||= []).push({ characterName: mod.characterName, modName: mod.modName });
+      }
+      result.replacements = replacements;
+    }
+    return result;
+  }
+  // Writes the requested items once; later requests read what is already there.
+  async function extract({ source, key, ids, priority = "user" }) {
+    if (typeof key !== "string" || !/^[0-9a-f]{24}$/.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
+    const resolved = resolve(source);
+    if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
+    const directory = path.join(root(), key);
+    const read = id => {
+      try { return JSON.parse(fs.readFileSync(path.join(directory, id, "result.json"), "utf8")); }
+      catch { return null; }
+    };
+    const missing = ids.filter(id => !read(id));
+    if (missing.length) {
+      await once(key + ":" + missing.join(","), () => ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user"));
+    }
+    const results = {};
+    for (const id of ids) {
+      const result = read(id) || { error: i18n.t("arknights.preview.errors.missing") };
+      results[id] = { ...result, base: pathToFileURL(path.join(directory, id) + path.sep).href, directory: path.join(directory, id) };
+    }
+    return { success: true, results };
+  }
+  // A bundle the user chose in the system's file dialog; the window gets a token for it.
+  function remember(file) {
+    const token = crypto.randomBytes(16).toString("hex");
+    if (picked.size >= 16) picked.delete(picked.keys().next().value);
+    picked.set(token, file);
+    return token;
+  }
+  // Starts the worker and has it read what every listing of the game needs (manifest, forms).
+  function warm() {
+    if (!supported()) return Promise.resolve();
+    const { gamePath } = paths();
+    return ask({ action: "preview-warm", gamePath: gamePath && fs.existsSync(gamePath) ? gamePath : "" }, "prefetch").catch(() => {});
+  }
+  return { open, extract, remember, warm };
+}
+
+module.exports = { createModPreview };

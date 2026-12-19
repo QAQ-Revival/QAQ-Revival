@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root, profile, passed, launchRequests, selectNativeAction }) => {
+module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handlers, root, profile, passed, launchRequests, selectNativeAction }) => {
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const preview = require('./arknights-preview-smoke.cjs')({ window, evaluate, waitFor, click, captureUI, call, root, passed });
   const png = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
   const game = (await call('game:list')).games.find(item => item.id === 'arknights');
   assert.equal(game.launchMode, 'ARKNIGHTS');
@@ -92,6 +93,80 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert.equal((await call('pin-mod', { characterName: '艾露猫', modName: 'conflict', pinned: false })).success, true);
   if (!sampleEnabled) assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: false })).success, true);
   passed('Enabled-first ordering keeps a disabled pinned Mod above an enabled Mod');
+  // Content preview in the manager window: preload, IPC, the source-built worker and file:// reads together.
+  const sample = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC sample');
+  const model = 'dyn_illust_char_4215_buddy_mh_2';
+  const previewFiles = ['.json', '.atlas', '.png'].map(suffix => path.join(sample.path, model + suffix));
+  const turn = (time, angle) => ({ bones: { root: { rotate: [{ time: 0, angle: 0 }, { time, angle }] } } });
+  fs.writeFileSync(previewFiles[0], JSON.stringify({
+    skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }],
+    skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }],
+    animations: { Attack: {}, Default: {}, Die: {}, Idle: turn(1, 90), Skill_1_Attack: {}, Skill_1_Begin: {}, Skill_1_End: {}, Skill_1_Loop: {}, Interact: turn(2, -90) }
+  }));
+  fs.writeFileSync(previewFiles[1], `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
+  fs.writeFileSync(previewFiles[2], electron.nativeImage.createFromBitmap(Buffer.alloc(64, 0xff), { width: 4, height: 4 }).toPNG());
+  const canvasDrawn = `(() => { const canvas = document.querySelector('.ak-preview-canvas'); if (!canvas?.width) return false; const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height; const context = copy.getContext('2d'); context.drawImage(canvas, 0, 0); return context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0; })()`;
+  try {
+    previewFiles.push(...preview.writeSounds(sample.path));
+    // The resource entries sit in the Mod list's title bar, not in a column of their own.
+    assert.equal(await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].length === 2 && [...document.querySelectorAll('.ak-resource-entry')].every(button => button.closest('.mod-view-titlebar-actions'))`), true);
+    // Light theme, as the user runs it.
+    await evaluate(`document.documentElement.setAttribute('data-theme', 'light')`);
+    await evaluate(`localStorage.removeItem('qaqr.arknights.previewHeight')`);
+    // The detail panel shows the content itself in rows of tabs, the Mod's own picture last.
+    await evaluate(`document.querySelector('[data-mod-name="PC sample"]').click()`);
+    await waitFor(`document.querySelector('.ak-inline-preview')?.dataset.ready === 'true' && document.querySelector('.ak-inline-rows .ak-preview-tabs')?.lastElementChild.textContent === '预览图'`, 'inline content tabs');
+    await evaluate(`[...document.querySelectorAll('.ak-inline-preview .ak-preview-tab')].find(tab => tab.textContent === '动态立绘')?.click()`);
+    await waitFor(`!!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView && !document.querySelector('.ak-inline-view .ak-preview-status')`, 'inline skeleton loaded');
+    // The white square the skeleton draws covers the middle of the canvas.
+    await waitFor(canvasDrawn, 'inline skeleton drawn');
+    // The controls start where the panel's other sections do; the default framing lies inside the canvas.
+    assert.equal(await evaluate(`(() => { const box = document.querySelector('.ak-inline-preview'); const inset = parseFloat(getComputedStyle(box).paddingLeft); return document.querySelector('.ak-inline-view .ak-preview-controls').getBoundingClientRect().left - box.getBoundingClientRect().left >= inset - 0.5; })()`), true);
+    assert.equal(await evaluate(`(() => { const canvas = document.querySelector('.ak-inline-view .ak-preview-canvas'); const view = canvas.spineView; view.resetCamera(); return view.camera.zoom * view.bounds.width <= canvas.width + 1 && view.camera.zoom * view.bounds.height <= canvas.height + 1; })()`), true);
+    // The progress bar moves the animation to the time it is set to, paused or not.
+    await evaluate(`[...document.querySelectorAll('.ak-inline-view .ak-preview-controls button')][0].click()`);
+    await evaluate(`(() => { const range = document.querySelector('.ak-inline-view .ak-seekbar input'); range.value = '0.5'; range.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.equal(await evaluate(`Math.abs(document.querySelector('.ak-inline-view .ak-preview-canvas').spineView.time - 0.5) < 0.02`), true);
+    // The animation's controls float over the picture in full screen; they are part of the player.
+    assert.equal(await evaluate(`!!document.querySelector('.ak-inline-view .ak-preview-player .ak-preview-overlay .ak-seekbar') && !!document.querySelector('.ak-inline-view .ak-preview-player .ak-preview-overlay .ak-preview-controls')`), true);
+    // A new height keeps the animation where it was and what is in view; the height is remembered.
+    const before = await evaluate(`(() => { const canvas = document.querySelector('.ak-inline-view .ak-preview-canvas'); const view = canvas.spineView; return { time: view.time, camera: view.snapshot().camera, height: canvas.clientHeight }; })()`);
+    await preview.resize();
+    const after = await evaluate(`(() => { const view = document.querySelector('.ak-inline-view .ak-preview-canvas').spineView; return { time: view.time, camera: view.snapshot().camera }; })()`);
+    assert.equal(after.time, before.time);
+    assert.deepEqual(after.camera, before.camera);
+    assert.equal(await evaluate(`localStorage.getItem('qaqr.arknights.previewHeight')`), String(before.height + 20));
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await captureUI('arknights-inline-preview.png');
+    await preview.layout();
+    await preview.audio();
+    // Without a game path the game's own resources explain what is missing.
+    await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].find(button => button.textContent.includes('游戏内资源')).click()`);
+    await waitFor(`document.querySelector('.ak-preview .ak-preview-empty')?.textContent.includes('游戏路径')`, 'game resources need the game');
+    await click('.ak-preview-header .icon-btn');
+  } finally { for (const file of previewFiles) fs.rmSync(file, { force: true }); }
+  passed('Mod details show the content in rows of tabs through the preview worker: inset controls, framing inside the canvas, a working progress bar, a height that keeps the animation and is remembered, and the larger window at the same item');
+  // A Mod whose card shows an atlas page gets a frame of its skeleton; the page stays in the Mod.
+  const dynamicDir = path.join(path.dirname(sample.path), 'DISABLED_PC dynamic');
+  fs.mkdirSync(dynamicDir);
+  fs.writeFileSync(path.join(dynamicDir, model + '.json'), JSON.stringify({ skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }], skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }], animations: { Idle: {} } }));
+  fs.writeFileSync(path.join(dynamicDir, model + '.atlas'), `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
+  fs.writeFileSync(path.join(dynamicDir, model + '.png'), electron.nativeImage.createFromBitmap(Buffer.from(Array.from({ length: 16 }, (_, index) => index % 2 ? [0x20, 0x40, 0xe0, 0xff] : [0xe0, 0x40, 0x20, 0x80]).flat()), { width: 4, height: 4 }).toPNG());
+  const pageUrl = await call('select-mod-preview', { characterName: '艾露猫', modName: 'PC dynamic', imageId: model + '.png', gameId: 'arknights' });
+  assert.equal(pageUrl.success, true, JSON.stringify(pageUrl));
+  fs.copyFileSync(path.join(dynamicDir, model + '.png'), path.join(root, 'arknights-card-before.png'));
+  await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
+  const card = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic');
+  assert.match(card.previewUrl, /^data:image\/png;base64,/);
+  const frame = electron.nativeImage.createFromDataURL(card.previewUrl);
+  assert.ok(frame.getSize().width > 100, JSON.stringify(frame.getSize()));
+  fs.writeFileSync(path.join(root, 'arknights-card-after.png'), frame.toPNG());
+  assert.equal(fs.existsSync(path.join(dynamicDir, model + '.png')), true);
+  // Drawn once: a second look leaves it, and a picture the user picks is never replaced.
+  await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
+  assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic').previewUrl, card.previewUrl);
+  fs.rmSync(dynamicDir, { recursive: true });
+  passed('A Mod card showing an atlas page gets a rendered frame of its skeleton in the background, once');
   await captureUI('arknights-library.png');
   const overlay = new electron.BrowserWindow({ show: false, webPreferences: { preload: path.join(process.resourcesPath, 'app/out/preload/overlay.js'), sandbox: false, contextIsolation: true, offscreen: true } });
   const runOverlay = code => overlay.webContents.executeJavaScript(code, true);
@@ -158,6 +233,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   const windowGamePath = path.join(windowFixture, 'Arknights.exe');
   fs.writeFileSync(windowGamePath, 'Synthetic window setting fixture, never executed');
   assert.equal((await call('game:update', { gameId: 'arknights', updates: { gamePath: windowGamePath } })).success, true);
+  await preview.replacements(png);
   const prepared = await call('arknights:prepare-loader');
   assert.equal(prepared.success, true, JSON.stringify(prepared));
   assert.equal(prepared.bundleCount, 0);

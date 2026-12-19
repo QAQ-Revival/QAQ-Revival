@@ -1,0 +1,247 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createModPreview } = require('../app/src/main/games/arknights/preview.cjs');
+
+const spine = () => import('../app/src/renderer/features/arknights/preview/spine.js');
+const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-3, `${message}: ${actual} != ${expected}`);
+const atlas = { pages: [{ name: 'page.png', width: 8, height: 8 }], regions: [{ name: 'a', page: 0, x: 0, y: 0, width: 2, height: 4, originalWidth: 2, originalHeight: 4, offsetX: 0, offsetY: 0, rotate: 90, index: -1 }] };
+const skeletonJson = () => ({
+  skeleton: { spine: '3.8.99' },
+  bones: [{ name: 'root' }, { name: 'arm', parent: 'root', x: 10, rotation: 90, length: 10 }, { name: 'hand', parent: 'arm', x: 10, length: 10 }, { name: 'target', parent: 'root', x: 15, y: 5 }],
+  slots: [{ name: 'back', bone: 'root', attachment: 'mesh' }, { name: 'front', bone: 'root' }],
+  ik: [],
+  skins: [{ name: 'default', attachments: { back: { mesh: { type: 'mesh', path: 'a', uvs: [0, 0, 1, 0, 0, 1], triangles: [0, 1, 2], vertices: [0, 0, 1, 0, 0, 1], hull: 3 } } } }],
+  animations: {
+    turn: { bones: { arm: { rotate: [{ time: 0, angle: 0 }, { time: 1, angle: 90 }] } } },
+    bend: {
+      deform: { default: { back: { mesh: [{ time: 0, offset: 2, vertices: [5, 5] }] } } },
+      drawOrder: [{ time: 0, offsets: [{ slot: 'back', offset: 1 }] }]
+    }
+  }
+});
+
+test('bones follow their parents and rotate timelines turn them from the setup pose', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const skeleton = new Skeleton(new SkeletonData(skeletonJson(), createAtlas(atlas)));
+  const hand = () => skeleton.bones[2];
+  skeleton.pose(null, 0);
+  near(hand().worldX, 10, 'setup x');
+  near(hand().worldY, 10, 'setup y');
+  const turn = skeleton.data.animations.find(item => item.name === 'turn');
+  assert.equal(turn.duration, 1);
+  skeleton.pose(turn, 1);
+  near(hand().worldX, 0, 'turned x');
+  near(hand().worldY, 0, 'turned y');
+  skeleton.pose(turn, 0.5);
+  near(hand().worldX, 10 + 10 * Math.cos(135 * Math.PI / 180), 'halfway x');
+});
+
+// A pose like Default lasts no time: its keys all sit at 0, often one per timeline, and all apply at 0.
+test('an animation of zero length applies its single keys at time 0', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.ik = [{ name: 'reach', bones: ['arm', 'hand'], target: 'target', mix: 0 }];
+  json.animations.Default = { bones: { arm: { rotate: [{ angle: 90 }] }, target: { translate: [{ x: 1, y: 2 }] } }, ik: { reach: [{ mix: 1, bendPositive: false }] } };
+  const skeleton = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  const pose = skeleton.data.animations.find(item => item.name === 'Default');
+  assert.equal(pose.duration, 0);
+  skeleton.pose(pose, 0);
+  const hand = skeleton.bones[2];
+  near(skeleton.bones[3].worldX, 16, 'target moved');
+  near(hand.worldX + hand.a * 10, 16, 'chain reaches the moved target');
+  near(hand.worldY + hand.c * 10, 7, 'chain reaches the moved target');
+});
+
+test('two-bone IK brings the chain end to a target within reach', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.ik = [{ name: 'reach', bones: ['arm', 'hand'], target: 'target' }];
+  const skeleton = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  skeleton.pose(null, 0);
+  const hand = skeleton.bones[2];
+  near(hand.worldX + hand.a * 10, 15, 'end x');
+  near(hand.worldY + hand.c * 10, 5, 'end y');
+});
+
+test('meshes take their deform keys and rotated atlas regions, and draw order keys move slots', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const skeleton = new Skeleton(new SkeletonData(skeletonJson(), createAtlas(atlas)));
+  const mesh = skeleton.slots[0].attachment;
+  // A region packed rotated: its left edge runs along the page's top, its top along the page's left.
+  assert.deepEqual([...mesh.uvs].map(value => Math.round(value * 1000) / 1000), [0, 0.25, 0, 0, 0.5, 0.25]);
+  skeleton.pose(skeleton.data.animations.find(item => item.name === 'bend'), 0);
+  assert.deepEqual([...skeleton.attachmentVertices(skeleton.slots[0])].map(value => Math.round(value * 1000) / 1000), [0, 0, 6, 5, 0, 1]);
+  assert.deepEqual(skeleton.drawOrder.map(slot => slot.data.name), ['front', 'back']);
+  skeleton.pose(null, 0);
+  assert.deepEqual(skeleton.drawOrder.map(slot => slot.data.name), ['back', 'front']);
+});
+
+// A packer stores a region turned counter-clockwise by 0, 90, 180 or 270 degrees. Without any other
+// runtime to compare with: pack a picture of distinct texels turned each way, draw the region (as a region
+// attachment and as a unit mesh), and every texel of the picture must come back where it was.
+test('regions turned by any quarter are drawn the way they were before packing', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const w = 3, h = 2, pageSize = 8, at = 1;
+  const original = (i, j) => j * w + i + 1;
+  const packed = { 0: (i, j) => [i, j], 90: (i, j) => [j, w - 1 - i], 180: (i, j) => [w - 1 - i, h - 1 - j], 270: (i, j) => [h - 1 - j, i] };
+  for (const rotate of [0, 90, 180, 270]) {
+    const page = new Map();
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [x, y] = packed[rotate](i, j); page.set(`${at + x},${at + y}`, original(i, j)); }
+    const description = { pages: [{ name: 'page.png', width: pageSize, height: pageSize }], regions: [{ name: 'r', page: 0, x: at, y: at, width: w, height: h, originalWidth: w, originalHeight: h, offsetX: 0, offsetY: 0, rotate, index: -1 }] };
+    const json = { skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'region', bone: 'root', attachment: 'r' }, { name: 'mesh', bone: 'root', attachment: 'm' }], skins: [{ name: 'default', attachments: {
+      region: { r: { width: w, height: h } },
+      mesh: { m: { type: 'mesh', path: 'r', uvs: [0, 1, 0, 0, 1, 0, 1, 1], triangles: [0, 1, 2, 0, 2, 3], vertices: [-w / 2, -h / 2, -w / 2, h / 2, w / 2, h / 2, w / 2, -h / 2], hull: 4 } }
+    } }], animations: {} };
+    const skeleton = new Skeleton(new SkeletonData(json, createAtlas(description)));
+    for (const slot of skeleton.slots) {
+      // Corners in the order bottom left, upper left, upper right, bottom right.
+      const uvs = slot.attachment.uvs;
+      const corner = index => [uvs[index * 2], uvs[index * 2 + 1]];
+      const [bl, ul, , br] = [0, 1, 2, 3].map(corner);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const s = (i + 0.5) / w, t = 1 - (j + 0.5) / h;
+        const u = bl[0] + s * (br[0] - bl[0]) + t * (ul[0] - bl[0]), v = bl[1] + s * (br[1] - bl[1]) + t * (ul[1] - bl[1]);
+        assert.equal(page.get(`${Math.floor(u * pageSize)},${Math.floor(v * pageSize)}`), original(i, j), `${slot.data.name} turned ${rotate}: texel ${i},${j}`);
+      }
+    }
+  }
+});
+
+test('contents are listed by kind with the pictures that identify a Mod first', async () => {
+  const { sections } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const groups = sections([
+    { id: '1', kind: 'image', name: 'effect', category: 'effect' },
+    { id: '2', kind: 'spine', name: 'front', category: 'chibi' },
+    { id: '3', kind: 'spine', name: 'dyn', category: 'dynamic' },
+    { id: '4', kind: 'image', name: 'illust', category: 'illustration' },
+    { id: '5', kind: 'image', name: 'sprite', type: 'Sprite', bundleObject: true, source: 'a/b.ab' },
+    { id: '6', kind: 'image', name: 'texture', type: 'Texture2D', bundleObject: true, source: 'a/b.ab' },
+    { id: '7', kind: 'audio', name: 'clip', type: 'AudioClip', bundleObject: true, source: 'a/b.ab' }
+  ]);
+  assert.deepEqual(groups.map(group => [group.id, group.items.map(item => item.id)]), [['models', ['3', '2']], ['images', ['4', '5', '1']], ['audio', ['7']], ['bundle:a/b.ab', ['6']]]);
+  assert.match(groups.at(-1).label, /b\.ab/);
+});
+
+test('a preview is read once per state of the Mod and its items are written once', async t => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-arknights-preview-'));
+  t.after(() => {
+    assert.equal(path.dirname(path.resolve(fixture)), path.resolve(os.tmpdir()));
+    fs.rmSync(fixture, { recursive: true });
+  });
+  const library = path.join(fixture, 'Mods'), mod = path.join(library, 'Demo', 'DISABLED_Mod');
+  fs.mkdirSync(mod, { recursive: true });
+  fs.writeFileSync(path.join(mod, 'illust_char_001_demo.png'), 'picture');
+  const calls = [];
+  const ask = async (payload, priority) => {
+    calls.push(payload);
+    assert.equal(priority, 'user');
+    if (payload.action === 'preview-index') return { success: true, items: [{ id: 'a'.repeat(16), kind: 'image' }, { id: 'b'.repeat(16), kind: 'spine', role: 'front', subject: 'char_001_demo_summer#1' }, { id: 'c'.repeat(16), kind: 'image', subject: 'char_001_demo_2' }], bundles: [], warnings: [] };
+    for (const id of payload.items) {
+      fs.mkdirSync(path.join(payload.output, id), { recursive: true });
+      fs.writeFileSync(path.join(payload.output, id, 'result.json'), JSON.stringify({ image: 'image.png' }));
+    }
+    return { success: true };
+  };
+  let supported = false;
+  const preview = createModPreview({ paths: () => ({ root: path.join(fixture, 'data'), library, gamePath: '' }), resolveMod: () => mod, ask, gameVersion: () => '', characterIds: () => ['char_001_demo'], sections: () => [{ nameZh: 'Summer', aliases: ['char_001_demo@summer#1'] }], supported: () => supported });
+  // Earlier tools would take the request for a conversion analysis.
+  await assert.rejects(preview.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' }));
+  assert.equal(calls.length, 0);
+  supported = true;
+  const opened = await preview.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' });
+  assert.deepEqual(opened.items.map(item => item.id), ['a', 'b', 'c'].map(value => value.repeat(16)));
+  // Models and pictures carry the outfit they belong to.
+  assert.deepEqual(opened.items.slice(1).map(item => [item.skin, item.base]), [['Summer', undefined], ['', true]]);
+  assert.equal((await preview.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].source, mod);
+  await assert.rejects(preview.extract({ source: { kind: 'mod', characterName: 'Demo', modName: 'Mod' }, key: opened.key, ids: ['../outside'] }));
+  const request = { source: { kind: 'mod', characterName: 'Demo', modName: 'Mod' }, key: opened.key, ids: ['a'.repeat(16)] };
+  const extracted = await preview.extract(request);
+  assert.equal(extracted.results['a'.repeat(16)].image, 'image.png');
+  assert.ok(extracted.results['a'.repeat(16)].base.startsWith('file:///'));
+  await preview.extract(request);
+  assert.deepEqual(calls.map(call => call.action), ['preview-index', 'preview-extract']);
+  // Turning the Mod on renames its folder only; editing a file is another state of the Mod.
+  const enabled = path.join(library, 'Demo', 'Mod');
+  fs.renameSync(mod, enabled);
+  const renamed = createModPreview({ paths: () => ({ root: path.join(fixture, 'data'), library, gamePath: '' }), resolveMod: () => enabled, ask, gameVersion: () => '', characterIds: () => ['char_001_demo'], sections: () => [{ nameZh: 'Summer', aliases: ['char_001_demo@summer#1'] }], supported: () => true });
+  assert.equal((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
+  fs.writeFileSync(path.join(enabled, 'illust_char_001_demo.png'), 'another picture');
+  await assert.rejects(renamed.extract(request), /changed|更改|变化/);
+  assert.notEqual((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
+});
+
+test('a music intro and loop of the same name are paired, from either clip', async () => {
+  const { musicPair } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const items = [{ id: 'i', kind: 'audio', name: 'm_bat_demo_intro' }, { id: 'l', kind: 'audio', name: 'm_bat_demo_loop' }, { id: 'v', kind: 'audio', name: 'CN_001' }, { id: 'x', kind: 'audio', name: 'm_bat_other_loop.ogg' }];
+  assert.deepEqual(Object.values(musicPair(items[1], items)).map(item => item.id), ['i', 'l']);
+  assert.deepEqual(Object.values(musicPair(items[0], items)).map(item => item.id), ['i', 'l']);
+  assert.equal(musicPair(items[2], items), null);
+  assert.equal(musicPair(items[3], items), null);
+});
+
+test('rows of tabs: outfits first, elite stages, the forms of Amiya, voices by language, distinct labels', async () => {
+  const { buildTree, resolvePath, voiceNumber } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const labels = node => node.children.map(child => child.label);
+  const items = [
+    { id: '1', kind: 'audio', name: 'CN_001', title: '任命助理', source: 'audio/sound_beta_2/voice/char_001_demo.ab' },
+    { id: '1c', kind: 'audio', name: 'CN_001', source: 'audio/sound_beta_2/voice_cn/char_001_demo.ab' },
+    { id: '2', kind: 'spine', name: 'front_char_001_demo', role: 'front', base: true, skin: '' },
+    { id: '3', kind: 'spine', name: 'dyn_illust_char_001_demo_summer#1', role: 'dynamic', skin: 'Summer' },
+    { id: '4', kind: 'image', name: 'char_001_demo_2', category: 'illustration', stage: '2', base: true, skin: '' },
+    { id: '6', kind: 'image', name: 'char_001_demo_1', category: 'illustration', stage: '1', base: true, skin: '' },
+    { id: '7', kind: 'image', name: 'illust_char_001_demo_summer#1.png', category: 'illustration', skin: 'Summer' },
+    { id: '8', kind: 'image', name: 'illust_char_001_demo_summer#1b.png', category: 'illustration', skin: 'Summer' },
+    { id: '5', kind: 'audio', name: 'm_bat_demo_loop', source: 'music/m_bat_demo.ab' }
+  ];
+  const tree = buildTree(items);
+  assert.deepEqual(labels(tree), ['原皮', 'Summer', '语音 · 日语', '语音 · 中文', '音乐']);
+  // The original outfit in one row: art by elite stage, in stage order, then chibis.
+  assert.deepEqual(labels(tree.children[0]), ['立绘 · 默认', '立绘 · 精二', '战斗·正面']);
+  // Two pictures of one kind are told apart by how their names end.
+  assert.deepEqual(labels(tree.children[1]), ['立绘 · #1', '立绘 · #1b', '动态立绘']);
+  assert.deepEqual(resolvePath(tree, ['outfit:Summer', 'stale']).item.id, '7');
+  assert.equal(voiceNumber('CN_001'), '#001');
+  // An operator with forms gets one more row outside the outfits.
+  const amiya = buildTree([{ ...items[2], form: 'caster' }, { ...items[4], id: 'g', form: 'warrior' }]);
+  assert.deepEqual(labels(amiya), ['术师', '近卫']);
+});
+
+test('a card frame replaces only a missing picture, an atlas page or an earlier frame of its own', () => {
+  const { createThumbnails, VERSION, MARK, pickModel } = require('../app/src/main/games/arknights/thumbnails.cjs');
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-arknights-card-'));
+  try {
+    const values = new Map();
+    const store = { owner: dir => dir, get: (owner, field) => values.get(owner + '|' + field), set: (owner, field, value) => values.set(owner + '|' + field, value) };
+    const gallery = { CUSTOM: ':custom', findPreviewImageFile: dir => fs.existsSync(path.join(dir, 'preview.png')) ? path.join(dir, 'preview.png') : null };
+    const { replaceable } = createThumbnails({ store, gallery });
+    const mod = path.join(fixture, 'mod');
+    fs.mkdirSync(path.join(mod, 'resources'), { recursive: true });
+    fs.writeFileSync(path.join(mod, 'resources', 'page.png'), 'atlas page');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'] }), true, 'no picture yet');
+    fs.writeFileSync(path.join(mod, 'preview.png'), 'atlas page');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'] }), true, 'a copy of an atlas page');
+    fs.writeFileSync(path.join(mod, 'preview.png'), 'the author\'s picture');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'] }), false, 'the Mod brings its own');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'], previewIsAtlas: true }), true, 'a resized atlas page');
+    store.set(mod, 'selection', 'resources/page.png');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'] }), true, 'an import picked the atlas page');
+    store.set(mod, 'selection', 'resources/other.png');
+    assert.equal(replaceable(mod, { atlasFiles: ['resources/page.png'] }), false, 'the user picked a picture');
+    store.set(mod, 'selection', ':custom');
+    assert.equal(replaceable(mod, {}), false, 'the user set a custom picture');
+    store.set(mod, MARK, VERSION - 1);
+    assert.equal(replaceable(mod, {}), true, 'an earlier frame of ours');
+    store.set(mod, MARK, VERSION);
+    assert.equal(replaceable(mod, {}), false, 'already drawn');
+    // A Mod looked at and left alone is not read again when the frames are redrawn.
+    store.set(mod, 'selection', null);
+    store.set(mod, MARK, 'kept');
+    assert.equal(replaceable(mod, { previewIsAtlas: true }), false, 'kept');
+    assert.equal(pickModel([{ kind: 'spine', role: 'front', id: 'f' }, { kind: 'spine', role: 'dynamic', id: 'd' }, { kind: 'spine', role: 'entrance', id: 'e' }]).id, 'd');
+  } finally { fs.rmSync(fixture, { recursive: true }); }
+});
