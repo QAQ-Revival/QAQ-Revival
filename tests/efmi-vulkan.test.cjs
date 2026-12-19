@@ -308,7 +308,10 @@ test('the radial blur and LOD0 switches follow the runtime version that reads th
   options = (await f.service.status()).options;
   assert.equal(options.radial_blur, 'on');
   assert.equal(options.lod0, undefined);
-  f.write(runtime, nativeBuild(217));
+  // .217 to .219 only rerouted lower-LOD draws; the game-side lock reads lod0 from .220.
+  f.write(runtime, nativeBuild(219));
+  assert.equal((await f.service.status()).options.lod0, undefined);
+  f.write(runtime, nativeBuild(220));
   assert.equal((await f.service.setOption({ field: 'lod0', value: 'off' })).options.lod0, 'off');
   assert.match(fs.readFileSync(file, 'utf8'), /lod0=off/);
   assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /radial_blur|no_fade/);

@@ -18,7 +18,7 @@ const {
 const RUNTIME = 'd3d11.dll';
 const supportsUid = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.89') >= 0;
 const supportsOptions = local => local.backend === 'vulkan-native' && compareVersions(local.nativeVersion, '0.1.0.206') >= 0;
-const laterOptions = local => [['proportions', '0.1.0.209'], ['no_fade', '0.1.0.212'], ['radial_blur', '0.1.0.216'], ['lod0', '0.1.0.217']]
+const laterOptions = local => [['proportions', '0.1.0.209'], ['no_fade', '0.1.0.212'], ['radial_blur', '0.1.0.216'], ['lod0', '0.1.0.220']]
   .filter(([, version]) => compareVersions(local.nativeVersion, version) >= 0).map(([key]) => key);
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
