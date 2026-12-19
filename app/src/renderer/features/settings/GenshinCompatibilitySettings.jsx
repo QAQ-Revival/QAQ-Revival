@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import {
   Button,
   Notice,
@@ -47,7 +48,7 @@ function GenshinCompatibilitySettings({ onPathsChanged }) {
   const [args, setArgs] = React.useState(""),
     [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState(""),
-    [message, setMessage] = React.useState("");
+    [message, setMessage] = usePageResult();
   const alive = React.useRef(true),
     pending = React.useRef(false);
   async function run(action) {

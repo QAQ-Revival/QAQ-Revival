@@ -1,4 +1,5 @@
 import React from "react";
+import { usePageResult } from "./usePageResult.js";
 import { t } from "../../shared/i18n/index.mjs";
 import { gameUpdateItems } from "../lib/gameUpdateItems.js";
 import { usesXxmi } from "../features/settings/gamePages.js";
@@ -177,8 +178,8 @@ export function GameUpdatesProvider({ game, children }) {
 export function useUpdateSource(id) {
   const updates = useGameUpdates();
   React.useEffect(() => updates.ensure(id), [updates.ensure, id]);
-  const [notice, setNotice] = React.useState("");
-  const [failure, setFailure] = React.useState("");
+  const [notice, setNotice] = usePageResult();
+  const [failure, setFailure] = usePageResult();
   async function run(action, done) {
     setFailure("");
     setNotice("");

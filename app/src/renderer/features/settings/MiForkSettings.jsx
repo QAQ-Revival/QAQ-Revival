@@ -1,4 +1,5 @@
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import { t } from "../../../shared/i18n/index.mjs";
 import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
@@ -228,10 +229,10 @@ export function MiForkSettings({
   loading,
 }) {
   const updates = useGameUpdates();
-  const [error, setError] = React.useState("");
+  const [error, setError] = usePageResult();
   const [confirming, setConfirming] = React.useState(null);
-  // What a switch had to say about the pair it made, kept under that component until the next action.
-  const [note, setNote] = React.useState(null);
+  // What a switch had to say about the pair it made, kept under that component until the next action or until the page is left.
+  const [note, setNote] = usePageResult(null);
   const RuntimeCard = RUNTIME_CARDS[gameId];
   const locked = busy;
   async function change({ component, target }, confirmed = false) {

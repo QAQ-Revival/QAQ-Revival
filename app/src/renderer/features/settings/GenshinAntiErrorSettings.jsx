@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import {
   Button,
   Notice,
@@ -47,8 +48,8 @@ function getPrimaryModes() {
 function GenshinAntiErrorSettings({ onPathsChanged }) {
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState(""),
-    [message, setMessage] = React.useState("");
-  const [saveStatus, setSaveStatus] = React.useState("");
+    [message, setMessage] = usePageResult();
+  const [saveStatus, setSaveStatus] = usePageResult();
   const [busy, setBusy] = React.useState(false);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const pending = React.useRef(false),

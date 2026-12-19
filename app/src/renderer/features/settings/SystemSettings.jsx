@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { PageShown } from "../../hooks/usePageResult.js";
 import { ThemeContext } from "../../app/ThemeContext.js";
 import { SoftwareUpdateSettings } from "./SoftwareUpdates.jsx";
 import PersistStateManager from "./PersistStateBrowser.jsx";
@@ -755,8 +756,10 @@ function GeneralSettings({
     );
   return (
     <div className="settings-page" data-page={category.id}>
-      <PageHead title={category.label} />
-      {content}
+      <PageShown.Provider value={active}>
+        <PageHead title={category.label} />
+        {content}
+      </PageShown.Provider>
     </div>
   );
 }

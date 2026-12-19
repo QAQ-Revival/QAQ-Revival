@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { PageShown } from "../../hooks/usePageResult.js";
 import ReactDOM from "react-dom";
 import { Icon } from "../../components/Icon.jsx";
 import { useGameUpdates } from "../../hooks/useGameUpdates.js";
@@ -27,10 +28,11 @@ function Button({
 }
 
 // One page of settings. Pages stay mounted once opened, so work in progress survives a visit elsewhere.
+// A visited page stays mounted while hidden; what it reported about the last action does not survive leaving it.
 function Page({ id, active = true, children }) {
   return (
     <div className="settings-page" data-page={id} hidden={!active}>
-      {children}
+      <PageShown.Provider value={active}>{children}</PageShown.Provider>
     </div>
   );
 }

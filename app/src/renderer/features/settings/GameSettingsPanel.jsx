@@ -123,7 +123,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
   );
   const pageOf = (id, render) =>
     visited.current.has(id) && (data || id === page) && (
-      <Page key={id} id={id} active={page === id}>
+      <Page key={id} id={id} active={active && page === id}>
         {render()}
       </Page>
     );

@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import {
   Button,
   Notice,
@@ -37,7 +38,7 @@ function LoaderHotkeysSettings({ gameId, loader, name }) {
   const [data, setData] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
-  const [notice, setNotice] = React.useState("");
+  const [notice, setNotice] = usePageResult();
   const [recording, setRecording] = React.useState("");
   const [draft, setDraft] = React.useState(null);
   const [showDebug, setShowDebug] = React.useState(false);

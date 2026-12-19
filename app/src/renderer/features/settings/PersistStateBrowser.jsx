@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
 import {
@@ -95,7 +96,7 @@ function PersistStateBrowser({ games = [] }) {
   const [at, setAt] = React.useState(initialLocation);
   const [data, setData] = React.useState(null),
     [error, setError] = React.useState(""),
-    [message, setMessage] = React.useState("");
+    [message, setMessage] = usePageResult();
   const [busy, setBusy] = React.useState(false),
     [revision, setRevision] = React.useState(0);
   const [search, setSearch] = React.useState(""),

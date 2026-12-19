@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { usePageResult } from "../../hooks/usePageResult.js";
 import {
   Button,
   Checks,
@@ -17,7 +18,7 @@ function SteamBridgeSettings({ gameId }) {
     [options, setOptions] = React.useState(null);
   const [busy, setBusy] = React.useState(false),
     [error, setError] = React.useState(""),
-    [message, setMessage] = React.useState("");
+    [message, setMessage] = usePageResult();
   const alive = React.useRef(true),
     inFlight = React.useRef(false);
   async function refresh(draft) {
