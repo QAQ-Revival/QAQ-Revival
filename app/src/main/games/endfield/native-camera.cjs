@@ -30,7 +30,11 @@ const FEATURES = {
     values: { path: 'off', path_segment: 3, path_loop: 'off', path_ease: 'on' },
     actions: { path_add: 'insert', path_play: 'end', path_clear: 'delete' }
   },
-  pad: { since: [1, 1, 0, 261], values: padDefaults, actions: {} }
+  pad: { since: [1, 1, 0, 261], values: padDefaults, actions: {} },
+  dolly: {
+    since: [1, 1, 0, 262],
+    values: { path_mode: 'normal', path_subject_distance: 5, path_target_fov: 35 }, actions: {}
+  }
 };
 const FEATURE_DEFAULTS = Object.assign({}, ...Object.values(FEATURES).map(feature => feature.values));
 const featureOf = name => Object.keys(FEATURES).find(id => Object.hasOwn(FEATURES[id].values, name) || Object.hasOwn(FEATURES[id].actions, name));
@@ -48,6 +52,10 @@ const number = (low, high) => value => {
   return Number.isFinite(n) && n > low && n <= high ? n : undefined;
 };
 const flag = value => ['on', 'off'].includes(value) ? value : undefined;
+const bounded = (min, max) => value => {
+  const n = number(0, max)(value);
+  return n >= min ? n : undefined;
+};
 // From 0, which counts, to 10.
 const blur = value => value === '0' || value === 0 ? 0 : number(0, 10)(value);
 // Key names depend on the keyboard layout, so a file's own name is taken as written and left to the runtime.
@@ -60,19 +68,18 @@ const PARSE = {
   dof: flag,
   dof_focus: value => {
     if (value === 'auto') return value;
-    const n = number(0, 1000)(value);
-    return n >= 0.1 ? n : undefined;
+    return bounded(0.1, 1000)(value);
   },
   dof_near: blur,
   dof_far: blur,
   dof_band: number(0, 1),
   path: flag,
-  path_segment: value => {
-    const n = number(0, 60)(value);
-    return n >= 0.2 ? n : undefined;
-  },
+  path_segment: bounded(0.2, 60),
   path_loop: flag,
   path_ease: flag,
+  path_mode: value => ['normal', 'dolly_zoom'].includes(value) ? value : undefined,
+  path_subject_distance: bounded(0.1, 1000),
+  path_target_fov: bounded(1, 150),
   ...Object.fromEntries(Object.keys(padDefaults).map(field => [field, value => validPadValue(field, value) ? value : undefined]))
 };
 // Every key action, the depth of field's and the keyframes' included.

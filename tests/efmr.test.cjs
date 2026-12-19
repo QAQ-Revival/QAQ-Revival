@@ -338,3 +338,56 @@ test('the runtime summary reads EFMR\'s own log and compares it with the install
   assert.deepEqual(result.runtime.hdr, { state: 'off', reason: 'disabled' });
   assert.ok(!JSON.stringify(result).includes('private test data'));
 });
+
+test('EFMR .262 squad slots inherit colour and width separately and earlier versions preserve existing overrides', t => {
+  const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-efmr-slots-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'efmr-options.ini');
+  const current = '1.1.0.262', previous = '1.1.0.261';
+  const save = (field, value, version = current) => setNativeOption(root, { field, value }, version);
+  const read = () => fs.readFileSync(file, 'utf8');
+  const initial = nativeOptions(root, current);
+  for (const slot of [1, 2, 3, 4]) {
+    for (const base of ['outline_color', 'outline_width']) {
+      const key = base + '_' + slot;
+      assert.equal(initial[key], 'inherit');
+      assert.equal(nativeOptions(root, previous)[key], undefined);
+      assert.throws(() => save(key, 'inherit', previous));
+      assert.throws(() => save(key, 'inherit', 'unknown'));
+      save(key, 'inherit');
+    }
+  }
+  assert.equal(fs.existsSync(file), false);
+  save('outline', 'on');
+  assert.doesNotMatch(read(), /outline_(?:width|color)_\d/);
+  const text = '\uFEFF[native]\r\n; keep\r\noutline=on\r\noutline_color_1 = 00FF00 \r\noutline_width_4=0.125\r\nsquad_wet=0.5\r\n';
+  fs.writeFileSync(file, text);
+  save('outline_color', 'ff8000');
+  save('outline_width', '0.15');
+  save('outline_color_2', '000000');
+  save('outline_width_3', '1');
+  save('outline', 'off');
+  save('outline', 'on');
+  const actual = nativeOptions(root, current);
+  assert.deepEqual([1, 2, 3, 4].map(i => [actual['outline_color_' + i], actual['outline_width_' + i]]),
+    [['00FF00', 'inherit'], ['000000', 'inherit'], ['inherit', '1'], ['inherit', '0.125']]);
+  assert.ok(read().startsWith(text));
+  save('outline_color_1', 'inherit');
+  save('outline_width_4', 'inherit');
+  save('glow', 'off', previous);
+  assert.ok(read().startsWith(text.replace('00FF00', 'inherit').replace('0.125', 'inherit')));
+  assert.equal(nativeOptions(root, current).outline_color_2, '000000');
+  const saved = read();
+  for (const [key, value] of [['outline_color_0', '112233'], ['outline_color_5', 'inherit'], ['outline_color_1', '#ff5500'],
+    ['outline_color_2', 'fffffg'], ['outline_width_2', '0'], ['outline_width_3', '1.01'], ['outline_width_4', 'off'],
+    ['outline_color', 'inherit'], ['outline_width', 'inherit']]) assert.throws(() => save(key, value));
+  assert.equal(read(), saved);
+  for (const bad of ['outline_width_4=0', 'outline_color_2=fff', 'outline_color_1=abcdef', 'outline_width_5=inherit']) {
+    const original = text + bad + '\r\n';
+    fs.writeFileSync(file, original);
+    assert.deepEqual(nativeOptions(root, current), { readOnly: true });
+    assert.throws(() => save('rain', 'off'), /efmr-options/);
+    assert.equal(read(), original);
+  }
+});

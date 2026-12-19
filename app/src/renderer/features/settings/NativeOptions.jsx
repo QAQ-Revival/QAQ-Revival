@@ -4,7 +4,7 @@ import { shortcutDefaults } from "../../../shared/efmr-shortcuts.mjs";
 import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
 import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
 
-const text = key => t("settings.efmr.options." + key);
+const text = (key, values) => t("settings.efmr.options." + key, values);
 // A runtime only lists the switches it reads, so a group can come out shorter or empty.
 const groups = {
   mod: ["menu", "menu_only", "proportions", "lod0", "no_fade", "block_log_upload"],
@@ -27,7 +27,7 @@ const lists = { texture_max_size: ["off", "1024", "2048", "4096"] };
 
 // A colour picker beside its hexadecimal value, as the accent colour on the appearance page. Saved when the picker
 // closes or the text is confirmed, not on every step of a drag.
-function ColorControl({ label, value, disabled, onChange }) {
+function ColorControl({ label, value, disabled, onChange, hexLabel = text("outlineColorHex") }) {
   const shown = "#" + value.toLowerCase();
   const [draft, setDraft] = React.useState(value);
   const picker = React.useRef(null);
@@ -44,7 +44,7 @@ function ColorControl({ label, value, disabled, onChange }) {
     <span className="accent-control">
       <input ref={picker} type="color" className="accent-swatch" aria-label={label} defaultValue={shown} key={shown} disabled={disabled} />
       <input type="text" className="input settings-mono-input accent-hex" spellCheck={false} autoComplete="off" maxLength={7}
-        aria-label={text("outlineColorHex")} aria-invalid={!valid} title={valid ? undefined : text("outlineColorInvalid")}
+        aria-label={hexLabel} aria-invalid={!valid} title={valid ? undefined : text("outlineColorInvalid")}
         value={draft} disabled={disabled}
         onChange={(event) => setDraft(event.target.value.trim())}
         onBlur={commit}
@@ -53,6 +53,46 @@ function ColorControl({ label, value, disabled, onChange }) {
           if (event.key === "Escape") setDraft(value);
         }} />
     </span>
+  );
+}
+
+function OutlineSlots({ settings, disabled, save }) {
+  const [slot, setSlot] = React.useState("1");
+  const title = text("slot", { slot });
+  return (
+    <details className="settings-disclosure" data-outline-slots="">
+      <summary>{text("slotStyles")}</summary>
+      <Row title={text("slotPosition")} description={text("slotHint")}>
+        <Choices label={text("slotPosition")} value={slot} disabled={disabled} onChange={setSlot}
+          options={["1", "2", "3", "4"].map(value => {
+            const color = settings["outline_color_" + value];
+            const custom = color !== "inherit" || settings["outline_width_" + value] !== "inherit";
+            return { value, label: text("slot", { slot: value }) + (custom ? " •" : "") };
+          })} />
+      </Row>
+      {["outline_color", "outline_width"].map(base => {
+        const field = base + "_" + slot;
+        const inherited = settings[field] === "inherit";
+        const value = inherited ? settings[base] : settings[field];
+        const label = title + " · " + text(base);
+        const props = { label, disabled: disabled || inherited, onChange: next => save(field, String(next)) };
+        return (
+          <Row key={field} title={label}>
+            <span data-native-option={field} style={{ display: "contents" }}>
+              <Choices label={label} value={inherited ? "inherit" : "custom"} disabled={disabled}
+                options={[{ value: "inherit", label: text("inherit") }, { value: "custom", label: text("slotCustom") }]}
+                onChange={mode => {
+                  if (mode === "inherit") save(field, "inherit");
+                  else if (inherited) save(field, settings[base]);
+                }} />
+              {base === "outline_color"
+                ? <ColorControl {...props} value={value} hexLabel={title + " · " + text("outlineColorHex")} />
+                : <Range {...props} value={Number(value)} min={0.001} max={1} step={0.001} suffix="" />}
+            </span>
+          </Row>
+        );
+      })}
+    </details>
   );
 }
 
@@ -110,7 +150,7 @@ export function NativeOptions({ settings, camera, disabled, run }) {
     </span>
   ) : field === "outline_width" ? (
     <span data-native-option={field}>
-      <Range label={text(field)} value={Number(settings[field])} min={0.01} max={1} step={0.01} suffix="" disabled={disabled}
+      <Range label={text(field)} value={Number(settings[field])} min={0.001} max={1} step={0.001} suffix="" disabled={disabled}
         onChange={value => save(field, String(value))} />
     </span>
   ) : (
@@ -130,6 +170,9 @@ export function NativeOptions({ settings, camera, disabled, run }) {
             {cameraWarning(field)}
           </React.Fragment>
         ))}
+        {group === "outline" && settings.outline === "on" && settings.outline_color_1 !== undefined && (
+          <OutlineSlots settings={settings} disabled={disabled} save={save} />
+        )}
       </Section>
     );
   });

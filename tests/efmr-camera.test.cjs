@@ -99,6 +99,53 @@ test('depth of field and keyframes show and write only for runtimes that read th
   }
 });
 
+test('EFMR .262 Dolly Zoom shares the existing path controls, keeps other camera settings and restores defaults', t => {
+  const f = fixture(t);
+  const current = '1.1.0.262', previous = '1.1.0.261';
+  const defaults = { path_mode: 'normal', path_subject_distance: 5, path_target_fov: 35 };
+  const settings = version => cameraSettings(f.root, version);
+  const save = change => setCamera(f.root, change, current);
+  const shot = () => Object.fromEntries(Object.keys(defaults).map(name => [name, settings(current)[name]]));
+  assert.deepEqual(shot(), defaults);
+  assert.equal(settings(previous).features.dolly, undefined);
+  for (const [name, value] of Object.entries(defaults)) {
+    assert.equal(settings(previous)[name], undefined);
+    assert.throws(() => setCamera(f.root, { [name]: value }, previous));
+    assert.throws(() => setCamera(f.root, { [name]: value }, 'unknown'));
+  }
+  assert.equal(fs.existsSync(f.file), false);
+  save({ enabled: 'on', path: 'on' });
+  assert.doesNotMatch(f.text(), /path_(mode|subject_distance|target_fov)/);
+  const manual = '\uFEFF[camera]\r\n; custom camera\r\npath=on\r\npath_segment=2.5\r\npath_loop=on\r\npath_play=p\r\npad_chord=x+b\r\n';
+  f.write(manual);
+  save({ path_mode: 'dolly_zoom', path_subject_distance: 0.1, path_target_fov: 150 });
+  assert.deepEqual(shot(), { path_mode: 'dolly_zoom', path_subject_distance: 0.1, path_target_fov: 150 });
+  save({ path_subject_distance: 1000, path_target_fov: 1 });
+  save({ path: 'off' });
+  assert.equal(cameraKeys(f.root, current).actions.path_play.active, false);
+  save({ path: 'on' });
+  assert.deepEqual(shot(), { path_mode: 'dolly_zoom', path_subject_distance: 1000, path_target_fov: 1 });
+  assert.deepEqual(cameraKeys(f.root, current).actions.path_play, { key: 'p', active: true });
+  assert.equal(settings(current).pad_chord, 'x+b');
+  const before = f.text();
+  for (const bad of [{ path_mode: 'dolly' }, { path_subject_distance: 0.099 }, { path_subject_distance: 1000.01 },
+    { path_target_fov: 0.99 }, { path_target_fov: 150.1 }, { path_target_fov: NaN }, { path_subject_distance: 'off' }])
+    assert.throws(() => save(bad));
+  assert.equal(f.text(), before);
+  setCamera(f.root, { follow: 'on' }, previous);
+  assert.equal(f.text(), before + 'follow=on\r\n');
+  save(defaults);
+  assert.deepEqual(shot(), defaults);
+  assert.ok(f.text().startsWith(manual));
+  for (const bad of ['path_mode=invalid', 'path_mode=normal\npath_mode=dolly_zoom', 'path_target_fov=0', 'path_subject_distance=-1']) {
+    const raw = manual + bad + '\r\n';
+    f.write(raw);
+    assert.deepEqual(settings(current), { readOnly: true });
+    assert.throws(() => save(defaults), /efmr-camera\.ini/);
+    assert.equal(f.text(), raw);
+  }
+});
+
 test('a group\'s keys count against the others only while it is on, and a clash keeps it off with the keys named', t => {
   const f = fixture(t);
   // Page Up is the default focus key; with the depth of field off, moving up with it is fine.

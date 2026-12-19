@@ -14,7 +14,6 @@ const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['al
 const modes = ['inherit', 'hide', 'show'];
 const defaults = { ...shortcutDefaults, texture_max_size: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', menu_only: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on',
   outline: 'off', outline_color: 'FFFFFF', outline_width: '0.06', squad_wet: 'off', squad_rain: 'off', squad_snow: 'off' };
-const options = { file: 'efmr-options.ini', section: '[native]', error: 'options', fields: Object.keys(defaults), defaults };
 const optionChoices = {
   texture_max_size: ['off', '1024', '2048', '4096']
 };
@@ -33,6 +32,16 @@ const since = {
   outline: [1, 1, 0, 256], outline_key: [1, 1, 0, 256], outline_color: [1, 1, 0, 256], outline_width: [1, 1, 0, 256],
   squad_wet: [1, 1, 0, 257], squad_rain: [1, 1, 0, 257], squad_snow: [1, 1, 0, 257]
 };
+// Each position inherits colour and width separately. Leave that link intact when the global style changes.
+for (const slot of [1, 2, 3, 4]) {
+  for (const base of ['outline_color', 'outline_width']) {
+    const field = base + '_' + slot;
+    defaults[field] = 'inherit';
+    optionValues[field] = value => value === 'inherit' || optionValues[base](value);
+    since[field] = [1, 1, 0, 262];
+  }
+}
+const options = { file: 'efmr-options.ini', section: '[native]', error: 'options', fields: Object.keys(defaults), defaults };
 function supports(version, field) {
   if (!since[field]) return true;
   const parts = String(version || '').split('.').map(Number);

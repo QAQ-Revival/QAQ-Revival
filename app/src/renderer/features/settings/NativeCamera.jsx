@@ -1,6 +1,6 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
+import { Button, Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
 import { CameraPadSettings, padLabel } from "./EfmrCameraPad.jsx";
 
 const text = (key, values) => t("settings.efmr.camera." + key, values);
@@ -9,6 +9,45 @@ const keys = ["off", "f6", "f7", "f8", "f9"];
 const FOV = 60;
 // The focus distance offered when it is first fixed, in metres.
 const FOCUS = 5;
+const PATH_DEFAULTS = { path_mode: "normal", path_subject_distance: 5, path_target_fov: 35 };
+
+// Both modes share the path switch, recorded frames, playback key and segment duration.
+function PathPreset({ settings, disabled, save }) {
+  const dolly = settings.path_mode === "dolly_zoom";
+  const customized = Object.entries(PATH_DEFAULTS).some(([name, value]) => settings[name] !== value);
+  return (
+    <>
+      <Row title={text("path_mode")} description={text(dolly ? "hints.dollyZoom" : "hints.normal")}>
+        <span data-camera-option="path_mode">
+          <Choices label={text("path_mode")} value={settings.path_mode} disabled={disabled}
+            options={[{ value: "normal", label: text("normal") }, { value: "dolly_zoom", label: text("dollyZoom") }]}
+            onChange={value => value !== settings.path_mode && save({ path_mode: value })} />
+        </span>
+        {customized && (
+          <Button small ghost data-path-reset="" disabled={disabled} onClick={() => save(PATH_DEFAULTS)}>
+            {text("resetPreset")}
+          </Button>
+        )}
+      </Row>
+      {dolly && (
+        <>
+          <Row title={text("path_subject_distance")} description={text("hints.path_subject_distance")}>
+            <span data-camera-option="path_subject_distance">
+              <Range label={text("path_subject_distance")} value={settings.path_subject_distance} min={0.1} max={1000}
+                step={0.1} suffix={text("metres")} disabled={disabled} onChange={value => save({ path_subject_distance: value })} />
+            </span>
+          </Row>
+          <Row title={text("path_target_fov")} description={text("hints.path_target_fov")}>
+            <span data-camera-option="path_target_fov">
+              <Range label={text("path_target_fov")} value={settings.path_target_fov} min={1} max={150}
+                step={0.1} suffix="°" disabled={disabled} onChange={value => save({ path_target_fov: value })} />
+            </span>
+          </Row>
+        </>
+      )}
+    </>
+  );
+}
 
 // The free camera and the game camera's field of view. A missing file is off; turning it on creates the file.
 export function NativeCamera({ settings, disabled, run }) {
@@ -116,7 +155,8 @@ export function NativeCamera({ settings, disabled, run }) {
           {blockedNotice("path")}
           {settings.path === "on" && (
             <React.Fragment>
-              <Row title={text("path_segment")} description={text("hints.path_segment")}>
+              {feature("dolly") && <PathPreset settings={settings} disabled={locked} save={save} />}
+              <Row title={text("path_segment")} description={text(settings.path_mode === "dolly_zoom" ? "hints.dollyDuration" : "hints.path_segment")}>
                 <Range label={text("path_segment")} value={settings.path_segment} min={0.2} max={60} step={0.1}
                   suffix={text("seconds")} disabled={locked} onChange={(value) => save({ path_segment: value })} />
               </Row>

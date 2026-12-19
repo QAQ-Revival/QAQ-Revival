@@ -149,6 +149,34 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
   await waitFor(`${outline('outline_width')}.querySelector('input[type=range]').value === '0.12' && !${outline('outline')}.disabled`, 'outline width saved');
   assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline_width=0\.12\r\n/);
   passed('The squad outline switch, colour and width write efmr-options.ini');
+  const slots = `${nativePage}.querySelector('[data-outline-slots]')`;
+  if (options.outline_color_1 !== undefined) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /outline_(?:color|width)_[1-4]=/);
+    await evaluate(`${slots}.querySelector('summary').click()`);
+    const slot = i => `${slots}.querySelector('[data-value="${i}"]')`;
+    const slotColor = i => `${outline('outline_color_' + i)}.querySelector('.accent-hex')`;
+    const slotWidth = i => `${outline('outline_width_' + i)}.querySelector('.settings-range-number')`;
+    await waitFor(`${slots}.open && ${slotColor(1)}.disabled && ${slotColor(1)}.value === 'FF8800' && ${slotWidth(1)}.value === '0.12'`, 'first slot follows both global settings');
+    await evaluate(`${choice('outline_color_1', 'custom')}.click()`);
+    await waitFor(`!${slotColor(1)}.disabled`, 'first slot colour unlocked');
+    await typeInto(slotColor(1), '1976AB');
+    await enter(slotColor(1));
+    await waitFor(`${outline('outline_color_1')}.querySelector('input[type=color]').value === '#1976ab' && !${slot(4)}.disabled`, 'first slot colour saved');
+    await evaluate(`${slot(4)}.click()`);
+    await waitFor(`!!${outline('outline_width_4')} && ${slotColor(4)}.disabled`, 'fourth slot still inherits');
+    await evaluate(`${choice('outline_width_4', 'custom')}.click()`);
+    await waitFor(`!${slotWidth(4)}.disabled`, 'fourth slot width unlocked');
+    await typeInto(slotWidth(4), '0.125');
+    await enter(slotWidth(4));
+    await waitFor(`!${slotWidth(4)}.disabled && ${slotWidth(4)}.value === '0.125'`, 'fourth slot width saved');
+    const styled = (await status()).options;
+    assert.deepEqual([styled.outline_color_1, styled.outline_width_1, styled.outline_color_4, styled.outline_width_4],
+      ['1976AB', 'inherit', 'inherit', '0.125']);
+    await evaluate(`${choice('outline_width_4', 'inherit')}.click()`);
+    await waitFor(`${slotWidth(4)}.disabled && ${slotWidth(4)}.value === '0.12' && !${slot(1)}.disabled`, 'fourth slot inherits the global width again');
+    await evaluate(`${slots}.querySelector('summary').click()`);
+    passed('EFMR squad outline colour and width can follow global settings independently in each position');
+  } else assert.equal(await evaluate(`!!${slots}`), false);
 
   // Squad wetness: left to the game until a strength is set, which then shows its slider and is written.
   assert.equal(options.squad_wet, 'off', 'the bundled runtime offers squad wetness, left to the game');
@@ -208,6 +236,28 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     await waitFor(`${camera(field)}.checked && !${camera(field)}.disabled && !!${camera(row)}`, `${field} switched on`);
     assert.match(fs.readFileSync(cameraFile, 'utf8'), new RegExp(`\\r\\n${field}=on\\r\\n`));
   }
+  if (features?.dolly) {
+    const mode = value => `${camera('path_mode')}.querySelector('[data-value="${value}"]')`;
+    const number = key => `${camera(key)}.querySelector('.settings-range-number')`;
+    assert.equal(await evaluate(`${mode('normal')}.getAttribute('aria-pressed')`), 'true');
+    assert.doesNotMatch(fs.readFileSync(cameraFile, 'utf8'), /path_(mode|subject_distance|target_fov)=/);
+    await evaluate(`${mode('dolly_zoom')}.click()`);
+    await waitFor(`!!${camera('path_target_fov')} && ${number('path_target_fov')}.value === '35' && !${camera('path')}.disabled`, 'Dolly Zoom controls open');
+    for (const [field, value] of [['path_subject_distance', '8.5'], ['path_target_fov', '45']]) {
+      await typeInto(number(field), value);
+      await enter(number(field));
+      await waitFor(`!${camera('path')}.disabled && ${number(field)}.value === '${value}'`, field + ' saved');
+    }
+    const shot = (await status()).camera;
+    assert.deepEqual([shot.path_mode, shot.path_subject_distance, shot.path_target_fov], ['dolly_zoom', 8.5, 45]);
+    await evaluate(`${camera('path_mode')}.scrollIntoView({block:'center'})`);
+    await captureUI('efmr-native-dolly-zoom.png');
+    await evaluate(`${nativePage}.querySelector('[data-path-reset]').click()`);
+    await waitFor(`${mode('normal')}.getAttribute('aria-pressed') === 'true' && !${camera('path_target_fov')} && !${camera('path')}.disabled`, 'normal playback restored');
+    const reset = (await status()).camera;
+    assert.deepEqual([reset.path, reset.path_mode, reset.path_subject_distance, reset.path_target_fov], ['on', 'normal', 5, 35]);
+    passed('EFMR Dolly Zoom saves both camera parameters and resets without turning off keyframes');
+  } else assert.equal(await evaluate(`!!${camera('path_mode')}`), false);
   await evaluate(`${camera('dof')}.scrollIntoView({block:'start'})`);
   await captureUI('efmr-native-camera-dof-path.png');
   passed('The free camera settings create and edit efmr-camera.ini');
