@@ -550,9 +550,10 @@ function finishProcessing() {
 }
 async function analyze({ characterName, modName }) {
   const source = resolveMod(characterName, modName);
-  const fingerprint = files.fingerprint(source);
+  const { fingerprint, managed } = files.sourceSnapshot(source);
   const ids = characterIds(characterName);
-  const result = await runWorker({ source, gamePath: paths().gamePath, characterIds: ids });
+  const result = await runWorker({ source, gamePath: paths().gamePath, characterIds: ids, ...managed });
+  files.checkWorkerBindings(managed, result);
   if (files.fingerprint(source) !== fingerprint) throw Error(i18n.t("arknights.errors.changed"));
   const token = crypto.randomUUID();
   if (reports.size >= 16) reports.delete(reports.keys().next().value);
@@ -567,7 +568,9 @@ async function createCopy({ token, selectedIds }) {
   if (report.result.kind === "bundle" && !Array.isArray(selectedIds)) throw Error(i18n.t("arknights.errors.selectionRequired"));
   if (selectedIds !== undefined && (!Array.isArray(selectedIds) || !selectedIds.length || selectedIds.some(id => !report.result.plans.some(plan => plan.id === id)))) throw Error(i18n.t("arknights.errors.selectionRequired"));
   const source = resolveMod(report.characterName, report.modName);
-  if (source !== report.source || paths().gamePath !== report.gamePath || files.fingerprint(source) !== report.fingerprint) throw Error(i18n.t("arknights.errors.changed"));
+  if (source !== report.source || paths().gamePath !== report.gamePath) throw Error(i18n.t("arknights.errors.changed"));
+  const { fingerprint, managed } = files.sourceSnapshot(source);
+  if (fingerprint !== report.fingerprint) throw Error(i18n.t("arknights.errors.changed"));
   hidden.assertCharacterVisible(report.characterName, GAME);
   const suffix = report.result.kind === "bundle" ? "PC" : "Repaired";
   let target;
@@ -581,7 +584,8 @@ async function createCopy({ token, selectedIds }) {
   const stage = path.join(paths().root, `conversion-${crypto.randomUUID()}`);
   files.assertOutsideGame(stage, paths().gamePath);
   try {
-    const result = await runWorker({ source, gamePath: report.gamePath, output: stage, selectedIds, characterIds: report.characterIds });
+    const result = await runWorker({ source, gamePath: report.gamePath, output: stage, selectedIds, characterIds: report.characterIds, ...managed });
+    files.checkWorkerBindings(managed, result);
     if (files.fingerprint(source) !== report.fingerprint) throw Error(i18n.t("arknights.errors.changed"));
     if (result.baselineFingerprint !== report.result.baselineFingerprint || JSON.stringify(result.plans) !== JSON.stringify(report.result.plans)) throw Error(i18n.t("arknights.errors.changed"));
     files.assertLoadable(stage);

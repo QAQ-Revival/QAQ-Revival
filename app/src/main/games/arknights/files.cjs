@@ -259,20 +259,49 @@ function inspect(root, checkedRoots) {
   }
   return { files, resources, bundles, collisions, identities, manifests, keys: [...seen.keys()], kind: bundles.length ? "bundle" : resources.length ? "m4a" : "unknown" };
 }
-function fingerprintFiles(root, options) {
-  return [...walk(root, { ...options, includeDisabled: true }), ...readBindings(root).manifests].sort((a, b) => a.relative.localeCompare(b.relative));
+// The worker reads physical manifests directly. Only send the manager's
+// documents, using package-relative paths like preview, never database paths.
+function workerBindings(root, manifests) {
+  const bindings = [], assets = new Map();
+  for (const file of manifests) {
+    if (!file.content) continue;
+    const data = parseDocument(file.content);
+    for (const item of data.resources) {
+      const relative = path.join(path.dirname(file.relative), item.file).split(path.sep).join("/");
+      bindings.push({ file: relative, target: item.target, bundle: item.bundle,
+        ...(item.appearanceAliases ? { appearanceAliases: item.appearanceAliases } : {}) });
+    }
+    for (const [bundle, paths] of Object.entries(data.bundleAssets || {})) {
+      if (!Array.isArray(paths)) continue;
+      const name = bundle.toLowerCase();
+      if (!assets.has(name)) assets.set(name, new Set());
+      for (const asset of paths) assets.get(name).add(asset);
+    }
+  }
+  if (!bindings.length) return null;
+  return { bindings, ...(assets.size ? { bindingAssets: Object.fromEntries([...assets].map(([name, set]) => [name, [...set]])) } : {}) };
 }
-function fingerprint(root, options = {}) {
+function checkWorkerBindings(managed, result) {
+  if (managed && result?.managedBindingsVersion !== 1) throw Error(i18n.t("arknights.errors.componentInvalid"));
+}
+function sourceSnapshot(root, options = {}, forWorker = true) {
+  const directoryEntries = new Map();
+  const resources = walk(root, { ...options, includeDisabled: true, directoryEntries });
+  const { manifests } = readBindings(root, { directoryEntries });
+  const records = [...resources, ...manifests].sort((a, b) => a.relative.localeCompare(b.relative));
   const digest = crypto.createHash("sha256");
   const buffer = Buffer.alloc(1024 * 1024);
-  for (const file of fingerprintFiles(root, options)) {
+  for (const file of records) {
     digest.update(file.relative);
     if (file.content) { digest.update(file.content); continue; }
     const fd = fs.openSync(file.path, "r");
     try { let size; while ((size = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) digest.update(buffer.subarray(0, size)); }
     finally { fs.closeSync(fd); }
   }
-  return digest.digest("hex");
+  return { fingerprint: digest.digest("hex"), managed: forWorker ? workerBindings(root, manifests) : null };
+}
+function fingerprint(root, options) {
+  return sourceSnapshot(root, options, false).fingerprint;
 }
 function assertLoadable(root, checkedRoots) {
   const result = inspect(root, checkedRoots);
@@ -291,4 +320,4 @@ function renameDirectory(from, to, rename = fs.renameSync) {
   }
 }
 
-module.exports = { BINDING_FIELD, bindingDocuments, planBindings, storeBindings, BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, assertLoadable, renameDirectory };
+module.exports = { sourceSnapshot, checkWorkerBindings, BINDING_FIELD, bindingDocuments, planBindings, storeBindings, BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, assertLoadable, renameDirectory };

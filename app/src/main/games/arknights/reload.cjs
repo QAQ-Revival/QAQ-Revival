@@ -40,7 +40,7 @@ function createModReloader({ paths, resolveMod, characterIds, sync, runNative, r
     if (index.schemaVersion !== 1 || !Array.isArray(index.bundles) || index.bundles.length > 4096) throw Error(i18n.t("arknights.errors.reloadUnavailable"));
     const scopes = targets.map(target => {
       const source = resolveMod(target.characterName, target.modName);
-      return { source, id: modId(path.join(path.dirname(source), path.basename(source).replace(files.DISABLED, ""))), fingerprint: files.fingerprint(source), characterIds: characterIds(target.characterName) };
+      return { source, id: modId(path.join(path.dirname(source), path.basename(source).replace(files.DISABLED, ""))), ...files.sourceSnapshot(source), characterIds: characterIds(target.characterName) };
     });
     const affectedBundles = index.bundles.filter(bundle => bundle.inputs?.some(input => scopes.some(scope => input.startsWith(scope.id + "/")))).map(bundle => bundle.logical);
     // A Mod the launch left out stays out of patches to bundles it shares, unless it is the one reloaded.
@@ -52,7 +52,10 @@ function createModReloader({ paths, resolveMod, characterIds, sync, runNative, r
     let sent = false;
     try {
       const scope = scopes.length === 1 ? { scopeSource: scopes[0].source } : { scopeSources: scopes.map(item => item.source) };
+      // Preserve positional alignment, including Mods whose bindings are entirely on disk.
+      if (scopes.some(item => item.managed)) scope.scopeBindings = scopes.map(item => item.managed);
       const built = await runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output, ...scope, affectedBundles, ...(excludeMods.length ? { excludeMods } : {}), characterIds: [...new Set(scopes.flatMap(item => item.characterIds))] });
+      files.checkWorkerBindings(scope.scopeBindings, built);
       if (scopes.some(item => files.fingerprint(item.source) !== item.fingerprint) || !samePath(paths().bundleRoot, p.bundleRoot) || paths().gamePath !== p.gamePath || paths().library !== p.library) throw Error(i18n.t("arknights.errors.changed"));
       const touched = new Set([...built.bundles, ...built.removedBundles].map(bundle => bundle.logical.toLowerCase()));
       const next = { schemaVersion: 1, bundles: [...index.bundles.filter(bundle => !touched.has(bundle.logical.toLowerCase())), ...built.bundles], skippedMods };
