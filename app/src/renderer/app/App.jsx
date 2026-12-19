@@ -69,7 +69,7 @@ function App() {
   const [pendingBatchItems, setPendingBatchItems] = React.useState(null);
   const [pendingBatchContext, setPendingBatchContext] = React.useState(null);
   const [isDraggingFiles, setIsDraggingFiles] = React.useState(false);
-  const dragCounterRef = React.useRef(0);
+  const modDropTarget = React.useRef(null);
   const dropScanPendingRef = React.useRef(false);
   const [dropError, setDropError] = React.useState("");
   const [modViewKey, setModViewKey] = React.useState(0);
@@ -84,7 +84,6 @@ function App() {
     if (activeTab === "gacha" && activeGame?.id && activeGame.id !== "wuthering-waves")
       setActiveTab("characters");
   }, [activeTab, activeGame?.id]);
-  const [runtimeInfo, setRuntimeInfo] = React.useState(null);
   const [devMode, setDevMode] = React.useState(false);
   const [showDevPasswordModal, setShowDevPasswordModal] = React.useState(false);
   const [devPasswordInput, setDevPasswordInput] = React.useState("");
@@ -109,14 +108,6 @@ function App() {
   const [pendingMarketMod, setPendingMarketMod] = React.useState(null);
   const [hasOpenedMarket, setHasOpenedMarket] = React.useState(false);
   const [publishTasks, setPublishTasks] = React.useState([]);
-  React.useEffect(() => {
-    window.api
-      .getRuntimeInfo?.()
-      .then((res) => {
-        if (res) setRuntimeInfo(res);
-      })
-      .catch(() => {});
-  }, []);
   const handleOpenPublishMod = React.useCallback((target) => {
     if (!target) return;
     setPublishTasks((prev) => {
@@ -649,47 +640,37 @@ function App() {
     setModViewKey((k2) => k2 + 1);
     await refreshGameState();
   }, []);
+  const dropBlocked = React.useCallback(
+    () =>
+      dropScanPendingRef.current ||
+      pendingBatchItems ||
+      document.querySelector(
+        ".batch-import-overlay, .modal-backdrop, .cropper-overlay, .mod-view-overlay",
+      ),
+    [pendingBatchItems],
+  );
   const handleDragLeave = React.useCallback((e) => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    if (!e.currentTarget.contains(e.relatedTarget)) {
-      setIsDraggingFiles(false);
-      dragCounterRef.current = 0;
-    }
+    if (!e.currentTarget.contains(e.relatedTarget)) setIsDraggingFiles(false);
   }, []);
   const handleDragOver = React.useCallback(
     (e) => {
-      if (selectedCharacter) {
-        if (isDraggingFiles) setIsDraggingFiles(false);
-        return;
-      }
-      if (e.dataTransfer.types.includes("Files")) {
-        if (isImageOnlyDrag(e.dataTransfer)) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-        dragCounterRef.current = 1;
-        setIsDraggingFiles(true);
-      }
+      if (!e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      setIsDraggingFiles(!isImageOnlyDrag(e.dataTransfer) && !dropBlocked());
     },
-    [selectedCharacter, isDraggingFiles],
+    [dropBlocked],
   );
   const handleDroppedPaths = React.useCallback(
-    async (paths) => {
+    async (paths, target) => {
       setIsDraggingFiles(false);
-      dragCounterRef.current = 0;
-      if (
-        selectedCharacter ||
-        dropScanPendingRef.current ||
-        pendingBatchItems ||
-        document.querySelector(
-          ".batch-import-overlay, .modal-backdrop, .cropper-overlay",
-        )
-      )
+      if (!paths.length || dropBlocked()) return;
+      // Capture the page at drop time so a slow scan cannot target a different character.
+      const detail = modDropTarget.current;
+      if (paths.every((file) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(file))) {
+        if (detail && target?.closest(".image-drop-zone")) detail.setPreview(paths[0]);
         return;
-      if (
-        !paths.length ||
-        paths.every((file) => /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(file))
-      )
-        return;
+      }
       if (!activeGame?.modFolderPath) {
         setDropError(t("characters.import.configureBeforeDrop"));
         return;
@@ -704,6 +685,10 @@ function App() {
         const current = await window.api.getConfig();
         if ((current?.config || current)?.activeGameId !== activeGame.id)
           return;
+        if (detail) {
+          detail.review(result.items);
+          return;
+        }
         setSelectedCharacter(null);
         handleSetActiveTab("characters");
         setPendingBatchContext(null);
@@ -716,35 +701,26 @@ function App() {
         dropScanPendingRef.current = false;
       }
     },
-    [
-      activeGame?.id,
-      activeGame?.modFolderPath,
-      handleSetActiveTab,
-      selectedCharacter,
-      pendingBatchItems,
-    ],
+    [activeGame?.id, activeGame?.modFolderPath, handleSetActiveTab, dropBlocked],
   );
   React.useEffect(
     () =>
-      window.api.onNativeFileDrop?.(({ paths }) => {
-        // Native reception only supplies paths; the existing scan/review/install flow owns the import.
-        if (Array.isArray(paths)) handleDroppedPaths(paths);
+      window.api.onNativeFileDrop?.(({ paths, clientPoint }) => {
+        if (!Array.isArray(paths)) return;
+        const target = clientPoint && document.elementFromPoint(
+          clientPoint.x / window.devicePixelRatio,
+          clientPoint.y / window.devicePixelRatio,
+        );
+        handleDroppedPaths(paths, target);
       }),
     [handleDroppedPaths],
   );
   React.useEffect(
     () =>
       window.api.onNativeFileDragState?.((dragging) => {
-        setIsDraggingFiles(
-          !!dragging &&
-            !selectedCharacter &&
-            !dropScanPendingRef.current &&
-            !document.querySelector(
-              ".batch-import-overlay, .modal-backdrop, .cropper-overlay",
-            ),
-        );
+        setIsDraggingFiles(!!dragging && !dropBlocked());
       }),
-    [selectedCharacter],
+    [dropBlocked],
   );
   React.useEffect(() => {
     if (!dropError) return;
@@ -752,31 +728,14 @@ function App() {
     return () => clearTimeout(timer);
   }, [dropError]);
   const handleDrop = React.useCallback(
-    async (e) => {
-      if (selectedCharacter) {
-        setIsDraggingFiles(false);
-        dragCounterRef.current = 0;
-        return;
-      }
+    (e) => {
       e.preventDefault();
-      dragCounterRef.current = 0;
-      setIsDraggingFiles(false);
-      const files = Array.from(e.dataTransfer.files);
-      const allImages =
-        files.length > 0 &&
-        files.every(
-          (f2) =>
-            f2.type.startsWith("image/") ||
-            /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(f2.name),
-        );
-      if (allImages) return;
-      const paths = files
-        .map((f2) => window.api.getPathForFile(f2))
+      const paths = Array.from(e.dataTransfer.files)
+        .map((file) => window.api.getPathForFile(file))
         .filter(Boolean);
-      if (!paths.length) return;
-      await handleDroppedPaths(paths);
+      handleDroppedPaths(paths, e.target);
     },
-    [handleDroppedPaths, selectedCharacter],
+    [handleDroppedPaths],
   );
   const handleRequestBatchImportReview = React.useCallback(
     (items, context = {}) => {
@@ -894,7 +853,7 @@ function App() {
     <ThemeProvider>
       <div
         className={`app-container ${customBgClass} ${compatibilityMode ? `compatibility-mode compatibility-level-${compatibilityLevel}` : ""} ${isDraggingFiles ? "dragging-files" : ""}`}
-        data-drop-hint={t("characters.import.globalDropHint")}
+        data-drop-hint={t(activeTab === "characters" && selectedCharacter ? "mods.import.releaseHint" : "characters.import.globalDropHint")}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
@@ -998,8 +957,7 @@ function App() {
                   devMode={devMode}
                   onOpenPublishMod={handleOpenPublishMod}
                   onRequestMoveMod={handleRequestMoveMod}
-                  onRequestBatchImportReview={handleRequestBatchImportReview}
-                  runtimeInfo={runtimeInfo}
+                  dropTargetRef={modDropTarget}
                   onCharacterModsChanged={handleCharacterModsChanged}
                   key={`modview-${gameScopeKey}-${selectedCharacter}-${modViewKey}`}
                 />

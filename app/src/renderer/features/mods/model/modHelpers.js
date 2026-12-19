@@ -164,22 +164,6 @@ function readModViewPreferences(storageKey) {
     };
   }
 }
-function dataTransferIncludesImage(dataTransfer) {
-  if (!dataTransfer) return false;
-  if (dataTransfer.items && dataTransfer.items.length > 0) {
-    return Array.from(dataTransfer.items).some((item) =>
-      item.type.startsWith("image/"),
-    );
-  }
-  if (dataTransfer.files && dataTransfer.files.length > 0) {
-    return Array.from(dataTransfer.files).some(
-      (file) =>
-        file.type.startsWith("image/") ||
-        /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(file.name || ""),
-    );
-  }
-  return false;
-}
 function notifyPakImported(detail = {}) {
   try {
     window.dispatchEvent(
@@ -205,5 +189,4 @@ export {
   getExplicitImportAppearanceSectionId,
   notifyPakImported,
   getPreviewAspectRatioStyle,
-  dataTransferIncludesImage,
 };

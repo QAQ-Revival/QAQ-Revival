@@ -16,6 +16,7 @@ function enableNativeFileDrop(window, { ipcMain, preferLegacy = false, onDrop, o
   const changeFilter = user32.func('int __stdcall ChangeWindowMessageFilterEx(void *hwnd, uint32_t message, uint32_t action, void *change)');
   const acceptFiles = shell32.func('void __stdcall DragAcceptFiles(void *hwnd, int accept)');
   const queryFile = shell32.func('uint32_t __stdcall DragQueryFileW(void *drop, uint32_t index, _Out_ uint16_t *name, uint32_t length)');
+  const queryPoint = shell32.func('int __stdcall DragQueryPoint(void *drop, _Out_ int32_t *point)');
   const finish = shell32.func('void __stdcall DragFinish(void *drop)');
   const getProperty = user32.func('void * __stdcall GetPropW(void *hwnd, str16 name)');
   const revoke = ole32.func('int32_t __stdcall RevokeDragDrop(void *hwnd)');
@@ -79,7 +80,10 @@ function enableNativeFileDrop(window, { ipcMain, preferLegacy = false, onDrop, o
             if (path.isAbsolute(file)) paths.push(file);
           }
         }
-        if (paths.length) onDrop({ paths: [...new Set(paths)] });
+        // A preview image needs a specific drop target. Packages work anywhere in the window.
+        const point = Buffer.alloc(8);
+        const clientPoint = queryPoint(drop, point) ? { x: point.readInt32LE(0), y: point.readInt32LE(4) } : null;
+        if (paths.length) onDrop({ paths: [...new Set(paths)], clientPoint });
       } catch (error) {
         onError(error);
       } finally {

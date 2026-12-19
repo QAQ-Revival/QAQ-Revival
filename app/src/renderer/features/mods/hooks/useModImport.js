@@ -1,6 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import {
-  isBatchFolderPlanItem,
   expandBatchPlanItems,
   getBatchImportDisplayPath,
   updateImportItem,
@@ -37,8 +36,6 @@ export function useModImport({
 }) {
   const [newModFile, setNewModFile] = React.useState(null);
   const [newModName, setNewModName] = React.useState("");
-  const [directInstallProgress, setDirectInstallProgress] =
-    React.useState(null);
   const [directImportReview, setDirectImportReview] = React.useState(null);
   function openDirectImportReview(scanItems, options = {}) {
     const items = (scanItems || []).map((item, index) => {
@@ -61,7 +58,6 @@ export function useModImport({
       });
       return false;
     }
-    setDirectInstallProgress(null);
     setDirectImportReview({
       phase: "scan",
       items,
@@ -494,260 +490,6 @@ export function useModImport({
       });
     }
   }
-  const [globalDragging, setGlobalDragging] = React.useState(false);
-  function handleGlobalDragOver(e) {
-    e.preventDefault();
-    if (e.target.closest(".image-drop-zone")) {
-      setGlobalDragging(false);
-      return;
-    }
-    if (e.dataTransfer.types.includes("Files")) {
-      let hasImage = false;
-      if (e.dataTransfer.items) {
-        for (let i = 0; i < e.dataTransfer.items.length; i++) {
-          if (e.dataTransfer.items[i].type.startsWith("image/")) {
-            hasImage = true;
-            break;
-          }
-        }
-      }
-      if (!hasImage) {
-        setGlobalDragging(true);
-      } else {
-        setGlobalDragging(false);
-      }
-    }
-  }
-  function handleGlobalDragLeave(e) {
-    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
-      setGlobalDragging(false);
-    }
-  }
-  function handleGlobalDrop(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    setGlobalDragging(false);
-    const files = Array.from(e.dataTransfer?.files || []);
-    if (!files.length) return;
-    const allImages = files.every(
-      (f) =>
-        f.type?.startsWith("image/") ||
-        /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(f.name || ""),
-    );
-    if (allImages) return;
-    const paths = files
-      .map((f) => window.api.getPathForFile(f))
-      .filter(Boolean);
-    if (!paths.length) return;
-    runDirectInstallForCurrentCharacter(paths);
-  }
-  async function handleDirectImportDropFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    const allImages = files.every(
-      (file) =>
-        file.type?.startsWith("image/") ||
-        /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(file.name || ""),
-    );
-    if (allImages) return;
-    const paths = files
-      .map((file) => window.api.getPathForFile(file))
-      .filter(Boolean);
-    if (!paths.length) return;
-    try {
-      const scan = await window.api.batchScanPaths?.(paths);
-      const scanItems = scan?.items || [];
-      if (!scanItems.length) {
-        setToast({
-          type: "error",
-          message: t("mods.import.noInstallableMods"),
-        });
-        return;
-      }
-      openDirectImportReview(scanItems);
-    } catch (err) {
-      setToast({
-        type: "error",
-        message: t("mods.import.scanFailed", {
-          message: err?.message || String(err),
-        }),
-      });
-    }
-  }
-  async function runDirectInstallForCurrentCharacter(paths) {
-    let decryptCleanup = null;
-    let progressCleanup = null;
-    const targetAppearanceSectionId =
-      activeAppearanceSectionIdRef.current || BASE_SECTION_ID;
-    const targetAppearanceSection = appearanceSectionsWithStats.find(
-      (section) => getSectionId(section) === targetAppearanceSectionId,
-    );
-    const targetAppearanceSectionName = getAppearanceImportTargetName(
-      targetAppearanceSection,
-    );
-    try {
-      const scan = await window.api.batchScanPaths(paths);
-      const scanItems = scan?.items || [];
-      if (!scanItems.length) {
-        setToast({
-          type: "error",
-          message: t("mods.import.noInstallableMods"),
-        });
-        return;
-      }
-      if (openDirectImportReview(scanItems)) return;
-      setDirectInstallProgress({
-        phase: "decrypt",
-        current: 0,
-        total: scanItems.length,
-        modName: "",
-      });
-      decryptCleanup = window.api.onBatchDecryptProgress?.((data) => {
-        setDirectInstallProgress({
-          phase: "decrypt",
-          current: ["done", "error", "skipped"].includes(data?.status)
-            ? (data?.idx ?? 0) + 1
-            : (data?.idx ?? 0),
-          total: data?.total ?? scanItems.length,
-          modName: data?.message || data?.realName || "",
-        });
-      });
-      const decryptResult = await window.api.batchDecryptAll({
-        items: scanItems,
-      });
-      if (decryptCleanup) {
-        decryptCleanup();
-        decryptCleanup = null;
-      }
-      const multiModCandidates = (decryptResult?.results || []).filter(
-        (r) =>
-          r.success && r.multiModCandidate && !r.integratedPackageCandidate,
-      );
-      const installCandidatesAsMultiple =
-        multiModCandidates.length > 0
-          ? window.confirm(
-              t("mods.import.confirmMultipleFolders", {
-                multiModCandidatesCount: multiModCandidates.length,
-              }),
-            )
-          : false;
-      const addItems = (decryptResult?.results || [])
-        .filter((r) => r.success)
-        .map((r, i) => ({
-          filePath: r.originalPath,
-          tempPath: r.tempPath,
-          characterName,
-          modName: (r.realName || scanItems[i]?.name || "mod").replace(
-            /^DISABLED_/i,
-            "",
-          ),
-          appearanceSectionId: getExplicitImportAppearanceSectionId(
-            targetAppearanceSectionId,
-          ),
-          installAsMultipleMods:
-            installCandidatesAsMultiple && !!r.multiModCandidate,
-          multiModCount: r.multiModCount || 0,
-          multiModNames: r.multiModNames || [],
-        }));
-      if (!addItems.length) {
-        setDirectInstallProgress(null);
-        const firstError = (decryptResult?.results || []).find(
-          (r) => !r.success && r.error,
-        )?.error;
-        setToast({
-          type: "error",
-          message: firstError || t("mods.import.extractionEmpty"),
-        });
-        return;
-      }
-      setDirectInstallProgress({
-        phase: "install",
-        current: 0,
-        total: addItems.length,
-        modName: "",
-      });
-      progressCleanup = window.api.onBatchProgress?.((data) => {
-        setDirectInstallProgress({
-          phase: "install",
-          current: data?.current ?? 0,
-          total: data?.total ?? addItems.length,
-          modName: data?.modName || "",
-        });
-      });
-      const result = await window.api.batchAddMods({
-        items: addItems,
-      });
-      if (progressCleanup) {
-        progressCleanup();
-        progressCleanup = null;
-      }
-      const ok = (result?.results || []).reduce(
-        (sum, r) => sum + (r.success ? Number(r.modCount || 1) : 0),
-        0,
-      );
-      const fail = (result?.results || []).filter((r) => !r.success).length;
-      setDirectInstallProgress(null);
-      const importedPak = (result?.results || []).some(
-        (r) => r.success && r.modMode === "pak",
-      );
-      const importedIntegrated = (result?.results || []).some(
-        (r) => r.success && r.integratedPackage,
-      );
-      const integratedStats = (result?.results || []).find(
-        (r) => r.success && r.integratedPackage,
-      );
-      setToast({
-        type: fail > 0 ? "error" : "success",
-        message:
-          fail > 0
-            ? t("mods.import.installResult", {
-                ok,
-                fail,
-              })
-            : importedPak
-              ? t("mods.import.pakDetected")
-              : importedIntegrated
-                ? t("mods.import.integratedInstalled", {
-                    characterCount: integratedStats?.characterCount || 0,
-                    modCount: integratedStats?.modCount || 0,
-                  })
-                : t("mods.import.installedToSection", {
-                    ok,
-                    characterName,
-                    targetAppearanceSectionName,
-                  }),
-      });
-      if (importedPak) {
-        await loadMods({
-          syncCharacterCache: true,
-          conflictDelay: 1400,
-        });
-        notifyPakImported({
-          keepCurrentView: true,
-          characterName,
-        });
-        return;
-      }
-      if (ok > 0) {
-        recordCharacterUsage(ok);
-        await loadMods({
-          syncCharacterCache: true,
-          conflictDelay: 1400,
-        });
-      }
-    } catch (err) {
-      setDirectInstallProgress(null);
-      setToast({
-        type: "error",
-        message: t("mods.import.installFailed", {
-          message: err?.message || String(err),
-        }),
-      });
-    } finally {
-      if (decryptCleanup) decryptCleanup();
-      if (progressCleanup) progressCleanup();
-    }
-  }
   const directImportTargetSection =
     appearanceSectionsWithStats.find(
       (section) =>
@@ -769,7 +511,7 @@ export function useModImport({
     setNewModFile,
     newModName,
     setNewModName,
-    directInstallProgress,
+    openDirectImportReview,
     directImportReview,
     setDirectImportReview,
     updateDirectImportScanItem,
@@ -780,11 +522,6 @@ export function useModImport({
     handleStartDirectImportDecrypt,
     handleStartDirectImportInstall,
     handleAddMod,
-    globalDragging,
-    handleGlobalDragOver,
-    handleGlobalDragLeave,
-    handleGlobalDrop,
-    handleDirectImportDropFiles,
     directImportTargetSectionName,
     directImportHasManagedInstall,
   };

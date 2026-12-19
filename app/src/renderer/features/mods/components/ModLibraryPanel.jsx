@@ -44,9 +44,6 @@ function ModThumb({ mod }) {
 
 function ImportDropZone({
   className,
-  isDragging,
-  setIsDragging,
-  handleDirectImportDropFiles,
   newModFile,
   newModName,
   setNewModName,
@@ -54,20 +51,17 @@ function ImportDropZone({
   setNewModFile,
   children,
 }) {
+  const [isDragging, setIsDragging] = React.useState(false);
   return (
     <div
       className={`drop-zone mod-import-zone ${isDragging ? "active" : ""} ${className}`}
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setIsDragging(true);
       }}
       onDragLeave={() => setIsDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-        handleDirectImportDropFiles(e.dataTransfer.files);
-      }}
+      onDrop={() => setIsDragging(false)}
     >
       {newModFile ? (
         <div className="mod-import-pending">
@@ -164,9 +158,6 @@ export function ModLibraryPanel({
   handleMarkMod,
   handleToggle,
   queuedToggles = {},
-  isDragging,
-  setIsDragging,
-  handleDirectImportDropFiles,
   newModFile,
   newModName,
   setNewModName,
@@ -275,9 +266,6 @@ export function ModLibraryPanel({
     </div>
   );
   const dropZoneProps = {
-    isDragging,
-    setIsDragging,
-    handleDirectImportDropFiles,
     newModFile,
     newModName,
     setNewModName,
@@ -759,9 +747,10 @@ export function ModLibraryPanel({
                 onDragStart={(e) => !batchMode && handleModDragStart(e, mod)}
                 onDragEnd={handleModDragEnd}
                 onDragOver={(e) => {
+                  if (!draggedMod) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "move";
-                  if (draggedMod && draggedMod.name !== mod.name) {
+                  if (draggedMod.name !== mod.name) {
                     setDragOverMod(mod);
                   }
                 }}
@@ -770,7 +759,7 @@ export function ModLibraryPanel({
                     setDragOverMod(null);
                   }
                 }}
-                onDrop={(e) => handleModDrop(e, mod)}
+                onDrop={(e) => draggedMod && handleModDrop(e, mod)}
                 key={mod.path}
               >
                 {batchMode ? (

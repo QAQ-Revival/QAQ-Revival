@@ -2,7 +2,8 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import ModPersistSummary from "./ModPersistSummary.jsx";
-import { getModAppearanceSectionId, previewAspectRatioCache, getPreviewAspectRatioStyle, dataTransferIncludesImage } from "../model/modHelpers.js";
+import { getModAppearanceSectionId, previewAspectRatioCache, getPreviewAspectRatioStyle } from "../model/modHelpers.js";
+import { isImageOnlyDrag } from "../../../app/background.js";
 import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
@@ -35,12 +36,8 @@ export function ModDetailsPanel({
   renameModSaving,
   previewImage,
   modPreview,
-  isDragging,
   previewImageAspectRatio,
-  setIsDragging,
   characterName,
-  setImageKey,
-  setPreviewImage,
   loadModDetails,
   setToast,
   setShowImageLightbox,
@@ -103,6 +100,7 @@ export function ModDetailsPanel({
   devInfoBusy,
   handleImportDevModInfo
 }) {
+  const [isDragging, setIsDragging] = React.useState(false);
   const selectedQueued = selectedMod ? queuedToggles[selectedMod.name] : undefined;
   const selectedLit = selectedQueued ?? !!(selectedMod?.enabled || selectedMod?.pendingEnabled);
   const isEff = selectedMod?.framework === "eff";
@@ -148,39 +146,13 @@ export function ModDetailsPanel({
         maxHeight: previewImage ? "min(42vh, 420px)" : void 0
       }} onDragOver={e => {
         e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(dataTransferIncludesImage(e.dataTransfer));
+        setIsDragging(isImageOnlyDrag(e.dataTransfer));
       }} onDragLeave={e => {
         e.preventDefault();
         if (!e.currentTarget.contains(e.relatedTarget)) {
           setIsDragging(false);
         }
-      }} onDrop={async e => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-        const files = e.dataTransfer.files;
-        if (files.length > 0) {
-          const file = files[0];
-          const filePath = window.api.getPathForFile(file);
-          if (/\.(png|jpg|jpeg|webp|gif)$/i.test(filePath)) {
-            const result = await window.api.setModPreview(characterName, selectedMod.name, filePath);
-            if (result.success) {
-              setImageKey(Date.now());
-              if (result.previewUrl) setPreviewImage(result.previewUrl);else loadModDetails(selectedMod.name);
-              setToast({
-                type: "success",
-                message: t("mods.preview.updated")
-              });
-            }
-          } else {
-            setToast({
-              type: "error",
-              message: t("mods.preview.imageRequired")
-            });
-          }
-        }
-      }}>
+      }} onDrop={() => setIsDragging(false)}>
             {previewImage ? <img src={previewImage} alt="Preview" onClick={e => {
           e.stopPropagation();
           setShowImageLightbox(true);
