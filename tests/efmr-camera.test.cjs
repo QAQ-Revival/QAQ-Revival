@@ -6,7 +6,7 @@ const path = require('node:path');
 const { cameraSettings, cameraKeys, setCamera } = require('../app/src/main/games/endfield/native-camera.cjs');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-camera-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-camera-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, 'efmr-camera.ini');
   return { root, file, write: text => fs.writeFileSync(file, text), text: () => fs.readFileSync(file, 'utf8') };
@@ -141,4 +141,86 @@ test('every action key can be set by its runtime name, in place, never shared wi
   assert.equal(cameraKeys(f.root, '1.1.0.253').actions.path_play, undefined);
   f.write('[camera]\nforward=w\nforward=i\n');
   assert.deepEqual(cameraKeys(f.root, '1.1.0.255'), { readOnly: true });
+});
+
+const { padDefaults, padButtons, padChange, validPadValue } = require('../app/src/shared/efmr-camera-pad.mjs');
+const padVersion = '1.1.0.261';
+test('EFMR .261 offers the 11 pad bindings without creating a file or writing defaults and leaves older cameras unchanged', t => {
+  const f = fixture(t);
+  const initial = cameraSettings(f.root, padVersion);
+  assert.equal(initial.exists, false);
+  assert.deepEqual(cameraKeys(f.root, padVersion).pad, padDefaults);
+  assert.deepEqual(Object.fromEntries(Object.keys(padDefaults).map(key => [key, initial[key]])), padDefaults);
+  assert.equal(Object.keys(padDefaults).length, 11);
+  assert.equal(fs.existsSync(f.file), false);
+  assert.throws(() => setCamera(f.root, { pad_chord: 'a+b' }, padVersion));
+  setCamera(f.root, { enabled: 'on' }, padVersion);
+  const before = f.text();
+  assert.doesNotMatch(before, /pad_(?!toggle)/);
+  setCamera(f.root, padDefaults, padVersion);
+  assert.equal(f.text(), before);
+  for (const old of ['1.1.0.260', 'unknown', undefined]) {
+    assert.equal(cameraSettings(f.root, old).pad_move, undefined);
+    assert.equal(cameraKeys(f.root, old).pad, undefined);
+    for (const field of Object.keys(padDefaults))
+      assert.throws(() => setCamera(f.root, { [field]: padDefaults[field] }, old));
+  }
+  assert.equal(f.text(), before);
+  f.write('[camera]\npad_chord=a+x\n');
+  setCamera(f.root, { follow: 'on' }, '1.1.0.260');
+  assert.equal(f.text(), '[camera]\npad_chord=a+x\nfollow=on\n');
+});
+
+test('gamepad swaps and resets preserve comments, keyboard keys and a disabled toggle chord', t => {
+  const f = fixture(t);
+  const manual = '\uFEFF[camera]\r\n; custom\r\nforward=i\r\npad_chord = l3+r3  \r\npad_toggle=off\r\n';
+  f.write(manual);
+  const set = patch => setCamera(f.root, patch, padVersion);
+  const pad = () => cameraKeys(f.root, padVersion).pad;
+  set({ pad_chord: 'rt+l3' });
+  assert.equal(f.text(), manual.replace('l3+r3', 'rt+l3'));
+  assert.throws(() => set({ pad_move: 'right' }), /已在用/);
+  assert.throws(() => set({ pad_rise: 'lt' }), /已在用/);
+  assert.equal(f.text(), manual.replace('l3+r3', 'rt+l3'));
+  const sticks = padChange(pad(), 'pad_move', 'right');
+  const triggers = padChange(pad(), 'pad_rise', 'lt');
+  assert.deepEqual(sticks, { pad_move: 'right', pad_turn: 'left' });
+  assert.deepEqual(triggers, { pad_rise: 'lt', pad_sink: 'rt' });
+  set({ ...sticks, ...triggers });
+  assert.deepEqual(pad(), { ...padDefaults, ...sticks, ...triggers, pad_chord: 'rt+l3' });
+  set({ pad_move: 'off', pad_turn: 'off', pad_fast: 'off', pad_reset: 'off' });
+  set(padChange(pad(), 'pad_reset', 'lb'));
+  assert.equal(pad().pad_roll_left, 'off');
+  set({ pad_rise: 'left', pad_move: 'left', back: 'left' });
+  assert.equal(cameraKeys(f.root, padVersion).actions.back.key, 'left');
+  assert.equal(pad().pad_rise, 'left');
+  assert.equal(pad().pad_move, 'left');
+  set({ pad_toggle: 'on' });
+  assert.equal(pad().pad_chord, 'rt+l3');
+  set({ pad_toggle: 'off' });
+  set(padDefaults);
+  assert.deepEqual(pad(), padDefaults);
+  assert.ok(f.text().startsWith(manual));
+  assert.equal(cameraSettings(f.root, padVersion).pad_toggle, 'off');
+  assert.equal(cameraKeys(f.root, padVersion).actions.forward.key, 'i');
+  assert.equal(cameraKeys(f.root, padVersion).actions.back.key, 'left');
+});
+
+test('invalid hand-written camera pad values, repeated fields and collisions are protected even with the switch off', t => {
+  const f = fixture(t);
+  for (const button of padButtons) {
+    assert.ok(validPadValue('pad_fast', button));
+    assert.ok(validPadValue('pad_chord', button + (button === 'a' ? '+b' : '+a')));
+  }
+  for (const invalid of ['pad_chord=a+a', 'pad_chord=off+a', 'pad_chord=a+', 'pad_chord=+b', 'pad_chord=a+b+y',
+    'pad_chord=lt + rt', 'pad_chord=ps_cross+lb', 'pad_chord=left', 'pad_move=right', 'pad_turn=left', 'pad_move=up',
+    'pad_rise=lt', 'pad_rise=lb', 'pad_rise=x\npad_reset=x', 'pad_rise=a\npad_rise=b', 'pad_rise=', 'pad_reset=Left',
+    'pad_foo=off', 'pad_chord=off']) {
+    const text = '[camera]\npad_toggle=off\n' + invalid + '\n';
+    f.write(text);
+    assert.deepEqual(cameraSettings(f.root, padVersion), { readOnly: true }, invalid);
+    assert.deepEqual(cameraKeys(f.root, padVersion), { readOnly: true }, invalid);
+    assert.throws(() => setCamera(f.root, { move_speed: 5 }, padVersion), /efmr-camera\.ini/);
+    assert.equal(f.text(), text);
+  }
 });

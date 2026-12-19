@@ -464,7 +464,7 @@
         "hold": "Leaves the camera where it is and gives the controls back to the character. Press again to fly",
         "follow": "The camera moves with the character you control. Turning stays free",
         "fov": "The vertical view angle of the game camera, also without the free camera. Cutscenes, videos and photo mode keep the game's own",
-        "move_speed": "Metres per second. Hold Shift or press the left stick to go four times faster",
+        "move_speed": "Metres per second. Hold the keyboard or gamepad speed button to move four times faster",
         "mouse_turn": "Degrees per step of mouse movement. Windows pointer speed and the game's sensitivity do not apply",
         "dof": "Only in the free camera. Blurs the view in front of and behind the focus. While flying, hold Page Up / Page Down to move the focus closer or farther, and Num - / Num + to blur less or more",
         "dof_focus": "Automatic always focuses on the character you control. Fixed focuses at the given distance from the camera",
@@ -888,7 +888,19 @@
     "estimatedDisabledBy": "Likely overridden by {{name}}",
     "disabledBy": "Overridden in game by {{name}}",
     "frameworkHint": "The reload key stays available. F10 is reserved for reload and works with modifiers held. Press custom single keys alone. A Ctrl combination can share the same main key",
-    "cameraHint": "Respond only while the free camera flies. Its switch, hold, depth of field and keyframe keys give way to Mod keys, native menus and runtime shortcuts that use the same key alone; movement, roll, speed and reset keys do not and act together with Mod keys. Gamepad controls are read by the game and cannot be changed",
+    "cameraHint": "Free camera switch, hold, depth of field and keyframe bindings give way to Mods, native menus and runtime shortcuts that use the same key alone. Movement, roll, speed and reset may respond together with Mod keys",
+    "pad": {
+      "title": "Gamepad buttons and sticks",
+      "hint": "Choose buttons by Xbox position. Selecting a button or stick already in use swaps the two bindings. For rise and sink, squeeze the trigger further to move faster",
+      "toggle": "Press {{key}} together to switch the free camera. Turning this off keeps the combination",
+      "chord": "Choose two different buttons. Each can also have a single action. After using the combination, release the buttons to use those actions again",
+      "part": "Switch combination button {{index}}",
+      "left": "Left stick",
+      "right": "Right stick",
+      "swap": "{{key}} ↔ {{action}}",
+      "legacy": "The running version uses the fixed binding {{key}}",
+      "reset": "Restore gamepad defaults"
+    },
     "cameraMissing": "The free camera is not turned on, so it has no keys. Turn it on under Native features to change them here",
     "modHint": "Keys that Mod authors define in their files, by Mod. Gamepad buttons are given for the PlayStation controller; Xbox and Switch controllers follow by place unless the Mod names them",
     "noModKeys": "No Mod keys found",
@@ -939,19 +951,17 @@
       "path_play": "Play or stop keyframes",
       "path_clear": "Clear keyframes",
       "pad_pad_toggle": "Gamepad switch",
+      "pad_chord": "Gamepad switch combination",
       "pad_move": "Gamepad move",
       "pad_turn": "Gamepad turn",
       "pad_rise": "Gamepad up",
       "pad_sink": "Gamepad down",
       "pad_roll_left": "Gamepad roll left",
       "pad_roll_right": "Gamepad roll right",
-      "pad_zoom": "Gamepad zoom",
+      "pad_zoom_in": "Gamepad zoom in",
+      "pad_zoom_out": "Gamepad zoom out",
       "pad_fast": "Gamepad faster",
-      "pad_reset": "Gamepad reset",
-      "sticks": {
-        "pad_move": "Left stick",
-        "pad_turn": "Right stick"
-      }
+      "pad_reset": "Gamepad reset"
     },
     "types": {
       "activate": "Acts on press",

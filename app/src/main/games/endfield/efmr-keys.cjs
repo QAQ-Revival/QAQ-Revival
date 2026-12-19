@@ -10,6 +10,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { shortcutDefaults, legacyChoices, allowsCtrl } = require("../../../shared/efmr-shortcuts.mjs");
+const { padDefaults, isStick, validPad } = require("../../../shared/efmr-camera-pad.mjs");
 const { readScript, keyFiles } = require("./efmr-key-files.cjs");
 
 // Modifier tokens of a chord, by the runtime's names (virtual_key.cpp: control and ctrl, alt and menu).
@@ -104,12 +105,14 @@ const FRAMEWORK_ACTIONS = { reload_key: "reload", capture_key: "capture", skip_k
 // Free camera actions whose key a script, the HUD, mods or outline shortcut can take (claim() in camera.cpp).
 const CAMERA_CLAIMED = ["toggle", "hold", "focus_closer", "focus_farther", "blur_less", "blur_more", "path_add", "path_play", "path_clear"];
 const CAMERA_GROUP = { focus_closer: "dof", focus_farther: "dof", blur_less: "dof", blur_more: "dof", path_add: "path", path_play: "path", path_clear: "path" };
-// The free camera's controller controls go through the game and cannot be changed (camera.md, Controls). The sticks
-// have no button name; they are not compared with other keys.
-const CAMERA_PAD = [
-  ["pad_toggle", ["ps_l3 ps_r3"]], ["move", []], ["turn", []], ["rise", ["ps_r2"]], ["sink", ["ps_l2"]],
-  ["roll_left", ["ps_l1"]], ["roll_right", ["ps_r1"]], ["zoom", ["ps_dpad_up", "ps_dpad_down"]], ["fast", ["ps_l3"]], ["reset", ["ps_r3"]]
-];
+// Camera buttons use Xbox physical positions. Follow the same PlayStation and Switch layout as Mod chords.
+const PAD_INPUT = {
+  a: "xb_a", b: "xb_b", x: "xb_x", y: "xb_y", lb: "xb_left_shoulder", rb: "xb_right_shoulder",
+  lt: "xb_left_trigger", rt: "xb_right_trigger", l3: "xb_left_thumb", r3: "xb_right_thumb",
+  up: "xb_dpad_up", down: "xb_dpad_down", left: "xb_dpad_left", right: "xb_dpad_right"
+};
+const padChords = (field, value) => isStick(field) || value === "off" ? []
+  : [value.split("+").map(key => PAD_INPUT[key]).join(" ")];
 
 // options: nativeOptions() of the runtime's version; camera: cameraKeys(); hunting: efmr-hunting.ini is on;
 // scripts: [{ group, section, type, forward, back, state? }] of [Key…] sections; menus: [{ group, section, bindings:
@@ -218,11 +221,27 @@ function summarizeKeys({ options = {}, camera = {}, hunting = false, scripts = [
         active, inactive: !enabled ? "cameraOff" : active ? null : group
       });
     }
-    for (const [action, chords] of CAMERA_PAD) {
-      const toggle = action === "pad_toggle";
-      add({ id: `camera:pad:${action}`, source: "camera", action: `pad_${action}`, chords, fixed: "game", pad: true,
-        active: enabled && (!toggle || padOn), inactive: !enabled ? "cameraOff" : toggle && !padOn ? "padOff" : null,
-        ...(toggle ? { edit: { kind: "cameraSwitch", field: action, value: camera.exists ? camera.pad_toggle : padOn ? "on" : "off" } } : {}) });
+    // A running pre-.261 camera always uses the original layout, even if a newer package is on disk.
+    const reportedPad = live?.present && validPad(live.pad);
+    const pad = reportedPad ? live.pad : live ? padDefaults : camera.pad || padDefaults;
+    const editable = !!(camera.exists && camera.pad);
+    const legacy = !editable && !reportedPad;
+    const toggle = padOn ? "on" : "off";
+    add({
+      id: "camera:pad:pad_toggle", source: "camera", action: "pad_pad_toggle", pad: true,
+      chords: legacy ? padChords("pad_chord", pad.pad_chord) : [], key: toggle, reported: !!live?.present,
+      active: enabled && padOn, inactive: !enabled ? "cameraOff" : !padOn ? "padOff" : null,
+      edit: { kind: "cameraSwitch", field: "pad_toggle", value: camera.exists ? camera.pad_toggle : toggle }
+    });
+    for (const field of Object.keys(padDefaults)) {
+      if (legacy && field === "pad_chord") continue;
+      const value = pad[field], comboOff = field === "pad_chord" && !padOn;
+      add({
+        id: "camera:pad:" + field.slice(4), source: "camera", action: field, pad: true,
+        key: value, chords: padChords(field, value), reported: !!reportedPad, legacyPad: !!live?.present && !reportedPad,
+        active: enabled && !comboOff && value !== "off", inactive: !enabled ? "cameraOff" : comboOff ? "padOff" : null,
+        ...(editable ? { edit: { kind: "cameraPad", field, value: camera.pad[field] } } : legacy ? { fixed: "game" } : {})
+      });
     }
   }
   return { rows, conflicts: conflicts(rows) };

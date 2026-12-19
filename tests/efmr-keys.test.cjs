@@ -262,3 +262,36 @@ test('an old list supplies only script state, while too_large, partial keys and 
   control.list = () => assert.fail('do not probe an unavailable pipe twice');
   assert.equal((await load()).source, 'disk');
 });
+
+test('the camera pad editor shows the saved setting beside actual PS, Xbox and Switch positions and ignores pad overlaps', async t => {
+  const { padDefaults } = require('../app/src/shared/efmr-camera-pad.mjs');
+  const { root, write } = fixture(t);
+  write('efmr-camera.ini', '[camera]\npad_toggle=off\npad_chord=x+y\npad_rise=b\npad_move=right\npad_turn=left\n');
+  const info = snapshot();
+  info.camera.pad = { ...padDefaults, pad_chord: 'a+rt', pad_rise: 'a', pad_zoom_out: 'off' };
+  const control = { hotkeys: async () => info };
+  const data = await efmrHotkeys(root, '1.1.0.261', { control });
+  const pad = id => row(data, 'camera:pad:' + id);
+  assert.equal(data.rows.filter(item => item.edit?.kind === 'cameraPad').length, 11);
+  assert.deepEqual([pad('pad_toggle').key, pad('pad_toggle').edit.value], ['on', 'off']);
+  assert.deepEqual([pad('chord').key, pad('chord').edit.value, pad('chord').active], ['a+rt', 'x+y', true]);
+  assert.deepEqual(pad('chord').layout, { keyboard: [], ps: ['ps_cross ps_r2'], xb: ['xb_a xb_right_trigger'], ns: ['ns_b ns_zr'] });
+  assert.deepEqual([pad('move').key, pad('move').edit.value], ['left', 'right']);
+  assert.deepEqual([pad('rise').key, pad('rise').edit.value], ['a', 'b']);
+  assert.equal(pad('zoom_out').active, false);
+  assert.equal(pad('zoom_out').edit.value, 'down');
+  assert.deepEqual(pad('zoom_out').chords, []);
+  assert.ok(!data.conflicts.some(item => item.rows.some(id => id.startsWith('camera:pad:'))));
+  const disk = await efmrHotkeys(root, '1.1.0.261');
+  assert.equal(row(disk, 'camera:pad:chord').inactive, 'padOff');
+  assert.equal(row(disk, 'camera:pad:rise').active, true);
+  assert.deepEqual(row(disk, 'camera:pad:chord').layout.ns, ['ns_y ns_x']);
+  delete info.camera.pad;
+  const olderGame = await efmrHotkeys(root, '1.1.0.261', { control });
+  const oldChord = row(olderGame, 'camera:pad:chord');
+  assert.deepEqual([oldChord.reported, oldChord.legacyPad, oldChord.key, oldChord.edit.value], [false, true, 'l3+r3', 'x+y']);
+  const older = await efmrHotkeys(root, '1.1.0.260', { control });
+  assert.ok(!older.rows.some(item => item.edit?.kind === 'cameraPad'));
+  assert.deepEqual(row(older, 'camera:pad:pad_toggle').layout.ps, ['ps_l3 ps_r3']);
+  assert.equal(row(older, 'camera:pad:rise').fixed, 'game');
+});

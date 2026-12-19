@@ -181,6 +181,26 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
   await captureUI('efmr-native-camera.png');
   // The bundled runtime reads the depth of field and keyframes, so both groups show and write their switch.
   const features = (await status()).camera.features;
+  const padControl = (container, field, selector) => `${container}.querySelector('[data-camera-pad="${field}"] ${selector}')`;
+  const selectPad = (selector, value) => evaluate(`(() => {
+    const input = ${selector};
+    input.value = ${JSON.stringify(value)};
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  if (features?.pad) {
+    assert.doesNotMatch(fs.readFileSync(cameraFile, 'utf8'), /pad_(?!toggle)/);
+    const details = `${nativePage}.querySelector('[data-camera-pad-settings]')`;
+    await evaluate(`${details}.querySelector('summary').click()`);
+    const first = padControl(nativePage, 'pad_chord', '[data-pad-index="0"]');
+    await waitFor(`${details}.open && ${first}?.value === 'l3' && !${first}.disabled`, 'free camera gamepad controls opened');
+    assert.equal(await evaluate(`${first}.querySelector('option[value="r3"]').disabled`), true);
+    await selectPad(first, 'a');
+    await waitFor(`${first}.value === 'a' && !${first}.disabled`, 'custom gamepad chord saved');
+    await evaluate(`${camera('pad_toggle')}.click()`);
+    await waitFor(`!${camera('pad_toggle')}.checked && !${camera('pad_toggle')}.disabled && ${first}.value === 'a'`, 'disabled switch remembers the chord');
+    await evaluate(`${details}.querySelector('summary').click()`);
+    assert.equal((await status()).camera.pad_chord, 'a+r3');
+  }
   assert.ok(features?.dof && features?.path, 'the bundled runtime offers depth of field and keyframes');
   for (const [field, row] of [['dof', 'dof_focus'], ['path', 'path_loop']]) {
     await waitFor(`${camera(field)} && !${camera(field)}.checked && !${camera(field)}.disabled && !${camera(row)}`, `${field} off by default`);
@@ -237,6 +257,24 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     passed('EFMR records Ctrl with a keypad operator and restores a custom reload key');
   }
   assert.equal(await evaluate(`${keysPage}.querySelector('[data-hotkey="camera:forward"]').textContent`), 'W');
+  if (features?.pad) {
+    const stick = (field, value) => padControl(keysPage, field, `[data-value="${value}"]`);
+    const rise = padControl(keysPage, 'pad_rise', 'select');
+    const sink = padControl(keysPage, 'pad_sink', 'select');
+    const chord = padControl(keysPage, 'pad_chord', '[data-pad-index="0"]');
+    assert.equal(await evaluate(`${chord}.value`), 'a');
+    await evaluate(`${stick('pad_move', 'right')}.click()`);
+    await waitFor(`${stick('pad_turn', 'left')}.getAttribute('aria-pressed') === 'true' && !${rise}.disabled`, 'sticks exchanged together');
+    await selectPad(rise, 'lt');
+    await waitFor(`${rise}.value === 'lt' && ${sink}.value === 'rt' && !${rise}.disabled`, 'trigger actions exchanged together');
+    const saved = (await status()).camera;
+    assert.deepEqual([saved.pad_move, saved.pad_turn, saved.pad_rise, saved.pad_sink], ['right', 'left', 'lt', 'rt']);
+    await evaluate(`${keysPage}.querySelector('[data-pad-reset]').click()`);
+    await waitFor(`${chord}.value === 'l3' && ${rise}.value === 'rt' && !${rise}.disabled && !${keysPage}.querySelector('[data-pad-reset]')`, 'gamepad defaults restored');
+    const restored = (await status()).camera;
+    assert.deepEqual([restored.pad_move, restored.pad_turn, restored.pad_chord, restored.pad_toggle], ['left', 'right', 'l3+r3', 'off']);
+    passed('The EFMR camera gamepad switch preserves its chord and the keys page swaps and resets bindings');
+  }
   const hudChoice = value => `${keysPage}.querySelector('[data-efmr-key="hud_key"] [data-value="${value}"]')`;
   await waitFor(`${hudChoice('f7')}?.getAttribute('aria-pressed') === 'true' && ${hudChoice('f9')}.disabled`, 'the HUD key shows the native features value and skips the mods key');
   // F6 is also the free camera's default hold key: the HUD shortcut takes it and the page says so.

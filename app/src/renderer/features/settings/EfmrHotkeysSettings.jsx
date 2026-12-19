@@ -2,6 +2,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import { shortcutCodes } from "../../../shared/efmr-shortcuts.mjs";
 import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
+import { CameraPadControl, CameraPadReset, padLabel } from "./EfmrCameraPad.jsx";
 import { Icon } from "../../components/Icon.jsx";
 import { PageShown, usePageResult } from "../../hooks/usePageResult.js";
 import { Button, Choices, Notice, PageHead, Row, Section, Switch, check } from "./SettingsControls.jsx";
@@ -153,10 +154,12 @@ function EfmrHotkeysSettings() {
     }
   }
   const setOption = (field, value) => save(() => window.api.efmrSetOption({ field, value }));
-  const setCamera = (field, value) => save(() => window.api.efmrSetCamera({ [field]: value }));
+  const saveCamera = change => save(() => window.api.efmrSetCamera(change));
+  const setCamera = (field, value) => saveCamera({ [field]: value });
 
   const rows = data?.rows || [];
   const savedShortcuts = Object.fromEntries(rows.filter(row => row.edit?.kind === "option").map(row => [row.edit.field, row.edit.value]));
+  const savedPad = Object.fromEntries(rows.filter(row => row.edit?.kind === "cameraPad").map(row => [row.edit.field, row.edit.value]));
   const byId = new Map(rows.map((row) => [row.id, row]));
   const conflicted = new Set((data?.conflicts || []).flatMap((item) => item.rows));
   const title = (row) =>
@@ -194,7 +197,11 @@ function EfmrHotkeysSettings() {
     }
     if (row.inactive) parts.push(text("inactive." + row.inactive));
     const current = row.key ?? row.chords[0]?.split(/\s+/)[0] ?? "off";
-    if (row.reported && current !== rowValue(row) && !["dof", "path"].includes(row.inactive))
+    if (row.pad) {
+      if (row.action === "pad_chord") parts.push(text("pad.chord"));
+      if (row.edit && (row.reported || row.legacyPad) && current !== rowValue(row))
+        parts.push(text(row.legacyPad ? "pad.legacy" : "currentKey", { key: padLabel(row.action, current) }));
+    } else if (row.reported && current !== rowValue(row) && !["dof", "path"].includes(row.inactive))
       parts.push(text("currentKey", { key: row.source === "framework" ? shortcutLabel(current) : current === "off" ? text("off") : keyLabel(current) }));
     if (row.disabledBy) {
       const winner = byId.get(row.disabledBy.row);
@@ -206,8 +213,9 @@ function EfmrHotkeysSettings() {
     const pads = [["ps", "PS"], ["xb", "Xbox"], ["ns", "Switch"]]
       .filter(([family]) => row.layout[family].length)
       .map(([family, name]) => `${name} ${row.layout[family].map(chordLabel).join(" / ")}`);
-    if (row.action === "pad_move" || row.action === "pad_turn") parts.push(text("camera.sticks." + row.action));
-    else if (pads.length) parts.push(pads.join(" · "));
+    if (pads.length) parts.push(pads.join(" · "));
+    else if (row.pad && row.edit?.kind !== "cameraSwitch" && (!row.edit || row.key === rowValue(row)))
+      parts.push(padLabel(row.action, row.key));
     if (row.fixed) parts.push(text("fixed." + row.fixed));
     else if (row.source === "mod") parts.push(text("fixed.mod"));
     return parts.join(" · ");
@@ -230,10 +238,15 @@ function EfmrHotkeysSettings() {
         </span>
       );
     }
+    if (edit?.kind === "cameraPad")
+      return <CameraPadControl field={edit.field} settings={savedPad} disabled={busy || data.cameraReadOnly} save={saveCamera} />;
     if (edit?.kind === "cameraSwitch")
       return (
-        <Switch data-efmr-key={edit.field} label={title(row)} checked={edit.value === "on"} disabled={busy || data.cameraReadOnly}
-          onChange={(on) => setCamera(edit.field, on ? "on" : "off")} />
+        <>
+          {savedPad.pad_chord && <CameraPadReset settings={savedPad} disabled={busy || data.cameraReadOnly} save={saveCamera} />}
+          <Switch data-efmr-key={edit.field} label={title(row)} checked={edit.value === "on"} disabled={busy || data.cameraReadOnly}
+            onChange={(on) => setCamera(edit.field, on ? "on" : "off")} />
+        </>
       );
     if (edit?.kind === "camera" && edit.choices)
       return (
@@ -386,6 +399,7 @@ function EfmrHotkeysSettings() {
       )}
       {data && section("camera").length > 0 && (
         <Section id="efmr-keys-camera" title={text("sources.camera")} description={text("cameraHint")}>
+          {savedPad.pad_chord && <p className="settings-footnote">{text("pad.hint")}</p>}
           {section("camera").map(rowView)}
         </Section>
       )}

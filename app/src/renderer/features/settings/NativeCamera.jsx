@@ -1,6 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
+import { CameraPadSettings, padLabel } from "./EfmrCameraPad.jsx";
 
 const text = (key, values) => t("settings.efmr.camera." + key, values);
 const keys = ["off", "f6", "f7", "f8", "f9"];
@@ -56,10 +57,13 @@ export function NativeCamera({ settings, disabled, run }) {
           onChange={(on) => save({ enabled: on ? "on" : "off" })} />
       </Row>
       <Row title={text("toggle")} description={text("hints.toggle")}>{keyControl("toggle", "hold")}</Row>
-      <Row title={text("pad_toggle")} description={text("hints.pad_toggle")}>{flag("pad_toggle")}</Row>
+      <Row title={text("pad_toggle")} description={feature("pad")
+        ? t("settings.efmrKeys.pad.toggle", { key: padLabel("pad_chord", settings.pad_chord) })
+        : text("hints.pad_toggle")}>{flag("pad_toggle")}</Row>
       {settings.exists && settings.toggle === "off" && settings.pad_toggle === "off" && (
         <Notice kind="warning" role="status">{text("noSwitch")}</Notice>
       )}
+      {feature("pad") && settings.exists && <CameraPadSettings settings={settings} disabled={locked} save={save} />}
       <Row title={text("hold")} description={text("hints.hold")}>{keyControl("hold", "toggle")}</Row>
       <Row title={text("follow")} description={text("hints.follow")}>{flag("follow")}</Row>
       <Row title={text("fov")} description={text("hints.fov")}>
