@@ -93,10 +93,12 @@ function createSiteSessions({
         return;
       }
       try {
+        // The page that started the download is the Mod's own page; fall back to the site section.
+        const page = contents.getURL();
         if (!onDownload({
           source,
           gameId: entry.gameId,
-          sourceUrl: resolveSite(source, entry.gameId, overrides).url,
+          sourceUrl: siteUrl(page, source) ? page : resolveSite(source, entry.gameId, overrides).url,
           item
         })) event.preventDefault();
       } catch {

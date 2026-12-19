@@ -1,0 +1,38 @@
+{
+ "_aMetadata": {
+  "_nRecordCount": 253,
+  "_nPerpage": 15,
+  "_bIsComplete": false
+ },
+ "_aRecords": [
+  {
+   "_idRow": 13767476,
+   "_tsDateAdded": 1785005997,
+   "_nReplyCount": 2,
+   "_iPinLevel": 3,
+   "_sText": "<p>Fixture comment</p>",
+   "_aPoster": {
+    "_idRow": 4498560,
+    "_sName": "onseen",
+    "_sProfileUrl": "https://gamebanana.com/members/4498560",
+    "_sAvatarUrl": "https://images.gamebanana.com/static/img/defaults/avatar.gif"
+   }
+  },
+  {
+   "_idRow": 13267972,
+   "_tsDateAdded": 1770500792,
+   "_nReplyCount": 47,
+   "_iPinLevel": 3,
+   "_aLabels": [
+    "Submitter"
+   ],
+   "_sText": "<p>Fixture comment</p>",
+   "_aPoster": {
+    "_idRow": 2987570,
+    "_sName": "caverabbit",
+    "_sProfileUrl": "https://gamebanana.com/members/2987570",
+    "_sAvatarUrl": "https://images.gamebanana.com/img/av/66107b5189b4a.png"
+   }
+  }
+ ]
+}

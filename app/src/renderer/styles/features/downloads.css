@@ -1332,3 +1332,227 @@
   gap: 4px;
   margin-top: 2px;
 }
+
+/* Background jobs share the download panel: a section label above each group */
+.qaqm-download-section {
+  flex: none;
+  padding: 8px 14px 4px;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.qaqm-download-item-top > .icon {
+  flex: none;
+  color: var(--fg-3);
+}
+
+.qaqm-job-log {
+  max-height: 180px;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* GameBanana: category and character quick filter */
+.gb-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 var(--page-gutter) 10px;
+}
+
+.gb-filter > .select {
+  align-self: flex-start;
+  width: auto;
+  max-width: 280px;
+}
+
+.gb-filter-note {
+  margin: 0;
+  padding: 0 var(--page-gutter) 8px;
+}
+
+.gb-character-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.gb-character {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 64px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+
+.gb-character:hover {
+  background: var(--surface-2);
+}
+
+.gb-character[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-soft-2);
+  color: var(--accent-text);
+}
+
+.gb-character-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--fg-3);
+}
+
+.gb-character-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 15%;
+}
+
+.gb-character-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* GameBanana: adult content cards */
+.gb-blurred img {
+  filter: blur(14px);
+  transform: scale(1.1);
+}
+
+.gb-reveal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.gb-adult-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}
+
+/* GameBanana: file rows with scan status and loader choice */
+.paw-file-split {
+  display: flex;
+  gap: 2px;
+}
+
+.paw-file-split > .paw-file {
+  flex: 1;
+  min-width: 0;
+}
+
+.paw-file-split .paw-file-menu {
+  justify-content: center;
+  width: var(--control-h);
+}
+
+.menu.gb-loader-menu {
+  z-index: calc(var(--z-modal) + 1);
+}
+
+.gb-scan {
+  flex: none;
+}
+
+/* GameBanana: update notes and comments */
+.gb-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.gb-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-update,
+.gb-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gb-comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+.gb-comment-head time {
+  color: var(--fg-3);
+}
+
+.gb-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.gb-changes li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gb-comments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gb-replies {
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
+.gb-replies-toggle,
+.gb-empty {
+  align-self: flex-start;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}

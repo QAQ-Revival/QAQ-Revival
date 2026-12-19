@@ -6,6 +6,13 @@ import { Menu, MenuItem } from "../../components/Menu.jsx";
 import PostDialog, { Image } from "./ModPostDialog.jsx";
 import { RevivalDownload } from "./PawchiveView.jsx";
 import { SkeletonGrid, SourceError } from "./SourceStates.jsx";
+import {
+  CategoryFilter,
+  GameBananaControls,
+  GameBananaPostSections,
+  ScanBadge,
+  useAdultMode,
+} from "./GameBananaParts.jsx";
 function EmbeddedVerification({ source, gameId, url, onFinish, onCancel }) {
   const viewport = React.useRef(null),
     token = React.useRef(crypto.randomUUID());
@@ -184,7 +191,16 @@ function EmbeddedVerification({ source, gameId, url, onFinish, onCancel }) {
     </section>
   );
 }
-function ModSiteView({ source, gameId, isActive, sourceTabs }) {
+function ModSiteView({ source, gameId, isActive, sourceTabs, loaders = [] }) {
+  const banana = source === "gamebanana";
+  const [sort, setSort] = React.useState(""),
+    [category, setCategory] = React.useState(0),
+    [adult, setAdult] = useAdultMode(),
+    [revealed, setRevealed] = React.useState(() => new Set());
+  // Loaders other than the current one, offered for a direct install after download.
+  const otherLoaders = loaders.length > 1 ? loaders.filter((loader) => !loader.primary) : [];
+  const blurred = (post) =>
+    banana && adult === "blur" && post.adult && !revealed.has(post.id);
   const [state, setState] = React.useState(null),
     [result, setResult] = React.useState(null),
     [error, setError] = React.useState(null);
@@ -245,6 +261,7 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
         page,
         cursor: cursors[page - 1] || "",
         topic,
+        ...(banana ? { sort, category, adult } : {}),
       })
       .then((value) => {
         if (cancelled) return;
@@ -274,9 +291,18 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
     query,
     page,
     topic,
+    sort,
+    category,
+    adult,
     verification,
     verificationCancelled,
   ]);
+  // A new sort, category or adult setting starts again from the first page.
+  function refilter(apply) {
+    apply();
+    setPage(1);
+    setCursors([""]);
+  }
   const loadPost = React.useCallback(
     (post) =>
       window.api.modSiteGetPost({
@@ -348,6 +374,8 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
   }
   function search(event) {
     event.preventDefault();
+    // Search and browsing have different sort orders on the site.
+    if (!!input.trim() !== !!query) setSort("");
     setQuery(input.trim());
     setPage(1);
     setCursors([""]);
@@ -583,6 +611,20 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
                 aria-label={t("market.search.placeholder")}
               />
             </div>
+            {banana && (
+              <GameBananaControls
+                searching={!!query}
+                sort={sort}
+                onSort={(value) => refilter(() => setSort(value))}
+                adult={adult}
+                onAdult={(value) => refilter(() => setAdult(value))}
+              />
+            )}
+            {banana && result?.hidden > 0 && (
+              <span className="toolbar-label">
+                {t("downloads.gamebanana.hiddenCount", { count: result.hidden })}
+              </span>
+            )}
             {!!result?.items.length && (
               <span className="toolbar-label paw-result-count">
                 {t("downloads.site.pageSummary", {
@@ -592,6 +634,18 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
               </span>
             )}
           </form>
+          {banana && site && (
+            <CategoryFilter
+              gameId={gameId}
+              value={category}
+              onChange={(value) => refilter(() => setCategory(value))}
+            />
+          )}
+          {banana && !!query && !!category && (
+            <p className="toolbar-label gb-filter-note">
+              {t("downloads.gamebanana.searchInCategory")}
+            </p>
+          )}
           <div className="page-body source-panel">
             {error ? (
               <SourceError
@@ -618,28 +672,47 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
               </div>
             ) : (
               <div className="media-grid paw-grid">
-                {result.items.map((post) => (
+                {result.items.map((post) => {
+                  const hidden = blurred(post);
+                  // A blurred card shows the site's safe preview; the first click only reveals it.
+                  const open = () =>
+                    hidden
+                      ? setRevealed((value) => new Set([...value, post.id]))
+                      : setSelected(post);
+                  return (
                   <article
                     className="media-card paw-post-card"
                     key={post.id}
                     tabIndex={0}
                     role="button"
                     aria-label={post.title}
-                    onClick={() => setSelected(post)}
+                    data-adult={post.adult ? (hidden ? "blurred" : "shown") : undefined}
+                    onClick={open}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        setSelected(post);
+                        open();
                       }
                     }}
                   >
-                    <div className="media-card-image paw-card-image">
+                    <div className={`media-card-image paw-card-image${hidden ? " gb-blurred" : ""}`}>
                       <Image
-                        src={post.thumbnail}
+                        src={hidden ? post.safeThumbnail : post.thumbnail}
                         alt={post.title}
                         mediaSource={source}
                         gameId={gameId}
                       />
+                      {hidden && (
+                        <span className="gb-reveal">
+                          <Icon name="eye" size={16} />
+                          {t("downloads.gamebanana.reveal")}
+                        </span>
+                      )}
+                      {banana && post.adult && !hidden && (
+                        <span className="badge badge-warning gb-adult-badge">
+                          {t("downloads.gamebanana.adultBadge")}
+                        </span>
+                      )}
                     </div>
                     <div className="media-card-body">
                       <h3
@@ -662,7 +735,8 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
                       </div>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
             {result && !loading && (page > 1 || result.hasMore) && (
@@ -691,7 +765,7 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
       {isActive && selected && !verification && (
         <PostDialog
           selected={selected}
-          posts={result?.items || []}
+          posts={(result?.items || []).filter((post) => !blurred(post))}
           source={source}
           sourceLabel={site?.label}
           onSelect={setSelected}
@@ -700,6 +774,15 @@ function ModSiteView({ source, gameId, isActive, sourceTabs }) {
           loadPost={loadPost}
           onAccessRequired={requireAccess}
           Download={RevivalDownload}
+          {...(banana
+            ? {
+                fileBadge: (file) => <ScanBadge scan={file.scan} />,
+                loaders: otherLoaders,
+                extraSections: (post) => (
+                  <GameBananaPostSections key={post.id} post={post} />
+                ),
+              }
+            : {})}
         />
       )}
     </section>

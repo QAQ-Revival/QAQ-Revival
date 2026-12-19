@@ -60,7 +60,10 @@ function ModDownloadView({
   isActive = true,
   onQaqmActiveChange,
   activeGameId,
+  games,
 }) {
+  const loaders =
+    games?.find((game) => game.id === activeGameId)?.modLoaders || [];
   const [source, setSource] = React.useState(rememberedSource);
   const [visited, setVisited] = React.useState(() => new Set([source]));
   const current = source;
@@ -117,6 +120,7 @@ function ModDownloadView({
                 key={`${id}:${activeGameId}`}
                 source={id}
                 gameId={activeGameId}
+                loaders={loaders}
                 isActive={isActive && current === id}
                 sourceTabs={current === id ? tabs : null}
               />

@@ -1,0 +1,81 @@
+{
+ "_idRow": 759539,
+ "_sName": "Kay Saint Bunny NSFW",
+ "_sProfileUrl": "https://gamebanana.com/mods/759539",
+ "_tsDateAdded": 1797682850,
+ "_tsDateModified": 1797682850,
+ "_aPreviewContent": {
+  "screenshots": [
+   {
+    "_sFile220": "sgi_common_thumbs_6b266ccd2ddc0_220.webp",
+    "_hFile220": 138,
+    "_sFile220Sfw": "sgi_common_thumbs_6b266ccd2ddc0_220_sfw.webp",
+    "_hFile220Sfw": 138,
+    "_sFile530": "sgi_common_thumbs_6b266ccd2ddc0_530.webp",
+    "_hFile530": 332,
+    "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+    "_sFile": "6b266ccd2ddc0.jpg"
+   },
+   {
+    "_sFile100": "sgi_common_thumbs_6b266d8e8721d_100.webp",
+    "_hFile100": 94,
+    "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+    "_sFile": "6b266d8e8721d.jpg"
+   }
+  ]
+ },
+ "_nUpdatesCount": 0,
+ "_bHasUpdates": false,
+ "_nPostCount": 0,
+ "_aContentRatings": {
+  "sa": "Skimpy Attire",
+  "pn": "Partial Nudity",
+  "nu": "Full Nudity"
+ },
+ "_sInitialVisibility": "hide",
+ "_aFiles": [
+  {
+   "_idRow": 1942920,
+   "_sFile": "daisymeow_kay_saint_bunny_base_ver.zip",
+   "_nFilesize": 86397566,
+   "_tsDateAdded": 1797682665,
+   "_nDownloadCount": 187,
+   "_sDownloadUrl": "https://gamebanana.com/dl/1942920",
+   "_sMd5Checksum": "8fcf3d3cc4f2a2826fc8e931006e2725",
+   "_sAnalysisState": "done",
+   "_sAnalysisResult": "ok",
+   "_sAnalysisResultVerbose": "File passed preliminary analysis",
+   "_sAvState": "done",
+   "_sAvResult": "clean",
+   "_bIsArchived": false,
+   "_bHasContents": true,
+   "_sVersion": "Base"
+  }
+ ],
+ "_bIsPrivate": false,
+ "_bIsTrashed": false,
+ "_bIsWithheld": false,
+ "_sText": "<p>Fixture body</p>",
+ "_bIsObsolete": false,
+ "_nLikeCount": 69,
+ "_nViewCount": 1069,
+ "_sVersion": "",
+ "_aGame": {
+  "_idRow": 21842,
+  "_sName": "Arknights: Endfield"
+ },
+ "_aCategory": {
+  "_idRow": 51898,
+  "_sName": "Kay",
+  "_sModelName": "ModCategory",
+  "_sProfileUrl": "https://gamebanana.com/mods/cats/51898",
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/6b06d3414d406.jpg",
+  "_bIsObsolete": false
+ },
+ "_aSubmitter": {
+  "_idRow": 3809580,
+  "_sName": "DaisyMeow",
+  "_sProfileUrl": "https://gamebanana.com/members/3809580",
+  "_sAvatarUrl": "https://images.gamebanana.com/img/av/6799e7b306fe3.jpg"
+ }
+}

@@ -14,6 +14,9 @@ module.exports = {
   },
   get modSiteContent() {
     return modSiteContent;
+  },
+  get megaDownloads() {
+    return megaDownloads;
   }
 };
 const electron = require("electron");
@@ -46,6 +49,7 @@ let kemonoService;
 let siteSessions;
 let gamebananaService;
 let modSiteContent;
+let megaDownloads;
 function registerIpc() {
   registerHotkeyTranslation({
     ipcMain: electron.ipcMain,
@@ -78,13 +82,16 @@ function registerIpc() {
     onDownload: payload => marketDownloads.archiveDownloadManager?.adoptBrowserDownload(payload) || false
   });
   gamebananaService = createGameBananaService({
-    fetch: (...args) => siteSessions.fetch('gamebanana', ...args)
+    fetch: (...args) => siteSessions.fetch('gamebanana', ...args),
+    // Site categories map to characters through the manager's own name tables; the avatar is the character's cover.
+    resolveCharacter: (key, gameId) => require("../characters/catalog.cjs").getCharacterMappingEntry(key, gameId)?.displayName || null,
+    characterAvatar: (name, gameId) => require("../characters/images.cjs").getCharacterCoverUrl(name, gameId)
   });
   modSiteContent = createSiteContent({
     sessions: siteSessions,
     gamebanana: gamebananaService
   });
-  for (const [channel, method] of [['list', 'list'], ['detail', 'getPost']]) {
+  for (const [channel, method] of [['list', 'list'], ['detail', 'getPost'], ['categories', 'categories'], ['updates', 'updates'], ['comments', 'comments']]) {
     electron.ipcMain.handle('mod-sites:' + channel, async (_event, payload) => {
       try {
         return {
@@ -116,7 +123,7 @@ function registerIpc() {
       }
     });
   }
-  registerRevivalIpc({
+  megaDownloads = registerRevivalIpc({
     ipcMain: electron.ipcMain,
     app: electron.app,
     BrowserWindow: electron.BrowserWindow,

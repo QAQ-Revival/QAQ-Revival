@@ -23,7 +23,9 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, handle
       if (url.pathname === '/dl/99') return new Response(attachmentBytes, { headers: { 'Content-Type': 'application/zip', 'Content-Length': String(attachmentBytes.length) } });
       if (source === 'gamebanana') {
         const game = Number(url.searchParams.get('_aFilters[Generic_Game]') || url.searchParams.get('_idGameRow') || url.pathname.split('/')[3]);
-        const data = url.pathname.endsWith('ProfilePage') ? fixture(game) : { _aMetadata: { _nRecordCount: 1, _nPerpage: 24 }, _aRecords: [fixture(game)] };
+        // Lists carry one rated entry, which the default setting hides.
+        const adult = { ...fixture(game), _idRow: game + 1, _sName: 'Rated fixture', _bHasContentRatings: true };
+        const data = url.pathname.endsWith('ProfilePage') ? fixture(game) : { _aMetadata: { _nRecordCount: 2, _nPerpage: 24, _bIsComplete: true }, _aRecords: [fixture(game), adult] };
         return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
       }
       if (source === 'huiyue') {
@@ -53,8 +55,12 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, handle
   await waitFor(`!!document.querySelector('.mod-download-source-option')`, 'downloads');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.mod-download-source-option')].map(el => el.dataset.source)`), ['kemono', 'pawchive', 'gamebanana']);
   await select('gamebanana');await waitFor(`!!document.querySelector('${active} .paw-post-card')`, 'banana list');
+  assert.equal(await evaluate(`document.querySelectorAll('${active} .paw-post-card').length`), 1, 'Rated entries are hidden by default');
+  assert.ok(await evaluate(`[...document.querySelectorAll('${active} .toolbar-label')].some(el => el.textContent.includes('已隐藏 1 个成人内容'))`));
   await evaluate(`document.querySelector('${active} .paw-post-card').click()`);
   await waitFor(`document.querySelector('.paw-post-content')?.textContent.includes('Banana full')`, 'banana shared detail');
+  await waitFor(`!!document.querySelector('.gb-updates .gb-update') && !!document.querySelector('.gb-comments-section .gb-comment')`, 'banana updates and comments');
+  assert.equal(await evaluate(`!!document.querySelector('.gb-comments-section script')`), false, 'Site comments render as text');
   assert.equal(await evaluate(`document.querySelectorAll('.paw-gallery-thumbs button').length`),2);
   await captureUI('mod-sites-banana-detail.png');
   await evaluate(`document.querySelector('.paw-file').click()`);

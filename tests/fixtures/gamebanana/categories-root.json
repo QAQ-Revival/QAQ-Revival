@@ -1,0 +1,28 @@
+[
+ {
+  "_idRow": 42780,
+  "_sName": "Other/Misc",
+  "_nItemCount": 30,
+  "_nCategoryCount": 0,
+  "_sUrl": "https://gamebanana.com/mods/cats/42780",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697795fe94842.png"
+ },
+ {
+  "_idRow": 35464,
+  "_sName": "Skins",
+  "_nItemCount": 862,
+  "_nCategoryCount": 5,
+  "_sUrl": "https://gamebanana.com/mods/cats/35464",
+  "_bIsObsolete": false
+ },
+ {
+  "_idRow": 42706,
+  "_sName": "UI",
+  "_nItemCount": 24,
+  "_nCategoryCount": 0,
+  "_sUrl": "https://gamebanana.com/mods/cats/42706",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/6977960c8d6cb.png"
+ }
+]

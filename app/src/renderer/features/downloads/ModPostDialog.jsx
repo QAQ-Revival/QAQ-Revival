@@ -2,6 +2,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
 import ReactDOM from "react-dom";
 import { Icon } from "../../components/Icon.jsx";
+import { Menu, MenuItem } from "../../components/Menu.jsx";
 import { SourceError } from "./SourceStates.jsx";
 const postKey = (post) => `${post.service}:${post.user}:${post.id}`;
 const date = (value) =>
@@ -177,6 +178,9 @@ function PostDialog({
   loadPost,
   sourceLabel,
   onAccessRequired,
+  fileBadge,
+  loaders = [],
+  extraSections,
 }) {
   const key = postKey(selected);
   const [detail, setDetail] = React.useState(null);
@@ -215,7 +219,7 @@ function PostDialog({
         .map((file) => [file.path, file]),
     ).values(),
   ];
-  async function downloadAttachment(file) {
+  async function downloadAttachment(file, loader = null) {
     const stateKey = `${source}:${key}:${file.path}`;
     if (attachmentLocks.current.has(stateKey)) return;
     attachmentLocks.current.add(stateKey);
@@ -237,6 +241,7 @@ function PostDialog({
           topic: post.topic,
         },
         filePath: file.path,
+        ...(loader ? { loader: loader.id } : {}),
       });
       if (result?.code === "VERIFY_REQUIRED")
         onAccessRequired?.(result, selected);
@@ -253,7 +258,9 @@ function PostDialog({
       setAttachmentState((state) => ({
         ...state,
         [stateKey]: {
-          message: t("downloads.post.queued"),
+          message: loader
+            ? `${t("downloads.post.queued")} · ${t("downloads.gamebanana.loaderTarget", { loader: loader.label })}`
+            : t("downloads.post.queued"),
         },
       }));
     } catch (error) {
@@ -584,8 +591,10 @@ function PostDialog({
                   {files.map((file) => {
                     const state =
                       attachmentState[`${source}:${key}:${file.path}`] || {};
+                    const split = loaders.length > 0 && !file.previewOnly;
                     return (
                       <div className="paw-file-row" key={file.path}>
+                        <div className={split ? "paw-file-split" : "paw-file-single"}>
                         <button
                           type="button"
                           className="paw-file"
@@ -607,10 +616,42 @@ function PostDialog({
                                 ? t("downloads.post.previewSuffix")
                                 : ""}
                           </span>
+                          {fileBadge?.(file)}
                           {!state.busy && !file.previewOnly && (
                             <Icon name="download" size={14} />
                           )}
                         </button>
+                        {split && (
+                          <Menu
+                            label={t("downloads.gamebanana.chooseLoader")}
+                            className="gb-loader-menu"
+                            portal={true}
+                            trigger={({ props }) => (
+                              <button
+                                type="button"
+                                className="paw-file paw-file-menu"
+                                disabled={state.busy}
+                                aria-label={t("downloads.gamebanana.chooseLoader")}
+                                title={t("downloads.gamebanana.chooseLoader")}
+                                {...props}
+                              >
+                                <Icon name="chevron-down" size={14} />
+                              </button>
+                            )}
+                          >
+                            {loaders.map((loader) => (
+                              <MenuItem
+                                key={loader.id}
+                                data-loader={loader.id}
+                                icon={<Icon name="download" size={15} />}
+                                onClick={() => downloadAttachment(file, loader)}
+                              >
+                                {t("downloads.gamebanana.installTo", { loader: loader.label })}
+                              </MenuItem>
+                            ))}
+                          </Menu>
+                        )}
+                        </div>
                         {state.error && (
                           <p className="notice notice-danger paw-alert" role="alert">
                             <Icon name="alert" size={14} />
@@ -628,6 +669,7 @@ function PostDialog({
                   })}
                 </section>
               )}
+              {extraSections?.(post)}
             </div>
             <footer className="detail-foot paw-modal-footer">
               {favoriteButton?.(post.creator)}

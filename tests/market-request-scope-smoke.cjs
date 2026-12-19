@@ -29,7 +29,7 @@ module.exports = async ({ evaluate, waitFor, window, passed }) => {
         : { success: true, versions: [], popular: [], likedModIds: [], counts: {} };
       return new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
     };
-    window.__marketScope = { polls, requests, runPoll: async () => { const first = polls.entries().next().value; if (!first) throw Error('No active poll'); polls.delete(first[0]); await first[1](); } };
+    window.__marketScope = { polls, requests };
   ` });
   const pause = () => new Promise(resolve => setTimeout(resolve, 1200));
   async function selectSource(source) {
@@ -51,48 +51,27 @@ module.exports = async ({ evaluate, waitFor, window, passed }) => {
     await expectQuiet('startup on character list');
     assert.deepEqual(requests, []);
     assert.deepEqual(await evaluate('window.__marketScope.requests'), []);
+    // The QAQR market source was retired from Mod 下载 in 7c644c4 (Kemono is the default source now).
+    // Its request/poll wiring still exists in App.jsx and preload, so guard that it never wakes up.
     await evaluate(`document.querySelector('.nav-item[aria-label="Mod 下载"]').click()`);
-    await waitFor(`document.querySelector('.mod-download-provider:not([hidden])')?.dataset.source === 'qaqm' && window.__marketScope.polls.size > 0`, 'active QAQR schedules polling');
-    await waitFor(`document.querySelectorAll('.mod-card').length > 0`, 'market mock response');
-    await pause();
-    assert.ok(requests.includes('/api/mods'));
-    const rendererRequests = await evaluate('window.__marketScope.requests');
-    for (const pathname of ['/api/announcements', '/api/blocks']) assert.equal(rendererRequests.includes(pathname), false, pathname + ' must stay retired');
-    for (const pathname of ['/api/mods/game-versions', '/api/mods/popular/today', '/api/mods/popular/week', '/api/mods/popular/month']) assert.ok(rendererRequests.includes(pathname), pathname + ' still supports market filters and sorting');
+    await waitFor(`document.querySelector('.mod-download-provider:not([hidden])')?.dataset.source === 'kemono'`, 'Mod 下载 opens on Kemono');
+    assert.equal(await evaluate(`!!document.querySelector('.mod-download-source-option[data-source="qaqm"], .mod-download-provider[data-source="qaqm"]')`), false, 'QAQR market source stays retired');
+    await expectQuiet('Mod 下载 opened');
     assert.equal(await evaluate(`!!document.querySelector('.announcements-area, .dynamic-blocks-area') || document.body.textContent.includes('REMOTE_OPERATIONS_FIXTURE')`), false);
-    passed('QAQR market no longer requests or renders remote announcements and banners; game versions and popularity remain available');
-    await evaluate('window.__marketScope.runPoll().then(() => true)');
-    assert.ok(requests.includes('/api/mods/sync-version'));
-    await selectSource('kemono');
-    await expectQuiet('Kemono selected');
+    passed('Mod 下载 has no QAQR market source and does not request or render remote announcements and banners');
+    await selectSource('pawchive');
+    await expectQuiet('Pawchive selected');
     await evaluate(`window.api.gameSwitch('zzz')`);
-    await waitFor(`document.querySelector('.game-selector-trigger').textContent.includes('绝区零')`, 'game changed outside QAQR');
-    await expectQuiet('game change while QAQR hidden');
-    const before = requests.length;
-    await selectSource('qaqm');
-    await pause();
-    assert.ok(requests.length > before, 'returning to QAQR resumes sync');
-    // A probe that fails after leaving the page must not try fallback hosts.
-    const respondingFetch = global.fetch;
-    let rejectProbe;
-    global.fetch = (address, options) => {
-      if (new URL(address).pathname === '/api/mods/sync-version') {
-        requests.push('/api/mods/sync-version');
-        return new Promise((_, reject) => { rejectProbe = reject; });
-      }
-      return respondingFetch(address, options);
-    };
-    const pendingPoll = evaluate('window.__marketScope.runPoll().then(() => true)');
-    for (let i = 0; i < 40 && !rejectProbe; i++) await new Promise(resolve => setTimeout(resolve, 50));
-    assert.ok(rejectProbe, 'probe is in flight');
+    await waitFor(`document.querySelector('.game-selector-trigger').textContent.includes('绝区零')`, 'game changed on Mod 下载');
+    await expectQuiet('game change on Mod 下载');
+    await selectSource('kemono');
+    await expectQuiet('back to Kemono');
     await evaluate(`document.querySelector('.topbar-settings').click()`);
     await waitFor(`!!document.querySelector('.settings-view')`, 'leave downloads');
-    const pendingCount = requests.length;
-    rejectProbe(new Error('Synthetic failed probe after leaving QAQR'));
-    await pendingPoll;
-    assert.equal(requests.length, pendingCount, 'a retired poll must not try fallback hosts');
     await expectQuiet('settings page');
-    passed('QAQR request scope: no startup requests or poll; active QAQR syncs/polls, switching source, leaving page and changing game while hidden stop automatic requests');
+    assert.deepEqual(requests, [], 'main never requests the QAQR market');
+    assert.deepEqual(await evaluate('window.__marketScope.requests'), [], 'renderer never requests the QAQR market');
+    passed('QAQR request scope: no market request or poll at startup, on any Mod 下载 source, on game change or after leaving the page');
   } finally {
     global.fetch = originalFetch;
     await window.webContents.debugger.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier });

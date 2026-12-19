@@ -1,0 +1,42 @@
+{
+ "_aMetadata": {
+  "_nRecordCount": 20,
+  "_nPerpage": 5,
+  "_bIsComplete": false
+ },
+ "_aRecords": [
+  {
+   "_idRow": 441027,
+   "_sName": "Updated CN Mod Fix tool",
+   "_tsDateAdded": 1784985002,
+   "_sProfileUrl": "https://gamebanana.com/updates/441027",
+   "_bIsSignificant": true,
+   "_aChangeLog": [
+    {
+     "text": "Fixed bug that didn't remove shaderoverride blocks completely",
+     "cat": "Bugfix"
+    },
+    {
+     "text": "Fixed bug that deleted the heading of the next unrelated ini block",
+     "cat": "Bugfix"
+    }
+   ],
+   "_sText": "<p>I'm noticing an increasing amount of people switching to using the experimental RabbitFX skeleton system which is hel"
+  },
+  {
+   "_idRow": 441004,
+   "_sName": "AMD crash fix",
+   "_sVersion": "2.6 | 4.4E4",
+   "_tsDateAdded": 1784980183,
+   "_sProfileUrl": "https://gamebanana.com/updates/441004",
+   "_bIsSignificant": true,
+   "_aChangeLog": [
+    {
+     "text": "Fixed overlapping shader writes crashing AMD GPUs",
+     "cat": "Bugfix"
+    }
+   ],
+   "_sText": "<p>Please refer to previous update notes regarding current modding situation.</p>"
+  }
+ ]
+}

@@ -169,7 +169,7 @@ function createSiteContent({
     }
   }
   function remember(source, gameId, posts) {
-    sessions.rememberLinks(source, gameId, posts.flatMap(post => [post.url, post.creator?.url, post.thumbnail, ...post.images.flatMap(image => [image.url, image.thumbnail]), ...(post.links || []).map(link => link.url)]).filter(Boolean));
+    sessions.rememberLinks(source, gameId, posts.flatMap(post => [post.url, post.creator?.url, post.thumbnail, post.safeThumbnail, ...post.images.flatMap(image => [image.url, image.thumbnail, image.safeThumbnail]), ...(post.links || []).map(link => link.url)]).filter(Boolean));
   }
   async function parsePage(source, gameId, url, options = {}) {
     const fetched = await request(source, url, gameId);
@@ -218,7 +218,10 @@ function createSiteContent({
     query = '',
     page = 1,
     cursor = '',
-    topic = ''
+    topic = '',
+    sort = '',
+    category = 0,
+    adult = 'hide'
   } = {}) {
     const site = await section(source, gameId, topic);
     page = Math.max(1, Math.min(10000, Math.floor(Number(page) || 1)));
@@ -227,7 +230,11 @@ function createSiteContent({
       const result = await gamebanana.list({
         gameId,
         query,
-        page
+        page,
+        cursor,
+        sort,
+        category,
+        adult
       });
       result.items = result.items.map(item => normalizePost(source, gameId, item));
       remember(source, gameId, result.items);
@@ -313,9 +320,55 @@ function createSiteContent({
       post
     };
   }
+  // GameBanana only: category tree, update notes and comments of a Mod.
+  async function gamebananaOnly(source, gameId) {
+    if (source !== 'gamebanana') throw Error(i18n.t("backend.modSites.sourceUnsupported"));
+    await section(source, gameId);
+  }
+  async function categories({
+    source,
+    gameId
+  } = {}) {
+    await gamebananaOnly(source, gameId);
+    const result = await gamebanana.categories({
+      gameId
+    });
+    // Category icons stand in for characters without a local avatar.
+    sessions.rememberLinks(source, gameId, (result.characters?.items || []).map(item => item.icon).filter(Boolean));
+    return result;
+  }
+  async function updates({
+    source,
+    gameId,
+    id,
+    page
+  } = {}) {
+    await gamebananaOnly(source, gameId);
+    return gamebanana.updates({
+      id,
+      page
+    });
+  }
+  async function comments({
+    source,
+    gameId,
+    id,
+    postId,
+    page
+  } = {}) {
+    await gamebananaOnly(source, gameId);
+    return gamebanana.comments({
+      id,
+      postId,
+      page
+    });
+  }
   return {
     list,
-    getPost
+    getPost,
+    categories,
+    updates,
+    comments
   };
 }
 module.exports = {

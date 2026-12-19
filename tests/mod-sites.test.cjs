@@ -33,10 +33,10 @@ test('GameBanana search scopes the game, honors server pagination and revalidate
     const data = url.includes('ProfilePage') ? mod() : { _aMetadata: { _nRecordCount: 31, _nPerpage: 15 }, _aRecords: [mod(), mod({ _aGame: { _idRow: 8552 } })] };
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
   } });
-  const list = await service.list({ gameId: 'endfield', query: 'UI', page: 2 });
+  const list = await service.list({ gameId: 'endfield', query: 'UI', page: 2, adult: 'show' });
   assert.equal(list.items.length, 1); assert.equal(list.hasMore, true);
   assert.equal(requests[0].url.searchParams.get('_idGameRow'), '21842');
-  assert.equal(requests[0].url.pathname, '/apiv11/Util/Search/Results');
+  assert.equal(requests[0].url.pathname, '/apiv13/Util/Search/Results');
   assert.equal(requests[0].options.credentials, 'include');
   assert.equal((await service.getPost({ id: 42, gameId: 'endfield' })).post.attachments[0].path, '99');
   await assert.rejects(service.getPost({ id: 42, gameId: 'zzz' }), /不属于当前游戏/);

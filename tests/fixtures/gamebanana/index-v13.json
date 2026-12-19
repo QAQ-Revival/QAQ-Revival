@@ -1,0 +1,172 @@
+{
+ "_aMetadata": {
+  "_nRecordCount": 919,
+  "_bIsComplete": false,
+  "_nPerpage": 15
+ },
+ "_aRecords": [
+  {
+   "_idRow": 759459,
+   "_sModelName": "Mod",
+   "_sSingularTitle": "Mod",
+   "_sIconClasses": "SubmissionType Mod",
+   "_sName": "HideUID",
+   "_sProfileUrl": "https://gamebanana.com/mods/759459",
+   "_tsDateAdded": 1797664660,
+   "_tsDateModified": 1797682764,
+   "_bHasFiles": true,
+   "_sPayType": "free",
+   "_aTags": [],
+   "_aPreviewContent": {
+    "screenshot": {
+     "_sFile220": "sgi_common_thumbs_6b263a13d09cc_220.webp",
+     "_hFile220": 124,
+     "_sFile530": "sgi_common_thumbs_6b263a13d09cc_530.webp",
+     "_hFile530": 298,
+     "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+     "_sFile": "6b263a13d09cc.jpg",
+     "_sCaption": "Banner"
+    }
+   },
+   "_aSubmitter": {
+    "_idRow": 4433689,
+    "_sName": "Banzy147",
+    "_sProfileUrl": "https://gamebanana.com/members/4433689",
+    "_sAvatarUrl": "https://images.gamebanana.com/img/av/6b0c76bfd11bd.png"
+   },
+   "_aGame": {
+    "_idRow": 21842,
+    "_sName": "Arknights: Endfield",
+    "_sProfileUrl": "https://gamebanana.com/games/21842",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/games/69725f15986b1.png"
+   },
+   "_aRootCategory": {
+    "_sName": "UI",
+    "_sProfileUrl": "https://gamebanana.com/mods/cats/42706",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/6977960c8d6cb.png"
+   },
+   "_sVersion": "1.1",
+   "_tsDateUpdated": 1797675918,
+   "_bIsObsolete": false,
+   "_sInitialVisibility": "show",
+   "_bHasContentRatings": false,
+   "_nLikeCount": 4,
+   "_nPostCount": 3,
+   "_bWasFeatured": false,
+   "_nViewCount": 490,
+   "_bIsOwnedByAccessor": false
+  },
+  {
+   "_idRow": 759590,
+   "_sModelName": "Mod",
+   "_sSingularTitle": "Mod",
+   "_sIconClasses": "SubmissionType Mod",
+   "_sName": "Zhuang Fangyi – Jade Toggle / *EFF*",
+   "_sProfileUrl": "https://gamebanana.com/mods/759590",
+   "_tsDateAdded": 1797689785,
+   "_tsDateModified": 1797690178,
+   "_bHasFiles": true,
+   "_sPayType": "free",
+   "_aTags": [],
+   "_aPreviewContent": {
+    "screenshot": {
+     "_sFile220": "sgi_common_thumbs_6b26826c4c499_220.webp",
+     "_hFile220": 123,
+     "_sFile220Sfw": "sgi_common_thumbs_6b26826c4c499_220_sfw.webp",
+     "_hFile220Sfw": 123,
+     "_sFile530": "sgi_common_thumbs_6b26826c4c499_530.webp",
+     "_hFile530": 296,
+     "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+     "_sFile": "6b26826c4c499.jpg",
+     "_sCaption": "01_Cover_Closeup_Emerald_Thicc"
+    }
+   },
+   "_aSubmitter": {
+    "_idRow": 2984024,
+    "_sName": "MurakumoMFF",
+    "_sProfileUrl": "https://gamebanana.com/members/2984024",
+    "_sAvatarUrl": "https://images.gamebanana.com/img/av/67aff630dde1e.jpg"
+   },
+   "_aGame": {
+    "_idRow": 21842,
+    "_sName": "Arknights: Endfield",
+    "_sProfileUrl": "https://gamebanana.com/games/21842",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/games/69725f15986b1.png"
+   },
+   "_aRootCategory": {
+    "_sName": "Skins",
+    "_sProfileUrl": "https://gamebanana.com/mods/cats/35464",
+    "_sIconUrl": ""
+   },
+   "_aSubCategory": {
+    "_sName": "Zhuang Fangyi",
+    "_sProfileUrl": "https://gamebanana.com/mods/cats/44984",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/69e24a5227569.png"
+   },
+   "_sVersion": "1.0",
+   "_bIsObsolete": false,
+   "_sInitialVisibility": "hide",
+   "_bHasContentRatings": true,
+   "_nLikeCount": 12,
+   "_nPostCount": 1,
+   "_bWasFeatured": false,
+   "_nViewCount": 433,
+   "_bIsOwnedByAccessor": false
+  },
+  {
+   "_idRow": 759371,
+   "_sModelName": "Mod",
+   "_sSingularTitle": "Mod",
+   "_sIconClasses": "SubmissionType Mod",
+   "_sName": "Endministrator (F)-Originium Caster",
+   "_sProfileUrl": "https://gamebanana.com/mods/759371",
+   "_tsDateAdded": 1797649212,
+   "_tsDateModified": 1797649323,
+   "_bHasFiles": true,
+   "_sPayType": "free",
+   "_aTags": [],
+   "_aPreviewContent": {
+    "screenshot": {
+     "_sFile220": "sgi_common_thumbs_6b25f264c726c_220.webp",
+     "_hFile220": 124,
+     "_sFile220Sfw": "sgi_common_thumbs_6b25f264c726c_220_sfw.webp",
+     "_hFile220Sfw": 124,
+     "_sFile530": "sgi_common_thumbs_6b25f264c726c_530.webp",
+     "_hFile530": 298,
+     "_sBaseUrl": "https://images.gamebanana.com/img/ss/mods",
+     "_sFile": "6b25f264c726c.jpg"
+    }
+   },
+   "_aSubmitter": {
+    "_idRow": 6214501,
+    "_sName": "\\Hazel/",
+    "_sProfileUrl": "https://gamebanana.com/members/6214501",
+    "_sAvatarUrl": "https://images.gamebanana.com/img/av/6b151e410d05b.jpg"
+   },
+   "_aGame": {
+    "_idRow": 21842,
+    "_sName": "Arknights: Endfield",
+    "_sProfileUrl": "https://gamebanana.com/games/21842",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/games/69725f15986b1.png"
+   },
+   "_aRootCategory": {
+    "_sName": "Skins",
+    "_sProfileUrl": "https://gamebanana.com/mods/cats/35464",
+    "_sIconUrl": ""
+   },
+   "_aSubCategory": {
+    "_sName": "Endministrator (F)",
+    "_sProfileUrl": "https://gamebanana.com/mods/cats/42719",
+    "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/69764bdf57dc5.png"
+   },
+   "_sVersion": "",
+   "_bIsObsolete": false,
+   "_sInitialVisibility": "warn",
+   "_bHasContentRatings": true,
+   "_nLikeCount": 53,
+   "_bWasFeatured": false,
+   "_nViewCount": 2003,
+   "_bIsOwnedByAccessor": false
+  }
+ ]
+}

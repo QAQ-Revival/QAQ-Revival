@@ -1,0 +1,47 @@
+[
+ {
+  "_idRow": 42771,
+  "_sName": "Enemies",
+  "_nItemCount": 2,
+  "_nCategoryCount": 0,
+  "_sUrl": "https://gamebanana.com/mods/cats/42771",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697793ad2f86f.png"
+ },
+ {
+  "_idRow": 42778,
+  "_sName": "Factory",
+  "_nItemCount": 3,
+  "_nCategoryCount": 0,
+  "_sUrl": "https://gamebanana.com/mods/cats/42778",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697795ac75015.png"
+ },
+ {
+  "_idRow": 42770,
+  "_sName": "Operators",
+  "_nItemCount": 822,
+  "_nCategoryCount": 37,
+  "_sUrl": "https://gamebanana.com/mods/cats/42770",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697792019f0d9.png"
+ },
+ {
+  "_idRow": 42779,
+  "_sName": "Other/Misc (Skins)",
+  "_nItemCount": 10,
+  "_nCategoryCount": 0,
+  "_sUrl": "https://gamebanana.com/mods/cats/42779",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697795c501e53.png"
+ },
+ {
+  "_idRow": 42772,
+  "_sName": "Weapons",
+  "_nItemCount": 18,
+  "_nCategoryCount": 5,
+  "_sUrl": "https://gamebanana.com/mods/cats/42772",
+  "_bIsObsolete": false,
+  "_sIconUrl": "https://images.gamebanana.com/img/ico/ModCategory/697794072d5ab.png"
+ }
+]
