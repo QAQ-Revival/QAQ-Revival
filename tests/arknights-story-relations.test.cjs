@@ -76,6 +76,18 @@ test('parent switches restore the remembered subset, explicit bulk and batches u
   assert.deepEqual(affectedStories(index, [{ ...target, enable: false }]), []);
 });
 
+test('single-select includes a displaced shared resource even when the requested Mod has only one story', async () => {
+  const { affectedStories } = await model;
+  const index = fixture();
+  const enabled = { ...target, enable: true };
+  index.mods[0].bundleKeys = [rogue];
+  index.mods.push({ ...target, modName: 'Previous', enabled: true, bundles: [{ key: portrait, enabled: true }] });
+  const displaced = { ...target, modName: 'Previous', enable: false };
+  assert.deepEqual(affectedStories(index, [enabled]), []);
+  assert.deepEqual(ids(affectedStories(index, [enabled, displaced])), shared);
+  assert.deepEqual(affectedStories(index, [enabled, { ...displaced, mod: { pendingEnabled: true } }]), []);
+});
+
 test('only lists longer than three fold, and a compact story row has exactly one switch', async t => {
   const { registerHooks, createRequire } = require('node:module');
   const { transformSync } = await import('rolldown/experimental');

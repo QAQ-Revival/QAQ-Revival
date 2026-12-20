@@ -962,7 +962,7 @@ function ModView({
         try {
           const result = await window.api.refreshCharacters({ arknightsSubjects: true, characterName, displaceFor });
           if (modViewUnmountedRef.current || characterNameRef.current !== characterName || queuedToggleFor(displaceFor) !== undefined) return false;
-          if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
+          if (!result?.success || !Array.isArray(result.displaced)) throw Error(result?.error || t("mods.errors.read"));
           opposite = result.displaced;
         } catch (error) {
           setToast({ type: "error", message: error.message });
