@@ -22,7 +22,7 @@ export function useArknightsCategories(scope, openManagerTarget) {
   const changed = React.useRef(new Set());
   const timer = React.useRef();
   const refresh = useCoalescedRefresh(async (_, current) => {
-    if (!browsing) return;
+    if (!scope) return;
     const pending = changed.current;
     const characterName = mods && pending.size === 1 ? [...pending][0] : "";
     pending.clear();
@@ -44,7 +44,9 @@ export function useArknightsCategories(scope, openManagerTarget) {
     }
   });
   React.useEffect(() => {
-    if (!browsing) return;
+    // Adding a resource can make a previously hidden tab available even
+    // while the operator-only grid is open.
+    if (!scope) return;
     changed.current.clear();
     refresh();
     const unsubscribe = window.api.onModsChanged?.((data = {}) => {
@@ -64,7 +66,7 @@ export function useArknightsCategories(scope, openManagerTarget) {
       clearTimeout(timer.current);
       unsubscribe?.();
     };
-  }, [scope, browsing, refresh]);
+  }, [scope, refresh]);
 
   if (!scope) return null;
   return {
@@ -76,7 +78,7 @@ export function useArknightsCategories(scope, openManagerTarget) {
       ...createCategorySelection(current.category), section: current.section, status: current.status, ...patch
     })),
     refresh(characterName = "") {
-      if (browsing) {
+      if (scope) {
         clearTimeout(timer.current);
         changed.current.add(characterName);
         return refresh();
