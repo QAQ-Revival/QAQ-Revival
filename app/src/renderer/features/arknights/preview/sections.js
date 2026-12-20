@@ -53,6 +53,7 @@ const LEAVES = [
   ["specialDynamic", item => item.kind === "spine" && item.role === "dynamic" && item.special],
   ["entrance", item => item.kind === "spine" && item.role === "entrance"],
   ["dynamicPortrait", item => item.kind === "spine" && item.role === "portrait"],
+  ["battle", item => item.kind === "spine" && item.role === "battle"],
   ["front", item => item.kind === "spine" && item.role === "front"],
   ["back", item => item.kind === "spine" && item.role === "back"],
   ["build", item => item.kind === "spine" && item.role === "build"]
@@ -141,6 +142,7 @@ function othersNodes(items, prefix) {
     }
     const entries = matched.map(item => {
       const title = item.title || item.name;
+      if (kind === "models" && item.role === "battle") return leaf(item, label("battle"));
       if (kind === "story") return leaf(item, title.replace(/\.png$/i, "").replace(/^avg_npc_(\d+)(?:_(\d+))?$/i, (_, id, variant) => variant ? `NPC ${id} · ${variant}` : `NPC ${id}`));
       if (kind === "cg" || kind === "background") return leaf(item, title.replace(/\.png$/i, ""));
       return leaf(item, title);

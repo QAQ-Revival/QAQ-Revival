@@ -44,7 +44,7 @@ export async function loadImage(url) {
 // The setup pose comes first in the list. Start on a moving pose when the
 // model has one, using the same choice for the player and its library card.
 export function animationChoices(animations, role) {
-  const battle = role === "front" || role === "back";
+  const battle = role === "battle" || role === "front" || role === "back";
   const chibi = battle || role === "build";
   const preferred = chibi ? [battle ? "idle" : "relax", "default"] : ["idle", "default", "relax", "loop"];
   const named = name => animations.find(item => item.name.toLowerCase() === name);

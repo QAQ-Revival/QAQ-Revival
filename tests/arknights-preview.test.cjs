@@ -178,7 +178,7 @@ test('a preview is read once per state of the Mod and its items are written once
 test('chibis list Default first but open on their battle or base animation', async () => {
   const { animationChoices } = await import('../app/src/renderer/features/arknights/preview/spineView.js');
   const animations = ['Attack', 'Default', 'Idle', 'Relax'].map(name => ({ name, duration: name === 'Default' ? 0 : 3 }));
-  for (const role of ['front', 'back', 'build']) {
+  for (const role of ['battle', 'front', 'back', 'build']) {
     const { ordered, initial } = animationChoices(animations, role);
     assert.deepEqual(ordered.map(item => item.name), ['Default', 'Attack', 'Idle', 'Relax']);
     assert.equal(initial.name, role === 'build' ? 'Relax' : 'Idle');
@@ -189,6 +189,15 @@ test('chibis list Default first but open on their battle or base animation', asy
   assert.equal(animationChoices([{ name: 'Idle', duration: 0 }, { name: 'Default', duration: 1 }], 'front').initial.name, 'Default');
   assert.equal(animationChoices([{ name: 'Default', duration: 0 }, { name: 'Loop', duration: 2 }], 'dynamic').initial.name, 'Loop');
   assert.deepEqual(animations.map(item => item.name), ['Attack', 'Default', 'Idle', 'Relax']);
+});
+
+test('a battle model without a front or back stays with the illustration of its outfit', async () => {
+  const { buildTree } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const art = { id: 'art', kind: 'image', name: 'char_1012_skadi2_boc#4', category: 'illustration', skin: '升华' };
+  const battle = { ...art, id: 'battle', kind: 'spine', role: 'battle', category: 'chibi' };
+  const tree = buildTree([battle, art, { ...battle, id: 'base', role: 'build' }]);
+  assert.deepEqual(tree.children.map(node => node.label), ['升华']);
+  assert.deepEqual(tree.children[0].children.map(node => node.label), ['立绘', '战斗小人', '基建']);
 });
 
 test('a music intro and loop of the same name are paired, from either clip', async () => {
