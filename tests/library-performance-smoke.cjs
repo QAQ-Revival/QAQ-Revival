@@ -19,10 +19,13 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     return { file, target: file, bundle: 'arts/dynchars/char_1001_amiya2_2.ab' };
   });
   fs.writeFileSync(path.join(large, '.qaqr-resources.json'), JSON.stringify({ schemaVersion: 1, resources }));
+  let refreshBeats = 0;
+  const refreshTimer = setInterval(() => { refreshBeats++; }, 5);
   const started = performance.now();
-  const list = await call('character:refresh');
+  const list = await call('character:refresh').finally(() => clearInterval(refreshTimer));
   const refreshMs = Math.round(performance.now() - started);
   assert(list.characters.length > 1000);
+  assert.ok(refreshMs < 16 || refreshBeats > 0, 'a long character refresh must yield the main event loop');
   assert(Buffer.byteLength(JSON.stringify(list)) < 1024 * 1024, 'Covers stay out of the IPC payload');
   const row = list.characters.find(c => c.name === 'Perf000');
   assert.match(row.coverUrl, /^file:/);
@@ -109,7 +112,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert(modReads > 0 && modReads <= 2, `${modReads} scans for a burst of 100 notifications`);
   electron.ipcMain.removeHandler('get-mods');
   electron.ipcMain.handle('get-mods', originalMods);
-  const metrics = { characters: list.characters.length, refreshMs, detailMs, ipcBytes: Buffer.byteLength(JSON.stringify(list)), beats, hideListReads: reads, burstModReads: modReads };
+  const metrics = { characters: list.characters.length, refreshMs, refreshBeats, detailMs, ipcBytes: Buffer.byteLength(JSON.stringify(list)), beats, hideListReads: reads, burstModReads: modReads };
   fs.writeFileSync(path.join(root, 'library-performance.json'), JSON.stringify(metrics, null, 2));
   passed(`Large library: ${metrics.characters} characters, ${refreshMs} ms refresh, ${detailMs} ms detail, ${metrics.ipcBytes} byte payload; hide/restore and local covers render correctly`);
 

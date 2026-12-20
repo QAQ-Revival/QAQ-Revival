@@ -211,15 +211,19 @@ function countMods(directory, modState) {
   return counts;
 }
 // A character's counts per loader and in total, from the current primary loader's own.
-function characterCounts(gameId, characterName, primary) {
+function countPlan(gameId) {
+  const currentId = current(gameId)?.id;
+  return present(gameId).map(loader => ({ id: loader.id, modState: loader.modState,
+    primary: loader.id === currentId, root: loader.id === currentId ? "" : loaderModsRoot(gameId, loader) }));
+}
+function characterCounts(gameId, characterName, primary, loaders = countPlan(gameId)) {
   const own = { modCount: Number(primary?.modCount || 0), enabledCount: Number(primary?.enabledCount || 0) };
-  const loaders = present(gameId);
   if (loaders.length < 2) return own;
-  const byLoader = {}, total = { modCount: 0, enabledCount: 0 }, currentId = current(gameId)?.id;
+  const byLoader = {}, total = { modCount: 0, enabledCount: 0 };
   for (const loader of loaders) {
-    const root = loader.id === currentId ? "" : loaderModsRoot(gameId, loader);
-    const counts = loader.id === currentId ? own
-      : root && path.basename(String(characterName || "")) === characterName ? countMods(path.join(root, characterName), loader.modState)
+    const { root, folders } = loader;
+    const counts = loader.primary ? own
+      : root && (!folders || folders.has(characterName.toLowerCase())) && path.basename(String(characterName || "")) === characterName ? countMods(path.join(root, characterName), loader.modState)
         : { modCount: 0, enabledCount: 0 };
     byLoader[loader.id] = counts;
     total.modCount += counts.modCount;
@@ -228,7 +232,17 @@ function characterCounts(gameId, characterName, primary) {
   return { ...total, loaders: byLoader };
 }
 // The character entries of a list with the counts of all loaders, the form lists show and sort by.
-const withCounts = (entries, gameId) => entries.map(entry => ({ ...entry, ...characterCounts(gameId, entry.displayName, entry) }));
+function withCounts(entries, gameId) {
+  const loaders = countPlan(gameId);
+  if (loaders.length < 2) return entries;
+  // Probe each companion installation once per list. A sparse companion
+  // library need not open a missing directory for every primary character.
+  for (const loader of loaders) if (loader.root) {
+    try { loader.folders = new Set(fs.readdirSync(loader.root).map(name => name.toLowerCase())); }
+    catch { /* Count directly when the parent cannot be listed. */ }
+  }
+  return entries.map(entry => ({ ...entry, ...characterCounts(gameId, entry.displayName, entry, loaders) }));
+}
 const nameSuffix = loader => ` (${loader.label})`;
 function primaryHas(gameId, characterPath, name) {
   const prefix = current(gameId)?.modState.prefix || "";

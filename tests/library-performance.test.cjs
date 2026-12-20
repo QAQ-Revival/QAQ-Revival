@@ -27,7 +27,12 @@ test('large appearance manifests are read once and ancestor checks scale with fi
   fs.readFileSync = function(file, ...args) { if (file === f.manifest) reads++; return originalRead.call(this, file, ...args); };
   fs.lstatSync = function(...args) { stats++; return originalStat.apply(this, args); };
   try {
-    assert.deepEqual(inspectAppearance(f.root, []), { sectionId: 'base', sectionIds: ['base'], uncertain: false, contentTypes: ['dynamic'] });
+    const { bundles, ...appearance } = inspectAppearance(f.root, []);
+    assert.deepEqual(appearance, { sectionId: 'base', sectionIds: ['base'], uncertain: false, contentTypes: ['dynamic'],
+      forms: ['warrior'], languages: [], voiceSkins: [], unbound: false, needsConversion: false });
+    assert.equal(bundles.length, 1);
+    assert.equal(bundles[0].key, 'arts/dynchars/char_1001_amiya2_2.ab::dynamic::char_1001_amiya2');
+    assert.deepEqual(new Set(bundles[0].targets), new Set(f.resources.map(item => item.target)));
     assert.equal(reads, 1);
     assert.ok(stats < f.resources.length + 50, `${stats} link checks for ${f.resources.length} files`);
   } finally { fs.readFileSync = originalRead; fs.lstatSync = originalStat; }

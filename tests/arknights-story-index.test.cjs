@@ -129,7 +129,7 @@ test('character IPC joins the existing subject scan by Mod, keeps saved keys, an
     '../games/settings.cjs': { getActiveGameScopeId: () => 'arknights', getModsPathStatus: () => ({ ok: true, modsPath: path.join(f.temp, 'Mods') }) },
     '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
     '../characters/catalog.cjs': { getCharacterAliasCandidates: () => [] },
-    '../characters/directories.cjs': { listCharacterDirectories: () => { scans++; return [character]; }, resolveCharacterEntry: () => character },
+    '../characters/directories.cjs': { readCharacterInventory: async () => { scans++; return { entries: [character], listings: new Map() }; }, resolveCharacterEntry: () => character },
     '../characters/hidden.cjs': { isCharacterHidden: () => false },
     '../games/arknights/service.cjs': { validateLibrary() {}, paths: () => f, runWorker: async () => { workers++; return metadata; } },
     '../games/arknights/appearance.cjs': {

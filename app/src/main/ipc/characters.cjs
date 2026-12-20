@@ -105,17 +105,17 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overvie
   // The script index is independent of the library. Start both reads together.
   if (overview) void stories.read();
   const ready = storyRefs ? stories.read() : null;
-  const listings = new Map();
   const entries = [];
-  const characters = onlyCharacter ? [charactersDirectories.resolveCharacterEntry(onlyCharacter, "arknights")].filter(Boolean) :
-    charactersDirectories.listCharacterDirectories(modsPath, "arknights", listings);
+  const { entries: characters, listings } = onlyCharacter
+    ? { entries: [charactersDirectories.resolveCharacterEntry(onlyCharacter, "arknights", false)].filter(Boolean), listings: new Map() }
+    : await charactersDirectories.readCharacterInventory(modsPath, "arknights");
   for (const character of characters) {
     const characterName = character.displayName;
     if (charactersHidden.isCharacterHidden(characterName, "arknights")) continue;
     if (onlyCharacter) require("../games/arknights/files.cjs").assertNoLinks(character.characterRootPath);
     const hasOperator = !/^char_\d+_/i.test(characterName) && charactersCatalog.getCharacterAliasCandidates(characterName, "arknights", character)
       .some(alias => /^char_\d+_[a-z0-9]+$/i.test(alias));
-    const children = listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true });
+    const children = listings.get(character.characterRootPath) || await fs.promises.readdir(character.characterRootPath, { withFileTypes: true });
     for (const mod of children) {
       if (!mod.isDirectory() || mod.name.startsWith(".")) continue;
       entries.push({
@@ -193,7 +193,7 @@ async function readCurrentCharacters(options) {
     }
     return {
       success: true,
-      ...charactersDirectories.buildCharacterRefreshResponse(status.modsPath, gameId2)
+      ...await charactersDirectories.buildCharacterRefreshResponse(status.modsPath, gameId2)
     };
   } catch (error) {
     return {

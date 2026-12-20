@@ -10,7 +10,8 @@ module.exports = {
   getLocalImageUrl,
   readImageAsDataUrl,
   findCharacterCoverFilePath,
-  getCharacterCoverUrl
+  getCharacterCoverUrl,
+  createCoverLookup
 };
 const electron = require("electron");
 const path = require("path");
@@ -62,10 +63,10 @@ function readImageAsDataUrl(imagePath) {
   const imageBuffer = fs.readFileSync(imagePath);
   return `data:${getImageMimeTypeFromExt(ext)};base64,${imageBuffer.toString("base64")}`;
 }
-function getLocalImageUrl(imagePath) {
+function getLocalImageUrl(imagePath, stat) {
   if (imagePath?.startsWith("data:image/")) return imagePath;
   if (!imagePath) return null;
-  const stat = fs.statSync(imagePath);
+  stat ||= fs.statSync(imagePath);
   const url = pathToFileURL(imagePath);
   url.searchParams.set("v", `${stat.mtimeMs}-${stat.size}`);
   return url.href;
@@ -127,6 +128,38 @@ function getCharacterCoverUrl(characterName, gameId2 = gamesSettings.getActiveGa
     if (coverFilePath && fs.existsSync(coverFilePath)) {
       return getLocalImageUrl(coverFilePath);
     }
+    return fallbackCover(canonicalCharacterName, gameId2, knownEntry);
+  } catch (e) {}
+  return null;
+}
+
+// Discover existing cover folders once per library read. Most aliases have
+// neither an override nor a folder, so probing every candidate was expensive.
+async function createCoverLookup(gameId, listings) {
+  async function folders(root) {
+    const entries = await fs.promises.readdir(root, { withFileTypes: true }).catch(() => []);
+    return new Map(entries.filter(e => e.isDirectory()).map(e => [e.name.toLowerCase(), path.join(root, e.name)]));
+  }
+  const roots = await Promise.all([folders(path.dirname(getScopedCharacterImagesDir("_", gameId))), folders(IMAGES_PATH)]);
+  const mods = new Map([...listings.keys()].map(dir => [path.basename(dir).toLowerCase(), dir]));
+  return async (entry, terms) => {
+    const aliases = terms.filter(charactersSkins.isSafeAppearancePathSegment).map(name => name.toLowerCase());
+    for (const index of [...roots, mods]) for (const alias of aliases) {
+      const folder = index.get(alias);
+      if (!folder) continue;
+      const children = listings.get(folder) || await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []);
+      const file = children.find(e => e.isFile() && e.name.startsWith("_cover") && /\.(png|jpg|jpeg|webp|gif|bmp)$/i.test(e.name));
+      if (!file) continue;
+      const cover = path.join(folder, file.name);
+      const stat = await fs.promises.stat(cover).catch(() => null);
+      if (stat) return getLocalImageUrl(cover, stat);
+    }
+    return fallbackCover(entry.displayName, gameId, entry, listings.get(entry.characterRootPath));
+  };
+}
+
+function fallbackCover(canonicalCharacterName, gameId2, knownEntry, children) {
+  try {
     const image = charactersCatalog.getCharacterConfigForGame(gameId2).characterImages?.[canonicalCharacterName];
     // Temporary recruits have no portrait in the public catalogue. Reuse
     // an existing local thumbnail without embedding the PNG in the list.
@@ -134,7 +167,7 @@ function getCharacterCoverUrl(characterName, gameId2 = gamesSettings.getActiveGa
         require("../games/arknights/operators.cjs").extra.has(canonicalCharacterName)) {
       const folder = knownEntry.characterRootPath;
       require("../games/arknights/files.cjs").assertNoLinks(folder);
-      for (const item of fs.readdirSync(folder, { withFileTypes: true })) {
+      for (const item of children || fs.readdirSync(folder, { withFileTypes: true })) {
         if (!item.isDirectory() || item.name.startsWith(".")) continue;
         const url = require("../mods/preview-gallery.cjs").cardUrl(path.join(folder, item.name));
         if (url) return url;
