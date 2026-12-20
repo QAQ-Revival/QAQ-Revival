@@ -9,6 +9,44 @@ const { classifyContentTypes, classifySubjects } = require('../app/src/main/game
 const store = require('../app/src/main/mods/store.cjs');
 const model = import('../app/src/renderer/features/characters/model/arknightsCategories.js');
 const storyModel = import('../app/src/renderer/features/characters/model/arknightsStories.js');
+const resourcesModel = import('../app/src/renderer/features/characters/model/arknightsResources.js');
+
+test('non-operator details keep UI, sound and other groups scoped to the same Mod', async () => {
+  const { resourceGroups, resourceListing, resourceDetail } = await resourcesModel;
+  const card = 'arts/ui/namecardskin/[uc]nc_2025.ab', music = 'audio/sound_beta_2/bgm/intro.ab';
+  const summon = 'skinpack/token_01.ab';
+  const subjects = [
+    { category: 'interface', key: card }, { category: 'audio', key: music },
+    { category: 'other', key: summon }, { category: 'story', key: 'avg/characters/avg_npc_12.ab' }
+  ];
+  const mod = { characterName: '其他', modName: '原名', displayName: '精选', subjects, enabled: true,
+    bundles: subjects.map(({ key }) => ({ key, enabled: key === card })) };
+  const groups = resourceGroups([mod], [], { [card]: ['其他/原名'] });
+  assert.deepEqual(groups.map(g => g.id), ['namecards', 'music', 'summons']);
+  assert.equal(resourceListing(groups, 'all', '', 'all').modCount, 1);
+  assert.equal(resourceListing(groups, 'other', 'token_01', 'disabled').resources[0].id, 'summons');
+  assert.equal(resourceListing(groups, 'interface', '精选', 'overlap').resources[0].id, 'namecards');
+  for (const group of groups) {
+    const detail = resourceDetail(group, [], '', 'all');
+    assert.equal(detail.cards[0].title, '精选');
+    assert.equal(detail.cards[0].mod.bundles.length, 4);
+    assert.deepEqual(detail.cards[0].bundles.map(b => b.key), [subjects.find(s => s.category === group.kind).key]);
+  }
+});
+
+test('inline and expanded previews can narrow one package to a chapter and the actual album images', async () => {
+  const { previewFilter } = await resourcesModel;
+  const bundle = 'avg/imgs/avg_img_42_0.ab';
+  const albums = { [bundle]: { one: ['main_1'], two: ['main_2'], shared: ['main_1', 'main_2'] } };
+  const accepts = previewFilter([bundle], 'main_1', albums);
+  assert.equal(accepts({ bundle, name: 'atlas__texture_one.png' }), true);
+  assert.equal(accepts({ bundle, name: 'atlas__texture_two.png' }), false);
+  assert.equal(accepts({ bundle, name: 'atlas__texture_shared[alpha].png' }), true);
+  assert.equal(accepts({ bundle: 'avg/imgs/avg_img_42_1.ab', name: 'one.png' }), false);
+  assert.equal(accepts({ bundle: 'AVG\\imgs\\avg_img_42_0.abc123.ab', name: 'one.png' }), true);
+  assert.equal(previewFilter(['?demo.wav'])({ source: 'folder/demo.wav' }), true);
+  assert.equal(previewFilter(['avg/characters/avg_npc_12.ab'])({ source: 'copy/avg/characters/avg_npc_12.ab' }), true);
+});
 
 test('stories combine CG and portraits by actual references with one shared Mod identity', async () => {
   const { buildStoryGroups, storyIndexFor, storyListing, storyDetail, outsideStories } = await storyModel;

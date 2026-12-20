@@ -39,17 +39,12 @@ export function CharacterToolbar({
   const browsing = categories?.browsing;
   const all = categories?.all;
   const operatorNames = all && new Set(visibleCharacters.map(character => character.name));
-  const story = categories?.category === "story";
   const searchLabel = t(folders ? "characters.categories.search" : browsing ? "arknights.categories.search" : "characters.search.placeholder");
   const title = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
-    : all ? t("navigation.charactersOverview") : categories?.story?.title || (categories ? t(`arknights.categories.${categories.category}`) : t("characters.list.title"));
+    : all ? t("navigation.charactersOverview") : categories ? t(`arknights.categories.${categories.category}`) : t("characters.list.title");
   return (
     <div className="page-header character-toolbar-shell">
       <div className="page-heading character-toolbar-head">
-        {categories?.storyId && <button type="button" className="icon-btn" onClick={categories.back}
-          aria-label={t("arknights.stories.back")} title={t("arknights.stories.back")} data-story-back="">
-          <Icon name="chevron-left" size={20} />
-        </button>}
         <h1 className="page-title">{title}</h1>
         <span className="page-subtitle character-toolbar-subtitle">
           {folders && folders.id !== "characters" ? t("characters.categories.summary", {
@@ -58,10 +53,8 @@ export function CharacterToolbar({
           }) : all ? t("arknights.categories.allSummary", {
             count: visibleCharacters.length,
             mods: totalVisibleMods + [...(categories.packages?.values() || [])].filter(mod => !operatorNames.has(mod.characterName)).length,
-          }) : story && !categories.storyId ? t("arknights.stories.summary", {
-            count: categories.stories.length, mods: categories.modCount,
-          }) : browsing ? t("arknights.categories.summary", {
-            subjects: categories.subjects.length,
+          }) : browsing ? t("arknights.stories.summary", {
+            count: categories.stories.length + (categories.resources?.length || 0),
             mods: categories.modCount,
           }) : t("characters.list.summary", {
             visibleCharactersCount: visibleCharacters.length,

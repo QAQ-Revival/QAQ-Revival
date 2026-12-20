@@ -23,7 +23,7 @@ export function operatorNames(characters = []) {
 // The initial catalogue joins the already-read library. Newly imported Mods
 // can carry more recent, target-specific references on their subjects.
 export function storyIndexFor(mods, catalogue) {
-  const { stories = {}, refs = {}, modRefs = {} } = catalogue || {};
+  const { stories = {}, refs = {}, modRefs = {}, albums = {} } = catalogue || {};
   const perMod = { ...modRefs };
   for (const mod of mods) {
     const id = modId(mod);
@@ -35,7 +35,7 @@ export function storyIndexFor(mods, catalogue) {
     }
     if (current) perMod[id] = current;
   }
-  return { stories, refs, modRefs: perMod, mods, ready: !!catalogue };
+  return { stories, refs, modRefs: perMod, albums, mods, ready: !!catalogue };
 }
 
 function matchesStatus(entry, status) {
@@ -137,16 +137,6 @@ export function storyDetail(story, characters, query, section, status, conflicts
   for (const [type, category] of [["pictures", "cg"], ["portraits", "story"]]) {
     const result = groupSubjects(story.mods, category, characters, query, {}, "all", "all", conflicts);
     for (const card of result.cards) {
-      // Narrowing a large collection to one person or image also narrows
-      // its bulk switches. The full package remains available in Mod view.
-      if (card.matching.length !== card.resources.length) {
-        const keys = new Set(card.matching.map(file => file.key));
-        card.resources = card.matching;
-        card.bundles = card.bundles.filter(unit => keys.has(unit.bundle || unit.key));
-        card.active = card.bundles.filter(unit => unit.enabled).length;
-        card.overlap = card.bundles.some(unit => unit.conflict);
-        if (card.bundles.length) card.state = !card.active ? "disabled" : card.active === card.bundles.length ? "enabled" : "partial";
-      }
       if (category === "cg" && story.id !== "unassigned" && !card.mod.displayName &&
           /^剧情\s*CG\s*·\s*图集\s*(?:rogue_\d+|\d+)$/i.test(card.mod.importDisplayName || "")) {
         card.title = story.title + " · CG";

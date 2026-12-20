@@ -2,7 +2,6 @@ import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { categories } from "../model/arknightsCategories.js";
-import { ArknightsBundles, bundleSummary } from "../../arknights/ArknightsBundles.jsx";
 import { CategoryGrid } from "./CategoryGrid.jsx";
 
 const categoryName = id => t(`arknights.categories.${id}`);
@@ -30,11 +29,11 @@ export function ArknightsCategories({ view, rail = false }) {
   );
 }
 
-export function ArknightsFilters({ view }) {
+export function ArknightsFilters({ view, statusOnly }) {
   const label = view.category === "story" ? storyName : categoryName;
   return (
     <div className="ak-library-filters">
-      {(view.sections.length > 1 || view.section !== "all") && (
+      {!statusOnly && (view.sections.length > 1 || view.section !== "all") && (
         <select className="select" value={view.section} aria-label={categoryName("group")}
           onChange={event => view.filter({ section: event.target.value })}>
           <option value="all">{categoryName("allGroups")}</option>
@@ -59,7 +58,7 @@ export function ArknightsFilters({ view }) {
 // of the category index and release them as cards leave the viewport.
 let observer;
 const observed = new Map();
-function SubjectCover({ card, rail }) {
+export function SubjectCover({ card, rail }) {
   const ref = React.useRef(null);
   const [url, setUrl] = React.useState(null);
   React.useEffect(() => {
@@ -103,189 +102,63 @@ function SubjectCover({ card, rail }) {
   </span>;
 }
 
-function ResourceDetails({ card, view, close }) {
-  const dialog = React.useRef(null);
-  React.useEffect(() => {
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  const open = (mod, key) => { close(); view.open(mod, key); };
-  return (
-    <dialog className="ak-library-dialog" ref={dialog} aria-label={card.title} onCancel={close}
-      onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      <div className="ak-library-dialog-head">
-        <div>
-          <h2>{card.title}</h2>
-          <span>{t("arknights.categories.resources", { count: card.resources.length })}</span>
-        </div>
-        <button className="icon-btn" type="button" onClick={close} aria-label={t("common.actions.close")}><Icon name="x" size={16} /></button>
-      </div>
-      {card.bundles.length > 0 && <ArknightsBundles characterName={card.mod.characterName} modName={card.mod.modName}
-        storyIndex={view.storyIndex} bundles={card.bundles} total={card.mod.bundles.length} onChanged={() => view.refresh(card.mod.characterName)}>
-        {bundle => {
-          const resource = card.resources.find(entry => entry.key === (bundle.bundle || bundle.key));
-          const others = resource.mods.filter(mod => mod !== card.mod);
-          return <details className="ak-related">
-            <summary>{others.length ? t("arknights.library.related", { count: others.length }) : t("arknights.library.source")}</summary>
-            <code>{resource.path}</code>
-            {others.map(mod => <button key={mod.characterName + "/" + mod.modName} type="button" className="link-btn" onClick={() => open(mod, resource.key)}>
-              {mod.displayName || mod.importDisplayName || mod.modName}
-            </button>)}
-          </details>;
-        }}
-      </ArknightsBundles>}
-      <div className="ak-library-resource-list">
-        {card.resources.filter(resource => !card.bundles.some(b => (b.bundle || b.key) === resource.key)).map(resource => <section key={resource.key}>
-          <header>
-            <strong>{resource.name}</strong>
-          </header>
-          {resource.path && <code>{resource.path}</code>}
-          {resource.mods.map(mod =>
-            <button type="button" key={mod.characterName + "/" + mod.modName} onClick={() => open(mod, resource.key)}>
-              <span className={mod.enabled ? "is-enabled" : ""} aria-label={t(mod.enabled ? "common.status.enabled" : "common.status.disabled")} />
-              <span>{mod.displayName || mod.importDisplayName || mod.modName}</span><Icon name="chevron-right" size={14} />
-            </button>)}
-        </section>)}
-      </div>
-    </dialog>
-  );
+function GroupList({ view, rail, id, rows }) {
+  const category = categories.includes(id);
+  const title = id !== view.category && (category ? categoryName(id) : storyName(id));
+  return <section className="ak-library-section" data-kind={id}>
+    <CategoryGrid className="ak-library-grid ak-story-grid" count={rows.length} title={title}
+      onViewAll={view.all && !rail ? () => view.select(id) : null}>
+      {limit => rows.slice(0, limit).map(group => {
+        const story = id === "story" || view.category === "story";
+        const status = t("arknights.categories.enabled", { active: group.enabled, total: group.mods.length });
+        const props = { type: "button", title: group.title + " · " + status,
+          "data-story": story ? group.id : undefined, "data-resource-group": story ? undefined : group.id,
+          onClick: () => story ? view.storyIndex.open(group.id) : view.openResource(group) };
+        const conflict = group.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>;
+        if (rail) return <button key={group.id} {...props} className={`character-rail-item${group.enabled ? " is-lit" : ""}`}
+          aria-current={(view.storyId || view.resourceId) === group.id || undefined}>
+          <SubjectCover card={group.cover} rail />
+          <span className="character-rail-name">{group.title}</span>
+          {conflict}
+          <span className="character-rail-count">{group.enabled}/{group.mods.length}</span>
+        </button>;
+        return <button key={group.id} {...props} className="ak-story-card">
+          <SubjectCover card={group.cover} />
+          <span className="ak-story-label">
+            <strong>{group.title}</strong>
+            <span>{story ? [
+              group.cg > 0 && t("arknights.stories.cgCount", { count: group.cg }),
+              group.portraits > 0 && t("arknights.stories.portraitCount", { count: group.portraits })
+            ].filter(Boolean).join(" · ") : t("arknights.categories.resources", { count: group.count })}</span>
+            <span className={group.enabled ? "is-enabled" : ""}>{status} {conflict}</span>
+          </span>
+        </button>;
+      })}
+    </CategoryGrid>
+  </section>;
 }
 
-function StoryList({ view, rail }) {
-  const sections = view.all ? [["story"]] : view.sections;
-  return sections.map(([id]) => {
-    const rows = view.all ? view.stories : view.stories.filter(group => group.kind === id);
-    if (!rows.length) return null;
-    return <section className="ak-library-section" key={id} data-kind={id}>
-      <CategoryGrid className="ak-library-grid ak-story-grid" count={rows.length}
-        title={view.all ? categoryName("story") : storyName(id)}
-        onViewAll={view.all && !rail ? () => view.select("story") : null}>
-        {limit => rows.slice(0, limit).map(group => {
-          const status = t("arknights.categories.enabled", { active: group.enabled, total: group.mods.length });
-          const props = { type: "button", "data-story": group.id, title: group.title + " · " + status,
-            onClick: () => view.storyIndex.open(group.id) };
-          const conflict = group.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>;
-          if (rail) return <button key={group.id} {...props} className={`character-rail-item${group.enabled ? " is-lit" : ""}`}
-            aria-current={view.storyId === group.id || undefined}>
-            <SubjectCover card={group.cover} rail />
-            <span className="character-rail-name">{group.title}</span>
-            {conflict}
-            <span className="character-rail-count">{group.enabled}/{group.mods.length}</span>
-          </button>;
-          return <button key={group.id} {...props} className="ak-story-card">
-            <SubjectCover card={group.cover} />
-            <span className="ak-story-label">
-              <strong>{group.title}</strong>
-              <span>{[
-                group.cg > 0 && t("arknights.stories.cgCount", { count: group.cg }),
-                group.portraits > 0 && t("arknights.stories.portraitCount", { count: group.portraits })
-              ].filter(Boolean).join(" · ")}</span>
-              <span className={group.enabled ? "is-enabled" : ""}>{status} {conflict}</span>
-            </span>
-          </button>;
-        })}
-      </CategoryGrid>
-    </section>;
-  });
-}
-
-function StoryDetail({ view }) {
-  return view.sections.map(([type]) => {
-    const cards = view.cards.filter(card => card.group === type);
-    if (!cards.length) return null;
-    return <section className="ak-library-section" key={type} data-kind={type}>
-      <h2>{storyName(type)} <span>{cards.length}</span></h2>
-      <div className="ak-story-mods">
-        {cards.map(card => {
-          const { characterName, modName } = card.mod;
-          const parts = card.bundles;
-          const key = type + "/" + card.id;
-          const labels = parts.length === card.resources.length ? parts.map(part => part.name) : card.resources.map(resource => resource.name);
-          const scope = parts.length > 1 ? bundleSummary(parts) : t("arknights.categories.resources", { count: labels.length });
-          const switches = parts.length > 0 && <ArknightsBundles storyIndex={view.storyIndex} characterName={characterName}
-            modName={modName} bundles={parts} total={card.mod.bundles.length} compact={parts.length === 1}
-            onChanged={() => view.refresh(characterName)} />;
-          return <article key={card.id} className="ak-story-mod" data-subject={card.key}>
-            <div className="ak-story-row">
-              <button type="button" data-character={characterName} data-subject-mod={modName} onClick={() => view.open(card.mod, card.key)}
-                aria-current={view.selected === card.id || undefined}
-                title={card.title + " · " + scope} className="ak-story-open">
-                <SubjectCover card={card} />
-                <span className="ak-story-label">
-                  <strong>{card.title}{card.subtitle && " · " + card.subtitle}</strong>
-                  <span>{labels.length > 3 ? labels.slice(0, 2).join(" · ") + " · " + t("arknights.categories.resources", { count: labels.length }) : labels.join(" · ")}</span>
-                </span>
-              </button>
-              {card.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>}
-              {parts.length === 1 && switches}
-              {!parts.length && <span className="ak-story-legacy">{t(card.mod.enabled ? "common.status.enabled" : "arknights.stories.openMod")}</span>}
-            </div>
-            {parts.length > 1 && <details open={view.expanded.has(key)} onToggle={event => view.expand(key, event.currentTarget.open)}>
-              <summary>{t("arknights.library.selection")} · {scope}</summary>
-              {switches}
-            </details>}
-          </article>;
-        })}
-      </div>
-    </section>;
-  });
-}
-
-export function ArknightsSubjects({ view, query, target, rail = false }) {
-  const [detail, setDetail] = React.useState(null);
-  const active = detail && view.cards.find(card => card.id === detail);
+export function ArknightsSubjects({ view, query, rail = false }) {
+  const groups = new Map();
+  for (const story of view.stories || []) {
+    const id = view.all ? "story" : story.kind;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(story);
+  }
+  for (const id of categories) {
+    const rows = view.resources?.filter(group => group.kind === id);
+    if (rows?.length) groups.set(id, rows);
+  }
   const filtered = !!query || view.section !== "all" || view.status !== "all";
-  const empty = !view.cards.length && !view.stories?.length && !view.loadingStories;
+  const empty = !groups.size && !view.loadingStories;
   if (view.all && !view.error && !view.loading && empty && view.hasOperators) return null;
-  if (view.error || view.loading || empty || view.missingStory) {
+  if (view.error || view.loading || empty) {
     const message = view.error || (view.loading ? t("common.status.loading")
-      : view.missingStory ? storyName("missing") : filtered ? t("characters.search.noMatches") : t("arknights.categories.empty"));
+      : filtered ? t("characters.search.noMatches") : t("arknights.categories.empty"));
     return <div className={rail ? "character-rail-empty" : "empty-state"} role="status">{message}</div>;
   }
-  return (
-    <div className={rail ? "ak-library-rail" : "ak-library"} data-library={view.category}>
-      {view.loadingStories && <div className="ak-story-loading" role="status">{storyName("loading")}</div>}
-      {view.stories?.length > 0 && <StoryList view={view} rail={rail} />}
-      {view.story && <StoryDetail view={view} />}
-      {view.category !== "story" && view.sections.map(([id]) => {
-        const cards = view.cards.filter(card => card.group === id);
-        if (!cards.length) return null;
-        return <section className="ak-library-section" key={id} data-kind={id}>
-          <CategoryGrid className="ak-library-grid" title={id !== view.category && categoryName(id)}
-            count={cards.length} onViewAll={!rail && view.all ? () => view.select(id) : null}>
-            {limit => cards.slice(0, limit).map(card => {
-              const { characterName, modName } = card.mod;
-              const enabled = card.state !== "disabled";
-              const status = card.bundles.length > 1 ? bundleSummary(card.bundles) : t(enabled ? "common.status.enabled" : "common.status.disabled");
-              const open = t("arknights.categories.open", { character: characterName, mod: card.title });
-              const current = target?.characterName === characterName && target?.modName === modName;
-              const button = { type: "button", "data-character": characterName, "data-subject-mod": modName,
-                title: card.title + " · " + status, "aria-label": open + " · " + status,
-                onClick: () => view.open(card.mod, card.key) };
-              if (rail) return <button key={card.id} {...button} className={`character-rail-item${enabled ? " is-lit" : ""}`} aria-current={current || undefined}>
-                <SubjectCover card={card} rail />
-                <span className="character-rail-name">{card.title}</span>
-              </button>;
-              return <article key={card.id} data-subject={card.key} className={`ak-library-card${enabled ? " is-lit" : ""}`}>
-                <button {...button} className="ak-library-open">
-                  <SubjectCover card={card} />
-                  <strong>{card.title}{card.subtitle && <small> · {card.subtitle}</small>}</strong>
-                </button>
-                <button className="ak-library-meta" type="button" onClick={() => setDetail(card.id)}
-                  title={card.overlap ? categoryName("stacked") : categoryName("details")}
-                  aria-label={t("arknights.categories.detailsFor", { name: card.title })}>
-                  <span className={enabled ? "is-enabled" : ""}>{status}</span>
-                  {card.overlap && <span className="subject-stacked"><Icon name="alert" size={14} /></span>}
-                  <span>{t("arknights.categories.resources", { count: card.resources.length })}</span>
-                  <Icon name="chevron-right" size={13} />
-                </button>
-              </article>;
-            })}
-          </CategoryGrid>
-        </section>;
-      })}
-      {active && <ResourceDetails card={active} view={view} close={() => setDetail(null)} />}
-    </div>
-  );
+  return <div className={rail ? "ak-library-rail" : "ak-library"} data-library={view.category}>
+    {view.loadingStories && <div className="ak-story-loading" role="status">{storyName("loading")}</div>}
+    {[...groups].map(([id, rows]) => <GroupList key={id} view={view} rail={rail} id={id} rows={rows} />)}
+  </div>;
 }

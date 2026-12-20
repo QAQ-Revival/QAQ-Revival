@@ -135,13 +135,15 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
         .some(value => normalizeSearchValue(value).includes(search)));
     if (!matching.length) continue;
     const group = category === "all" ? family : sectionOf(category, mod, resources, operators);
-    const selected = resources.flatMap(item => {
+    // The detail panel and its bulk switch operate on matching resources.
+    // Keep mod.bundles unchanged to identify the full package.
+    const selected = matching.flatMap(item => {
       const chapter = Object.keys(titles[item.key] || {})[0];
       const name = item.name.replace(/^\d+_i(\d+)(?:_(\d+))?$/i, (_, image, variant) => "CG " + image + (variant ? " · " + variant : ""));
       return (bundles.get(item.key) || []).map(bundle => ({ ...bundle, name: chapter && chapter !== title ? chapter + " · " + name : name, conflict: conflicts[bundle.key]?.includes(id) }));
     }).sort((a, b) => pathOrder.compare(a.key, b.key));
     const active = selected.filter(bundle => bundle.enabled).length;
-    cards.push({ id, mod, title, group, resources, matching, bundles: selected, active, key: matching[0].key,
+    cards.push({ id, mod, title, group, resources: matching, bundles: selected, active, key: matching[0].key,
       state: selected.length ? !active ? "disabled" : active === selected.length ? "enabled" : "partial" : mod.enabled ? "enabled" : "disabled" });
   }
   // Calculate overlaps from the whole category, independent of the current
@@ -165,7 +167,7 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
   const filtered = cards.filter(card => (section === "all" || card.group === section) &&
     (status === "all" || (status === "overlap" ? card.overlap : card.state === status)));
   filtered.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || titleOrder.compare(a.title, b.title) || pathOrder.compare(a.id, b.id));
-  const subjects = [...new Set(filtered.flatMap(card => card.matching))];
+  const subjects = [...new Set(filtered.flatMap(card => card.resources))];
   subjects.sort((a, b) => b.enabled - a.enabled || pathOrder.compare(a.key, b.key));
   return { subjects, cards: filtered, sections, modCount: filtered.length };
 }

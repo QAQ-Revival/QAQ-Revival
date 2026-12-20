@@ -90,7 +90,7 @@ function catalogue(index, folders) {
     const refs = subjectRefs(index, folder);
     if (Object.keys(refs).length) modRefs[id] = refs;
   }
-  return { stories: index.stories, titles: index.titles, refs: index.refs, modRefs };
+  return { stories: index.stories, titles: index.titles, refs: index.refs, albums: index.albums, modRefs };
 }
 
 module.exports = { createStoryIndex, storyRef, subjectRefs, catalogue };

@@ -38,6 +38,7 @@ const CharacterView = lazyWithPreload(
   () => import("../features/characters/CharacterView.jsx"),
 );
 const ModView = lazyWithPreload(() => import("../features/mods/ModView.jsx"));
+const ArknightsResourceView = lazyWithPreload(() => import("../features/characters/components/ArknightsResourceView.jsx"));
 const SettingsView = lazyWithPreload(
   () => import("../features/settings/SettingsView.jsx"),
 );
@@ -259,15 +260,6 @@ function App() {
       } catch {}
     };
   }, []);
-  // Choosing the section you are already in returns to its root.
-  const handleNavigate = React.useCallback(
-    (tab) => {
-      if (tab === "characters" && activeTab === "characters")
-        setSelectedCharacter(null);
-      handleSetActiveTab(tab);
-    },
-    [activeTab, handleSetActiveTab],
-  );
   React.useEffect(() => {
     // Ctrl+F jumps to the search box of whichever page is showing.
     function focusSearch(event) {
@@ -284,10 +276,6 @@ function App() {
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
-  const handleGoHome = React.useCallback(() => {
-    setSelectedCharacter(null);
-    handleSetActiveTab("characters");
-  }, [handleSetActiveTab]);
   const openManagerTarget = React.useCallback(
     async (payload) => {
       if (!payload?.characterName) return;
@@ -824,6 +812,19 @@ function App() {
     characterViewCache[characterCacheKey]?.characters,
     setSelectedCharacter,
   );
+  function handleGoHome() {
+    if (arknightsCategories?.detail) arknightsCategories.back();
+    setSelectedCharacter(null);
+    handleSetActiveTab("characters");
+  }
+  function handleNavigate(tab) {
+    if (tab === "characters" && activeTab === "characters") handleGoHome();
+    else handleSetActiveTab(tab);
+  }
+  // Global drops are consumed by CharacterView, including from a resource group.
+  React.useEffect(() => {
+    if (pendingBatchItems?.length && arknightsCategories?.detail) arknightsCategories.back();
+  }, [pendingBatchItems, arknightsCategories?.detail]);
   const currentCharacterViewCache =
     characterViewCache[characterCacheKey] || null;
   const handleCharacterCacheChange = React.useCallback(
@@ -957,7 +958,7 @@ function App() {
               </div>
             }
           >
-            {activeTab === "characters" && !selectedCharacter && (
+            {activeTab === "characters" && !selectedCharacter && !arknightsCategories?.detail && (
               <CharacterView
                 activeGame={activeGame}
                 library={pendingModMove ? null : libraryCategories}
@@ -984,7 +985,7 @@ function App() {
                 key={`characters-${characterScopeKey}-${gameKey}`}
               />
             )}
-            {activeTab === "characters" && selectedCharacter && (
+            {activeTab === "characters" && (selectedCharacter || arknightsCategories?.detail) && (
               <div className="library-workspace">
                 <CharacterRail
                   gameId={activeGame?.id}
@@ -1000,9 +1001,14 @@ function App() {
                     setManagerTarget(null);
                     setSelectedCharacter(name);
                   }}
-                  onBack={() => setSelectedCharacter(null)}
+                  resourcePage={!selectedCharacter}
+                  onBack={selectedCharacter ? () => setSelectedCharacter(null) : arknightsCategories.back}
                 />
-                <ModView
+                {!selectedCharacter ? <ArknightsResourceView
+                  categories={arknightsCategories}
+                  characters={currentCharacterViewCache?.characters}
+                  key={arknightsCategories.storyId || arknightsCategories.resourceId}
+                /> : <ModView
                   characterName={selectedCharacter}
                   arknightsStories={arknightsCategories?.storyIndex}
                   activeGameId={activeGame?.id}
@@ -1014,7 +1020,7 @@ function App() {
                   dropTargetRef={modDropTarget}
                   onCharacterModsChanged={handleCharacterModsChanged}
                   key={`modview-${gameScopeKey}-${selectedCharacter}-${modViewKey}`}
-                />
+                />}
               </div>
             )}
             {activeTab === "presets" && (

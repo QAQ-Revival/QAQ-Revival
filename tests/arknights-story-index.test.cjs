@@ -73,6 +73,7 @@ test('the story worker is shared across page visits and refreshed by a hot updat
   assert.equal(first, second);
   assert.deepEqual(first.titles, metadata.titles);
   assert.deepEqual(first.stories, {});
+  assert.deepEqual(first.albums, {});
   const old = source.snapshot();
   fs.writeFileSync(f.list, 'second release');
   assert.notEqual(source.snapshot().key, old.key);
@@ -123,6 +124,7 @@ test('character IPC joins the existing subject scan by Mod, keeps saved keys, an
   assert.equal(quick.mods.length, 2);
   assert.equal(quick.mods[0].bundles[0].targets, undefined);
   const initial = await invoke({ storyTitles: true });
+  assert.deepEqual(initial.albums, metadata.albums);
   assert.deepEqual(initial.modRefs['Demo/One'][album].storyIds, ['act12side']);
   assert.deepEqual(initial.modRefs['Demo/Two'][album].storyIds, ['act12side', 'story_chen2_set_1']);
   const detail = await invoke({ storyRefs: true, characterName: 'Demo' });

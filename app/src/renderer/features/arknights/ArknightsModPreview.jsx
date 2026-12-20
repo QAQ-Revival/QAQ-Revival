@@ -544,9 +544,9 @@ function useContent({ tree, index, results, request, initialId = null, onReady, 
 }
 
 // The large window: every item of a source in rows of tabs.
-export function ArknightsPreviewWindow({ source, title, initialId = null, onClose }) {
+export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem }) {
   const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = React.useMemo(() => index ? buildTree(index.items, { raw: true }) : null, [index]);
+  const tree = React.useMemo(() => index ? buildTree(includeItem ? index.items.filter(includeItem) : index.items, { raw: true }) : null, [index, includeItem]);
   const content = useContent({ tree, index, results, request, initialId, fetchItems });
   React.useEffect(() => {
     const key = event => { if (event.key === "Escape" && !document.fullscreenElement) onClose(); };
@@ -577,9 +577,9 @@ const clampHeight = value => Math.round(Math.min(Math.max(value, 220), Math.max(
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover }) {
+export function ArknightsInlinePreview({ source, title, cover, includeItem }) {
   const { index, error, results, request, prefetch, fetchItems } = usePreview(source);
-  const tree = React.useMemo(() => index ? buildTree(index.items) : null, [index]);
+  const tree = React.useMemo(() => index ? buildTree(includeItem ? index.items.filter(includeItem) : index.items) : null, [index, includeItem]);
   const [ready, setReady] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(() => {
@@ -622,7 +622,7 @@ export function ArknightsInlinePreview({ source, title, cover }) {
       <div className="ak-inline-resize" role="separator" aria-orientation="horizontal" aria-label={t("arknights.preview.resizeHeight")} aria-valuenow={height} tabIndex={0}
         onPointerDown={startResize} onDoubleClick={() => saveHeight(DEFAULT_HEIGHT)}
         onKeyDown={event => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); saveHeight(height + (event.key === "ArrowUp" ? -20 : 20)); } }} />
-      {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id} onClose={() => setExpanded(false)} />}
+      {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id} onClose={() => setExpanded(false)} includeItem={includeItem} />}
     </div>;
 }
 

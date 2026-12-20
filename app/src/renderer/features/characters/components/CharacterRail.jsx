@@ -49,7 +49,7 @@ function matchesQuery(character, query) {
 }
 
 // Stays beside the Mod list so moving between characters never leaves the workspace.
-function CharacterRail({ gameId, library, arknightsCategories, managerTarget, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
+function CharacterRail({ gameId, library, arknightsCategories, managerTarget, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack, resourcePage }) {
   const [collapsed, setCollapsed] = React.useState(readCollapsed);
   const [query, setQuery] = React.useState("");
   const [, setPinyinLoaded] = React.useState(!!pinyin);
@@ -64,7 +64,9 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
   const folders = useFolderView(library, characters);
   const browsing = categories?.browsing;
   const backLabel = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
-    : browsing ? categories.storyIndex.stories[categories.storyId]?.title || t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
+    : browsing ? resourcePage ? t(`arknights.categories.${categories.parent.category}`) :
+        categories.storyIndex.stories[categories.storyId]?.title || categories.resources?.find(group => group.id === categories.resourceId)?.title ||
+        t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
   const searchLabel = t(browsing ? "arknights.categories.search" : "characters.rail.search");
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.
   const stale =
@@ -122,7 +124,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
     list.current
       ?.querySelector('[aria-current="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, [selected, managerTarget, collapsed]);
+  }, [selected, managerTarget, collapsed, categories?.storyId, categories?.resourceId]);
   function toggleCollapsed() {
     setCollapsed((value) => {
       try {
@@ -149,6 +151,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
         <button
           type="button"
           className="character-rail-back mod-view-back-btn"
+          data-story-back={resourcePage ? "" : undefined}
           onClick={onBack}
           aria-label={backLabel}
           title={backLabel}

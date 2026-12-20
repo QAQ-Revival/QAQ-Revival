@@ -133,14 +133,17 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert.equal(await evaluate(`!!document.querySelector('.character-card[aria-label^="NPC，"]')`), false);
   assert.equal(await evaluate(`!!document.querySelector('[data-arknights-category="cg"]')`), false);
   await evaluate(`document.querySelector('[data-arknights-category="story"]').click()`);
-  const card = '.ak-library [data-subject-mod="npc-one"]';
+  const card = '.ak-workspace [data-subject-mod="npc-one"]';
   await waitFor(`!!document.querySelector('[data-story="unassigned"]')`, 'unassigned story');
   assert.equal(await evaluate(`!!document.querySelector('${card}')`), false, 'Mods appear only inside a story');
   await evaluate(`document.querySelector('[data-story="unassigned"]').click()`);
   await waitFor(`document.querySelectorAll('${card}').length === 1 && !!document.querySelector('[data-subject-mod="npc-two"]')`, 'one card per story Mod');
-  const pack = `.ak-story-mod:has([data-subject-mod="npc-one"])`;
-  await evaluate(`document.querySelector('${pack} summary').click()`);
-  await waitFor(`document.querySelectorAll('${pack} details[open] [data-ak-bundle]').length === 2`, 'two independent resources');
+  const pack = '.ak-work-detail .ak-work-controls';
+  await evaluate(`document.querySelector('${card}').click()`);
+  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle]').length === 2 && !!document.querySelector('.character-rail [data-story="unassigned"][aria-current]')`, 'two independent resources in story details');
+  assert.equal(await evaluate(`new Set([...document.querySelectorAll('.ak-work-row')].map(row => row.getBoundingClientRect().height)).size`), 1, 'single and multiple resources have equal-height rows');
+  await evaluate(`document.querySelector('.ak-work-pager > button:last-of-type').click()`);
+  await waitFor(`document.querySelector('.ak-work-pager small')?.textContent === '2 / 2'`, 'preview advances without changing selection');
   await evaluate(`document.querySelector('${pack} [data-ak-bundle]').click()`);
   await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle][aria-checked="true"]').length === 1`, 'partial package');
   await captureUI('arknights-story-selection.png');
@@ -155,7 +158,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     return originalMods(event, name);
   });
   try {
-    await evaluate(`document.querySelector('${card}').click()`);
+    await evaluate(`document.querySelector('.ak-work-detail [data-open-package]').click()`);
     await waitFor(`!!document.querySelector('.appearance-section-loading')`, 'pending Mod read shows loading');
     assert.equal(await evaluate(`!!document.querySelector('.appearance-section-empty-state')`), false);
     await evaluate(`document.querySelector('.view-mode-toggle').click()`);
@@ -170,6 +173,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     assert.equal(await evaluate(`document.querySelectorAll('[data-mod-name]').length`), 2);
     assert.equal(await evaluate(`!!document.querySelector('.mod-appearance-assignment')`), false);
     await captureUI('npc-sections.png');
+    await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
+    await waitFor(`!!document.querySelector('${card}[aria-current="true"]') && document.querySelectorAll('${pack} [data-ak-bundle]').length === 2`, 'return to selected story Mod');
   } finally {
     releaseRead();
     electron.ipcMain.removeHandler('get-mods');

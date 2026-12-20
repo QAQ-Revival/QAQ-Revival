@@ -16,6 +16,7 @@
     "enableAll": "全部启用",
     "disableAll": "全部停用",
     "find": "搜索皮肤或资源",
+    "findResource": "搜索资源",
     "onlyConflicts": "只看冲突",
     "conflict": "有 {{count}} 项资源冲突，确认同时启用？",
     "types": {
@@ -53,6 +54,8 @@
     "impact": "以下剧情使用了相同的资源。此次切换会同时影响这些剧情。"
   },
   "stories": {
+    "previous": "上一个资源",
+    "next": "下一个资源",
     "summary": "{{count}} 个分组 · {{mods}} 个 Mod",
     "main": "主线",
     "activity": "活动",
@@ -72,6 +75,20 @@
     "missing": "此剧情下已没有可管理的 Mod。"
   },
   "categories": {
+    "groups": {
+      "music": "音乐",
+      "voice": "语音",
+      "sounds": "音效",
+      "namecards": "名片",
+      "portraitsUI": "头像与半身像",
+      "ui": "其他界面",
+      "summons": "召唤物",
+      "effects": "特效",
+      "characters": "其他角色",
+      "battle": "战斗资源",
+      "misc": "未分类资源"
+    },
+    "managePackage": "这组资源没有独立开关。打开 Mod 可查看整包状态和管理选项。",
     "label": "分类",
     "all": "全部",
     "allSummary": "{{count}} 位干员 · {{mods}} 个 Mod",

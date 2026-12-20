@@ -1,6 +1,7 @@
 {
   "description": "Arknights PC · Operator Mods, open-source loading and resource conversion",
   "library": {
+    "findResource": "Search resources",
     "disabled": "Off",
     "full": "All on",
     "partial": "Partial",
@@ -53,6 +54,8 @@
     "impact": "These stories use the same resources. This change will affect all of them."
   },
   "stories": {
+    "previous": "Previous resource",
+    "next": "Next resource",
     "summary": "{{count}} groups · {{mods}} Mods",
     "main": "Main story",
     "activity": "Events",
@@ -72,6 +75,20 @@
     "missing": "This story no longer contains any Mods."
   },
   "categories": {
+    "groups": {
+      "music": "Music",
+      "voice": "Voices",
+      "sounds": "Sound effects",
+      "namecards": "Name cards",
+      "portraitsUI": "Avatars & portraits",
+      "ui": "Other interface elements",
+      "summons": "Summons",
+      "effects": "Effects",
+      "characters": "Other characters",
+      "battle": "Battle resources",
+      "misc": "Unclassified resources"
+    },
+    "managePackage": "These resources have no independent switches. Open the Mod to manage the whole package.",
     "label": "Categories",
     "all": "All",
     "allSummary": "{{count}} operators · {{mods}} Mods",

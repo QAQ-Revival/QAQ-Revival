@@ -1,8 +1,9 @@
 import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
-import { createCategorySelection, groupSubjects, subjectTarget } from "../model/arknightsCategories.js";
-import { buildStoryGroups, operatorNames, outsideStories, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
+import { createCategorySelection, subjectTarget } from "../model/arknightsCategories.js";
+import { buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
+import { resourceGroups, resourceListing, resourceDetail } from "../model/arknightsResources.js";
 
 // Keep one index across the grid and rail. Opening a Mod must not queue a
 // second library scan ahead of the appearance and conflict reads for that Mod.
@@ -35,7 +36,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
         setSelection(current => {
           if (current.storyId === storyId) return current;
           const parent = current.parent || (["story", "all"].includes(current.category) ? current : createCategorySelection("story"));
-          return { ...createCategorySelection("story"), parent, storyId, expanded: new Set() };
+          return { ...createCategorySelection("story"), parent, storyId };
         });
         setSelectedCharacter?.(null);
       },
@@ -106,21 +107,20 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     ...selection, browsing, all: selection.category === "all", mods, loading: browsing && !mods && !error, error,
     storyIndex,
     conflicts: index.scope === scope ? index.conflicts : undefined,
-    select: next => setSelection(current => ({ ...createCategorySelection(next), query: current.storyId ? "" : current.query })),
+    detail: !!(selection.storyId || selection.resourceId),
+    select: next => setSelection(current => ({ ...createCategorySelection(next), query: current.parent ? "" : current.query })),
     back: () => setSelection(current => current.parent || createCategorySelection("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),
     filter: patch => setSelection(current => ({
       ...current, trackGridScroll: createCategorySelection(current.category).trackGridScroll, ...patch
     })),
-    expand(key, open) {
-      setSelection(current => {
-        if (!current.storyId || current.expanded.has(key) === open) return current;
-        const expanded = new Set(current.expanded);
-        if (open) expanded.add(key);
-        else expanded.delete(key);
-        return { ...current, expanded };
+    openResource({ id, kind }) {
+      setSelection(current => current.resourceId === id ? current : {
+        ...createCategorySelection(kind), parent: current.parent || current, resourceId: id
       });
+      setSelectedCharacter?.(null);
     },
+    choose: (selected, previewKey = "") => setSelection(current => ({ ...current, selected, previewKey })),
     refresh(characterName = "") {
       if (scope) {
         clearTimeout(timer.current);
@@ -129,31 +129,36 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       }
     },
     open(mod, key) {
-      if (selection.storyId) setSelection(current => ({ ...current, selected: mod.characterName + "/" + mod.modName }));
       openManagerTarget({ ...subjectTarget(mod), subjectKey: key, storyId: selection.storyId });
     },
   };
 }
 
 export function useSubjectFilter(view, characters, query, rail = false) {
-  const { browsing, mods, category, storyIndex, section, status, conflicts, storyId } = view || {};
+  const { browsing, mods, category, storyIndex, section, status, conflicts, storyId, resourceId } = view || {};
   const showStories = category === "all" || category === "story";
+  const other = React.useMemo(() => browsing && mods && category !== "story"
+    ? resourceGroups(mods, characters, conflicts) : [], [browsing, mods, category, characters, conflicts]);
   const groups = React.useMemo(() => showStories && storyIndex?.ready
     ? buildStoryGroups(storyIndex, characters, conflicts) : [], [showStories, storyIndex, characters, conflicts]);
   const result = React.useMemo(() => {
     const empty = { subjects: [], cards: [], sections: [], stories: [], modCount: 0 };
     if (!browsing || !mods) return empty;
-    if (!showStories) return groupSubjects(mods, category, characters, query, {}, section, status, conflicts);
+    if (!showStories && resourceId && !rail) {
+      const group = other.find(group => group.id === resourceId);
+      return group ? resourceDetail(group, characters, query, status, conflicts) : empty;
+    }
+    if (!showStories) return { ...empty, ...resourceListing(other, category, query, rail ? "all" : status) };
     const story = storyId && groups.find(group => group.id === storyId);
     const pending = !storyIndex.ready;
     if (story && !rail) return storyDetail(story, characters, query, section, status, conflicts);
     const list = storyListing(groups, query, rail && storyId ? "all" : section, rail && storyId ? "all" : status);
     if (category === "story") return { ...empty, ...list, loading: pending, missingStory: !rail && storyId && !pending };
-    const rest = groupSubjects(outsideStories(mods), category, characters, query, {}, section, status, conflicts);
+    const rest = resourceListing(other, category, query, status);
     const packages = list.packages;
     if (pending && !query) for (const mod of mods) packages.set(mod.characterName + "/" + mod.modName, mod);
-    for (const card of rest.cards) packages.set(card.id, card.mod);
-    return { ...rest, stories: list.stories, packages, loadingStories: pending };
-  }, [browsing, mods, category, characters, query, section, status, conflicts, showStories, storyId, storyIndex, groups, rail]);
+    for (const [id, mod] of rest.packages) packages.set(id, mod);
+    return { ...empty, ...rest, stories: list.stories, packages, loadingStories: pending };
+  }, [browsing, mods, category, characters, query, section, status, conflicts, showStories, storyId, storyIndex, groups, rail, other, resourceId]);
   return view && { ...view, ...result };
 }
