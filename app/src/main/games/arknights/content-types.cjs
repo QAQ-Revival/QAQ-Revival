@@ -62,6 +62,10 @@ function typedResources(resources, classifyAppearance) {
     if (/^(?:(?:front|back|build)_)?trap_/.test(name)) return "battleObject";
     if (/^(?:bg|background)_/.test(name)) return "background";
     if (/^(?:cg_|avg_\d+_\d+)/.test(name)) return "cg";
+    if (/(?:^|\/)chararts\//.test(location) && /\.ab$/.test(name)) return "baseIllustration";
+    if (/(?:^|\/)skinpack\//.test(location) && /\.ab$/.test(name)) return "skinIllustration";
+    if (/(?:^|\/)(?:charpack|npcpack)\//.test(location)) return "chibi";
+    if (/^(char_\d+_[a-z0-9]+)__texture_\1(?:[_@][a-z0-9]+[#_]\d+)?\.png$/.test(name) && /^(?:chararts|skinpack)\//.test(location)) return appearanceType(record, "Chibi");
     if (/^(?:front|back|build)_char_/.test(name)) return appearanceType(record, "Chibi");
     if (/^(?:sp_)?illust_char_/.test(name)) return appearanceType(record, "Illustration");
     if (/^char_\d+_[a-z0-9]+/.test(name) && !name.includes("__texture_") && /\.(?:png|skel|atlas|json)(?:\.txt)?$/.test(name)) {

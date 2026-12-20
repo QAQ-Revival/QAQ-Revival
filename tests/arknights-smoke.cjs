@@ -79,9 +79,10 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await waitFor(`[...document.querySelectorAll('.character-card')].some(card => card.textContent.includes('罗德岛隐秘队'))`, 'operator card');
   await evaluate(`[...document.querySelectorAll('.character-card')].find(card => card.textContent.includes('罗德岛隐秘队')).click()`);
   await waitFor(`!!document.querySelector('.arknights-library-notice') && !!document.querySelector('.mod-view-container')`, 'M4A Mod library');
-  await waitFor(`[...document.querySelectorAll('button')].some(button => button.textContent.includes('跨皮肤'))`, 'appearance sections loaded');
-  assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(button => button.textContent.includes('跨皮肤'))`), true);
-  await evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent.includes('露营时间喵'))?.click()`);
+  await waitFor(`!!document.querySelector('[data-ak-type="skins"]') && !!document.querySelector('[data-ak-type="other"]') && document.querySelectorAll('.mod-row').length === 3`, 'content types loaded');
+  assert.equal(await evaluate(`document.querySelectorAll('.mod-row').length`), 3);
+  assert.equal(await evaluate(`!!document.querySelector('.appearance-section-tab')`), false);
+  await evaluate(`[...document.querySelectorAll('[data-ak-detail]')].find(button => button.textContent.includes('露营时间喵')).click()`);
   await waitFor(`!!document.querySelector('[data-mod-name="PC sample"]')`, 'skin-specific Mod');
   assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar-actions button').classList.contains('active')`), false);
   assert.equal(await evaluate(`document.querySelector('[data-mod-name="PC sample"] .mod-content-types .mod-type-badge').textContent`), '皮肤立绘');
@@ -93,6 +94,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal((await call('pin-mod', { characterName: '艾露猫', modName: 'conflict', pinned: false })).success, true);
   if (!sampleEnabled) assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: false })).success, true);
   passed('Enabled-first ordering keeps a disabled pinned Mod above an enabled Mod');
+  await click('[data-mod-name="conflict"]');
+  await waitFor(`document.querySelector('.mod-detail-name')?.textContent.trim() === 'conflict'`, 'switch away before adding new sample files');
   // Content preview in the manager window: preload, IPC, the source-built worker and file:// reads together.
   const sample = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC sample');
   const model = 'dyn_illust_char_4215_buddy_mh_2';
@@ -200,7 +203,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await overlayWait(`document.querySelectorAll('#appearanceSections [role="tab"]').length > 1`);
     assert.equal(await runOverlay(`document.querySelector('#exclusiveBtn').classList.contains('active')`), false);
     await runOverlay(`[...document.querySelectorAll('#appearanceSections button')].find(button => button.textContent.includes('跨皮肤')).click()`);
-    await waitFor(`document.querySelector('.appearance-section-tab.active')?.textContent.includes('跨皮肤')`, 'skin tab synchronization from overlay');
+    await waitFor(`!!document.querySelector('[data-ak-detail="arknights:shared"][aria-pressed="true"]') && !!document.querySelector('[data-mod-name="mobile pending"]')`, 'the overlay can still reveal other resources');
     await runOverlay(`[...document.querySelectorAll('#appearanceSections button')].find(button => button.textContent.includes('露营时间喵')).click()`);
     await overlayWait(`!!document.querySelector('[data-toggle="1"][data-mod="PC sample"]')`);
     assert.equal(await runOverlay(`document.querySelector('[data-mod="PC sample"] .mod-content-types .mod-type-badge').textContent`), '皮肤立绘');

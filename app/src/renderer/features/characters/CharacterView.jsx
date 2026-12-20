@@ -2,7 +2,9 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { getCharacterUsageStorageKey } from "../../lib/batchImportPlan.js";
 import { useCharacterTools } from "./hooks/useCharacterTools.js";
 import { useSubjectFilter } from "./hooks/useArknightsCategories.js";
+import { isOperator } from "./model/arknightsCategories.js";
 import { ArknightsSubjects } from "./components/ArknightsCategories.jsx";
+import { LibrarySections, useFolderView, useResourceSections } from "./components/LibrarySections.jsx";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
 import { withLoaderCounts } from "../../lib/modLoaders.js";
@@ -36,6 +38,7 @@ import { ImageCropper } from "../../components/ImageCropper.jsx";
 import { Icon } from "../../components/Icon.jsx";
 function CharacterView({
   activeGame,
+  library,
   arknightsCategories,
   initialCache,
   onCacheChange,
@@ -69,6 +72,7 @@ function CharacterView({
   const [hiddenCharacterCount, setHiddenCharacterCount] = React.useState(0);
   const [hidingCharacter, setHidingCharacter] = React.useState(false);
   const [newCharName, setNewCharName] = React.useState("");
+  const [newType, setNewType] = React.useState("auto");
   const [toast, setToast] = React.useState(null);
   const fetchCharacters = useCoalescedRefresh(readCharacters);
   const {
@@ -165,6 +169,13 @@ function CharacterView({
   );
   const normalizedSearchQuery = normalizeSearchValue(searchQuery);
   const categories = useSubjectFilter(arknightsCategories, characters, searchQuery);
+  const folders = useFolderView(library, characters);
+  const libraryCharacters = React.useMemo(() => {
+    if (arknightsCategories && !pendingMoveMod) return characters.filter(isOperator);
+    if (!folders) return characters;
+    if (folders.id !== "all" && folders.id !== "characters") return [];
+    return characters.filter(row => folders.typeOf(row.name) === "characters");
+  }, [!!arknightsCategories, !!pendingMoveMod, characters, folders]);
   const isNeverness = activeGame?.id === "neverness-to-everness";
   const {
     nevernessDx12Status,
@@ -279,8 +290,9 @@ function CharacterView({
   });
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
   const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
+  const resourceSections = useResourceSections(folders, activeGame?.id, activeLoader, loaderFilter.loaders, showAllCharacters, searchQuery, sortMethod);
   const visibleCharacters = React.useMemo(() => {
-    const counted = withLoaderCounts(characters, activeLoader, loaderFilter.loaders);
+    const counted = withLoaderCounts(libraryCharacters, activeLoader, loaderFilter.loaders);
     const modeFiltered =
       showAllCharacters && !activeLoader
         ? counted
@@ -345,6 +357,7 @@ function CharacterView({
     loaderFilter.loaders,
     characterUsageMap,
     characters,
+    libraryCharacters,
     customOrderActive,
     normalizedSearchQuery,
     pinnedCharacters,
@@ -703,6 +716,11 @@ function CharacterView({
     try {
       const result = await window.api.addCharacter(newCharName, null);
       if (result.success) {
+        if (folders) {
+          folders.assign(newCharName.trim(), newType, true);
+          setShowAllCharacters(true);
+          setSearchQuery("");
+        }
         setShowAddModal(false);
         setNewCharName("");
         setToast({
@@ -730,6 +748,7 @@ function CharacterView({
     try {
       const result = await window.api.deleteCharacter(charName);
       if (result.success) {
+        folders?.rename(charName);
         setShowDeleteModal(null);
         setToast({
           type: "success",
@@ -929,6 +948,7 @@ function CharacterView({
     try {
       const result = await window.api.renameCharacter(oldName, newName);
       if (result.success) {
+        folders?.rename(oldName, newName);
         setToast({
           type: "success",
           message: t("common.status.renamed", {
@@ -1058,6 +1078,7 @@ function CharacterView({
     try {
       const action = await window.api.showCharacterContextMenu({
         pinned,
+        category: folders ? folders.map[charName] || "auto" : undefined,
         busy: fixRunning,
         canMove: !!pendingMoveMod && charName !== pendingMoveMod.characterName,
       });
@@ -1076,7 +1097,8 @@ function CharacterView({
         hide: () => handleHideCharacter(charName),
         delete: () => setShowDeleteModal(charName),
       };
-      if (Object.hasOwn(actions, action)) await actions[action]();
+      if (folders && action?.startsWith("category:")) folders.assign(charName, action.slice(9));
+      else if (Object.hasOwn(actions, action)) await actions[action]();
     } catch (error) {
       setToast({
         type: "error",
@@ -1188,8 +1210,14 @@ function CharacterView({
     <div className="character-view page page-transition-enter">
       <CharacterToolbar
         categories={categories}
+        folders={folders}
+        resourceSections={resourceSections}
+        addGroup={() => {
+          setNewType(folders?.id === "all" ? "auto" : folders?.id);
+          setShowAddModal(true);
+        }}
         visibleCharacters={visibleCharacters}
-        characters={characters}
+        characters={libraryCharacters}
         totalVisibleMods={totalVisibleMods}
         totalVisibleSkins={totalVisibleSkins}
         handleBatchImportClick={handleBatchImportClick}
@@ -1807,10 +1835,11 @@ function CharacterView({
               />,
               document.body,
             )}
-          {categories?.browsing ? (
-            <ArknightsSubjects view={categories} query={searchQuery} />
-          ) : <CharacterGrid
-            setShowAddModal={setShowAddModal}
+          {categories?.all && visibleCharacters.length > 0 && <h2 className="ak-operator-heading">{t("arknights.categories.operators")} <span>{visibleCharacters.length}</span></h2>}
+          {folders?.id === "all" && visibleCharacters.length > 0 && <h2 className="library-heading">{t("characters.categories.characters")} <span>{visibleCharacters.length}</span></h2>}
+          {(!categories?.browsing || (categories.all && visibleCharacters.length > 0)) &&
+            (!folders || visibleCharacters.length > 0 || !resourceSections.length) && <CharacterGrid
+            setShowAddModal={value => { setNewType(folders && folders.id !== "all" ? folders.id : "auto"); setShowAddModal(value); }}
             visibleCharacters={visibleCharacters}
             emptyLoader={
               normalizedSearchQuery
@@ -1840,6 +1869,9 @@ function CharacterView({
             handleRename={handleRename}
             setRenamingChar={setRenamingChar}
           />}
+          {folders && <LibrarySections view={folders} sections={resourceSections} onSelect={onSelectCharacter}
+            onMenu={openCharacterContextMenu} pinned={pinnedCharacters} rename={{ renamingChar, renameInputRef, renameValue, setRenameValue, handleRename, setRenamingChar }} />}
+          {categories?.browsing && <ArknightsSubjects view={{ ...categories, hasOperators: !!visibleCharacters.length }} query={searchQuery} />}
         </React.Fragment>
       )}
       {toast && (
@@ -1872,6 +1904,9 @@ function CharacterView({
         />
       )}
       <AddCharacterDialog
+        folders={folders}
+        newType={newType}
+        setNewType={setNewType}
         showAddModal={showAddModal}
         renderManagementModal={renderManagementModal}
         inputRef={inputRef}

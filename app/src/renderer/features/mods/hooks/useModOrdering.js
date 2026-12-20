@@ -6,10 +6,12 @@ export function useModOrdering({
   characterName,
   mods,
   activeAppearanceSectionId,
+  contentFilter,
   loaderFilter,
   setMods,
   setToast,
 }) {
+  const inSection = contentFilter || (mod => getModAppearanceSectionId(mod) === activeAppearanceSectionId);
   const [modSearchQuery, setModSearchQuery] = React.useState("");
   const [selectedTagFilters, setSelectedTagFilters] = React.useState(
     () => new Set(),
@@ -49,12 +51,7 @@ export function useModOrdering({
         customOrderRef.current.set(mod.name, customOrderRef.current.size);
       }
     }
-    applySort(
-      mods.filter(
-        (mod) => getModAppearanceSectionId(mod) === activeAppearanceSectionId,
-      ),
-      sortMethod,
-    );
+    applySort(mods.filter(inSection), sortMethod);
     localStorage.setItem("modview-sort", sortMethod);
   }, [
     mods,
@@ -62,6 +59,7 @@ export function useModOrdering({
     modSearchQuery,
     selectedTagFilters,
     activeAppearanceSectionId,
+    contentFilter,
     loaderFilter,
   ]);
   function sortPinnedModsFirst(list, sortRest) {
@@ -132,9 +130,7 @@ export function useModOrdering({
     setSortedMods(sorted);
   }
   function prioritizeEnabledMods() {
-    const sectionMods = mods.filter(
-      (mod) => getModAppearanceSectionId(mod) === activeAppearanceSectionId,
-    );
+    const sectionMods = mods.filter(inSection);
     for (const mod of sectionMods) {
       enabledOnEntryRef.current.set(mod.name, !!mod.enabled);
     }
@@ -177,7 +173,7 @@ export function useModOrdering({
       );
       const replacementQueue = [...reorderedVisibleMods];
       const mergedOrder = mods.map((mod) =>
-        getModAppearanceSectionId(mod) === activeAppearanceSectionId &&
+        inSection(mod) &&
         reorderedNames.has(mod.name)
           ? replacementQueue.shift()
           : mod,

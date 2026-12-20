@@ -3,7 +3,7 @@ import ReactDOM from "react-dom";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
-import { buildTree, initialPath, musicPair, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
+import { buildTree, initialPath, itemReplacements, musicPair, replacementConflict, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
 // audio files; names come from Mod authors and are shown as text only. One player,
@@ -502,18 +502,33 @@ function TreeRows({ rows, onChoose, replacements }) {
 }
 
 // The Mods that replace what is on screen of the game: jump to one, or switch it off here. Two or
-// more enabled Mods on one bundle are a conflict.
+// more Mods can share a bundle without replacing the same objects.
 function Replacements({ mods, onChanged, onClose }) {
+  const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
   if (!mods?.length) return null;
-  return <div className={`ak-preview-replaced ${mods.length > 1 ? "is-conflict" : ""}`} role="note">
-      <span>{mods.length > 1 ? t("arknights.preview.replacedTwice", { count: mods.length }) : t("arknights.preview.replaced")}</span>
+  const conflict = replacementConflict(mods);
+  async function disable({ characterName, modName, key }) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = key ? await window.api.arknightsSetBundles({ characterName, modName, keys: [key], enable: false }) :
+        await window.api.toggleMod(characterName, modName, false);
+      if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
+      onChanged();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <div className={`ak-preview-replaced ${conflict ? "is-conflict" : ""}`} role="note">
+      <span>{conflict ? t("arknights.preview.replacedTwice", { count: mods.length }) : t("arknights.preview.replaced")}</span>
       {mods.map(mod => <span className="ak-preview-replaced-mod" key={`${mod.characterName}/${mod.modName}`}>
           <button type="button" className="link-btn" onClick={() => {
             onClose();
             window.dispatchEvent(new CustomEvent("qaqm-open-manager-target", { detail: { gameId: "arknights", characterName: mod.characterName, modName: mod.modName } }));
           }}>{mod.modName}</button>
-          <button type="button" role="switch" aria-checked={true} aria-label={`${t("common.actions.disable")} ${mod.modName}`} className="toggle-switch-refined active" onClick={async () => { await window.api.toggleMod(mod.characterName, mod.modName, false); onChanged(); }} />
+          <button type="button" role="switch" aria-checked={true} disabled={busy} aria-label={`${t("common.actions.disable")} ${mod.modName}`} className="toggle-switch-refined active" onClick={() => disable(mod)} />
         </span>)}
+      {error && <span role="alert" className="ak-bundle-error">{error}</span>}
     </div>;
 }
 
@@ -535,8 +550,7 @@ export function ArknightsPreviewWindow({ source, title, initialId = null, onClos
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   const unreadable = index?.warnings?.filter(warning => warning.code === "bundleUnreadable").length || 0;
-  const shownSource = content.item?.source || content.audio?.[0]?.source;
-  const replaced = shownSource && index?.replacements?.[String(shownSource).toLowerCase()];
+  const replaced = itemReplacements(content.item || content.audio?.[0], index?.replacements);
   return ReactDOM.createPortal(<div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="modal-content ak-preview" role="dialog" aria-label={title} onClick={event => event.stopPropagation()}>
         <header className="ak-preview-header">

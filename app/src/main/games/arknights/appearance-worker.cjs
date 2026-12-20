@@ -8,7 +8,7 @@ parentPort.on("message", ({ id, action, entries, modDirs, sections }) => {
   try {
     let result;
     if (action === "subjects") result = inspectSubjectEntries(entries);
-    else if (action === "conflicts") result = require("./deployment.cjs").findConflicts(entries).map(({ id, hash, mods }) => ({ id, hash, mods }));
+    else if (action === "conflicts") result = require("./deployment.cjs").findConflicts(entries).map(({ id, hash, mods, bundle }) => ({ id, hash, mods, bundle }));
     else result = modDirs.map(dir => inspectAppearance(dir, sections));
     parentPort.postMessage({ id, result });
   } catch (error) {

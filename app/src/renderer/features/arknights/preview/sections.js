@@ -223,11 +223,21 @@ export function treeItems(node) {
 
 // A group is marked if any contained bundle is replaced. Two different
 // bundles with one Mod each are not a conflict.
+export function itemReplacements(item, replacements) {
+  if (!item || !replacements) return undefined;
+  // An empty per-item list explicitly leaves this skin/role untouched.
+  return replacements[item.id] ?? replacements[(item.source || "").toLowerCase()];
+}
+
+export function replacementConflict(mods) {
+  return mods?.length > 1 && mods.some(mod => mod.conflict !== false);
+}
+
 export function replacementStatus(node, replacements) {
   if (!replacements) return null;
   if (node.item) {
-    const count = replacements[(node.item.source || "").toLowerCase()]?.length;
-    return count > 1 ? "conflict" : count ? "modded" : null;
+    const mods = itemReplacements(node.item, replacements);
+    return replacementConflict(mods) ? "conflict" : mods?.length ? "modded" : null;
   }
   let status = null;
   for (const child of node.children) {

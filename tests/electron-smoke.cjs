@@ -62,6 +62,11 @@ function fixture(relative, contents = '[TextureOverrideTest]\nhash = 12345678\n'
 }
 fixture('安可/DISABLED_测试模组/mod.ini');
 fixture('洛瑟菈/已有模组/mod.ini');
+if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
+  fixture('UI/DISABLED_小地图/mod.ini');
+  fixture('公用/公共材质/mod.ini');
+  fixture('功能/辅助设置/mod.ini');
+}
 fs.mkdirSync(path.join(mods, '女主'), { recursive: true });
 fs.mkdirSync(path.join(endfield, '佩丽卡/测试模组'), { recursive: true });
 fs.writeFileSync(path.join(endfield, '佩丽卡/测试模组/mod.ini'), '[TextureOverrideTest]\nhash = 12345678\n');
@@ -575,6 +580,11 @@ async function main() {
     app.exit(0);
     return;
   }
+  if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
+    await require('./library-sections-smoke.cjs')({ evaluate, waitFor, captureUI, passed });
+    fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
+    app.exit(0); return;
+  }
   if (process.env.QAQR_SMOKE_SCOPE === 'arknights') {
     await require('./arknights-smoke.cjs')({ electron, evaluate, waitFor, captureUI, window, root, profile, handlers, passed, launchRequests, selectNativeAction: action => { nextNativeMenuAction = action; } });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
@@ -952,14 +962,14 @@ async function main() {
   await waitFor(`document.querySelector('${paw} .paw-alert')?.textContent.includes('已保留上次记录')`, 'partial failure remains visible');
   assert.equal((await handlers.get('pawchive:get-state')({})).postUpdateCount, 1);
   pawOffline = false;
-  await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('角色')).click()`);
+  await evaluate(`document.querySelector('.nav-item[data-sort-id="characters"]').click()`);
   await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('Mod 下载')).click()`);
   assert.ok(await evaluate(`document.querySelector('${paw} .paw-summary').textContent.includes('1 条未读更新')`));
   passed('Pawchive real IPC/React: pagination, persistent favorites, old-page Edited changes, new IDs, unread state, failure reporting and sanitized detail');
   passed('MEGA folder becomes a source-worker task in the built-in manager; progress, pause, resume, completion and the top bar entry work');
   passed('Pawchive fixed tab order, multiple author tabs, same-author deduplication, per-tab page/draft state, card click/keyboard and import-from-download review');
   await require('./mod-download-smoke.cjs')({ evaluate, waitFor, captureUI, window, passed, setDelayedPost: value => { delayedPost = value; } });
-  await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('角色')).click()`);
+  await evaluate(`document.querySelector('.nav-item[data-sort-id="characters"]').click()`);
   await waitFor(`document.querySelectorAll('.character-card').length > 0`, 'return to characters');
   launchFailure = false;
   const beforeModFixer = snapshot(mods);

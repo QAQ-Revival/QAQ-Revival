@@ -2,9 +2,13 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { LoaderFilter } from "../../../components/LoaderFilter.jsx";
-import { ArknightsCategories } from "./ArknightsCategories.jsx";
+import { ArknightsCategories, ArknightsFilters } from "./ArknightsCategories.jsx";
+import { LibraryTabs } from "./LibrarySections.jsx";
 export function CharacterToolbar({
   categories,
+  folders,
+  resourceSections,
+  addGroup,
   visibleCharacters,
   characters,
   totalVisibleMods,
@@ -33,13 +37,23 @@ export function CharacterToolbar({
   onCancelPendingMove,
 }) {
   const browsing = categories?.browsing;
-  const searchLabel = t(browsing ? "arknights.categories.search" : "characters.search.placeholder");
+  const all = categories?.all;
+  const operatorNames = all && new Set(visibleCharacters.map(character => character.name));
+  const searchLabel = t(folders ? "characters.categories.search" : browsing ? "arknights.categories.search" : "characters.search.placeholder");
+  const title = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
+    : all ? t("navigation.charactersOverview") : categories ? t(`arknights.categories.${categories.category}`) : t("characters.list.title");
   return (
     <div className="page-header character-toolbar-shell">
       <div className="page-heading character-toolbar-head">
-        <h1 className="page-title">{browsing ? t(`arknights.categories.${categories.category}`) : t("characters.list.title")}</h1>
+        <h1 className="page-title">{title}</h1>
         <span className="page-subtitle character-toolbar-subtitle">
-          {browsing ? t("arknights.categories.summary", {
+          {folders && folders.id !== "characters" ? t("characters.categories.summary", {
+            count: visibleCharacters.length + resourceSections.reduce((n, section) => n + section.folders.length, 0),
+            mods: totalVisibleMods + resourceSections.reduce((n, section) => n + section.count, 0),
+          }) : all ? t("arknights.categories.allSummary", {
+            count: visibleCharacters.length,
+            mods: totalVisibleMods + categories.cards.filter(card => !operatorNames.has(card.mod.characterName)).length,
+          }) : browsing ? t("arknights.categories.summary", {
             subjects: categories.subjects.length,
             mods: categories.modCount,
           }) : t("characters.list.summary", {
@@ -52,6 +66,9 @@ export function CharacterToolbar({
       </div>
       <div className="page-actions">
         {renderToolbarActions()}
+        {folders && <button type="button" className="btn btn-ghost" onClick={addGroup} disabled={loading || missingPath}>
+          <Icon name="folder" size={15} />{t("characters.categories.add")}
+        </button>}
         <span className="toolbar-divider" aria-hidden={true} />
         <div
           className="character-import-actions"
@@ -79,6 +96,7 @@ export function CharacterToolbar({
       </div>
       <div className="page-toolbar character-toolbar-controls">
         <ArknightsCategories view={categories} />
+        <LibraryTabs view={folders} />
         <div className="search-field character-search-box">
           <Icon name="search" size={15} className="character-search-icon" />
           <input
@@ -104,6 +122,7 @@ export function CharacterToolbar({
             </button>
           )}
         </div>
+        {browsing && !all && <ArknightsFilters view={categories} />}
         {isNeverness && (
           <div
             className={`character-sort-group ${nevernessMode === "dx12" ? "is-pak" : ""}`}
@@ -151,7 +170,7 @@ export function CharacterToolbar({
             )}
           </div>
         )}
-        {!browsing && <div className="character-sort-group">
+        {(!browsing || all) && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.display")}>
             <button
               type="button"
@@ -167,7 +186,7 @@ export function CharacterToolbar({
               onClick={() => setShowAllCharacters(true)}
               title={t("characters.filter.allHint")}
             >
-              {t("characters.filter.all")}
+              {t(categories ? "arknights.categories.allOperators" : folders ? "characters.categories.showEmpty" : "characters.filter.all")}
             </button>
           </div>
         </div>}

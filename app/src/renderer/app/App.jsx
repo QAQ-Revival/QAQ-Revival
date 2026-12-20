@@ -27,6 +27,7 @@ import { ThemeProvider } from "./ThemeProvider.jsx";
 import { TopBar } from "../components/TopBar.jsx";
 import { CharacterRail } from "../features/characters/components/CharacterRail.jsx";
 import { useArknightsCategories } from "../features/characters/hooks/useArknightsCategories.js";
+import { useLibraryCategories } from "../features/characters/hooks/useLibraryCategories.js";
 import { useGameOrder } from "../hooks/useGameOrder.js";
 import { GameUpdatesProvider } from "../hooks/useGameUpdates.js";
 import { countMods, useLoaderFilter } from "../lib/modLoaders.js";
@@ -816,6 +817,7 @@ function App() {
     activeGame?.dx12DisabledModsDir || "",
   ].join("|");
   const characterCacheKey = characterScopeKey;
+  const libraryCategories = useLibraryCategories(activeGame?.id, openManagerTarget);
   const arknightsCategories = useArknightsCategories(
     activeGame?.id === "arknights" && activeTab === "characters" && !pendingModMove && characterScopeKey,
     openManagerTarget,
@@ -956,6 +958,7 @@ function App() {
             {activeTab === "characters" && !selectedCharacter && (
               <CharacterView
                 activeGame={activeGame}
+                library={pendingModMove ? null : libraryCategories}
                 arknightsCategories={arknightsCategories}
                 initialCache={currentCharacterViewCache}
                 onCacheChange={handleCharacterCacheChange}
@@ -983,6 +986,7 @@ function App() {
               <div className="library-workspace">
                 <CharacterRail
                   gameId={activeGame?.id}
+                  library={libraryCategories}
                   arknightsCategories={arknightsCategories}
                   managerTarget={managerTarget}
                   loaderFilter={loaderFilter.filter}

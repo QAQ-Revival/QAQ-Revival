@@ -30,7 +30,7 @@ const scopes = [
   'steam-bridge', 'hidden-characters', 'character-images', 'character-skins', 'endfield-hdr',
   'skin-cover-live', 'file-drop', 'persist', 'mod-sites', 'card-images',
   'overlay-activity', 'mod-layout', 'mod-preview', 'window-layout', 'post-links', 'market-scope',
-  'imports', 'sources', 'sorting', 'settings', 'software-updates', 'wuwa-gacha', 'arknights', 'xxmi', 'game-updates'
+  'imports', 'sources', 'sorting', 'settings', 'software-updates', 'wuwa-gacha', 'arknights', 'xxmi', 'game-updates', 'library-sections'
 ];
 const scope = scopes.find(name => process.argv.includes('--' + name));
 if (scope) env.QAQR_SMOKE_SCOPE = scope;

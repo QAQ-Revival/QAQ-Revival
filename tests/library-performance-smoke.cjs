@@ -40,6 +40,19 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   assert.equal(details.success, true, details.error);
   assert.equal(details.mods[0].appearanceSectionId, 'base');
   assert(beats > 0, `No event-loop heartbeat during the ${detailMs} ms detail read`);
+  // These synthetic characters stand in for operators, not folders such as NPC.
+  const originals = new Map();
+  for (const channel of ['get-characters', 'character:refresh']) {
+    const read = handlers.get(channel);
+    originals.set(channel, read);
+    electron.ipcMain.removeHandler(channel);
+    electron.ipcMain.handle(channel, async (...args) => {
+      const result = await read(...args);
+      if (!result.characters) return result;
+      return { ...result, characters: result.characters.map(item => /^Perf\d+$/.test(item.name)
+        ? { ...item, searchTerms: [item.name, 'char_' + item.name.slice(4) + '_fixture'] } : item) };
+    });
+  }
   await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters' } }))`);
   await waitFor(`!!document.querySelector('.mod-view-back-btn')`, 'return to Mod view');
   await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
@@ -87,15 +100,41 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   fs.writeFileSync(path.join(root, 'library-performance.json'), JSON.stringify(metrics, null, 2));
   passed(`Large library: ${metrics.characters} characters, ${refreshMs} ms refresh, ${detailMs} ms detail, ${metrics.ipcBytes} byte payload; hide/restore and local covers render correctly`);
 
-  // NPC resources all belong to the shared section, leaving the default empty.
+  for (const [channel, read] of originals) {
+    electron.ipcMain.removeHandler(channel);
+    electron.ipcMain.handle(channel, read);
+  }
+  // Two packages affect one NPC, one of them also affects a second NPC.
   for (const name of ['npc-one', 'npc-two']) {
     const mod = path.join(library, 'NPC', `DISABLED_${name}`);
     fs.mkdirSync(mod, { recursive: true });
-    fs.writeFileSync(path.join(mod, 'npc.ab'), 'UnityFS');
+    const resources = (name === 'npc-one' ? ['083', '084'] : ['083']).map(number => {
+      const file = 'avg_npc_' + number + '.png';
+      fs.writeFileSync(path.join(mod, file), png);
+      return { file, target: file, bundle: 'avg/characters/avg_npc_' + number + '.ab' };
+    });
+    fs.writeFileSync(path.join(mod, '.qaqr-resources.json'), JSON.stringify({ schemaVersion: 1, resources }));
   }
   await call('character:refresh');
+  // Direct fixture writes bypass the importer's notification. The rail and
+  // grid deliberately keep the same subject index across navigation.
+  for (const window of electron.BrowserWindow.getAllWindows()) {
+    window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'NPC' });
+  }
   await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
-  await waitFor(`!!document.querySelector('.character-card[aria-label^="NPC，"]')`, 'NPC card');
+  await waitFor(`!!document.querySelector('[data-arknights-category="story"]')`, 'operator and story categories');
+  assert.equal(await evaluate(`!!document.querySelector('.character-card[aria-label^="NPC，"]')`), false);
+  await evaluate(`document.querySelector('[data-arknights-category="story"]').click()`);
+  const card = '.ak-library [data-subject-mod="npc-one"]';
+  await waitFor(`document.querySelectorAll('${card}').length === 1 && !!document.querySelector('[data-subject-mod="npc-two"]')`, 'one card per story Mod');
+  await evaluate(`document.querySelector('${card}').closest('article').querySelector('.ak-library-meta').click()`);
+  await waitFor(`document.querySelectorAll('dialog[open] [data-ak-bundle]').length === 2`, 'two independent resources');
+  await evaluate(`document.querySelector('dialog [data-ak-bundle]').click()`);
+  await waitFor(`document.querySelectorAll('dialog [data-ak-bundle][aria-checked="true"]').length === 1`, 'partial package');
+  await captureUI('arknights-story-selection.png');
+  await evaluate(`document.querySelector('dialog .ak-bundle-actions button:last-child').click()`);
+  await waitFor(`document.querySelectorAll('dialog [data-ak-bundle][aria-checked="false"]').length === 2`, 'all resources disabled');
+  await evaluate(`document.querySelector('dialog .icon-btn').click()`);
   let releaseRead, refreshStarted, npcReads = 0;
   const pendingRead = new Promise(resolve => { releaseRead = resolve; });
   const nextRefresh = new Promise(resolve => { refreshStarted = resolve; });
@@ -105,26 +144,25 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     return originalMods(event, name);
   });
   try {
-    await evaluate(`document.querySelector('.character-card[aria-label^="NPC，"]').click()`);
+    await evaluate(`document.querySelector('${card}').click()`);
     await waitFor(`!!document.querySelector('.appearance-section-loading')`, 'pending Mod read shows loading');
     assert.equal(await evaluate(`!!document.querySelector('.appearance-section-empty-state')`), false);
     await evaluate(`document.querySelector('.view-mode-toggle').click()`);
     assert.equal(await evaluate(`!!document.querySelector('.appearance-section-empty-state')`), false, 'Neither list nor gallery reports an empty library during loading');
     releaseRead();
     await waitFor(`document.querySelectorAll('[data-mod-name]').length === 2 && !document.querySelector('.appearance-section-loading')`, 'shared NPC Mods appear on entry');
-    assert.match(await evaluate(`document.querySelector('.appearance-section-tab.active').textContent`), /跨皮肤/);
-    await evaluate(`document.querySelector('.appearance-section-tab').click()`);
+    await evaluate(`document.querySelector('[data-ak-type="story"]').click()`);
     for (const window of electron.BrowserWindow.getAllWindows()) window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'NPC' });
     await nextRefresh;
-    await waitFor(`!!document.querySelector('.appearance-section-empty-state') && document.querySelector('.mod-library-panel')?.getAttribute('aria-busy') === 'false'`, 'refresh preserves a manually selected empty section');
+    await waitFor(`!!document.querySelector('[data-ak-type="story"][aria-pressed="true"]') && document.querySelector('.mod-library-panel')?.getAttribute('aria-busy') === 'false'`, 'refresh preserves content selection');
     assert(npcReads >= 2);
-    assert.match(await evaluate(`document.querySelector('.appearance-section-tab.active').textContent`), /原角色/);
-    assert.equal(await evaluate(`document.querySelectorAll('[data-mod-name]').length`), 0);
+    assert.equal(await evaluate(`document.querySelectorAll('[data-mod-name]').length`), 2);
+    assert.equal(await evaluate(`!!document.querySelector('.mod-appearance-assignment')`), false);
     await captureUI('npc-sections.png');
   } finally {
     releaseRead();
     electron.ipcMain.removeHandler('get-mods');
     electron.ipcMain.handle('get-mods', originalMods);
   }
-  passed('Pending reads show loading in list and gallery; NPC opens its populated shared section and refresh preserves a manually selected empty section');
+  passed('Story cards deduplicate Mods, support partial and bulk selection, and keep the content tab on refresh');
 };

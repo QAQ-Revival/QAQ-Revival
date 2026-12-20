@@ -55,13 +55,13 @@ function notifyPreviewChanged(characterName, modName, gameId, file, imageId, gal
   desktopNotifications.notifyAllModWindowsChanged(characterName, { gameId, modName, ...result, reason: "mod-preview-changed", resourcesChanged: false, galleryChanged });
   return result;
 }
-async function listMods(characterName) {
+async function listMods(characterName, overview = false) {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
         return modsNevernessPaks.getNevernessDx12Mods(characterName);
       }
-      charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
+      if (!overview) charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath || !fs.existsSync(charPath)) {
         return {
@@ -142,6 +142,8 @@ async function listMods(characterName) {
         imageUrl: file => charactersImages.getLocalImageUrl(file)
       }));
       // Once for the whole list: pins of names that are not in it are dropped for good.
+      if (overview) return { success: true, mods: mods.map(({ name, displayName, loader, loaderLabel, enabled, previewUrl }) =>
+        ({ name, displayName, loader, loaderLabel, enabled, previewUrl })) };
       mods = modsMetadata.applyPinnedStateToMods(characterName, mods);
       const modOrders = configStore.currentConfig.modOrders || {};
       const {
@@ -338,7 +340,13 @@ function registerIpc() {
   });
   // The runtimes do not support overriding a Mod's Key section externally.
   electron.ipcMain.handle("save-hotkey", () => ({ success: false, error: i18n.t("backend.persistManager.readOnly") }));
-  electron.ipcMain.handle("get-mods", (_, characterName) => listMods(characterName));
+  electron.ipcMain.handle("get-mods", (_, name) => {
+    if (name?.overview === true) {
+      if (name.gameId !== gamesSettings.getActiveGameScopeId() || typeof name.characterName !== "string" || name.gameId === "arknights") return { success: false };
+      return listMods(name.characterName, true);
+    }
+    return listMods(name);
+  });
   electron.ipcMain.handle("toggle-mod", (_, { characterName, modName, enable, displace }) => toggleMod(characterName, modName, enable, false, { displace }));
   electron.ipcMain.handle("confirm-mod-conflicts", (_, { characterName, overlay = false }) => confirmModConflicts(characterName, overlay));
   electron.ipcMain.on("notify-overlay-mods-changed", (_, {

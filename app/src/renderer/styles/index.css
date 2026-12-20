@@ -3,6 +3,7 @@
 @import "./components.css";
 @import "./shell.css";
 @import "./features/characters.css";
+@import "./features/library-sections.css";
 @import "./features/mods.css";
 @import "./features/import-dialogs.css";
 @import "./features/dev-panels.css";

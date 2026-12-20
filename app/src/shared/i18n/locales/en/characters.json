@@ -1,4 +1,25 @@
 {
+  "categories": {
+    "all": "All",
+    "characters": "Characters",
+    "npc": "NPCs",
+    "weapons": "Weapons",
+    "world": "World and vehicles",
+    "interface": "Interface",
+    "shared": "Shared",
+    "utilities": "Utilities",
+    "other": "Other",
+    "choose": "Category",
+    "auto": "Automatic",
+    "showEmpty": "Include empty groups",
+    "add": "Add group",
+    "name": "Group name",
+    "search": "Search characters or resource Mods",
+    "summary": "{{count}} groups · {{mods}} Mods",
+    "manage": "Manage {{name}}",
+    "open": "Open {{name}}",
+    "readFailed": "Cannot load this group. Open the group to try again."
+  },
   "actions": {
     "add": "Add character",
     "pin": "Pin to top",

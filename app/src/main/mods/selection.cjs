@@ -222,7 +222,7 @@ function shared() {
         }
         const prefix = canonicalName + "/";
         const found = await require("../games/arknights/appearance.cjs").inspectResourceConflicts(entries);
-        return found.map(({ id, hash, mods }) => ({ id, hash, mods: mods.map(name => name.startsWith(prefix) ? name.slice(prefix.length) : name) }));
+        return found.map(({ id, hash, mods, bundle }) => ({ id, hash, bundle, mods: mods.map(name => name.startsWith(prefix) ? name.slice(prefix.length) : name) }));
       }
       return detect.detectConflictsForCharacter(root, { includeDisabledNames: selected });
     },

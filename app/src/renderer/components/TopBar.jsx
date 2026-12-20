@@ -20,7 +20,7 @@ const TopBar = React.memo(function TopBar({
     {
       id: "characters",
       label: t("navigation.charactersOverview"),
-      icon: "users",
+      icon: "grid",
     },
     {
       id: "modmarket",

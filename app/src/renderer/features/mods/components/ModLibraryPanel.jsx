@@ -11,17 +11,26 @@ import {
   LocalCollectionGalleryDropdown,
 } from "./LocalCollectionVariants.jsx";
 import { collectModTags, getModTypeLabels } from "../../../lib/modPresentation.js";
+import { ArknightsContentHeading, ArknightsContentTabs } from "../../arknights/ArknightsContent.jsx";
+import { contentSummary, previewOnly, conversionHint } from "../../arknights/modLibrary.js";
+import { bundleSummary } from "../../arknights/ArknightsBundles.jsx";
 
-function ModContentTypes({ mod }) {
+function ModContentTypes({ mod, sections }) {
   if (!mod.arknightsScope) return null;
   const labels = getModTypeLabels(mod);
+  const bundles = mod.arknightsScope.bundles || [];
   return labels.length > 0 ? (
     <div className="mod-content-types" aria-label={t("mods.types.label")}>
+      {sections && <span className="ak-row-scope">{contentSummary(mod, sections)}</span>}
+      {bundles.length > 1 && <span className="ak-row-scope">{bundleSummary(bundles)}</span>}
       {labels.map((label) => (
         <span className="mod-type-badge" key={label}>
           {label}
         </span>
       ))}
+      {previewOnly(mod) && <span className="ak-preview-only" title={conversionHint(mod)}>
+        {t("arknights.library.previewOnly")}
+      </span>}
     </div>
   ) : null;
 }
@@ -93,6 +102,7 @@ function ImportDropZone({
 }
 
 export function ModLibraryPanel({
+  arkMenu,
   mods,
   collectionByPath,
   confirmingConflicts,
@@ -236,22 +246,22 @@ export function ModLibraryPanel({
   }
   const emptyState = displayMods.length === 0 && !modsLoading && !modsLoadError && (
     <div className="appearance-section-empty-state empty-state">
-      <SectionCover
+      {!arkMenu && <SectionCover
         section={activeAppearanceSection}
         className="appearance-section-empty-cover"
         decorative={true}
-      />
+      />}
       <div className="empty-title">
         {appearanceFilterHasNoMatches
           ? t("mods.library.noMatchingMods")
-          : t("mods.library.emptySection", {
+          : arkMenu ? t("arknights.categories.empty") : t("mods.library.emptySection", {
               activeAppearanceSectionName,
             })}
       </div>
       <div className="empty-text">
         {appearanceFilterHasNoMatches
           ? t("mods.library.clearFiltersHint")
-          : activeAppearanceEmptyHint}
+          : arkMenu ? t("arknights.library.drop") : activeAppearanceEmptyHint}
       </div>
       {appearanceFilterHasNoMatches && (
         <button
@@ -365,7 +375,7 @@ export function ModLibraryPanel({
           </button>
         </div>
       </div>
-      <CharacterSectionNavigator
+      {arkMenu ? <ArknightsContentTabs menu={arkMenu} /> : <CharacterSectionNavigator
         characterName={characterName}
         sections={appearanceSectionsWithStats}
         activeSectionId={activeAppearanceSectionId}
@@ -373,7 +383,7 @@ export function ModLibraryPanel({
         onSelect={selectAppearanceSection}
         onSaveCustomSection={handleSaveCustomAppearanceSection}
         onDeleteCustomSection={handleDeleteCustomAppearanceSection}
-      />
+      />}
       <div className="mod-sort-bar">
         <div className="search-field mod-search-field">
           <Icon name="search" size={15} />
@@ -642,6 +652,8 @@ export function ModLibraryPanel({
               const queued = queuedToggles[mod.name];
               const lit = queued ?? (mod.enabled || mod.pendingEnabled);
               return (
+                <React.Fragment key={mod.path}>
+                {arkMenu && <ArknightsContentHeading heading={arkMenu.headings.get(mod.path)} />}
                 <div
                   data-mod-name={mod.name}
                   className={`mod-gallery-card ${lit ? "is-lit" : "is-off"} ${mod._localCollection ? "local-collection-card" : ""} ${openLocalCollectionGalleryMenu === mod.path ? "local-collection-menu-open" : ""} ${selectedMod?.path === mod.path && !detailCollapsed ? "selected" : ""} ${focusPulseModName === mod.name ? "mod-focus-pulse" : ""}`}
@@ -745,7 +757,8 @@ export function ModLibraryPanel({
                       type="button"
                       role="switch"
                       aria-checked={!!lit}
-                      aria-disabled={queued !== undefined || mod.dormant || undefined}
+                      disabled={previewOnly(mod) || undefined}
+                      aria-disabled={queued !== undefined || mod.dormant || previewOnly(mod) || undefined}
                       aria-label={`${queued !== undefined ? queuedLabel(queued) : mod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${mod.name}`}
                       className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} ${mod.dormant ? "dormant" : ""} mod-gallery-card-toggle`}
                       onClick={(e) => handleToggle(mod.name, mod.enabled, e)}
@@ -759,9 +772,10 @@ export function ModLibraryPanel({
                               : t("mods.library.enableHint")
                       }
                     />
-                    <ModContentTypes mod={mod} />
+                    <ModContentTypes mod={mod} sections={appearanceSectionsWithStats} />
                   </div>
                 </div>
+                </React.Fragment>
               );
             })}
           </div>
@@ -769,7 +783,7 @@ export function ModLibraryPanel({
             <div className="mod-import-hint">
               <Icon name="plus" size={15} />
               <span>
-                {t("mods.library.dropIntoSection", {
+                {arkMenu ? t("arknights.library.drop") : t("mods.library.dropIntoSection", {
                   activeAppearanceImportTargetName,
                 })}
               </span>
@@ -789,6 +803,8 @@ export function ModLibraryPanel({
             const queued = queuedToggles[mod.name];
             const lit = queued ?? (mod.enabled || mod.pendingEnabled);
             return (
+              <React.Fragment key={mod.path}>
+              {arkMenu && <ArknightsContentHeading heading={arkMenu.headings.get(mod.path)} />}
               <div
                 data-mod-name={mod.name}
                 className={`mod-row ${lit ? "is-lit" : ""} ${mod._localCollection ? "local-collection-row" : ""} ${selectedMod?.path === mod.path ? "selected" : ""} ${!mod.enabled ? "disabled" : ""} ${draggedMod?.name === mod.name ? "dragging" : ""} ${dragOverMod?.name === mod.name ? "drag-target" : ""} ${focusPulseModName === mod.name ? "mod-focus-pulse" : ""}`}
@@ -832,7 +848,8 @@ export function ModLibraryPanel({
                     type="button"
                     role="switch"
                     aria-checked={!!lit}
-                    aria-disabled={queued !== undefined || mod.dormant || undefined}
+                    disabled={previewOnly(mod) || undefined}
+                      aria-disabled={queued !== undefined || mod.dormant || previewOnly(mod) || undefined}
                     title={
                       queued !== undefined
                         ? queuedLabel(queued)
@@ -905,7 +922,7 @@ export function ModLibraryPanel({
                       <div className="mod-original-name">{mod.originalName}</div>
                     )
                   )}
-                  <ModContentTypes mod={mod} />
+                  <ModContentTypes mod={mod} sections={appearanceSectionsWithStats} />
                 </div>
                 {renderVersionMenu(mod, true)}
                 {markModeUnlocked && (
@@ -942,6 +959,7 @@ export function ModLibraryPanel({
                   </div>
                 )}
               </div>
+              </React.Fragment>
             );
           })}
           <ImportDropZone className="" {...dropZoneProps}>
@@ -950,7 +968,7 @@ export function ModLibraryPanel({
               <div>
                 <strong>{t("mods.library.dropFolderHint")}</strong>
                 <span>
-                  {t("mods.library.supportedTypesHint", {
+                  {arkMenu ? t("arknights.library.drop") : t("mods.library.supportedTypesHint", {
                     activeAppearanceImportTargetName,
                   })}
                 </span>

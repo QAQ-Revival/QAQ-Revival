@@ -15,7 +15,16 @@ function showCharacterContextMenu(event, options = {}) {
       enabled,
       click: () => resolve(id)
     });
-    const menu = Menu.buildFromTemplate([item('pin', options.pinned ? i18n.t("backend.characterContextMenu.unpin") : i18n.t("backend.characterContextMenu.pin")), item('folder', i18n.t("backend.characterContextMenu.openSourceFolder")), ...(options.canMove ? [item('move', i18n.t("backend.characterContextMenu.moveHere"))] : []), {
+    const categories = ["auto", "characters", "npc", "weapons", "world", "interface", "shared", "utilities", "other"];
+    const groupMenu = categories.includes(options.category) ? [{
+      label: i18n.t("characters.categories.choose"),
+      submenu: categories.map(id => ({
+        ...item("category:" + id, i18n.t("characters.categories." + id)),
+        type: "radio",
+        checked: id === options.category
+      }))
+    }] : [];
+    const menu = Menu.buildFromTemplate([item('pin', options.pinned ? i18n.t("backend.characterContextMenu.unpin") : i18n.t("backend.characterContextMenu.pin")), item('folder', i18n.t("backend.characterContextMenu.openSourceFolder")), ...groupMenu, ...(options.canMove ? [item('move', i18n.t("backend.characterContextMenu.moveHere"))] : []), {
       type: 'separator'
     }, item('fix', i18n.t("backend.characterContextMenu.fixer"), !options.busy), item('reset', i18n.t("backend.characterContextMenu.resetAllModIni")), {
       type: 'separator'

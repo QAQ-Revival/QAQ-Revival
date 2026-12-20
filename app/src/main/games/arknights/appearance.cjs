@@ -2,6 +2,7 @@
 
 const path = require("node:path");
 const files = require("./files.cjs");
+const selection = require("./bundle-selection.cjs");
 const { classifyContentTypes, classifySubjects } = require("./content-types.cjs");
 const SHARED_SECTION = "arknights:shared";
 const normalize = value => String(value || "").toLowerCase().replace(/[@#]/g, "_");
@@ -74,16 +75,36 @@ function inspectAppearance(modDir, sections) {
   const names = resources.filter(file => files.BUNDLES.has(file.ext) ||
     (files.RESOURCES.has(file.ext) && ![".txt", ".ini"].includes(file.ext)));
   const contentTypes = classifyContentTypes(resources, resource => classifyResources([resource], sections).sectionId);
-  return { ...classifyResources(names, sections), contentTypes };
+  const languages = new Set(), forms = new Set(), voiceSkins = new Set();
+  for (const entry of names) {
+    const identity = (entry.bundle || entry.relative).replaceAll("\\", "/").toLowerCase();
+    const voice = identity.match(/(?:^|\/)(voice(?:_[a-z]+)?)\//)?.[1];
+    if (voice) {
+      languages.add(identity.includes("topolect") ? "topolect" : voice);
+      for (const skin of matchingSkins(normalize(identity), sections)) voiceSkins.add(skin.sectionId);
+    }
+    const subject = identity + "/" + entry.resource.toLowerCase();
+    if (/(?:char|avg)_002_amiya(?:[_.@]|$)/.test(subject)) forms.add("caster");
+    if (/(?:char|avg)_1001_amiya2(?:[_.@]|$)/.test(subject)) forms.add("warrior");
+    if (/(?:char|avg)_1037_amiya3(?:[_.@]|$)/.test(subject)) forms.add("medic");
+  }
+  return {
+    ...classifyResources(names, sections), contentTypes,
+    languages: [...languages], forms: [...forms], voiceSkins: [...voiceSkins], bundles: selection.describeBundles(modDir, resources),
+    needsConversion: names.some(file => files.BUNDLES.has(file.ext)) ||
+      !names.some(file => [".png", ".json", ".skel", ".atlas"].includes(file.ext)),
+  };
 }
 
 function inspectSubjectEntries(entries) {
   const checkedRoots = new Set();
   const mods = [];
   for (const { directory, hasOperator, characterName, modName, enabled } of entries) {
-    let subjects;
+    let subjects, bundles = [];
     try {
-      subjects = classifySubjects(readResources(directory, checkedRoots), hasOperator);
+      const resources = readResources(directory, checkedRoots);
+      subjects = classifySubjects(resources, hasOperator);
+      bundles = selection.describeBundles(directory, resources, enabled);
     } catch (error) {
       // A broken manifest must not hide the rest of the library.
       checkedRoots.clear();
@@ -92,7 +113,7 @@ function inspectSubjectEntries(entries) {
     }
     if (!subjects.length) subjects.push({ category: "other", key: "" });
     const visible = subjects.filter(subject => subject.category !== "operators");
-    if (visible.length) mods.push({ characterName, modName, enabled, subjects: visible });
+    if (visible.length) mods.push({ characterName, modName, enabled, bundles, subjects: visible });
   }
   return mods;
 }
@@ -100,6 +121,35 @@ function inspectSubjectEntries(entries) {
 function inspectLibrarySubjects(entries) {
   if (!entries.length) return Promise.resolve([]);
   return requestWorker({ action: "subjects", entries });
+}
+
+// A shared AB alone is not a conflict: different objects can coexist.
+// Reuse deployment's exact content check only for overlapping active targets.
+async function subjectConflicts(folders, inspect = inspectResourceConflicts) {
+  const owners = new Map(), candidates = new Set();
+  for (const [name, { bundles }] of folders) for (const bundle of bundles) {
+    if (!bundle.enabled) continue;
+    for (const target of bundle.targets) {
+      const id = (bundle.bundle || bundle.key) + "/" + target;
+      const previous = owners.get(id);
+      if (previous && previous !== name) candidates.add(previous).add(name);
+      else owners.set(id, name);
+    }
+  }
+  if (!candidates.size) return {};
+  const entries = [...candidates].map(name => ({ name, path: folders.get(name).directory }));
+  const result = {};
+  for (const conflict of await inspect(entries)) {
+    const sets = conflict.mods.map(name => folders.get(name)?.bundles.filter(b => b.enabled && b.targets.includes(conflict.hash)) || []);
+    for (const group of sets.flat()) {
+      const key = group.bundle || group.key;
+      if (conflict.bundle && key !== conflict.bundle) continue;
+      if (!sets.every(set => set.some(bundle => (bundle.bundle || bundle.key) === key))) continue;
+      const names = result[group.key] ||= [];
+      for (const name of conflict.mods) if (!names.includes(name)) names.push(name);
+    }
+  }
+  return result;
 }
 
 let appearanceWorker = null;
@@ -151,4 +201,4 @@ function requestWorker(payload) {
   });
 }
 
-module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries };
+module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts };

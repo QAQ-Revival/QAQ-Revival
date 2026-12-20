@@ -9,6 +9,8 @@ import { pinyin, pinyinReady } from "../model/characterSearch.js";
 import { withLoaderCounts } from "../../../lib/modLoaders.js";
 import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
 import { ArknightsCategories, ArknightsSubjects } from "./ArknightsCategories.jsx";
+import { isOperator } from "../model/arknightsCategories.js";
+import { LibraryTabs, useFolderView } from "./LibrarySections.jsx";
 
 const RAIL_COLLAPSED_KEY = "qaqr.characterRailCollapsed";
 
@@ -47,7 +49,7 @@ function matchesQuery(character, query) {
 }
 
 // Stays beside the Mod list so moving between characters never leaves the workspace.
-function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
+function CharacterRail({ gameId, library, arknightsCategories, managerTarget, loaderFilter = "", loaders, cache, onCacheChange, selected, onSelect, onBack }) {
   const [collapsed, setCollapsed] = React.useState(readCollapsed);
   const [query, setQuery] = React.useState("");
   const [, setPinyinLoaded] = React.useState(!!pinyin);
@@ -59,8 +61,10 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
   );
   const covers = cache?.characterCovers || {};
   const categories = useSubjectFilter(arknightsCategories, characters, query);
+  const folders = useFolderView(library, characters);
   const browsing = categories?.browsing;
-  const backLabel = browsing ? t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
+  const backLabel = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
+    : browsing ? t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
   const searchLabel = t(browsing ? "arknights.categories.search" : "characters.rail.search");
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.
   const stale =
@@ -94,9 +98,11 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
   const pinned = React.useMemo(() => readCharacterPinnedSet(gameId), [gameId]);
   const normalizedQuery = normalizeSearchValue(query);
   const rows = React.useMemo(() => {
+    const available = gameId === "arknights" ? characters.filter(isOperator) : folders
+      ? folders.sections.filter(([id]) => folders.id === "all" || id === folders.id).flatMap(([, entries]) => entries) : characters;
     if (normalizedQuery)
-      return characters.filter((item) => matchesQuery(item, normalizedQuery));
-    const visible = characters.filter(
+      return available.filter((item) => matchesQuery(item, normalizedQuery));
+    const visible = available.filter(
       (item) => Number(item?.modCount || 0) > 0 || item?.name === selected,
     );
     // Order stays stable while Mods are toggled, so a row never jumps away from the pointer.
@@ -104,10 +110,12 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
       ...visible.filter((item) => pinned.has(item.name)),
       ...visible.filter((item) => !pinned.has(item.name)),
     ];
-  }, [characters, normalizedQuery, pinned, selected]);
+  }, [gameId, characters, normalizedQuery, pinned, selected, folders]);
+  const groupedRows = folders?.id === "all" ? folders.sections.flatMap(([id]) =>
+    rows.filter(row => folders.typeOf(row.name) === id)) : rows;
   React.useLayoutEffect(() => {
-    if (gameId === "arknights" && list.current) list.current.scrollTop = 0;
-  }, [gameId, categories?.category, query, loaderFilter]);
+    if (list.current) list.current.scrollTop = 0;
+  }, [gameId, categories?.category, folders?.id, query, loaderFilter]);
   React.useEffect(() => {
     // Only navigation follows the selection. A filter change or a completed
     // category read must not reveal the old selection again.
@@ -147,7 +155,7 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
         >
           <Icon name="grid" size={15} />
           <span className="character-rail-label">
-            {browsing ? backLabel : t("characters.rail.allCharacters")}
+            {browsing || folders ? backLabel : t("characters.rail.allCharacters")}
           </span>
         </button>
         <button
@@ -166,6 +174,7 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
         </button>
       </div>
       <ArknightsCategories view={categories} rail />
+      <LibraryTabs view={folders} rail />
       <div className="character-rail-search search-field">
         <Icon name="search" size={14} />
         <input
@@ -180,18 +189,22 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
         />
       </div>
       <div className="character-rail-list" ref={list} onKeyDown={moveFocus}>
-        {browsing ? <ArknightsSubjects view={categories} query={query} target={managerTarget} rail /> : rows.map((character) => {
+        {categories?.all && rows.length > 0 && <h2 className="ak-operator-heading">{t("arknights.categories.operators")} <span>{rows.length}</span></h2>}
+        {(!browsing || categories.all) && groupedRows.map((character, index) => {
           const name = character.name;
+          const section = folders?.id === "all" && folders.typeOf(name);
+          const first = section && (!index || folders.typeOf(groupedRows[index - 1].name) !== section);
           const enabled = Number(character.enabledCount || 0);
-          const isCurrent = name === selected;
+          const isCurrent = name === selected && !(categories?.all && managerTarget?.subjectKey);
           return (
+            <React.Fragment key={name}>
+            {first && <h2 className="library-rail-heading">{t(`characters.categories.${section}`)}</h2>}
             <button
               type="button"
               className={`character-rail-item ${enabled > 0 ? "is-lit" : ""}`}
               aria-current={isCurrent ? "true" : void 0}
               title={name}
               onClick={() => onSelect(name)}
-              key={name}
             >
               <span className="character-rail-avatar">
                 {covers[name] ? (
@@ -209,8 +222,10 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
                 {character.modCount || 0}
               </span>
             </button>
+            </React.Fragment>
           );
         })}
+        {browsing && <ArknightsSubjects view={{ ...categories, hasOperators: !!rows.length }} query={query} target={managerTarget} rail />}
         {!browsing && rows.length === 0 && (
           <div className="character-rail-empty">
             {t("characters.search.noMatches")}

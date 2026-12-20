@@ -1,7 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { saveCollectionSelection } from "../../../lib/collectionSelection.js";
-import { getModAppearanceSectionId } from "../model/modHelpers.js";
 export function useModFocus({
   modsListRef,
   setFocusPulseModName,
@@ -287,9 +286,8 @@ export function useModFocus({
       });
       return;
     }
-    revealMod(targetMod);
-    // Changing sections resets selection. Finish the jump once that section is current.
-    if (activeGameId === "arknights" && getModAppearanceSectionId(targetMod) !== activeAppearanceSectionId) return;
+    // Finish the jump when the content filter that contains this Mod is active.
+    if (revealMod(targetMod) === false) return;
     handledManagerTargetRef.current = managerTarget.requestId || targetMod.name;
     setSelectedMod(targetMod);
     scrollToMod(targetMod.name, "center");

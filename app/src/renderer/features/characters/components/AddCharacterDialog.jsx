@@ -1,6 +1,9 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 export function AddCharacterDialog({
+  folders,
+  newType,
+  setNewType,
   showAddModal,
   renderManagementModal,
   inputRef,
@@ -15,17 +18,23 @@ export function AddCharacterDialog({
     renderManagementModal(
       <React.Fragment>
         <div className="dialog-title">
-          {t("characters.actions.add")}
+          {t(folders ? "characters.categories.add" : "characters.actions.add")}
         </div>
         <input
           ref={inputRef}
           type="text"
-          placeholder={t("characters.create.namePlaceholder")}
+          placeholder={t(folders ? "characters.categories.name" : "characters.create.namePlaceholder")}
           value={newCharName}
           onChange={(e) => setNewCharName(e.target.value)}
           onKeyDown={handleKeyDown}
           className="input dialog-body"
         />
+        {folders && <label className="library-group-type">
+          {t("characters.categories.choose")}
+          <select className="select" value={newType} onChange={event => setNewType(event.target.value)}>
+            {["auto", ...folders.types].map(type => <option key={type} value={type}>{t(`characters.categories.${type}`)}</option>)}
+          </select>
+        </label>}
         <div className="dialog-actions">
           <button
             onClick={() => {

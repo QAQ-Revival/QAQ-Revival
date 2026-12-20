@@ -40,6 +40,34 @@ function readCharacterDirectoryStatus(gameId2) {
     modsPath
   };
 }
+// Only paths from the current subject listing can supply a cover. Sending all
+// the library's PNGs with the index would block the window on every refresh.
+let subjectLibrary = "";
+const subjectFolders = new Map();
+function readSubjectCover(modsPath, id) {
+  const dir = subjectLibrary === modsPath && subjectFolders.get(id)?.directory;
+  if (!dir) return null;
+  require("../games/arknights/files.cjs").assertNoLinks(dir);
+  return charactersImages.getLocalImageUrl(charactersImages.findModPreviewImageFile(dir));
+}
+
+let storyCatalogue;
+function readStoryTitles() {
+  const service = require("../games/arknights/service.cjs");
+  const { gamePath } = service.paths();
+  if (!gamePath || !fs.existsSync(gamePath)) return {};
+  const stamps = ["PersistentData/Bundles", "StreamingAssets/AB/Windows"].map(dir =>
+    fs.statSync(path.join(path.dirname(gamePath), "Arknights_Data", dir, "hot_update_list.json"), { throwIfNoEntry: false })?.mtimeMs);
+  const key = JSON.stringify([gamePath, ...stamps]);
+  if (storyCatalogue?.key !== key) {
+    // Older workers and installations without the story data still use
+    // Mod titles. This read is independent of the preview player.
+    const result = service.runWorker({ action: "story-image-titles", gamePath }).then(reply => reply.titles || {}, () => ({}));
+    storyCatalogue = { key, result };
+  }
+  return storyCatalogue.result;
+}
+
 async function readArknightsSubjects(modsPath, onlyCharacter) {
   require("../games/arknights/service.cjs").validateLibrary(modsPath);
   const listings = new Map();
@@ -48,7 +76,7 @@ async function readArknightsSubjects(modsPath, onlyCharacter) {
     const characterName = character.displayName;
     if (onlyCharacter && characterName !== onlyCharacter) continue;
     if (charactersHidden.isCharacterHidden(characterName, "arknights")) continue;
-    const hasOperator = charactersCatalog.getCharacterAliasCandidates(characterName, "arknights", character)
+    const hasOperator = !/^char_\d+_/i.test(characterName) && charactersCatalog.getCharacterAliasCandidates(characterName, "arknights", character)
       .some(alias => /^char_\d+_[a-z0-9]+$/i.test(alias));
     for (const mod of listings.get(character.characterRootPath) || []) {
       if (!mod.isDirectory() || mod.name.startsWith(".")) continue;
@@ -60,7 +88,21 @@ async function readArknightsSubjects(modsPath, onlyCharacter) {
       });
     }
   }
-  return require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries);
+  const mods = await require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries);
+  if (!onlyCharacter || subjectLibrary !== modsPath) subjectFolders.clear();
+  else for (const id of subjectFolders.keys()) if (id.startsWith(onlyCharacter + "/")) subjectFolders.delete(id);
+  subjectLibrary = modsPath;
+  const dirs = new Map(entries.map(entry => [entry.characterName + "/" + entry.modName, entry.directory]));
+  for (const mod of mods) {
+    const id = mod.characterName + "/" + mod.modName;
+    const dir = dirs.get(id);
+    subjectFolders.set(id, { directory: dir, bundles: mod.bundles });
+    const meta = require("../mods/metadata.cjs").readModMetadataFromDir(dir);
+    if (typeof meta.displayName === "string" && meta.displayName.trim()) mod.displayName = meta.displayName;
+    if (typeof meta.importDisplayName === "string" && meta.importDisplayName.trim()) mod.importDisplayName = meta.importDisplayName;
+  }
+  const conflicts = await require("../games/arknights/appearance.cjs").subjectConflicts(subjectFolders);
+  return { mods: mods.map(mod => ({ ...mod, bundles: mod.bundles.map(({ targets, ...group }) => group) })), conflicts };
 }
 async function readCurrentCharacters(options) {
   try {
@@ -72,7 +114,9 @@ async function readCurrentCharacters(options) {
       code: status.code
     };
     if (gameId2 === "arknights" && options?.arknightsSubjects === true) {
-      return { success: true, mods: await readArknightsSubjects(status.modsPath, options.characterName) };
+      if (options.storyTitles === true) return { success: true, titles: await readStoryTitles() };
+      if (typeof options.cover === "string") return { success: true, url: readSubjectCover(status.modsPath, options.cover) };
+      return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName) };
     }
     return {
       success: true,

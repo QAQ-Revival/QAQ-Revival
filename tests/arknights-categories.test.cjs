@@ -9,6 +9,108 @@ const { classifyContentTypes, classifySubjects } = require('../app/src/main/game
 const store = require('../app/src/main/mods/store.cjs');
 const model = import('../app/src/renderer/features/characters/model/arknightsCategories.js');
 
+test('only operators appear as characters and one gallery is one Mod even with many ABs', async () => {
+  const { groupSubjects, isOperator, subjectTarget } = await model;
+  for (const name of ['NPC', '其他', '剧情 CG', '名片', 'char_504_rguard']) {
+    assert.equal(isOperator({ name, searchTerms: [name] }), false);
+  }
+  assert.equal(isOperator({ name: '澄闪', searchTerms: ['澄闪', 'char_377_gdglow'] }), true);
+  const keys = Array.from({ length: 15 }, (_, n) => 'avg/images/74_i' + String(n + 1).padStart(2, '0') + '.ab');
+  const titles = Object.fromEntries(keys.map(key => [key, { '昨日海': 1 }]));
+  const mod = {
+    characterName: '其他', modName: '剧情 CG · 图集 74（本地导入）', enabled: true,
+    subjects: keys.map(key => ({ key, category: 'cg' })),
+    bundles: keys.map((key, index) => ({ key, enabled: index !== 0 })),
+  };
+  const result = (query = '', status = 'all') => groupSubjects([mod], 'cg', [], query, titles, 'all', status);
+  assert.equal(result().cards[0].title, mod.modName, 'never shorten an unverified author name');
+  mod.importDisplayName = '剧情 CG · 图集 74';
+  assert.equal(result().subjects.length, 15);
+  assert.equal(result().modCount, 1);
+  assert.equal(result('昨日海').cards[0].title, '昨日海');
+  assert.equal(result('74_i05').cards[0].key, keys[4]);
+  assert.equal(result('', 'partial').cards[0].active, 14);
+  assert.equal(result('', 'disabled').cards.length, 0);
+  assert.equal(result().subjects.filter(s => s.enabled === 0).length, 1);
+  mod.displayName = 'Hand-picked title';
+  assert.equal(result('图集').cards[0].title, mod.displayName);
+  assert.deepEqual(subjectTarget(result().cards[0].mod), { gameId: 'arknights', characterName: '其他', modName: mod.modName });
+});
+
+test('only overlapping active objects enter the deployment conflict check', async () => {
+  const { subjectConflicts } = require('../app/src/main/games/arknights/appearance.cjs');
+  const items = new Map();
+  const key = 'avg/characters/avg_npc_01.ab', second = 'avg/characters/avg_npc_02.ab';
+  const add = (name, enabled, targets) => items.set(name, { directory: name, bundles: [key, second].map(key => ({ key, enabled, targets })) });
+  add('a', true, ['face.png']); add('b', true, ['body.png']); add('c', false, ['face.png']);
+  assert.deepEqual(await subjectConflicts(items, () => assert.fail('disjoint objects')), {});
+  add('d', true, ['face.png']);
+  const conflicts = await subjectConflicts(items, entries => {
+    assert.deepEqual(entries.map(e => e.name), ['a', 'd']);
+    return [{ bundle: second, hash: 'face.png', mods: ['a', 'd'] }];
+  });
+  assert.deepEqual(conflicts, { [second]: ['a', 'd'] });
+});
+
+test('operator filters count mixed packages once and separate voice, appearance and story', async () => {
+  const { contentMenu, groupContent, allContent, hasOutfits, previewOnly, contentSummary } = await import('../app/src/renderer/features/arknights/modLibrary.js');
+  const make = (path, contentTypes, rest) => ({ path, arknightsScope: { contentTypes, ...rest } });
+  const voice = make('voice', ['voice'], { needsConversion: true, languages: ['voice_cn'] });
+  const story = make('story', ['storyPortrait']);
+  const gallery = make('art', ['skinIllustration', 'dynamic', 'baseChibi', 'skinChibi'], { sectionIds: ['skin:summer'] });
+  const mods = [voice, story, gallery];
+  const sections = [{ sectionId: 'skin:summer', nameZh: '夏卉 FA394' }];
+  const menu = contentMenu(mods, sections, allContent);
+  assert.deepEqual(menu.tabs.map(t => [t.id, t.count]), [['all', 3], ['skins', 1], ['dynamic', 1], ['voice', 1], ['chibi', 1], ['story', 1]]);
+  assert.equal(new Set(groupContent(mods, 'all').mods).size, 3);
+  assert.equal(groupContent(mods, 'all').mods.length, 3);
+  for (const type of ['dynamic', 'chibi', 'skins']) {
+    const active = contentMenu(mods, sections, { type, detail: 'skin:summer' });
+    assert.deepEqual(mods.filter(active.matches), [gallery]);
+  }
+  assert.equal(contentSummary(voice, sections), '中文');
+  assert.equal(hasOutfits(voice), false);
+  assert.equal(hasOutfits(story), false);
+  assert.equal(previewOnly(voice), true);
+  assert.equal(previewOnly(story), false);
+});
+
+test('selection keys stay precise across a whole pack and separate outfit and role groups', async () => {
+  const { subjectConflicts } = require('../app/src/main/games/arknights/appearance.cjs');
+  const { describeBundles } = require('../app/src/main/games/arknights/bundle-selection.cjs');
+  const { resourceParts } = await import('../app/src/renderer/features/arknights/modLibrary.js');
+  const outfit = 'char_377_gdglow_summer#12', bundle = 'skinpack/char_377_gdglow.ab';
+  const resources = ['illust_', 'front_', 'back_', 'build_'].map(prefix => ({ bundle, ext: '.png', resource: prefix + outfit + '.png' }));
+  resources.push({ bundle: 'arts/dynchars/' + outfit + '.ab', ext: '.skel', resource: 'dyn_illust_' + outfit + '.skel' });
+  const groups = describeBundles('DISABLED_fixture', resources, false).map(group => ({ ...group, enabled: true }));
+  const target = 'front_' + outfit.replace('#', '_') + '.png';
+  const shared = [{ key: bundle, bundle, enabled: true, targets: [target] }];
+  const folders = new Map([['pack', { directory: 'a', bundles: shared }], ['parts', { directory: 'b', bundles: groups }]]);
+  const hit = { hash: target, bundle, mods: ['pack', 'parts'] };
+  const result = await subjectConflicts(folders, () => [hit]);
+  const battle = groups.find(group => group.kind === 'battle');
+  assert.deepEqual(Object.keys(result).sort(), [bundle, battle.key].sort());
+  const sections = [{ nameZh: '夏卉 FA394', aliases: ['char_377_gdglow@summer#12'] }];
+  const parts = resourceParts(groups, sections, [hit]);
+  assert.deepEqual(parts.map(p => p.name), ['静态立绘', '动态立绘', '战斗小人', '基建小人']);
+  assert.ok(parts.every(p => p.group === '夏卉 FA394'));
+  assert.deepEqual(parts.filter(p => p.conflict).map(p => p.key), [battle.key]);
+  battle.enabled = false;
+  assert.deepEqual(await subjectConflicts(folders, () => assert.fail('disabled battle must not conflict')), {});
+});
+
+test('All keeps mixed-category packages once and includes both kinds of resource in their details', async () => {
+  const { groupSubjects } = await model;
+  const mixed = { characterName: 'NPC', modName: 'Mixed', enabled: false, subjects: [
+    { category: 'story', key: 'avg/characters/avg_npc_088.ab' },
+    { category: 'cg', key: 'avg/images/74_i01.ab' }
+  ] };
+  const all = groupSubjects([mixed], 'all', [], '');
+  assert.equal(all.cards.length, 1);
+  assert.equal(all.cards[0].resources.length, 2);
+  assert.equal(groupSubjects([mixed], 'cg', [], '').cards.length, 1);
+});
+
 test('returning from Mod details restores the grid until a filter or category is selected', async () => {
   const { createCategorySelection } = await model;
   const grid = new EventTarget();

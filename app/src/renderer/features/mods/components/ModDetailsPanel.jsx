@@ -7,6 +7,8 @@ import { isImageOnlyDrag } from "../../../app/background.js";
 import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
+import { ArknightsScope } from "../../arknights/ArknightsContent.jsx";
+import { hasOutfits, previewOnly, conversionHint } from "../../arknights/modLibrary.js";
 import EfmrPreviewButton from "../../endfield/preview3d/EfmrPreviewButton.jsx";
 const ArknightsInlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
 // EFF binds keys in its own Ins panel and rejects files it was not told about, so notes and hotkey edits stay off.
@@ -45,6 +47,7 @@ export function ModDetailsPanel({
   setShowImageLightbox,
   setPreviewImageAspectRatio,
   imageKey,
+  onBundlesChanged,
   handleAssignSelectedModAppearanceSection,
   appearanceSectionBusy,
   appearanceSectionsWithStats,
@@ -108,6 +111,9 @@ export function ModDetailsPanel({
   // A Mod of another loader than the primary one: the tools for the primary folder do not reach it.
   const companion = !!selectedMod?.framework;
   const isEff = selectedMod?.framework === "eff";
+  const blocked = activeGameId === "arknights" && previewOnly(selectedMod);
+  const parts = selectedMod?.arknightsScope?.bundles;
+  const partial = selectedMod?.enabled && parts?.some(part => !part.enabled) && parts.some(part => part.enabled);
   return <div id="mod-detail-panel" className={`mod-detail-panel ${viewMode === "gallery" ? "gallery-mode" : ""} ${!selectedMod || detailCollapsed ? "collapsed" : ""}`} aria-hidden={!selectedMod || detailCollapsed} inert={!selectedMod || detailCollapsed ? "" : void 0} style={{
     "--mod-detail-width": selectedMod && !detailCollapsed ? `${visibleDetailWidth}px` : "0px"
   }}>
@@ -139,9 +145,9 @@ export function ModDetailsPanel({
               </div>}
             <div className="mod-detail-state">
               <span className={`mod-status-badge ${selectedMod.enabled ? "is-enabled" : ""}`}>
-                {selectedMod.dormant ? t("mods.loaders.dormant", { loader: selectedMod.loaderLabel }) : selectedMod.enabled ? t("common.status.enabled") : t("common.status.disabled")}
+                {blocked ? t("arknights.library.previewOnly") : partial ? t("arknights.library.partial") : selectedMod.dormant ? t("mods.loaders.dormant", { loader: selectedMod.loaderLabel }) : selectedMod.enabled ? t("common.status.enabled") : t("common.status.disabled")}
               </span>
-              <button type="button" role="switch" aria-checked={selectedLit} aria-disabled={selectedQueued !== undefined || selectedMod.dormant || undefined} title={selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.dormant ? t("mods.loaders.dormantHint", { loader: selectedMod.loaderLabel }) : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""} ${selectedMod.dormant ? "dormant" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
+              <button type="button" role="switch" aria-checked={selectedLit} disabled={blocked || undefined} aria-disabled={blocked || selectedQueued !== undefined || selectedMod.dormant || undefined} title={blocked ? conversionHint(selectedMod) : selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.dormant ? t("mods.loaders.dormantHint", { loader: selectedMod.loaderLabel }) : undefined} aria-label={`${selectedQueued !== undefined ? t(selectedQueued ? "mods.queue.enabling" : "mods.queue.disabling") : selectedMod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${selectedMod.name}`} className={`toggle-switch-refined ${selectedLit ? "active" : ""} ${selectedMod.pendingEnabled && selectedQueued === undefined ? "pending" : ""} ${selectedQueued !== undefined ? "queued" : ""} ${selectedMod.dormant ? "dormant" : ""}`} onClick={e => handleToggle(selectedMod.name, selectedMod.enabled, e)} />
             </div>
           </header>
           {(cover => activeGameId === "arknights" && !companion ? <React.Suspense fallback={<div className="ak-inline-preview-placeholder" aria-hidden="true" />}>
@@ -187,7 +193,7 @@ export function ModDetailsPanel({
           </div>)}
           {activeGameId === "endfield" && selectedMod.loader === "efmr" && !detailCollapsed &&
             <EfmrPreviewButton key={JSON.stringify([characterName, selectedMod.name])} characterName={characterName} mod={selectedMod} />}
-          {!companion && <div className="mod-appearance-assignment">
+          {!companion && (activeGameId !== "arknights" || hasOutfits(selectedMod)) && <div className="mod-appearance-assignment">
             <div className="mod-appearance-assignment-copy">
               <span>{t("mods.sections.title")}</span>
               <em>{t("mods.sections.movePreservesState")}</em>
@@ -200,7 +206,7 @@ export function ModDetailsPanel({
                 </option>)}
             </select>
           </div>}
-          {activeGameId === "arknights" && selectedMod.arknightsScope && <p className="arknights-scope-note">{t("arknights.affectedAppearances", { names: selectedMod.arknightsScope.sectionIds.map(id => getSectionName(appearanceSectionsWithStats.find(section => getSectionId(section) === id))).join("、") })}</p>}
+          {activeGameId === "arknights" && <ArknightsScope mod={selectedMod} sections={appearanceSectionsWithStats} characterName={characterName} onChanged={onBundlesChanged} />}
           {selectedLocalCollection && <div className="local-collection-detail-panel">
               <div className="local-collection-detail-head">
                 <span className="local-collection-detail-title">
@@ -271,7 +277,7 @@ export function ModDetailsPanel({
                 {selectedMod.notes}
               </div> : null}
           </div>
-          <div className="hotkey-section">
+          {(activeGameId !== "arknights" || hotkeyGroups.length > 0) && <div className="hotkey-section">
             <div className="mod-detail-section-head">
               <span>{t("mods.hotkeys.title")}</span>
               <button className="icon-btn icon-btn-sm" disabled={isRefreshingHotkeys} onClick={e => {
@@ -348,7 +354,7 @@ export function ModDetailsPanel({
             })}
                   </section>)}
             </div>
-          </div>
+          </div>}
           </React.Fragment>}
           {devMode && !companion && <div className="mod-details-panel-panel">
               <div className="mod-details-panel-row-emphasis">
