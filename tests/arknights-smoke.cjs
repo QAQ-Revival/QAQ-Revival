@@ -245,8 +245,11 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     panel.webContents.send('overlay-window-shown');
     await panelWait('!!document.querySelector("[data-operator]")');
     assert.equal(await runPanel('document.querySelectorAll(".overlay-app-panel nav, .overlay-app-panel [data-tab]").length'), 0);
+    // Windows may round the outer bounds to physical pixels at fractional DPI.
+    const requested = await runPanel('window.overlayApi.resizeOverlay(1)');
     const area = electron.screen.getDisplayMatching(panel.getBounds()).workArea;
-    assert.equal(panel.getBounds().height, Math.min(910, area.height - 40), 'the category window grows up to the display margins');
+    assert.equal(requested.height, Math.min(910, area.height - 40), 'the category window grows up to the display margins');
+    assert.ok(Math.abs(panel.getBounds().height - requested.height) <= 2, 'the window follows the requested height');
     await panelClick('[data-operator="缪尔赛思"]');
     await panelWait('!!document.querySelector("[data-part]")');
     await panelClick('[data-part]');
