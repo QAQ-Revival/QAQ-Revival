@@ -114,7 +114,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   for (const name of ['npc-one', 'npc-two']) {
     const mod = path.join(library, 'NPC', `DISABLED_${name}`);
     fs.mkdirSync(mod, { recursive: true });
-    const resources = (name === 'npc-one' ? ['083', '084'] : ['083']).map(number => {
+    // Synthetic IDs remain unassigned even with a real local story index.
+    const resources = (name === 'npc-one' ? ['9999001', '9999002'] : ['9999001']).map(number => {
       const file = 'avg_npc_' + number + '.png';
       fs.writeFileSync(path.join(mod, file), png);
       return { file, target: file, bundle: 'avg/characters/avg_npc_' + number + '.ab' };
@@ -130,17 +131,21 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
   await waitFor(`!!document.querySelector('[data-arknights-category="story"]')`, 'operator and story categories');
   assert.equal(await evaluate(`!!document.querySelector('.character-card[aria-label^="NPC，"]')`), false);
+  assert.equal(await evaluate(`!!document.querySelector('[data-arknights-category="cg"]')`), false);
   await evaluate(`document.querySelector('[data-arknights-category="story"]').click()`);
   const card = '.ak-library [data-subject-mod="npc-one"]';
+  await waitFor(`!!document.querySelector('[data-story="unassigned"]')`, 'unassigned story');
+  assert.equal(await evaluate(`!!document.querySelector('${card}')`), false, 'Mods appear only inside a story');
+  await evaluate(`document.querySelector('[data-story="unassigned"]').click()`);
   await waitFor(`document.querySelectorAll('${card}').length === 1 && !!document.querySelector('[data-subject-mod="npc-two"]')`, 'one card per story Mod');
-  await evaluate(`document.querySelector('${card}').closest('article').querySelector('.ak-library-meta').click()`);
-  await waitFor(`document.querySelectorAll('dialog[open] [data-ak-bundle]').length === 2`, 'two independent resources');
-  await evaluate(`document.querySelector('dialog [data-ak-bundle]').click()`);
-  await waitFor(`document.querySelectorAll('dialog [data-ak-bundle][aria-checked="true"]').length === 1`, 'partial package');
+  const pack = `.ak-story-mod:has([data-subject-mod="npc-one"])`;
+  await evaluate(`document.querySelector('${pack} summary').click()`);
+  await waitFor(`document.querySelectorAll('${pack} details[open] [data-ak-bundle]').length === 2`, 'two independent resources');
+  await evaluate(`document.querySelector('${pack} [data-ak-bundle]').click()`);
+  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle][aria-checked="true"]').length === 1`, 'partial package');
   await captureUI('arknights-story-selection.png');
-  await evaluate(`document.querySelector('dialog .ak-bundle-actions button:last-child').click()`);
-  await waitFor(`document.querySelectorAll('dialog [data-ak-bundle][aria-checked="false"]').length === 2`, 'all resources disabled');
-  await evaluate(`document.querySelector('dialog .icon-btn').click()`);
+  await evaluate(`document.querySelector('${pack} .ak-bundle-actions button:last-child').click()`);
+  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle][aria-checked="false"]').length === 2`, 'all resources disabled');
   let releaseRead, refreshStarted, npcReads = 0;
   const pendingRead = new Promise(resolve => { releaseRead = resolve; });
   const nextRefresh = new Promise(resolve => { refreshStarted = resolve; });

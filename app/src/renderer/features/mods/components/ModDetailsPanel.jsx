@@ -8,6 +8,7 @@ import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
 import { ArknightsScope } from "../../arknights/ArknightsContent.jsx";
+import { ArknightsStoryRelations } from "../../arknights/ArknightsStoryRelations.jsx";
 import { hasOutfits, previewOnly, conversionHint } from "../../arknights/modLibrary.js";
 import EfmrPreviewButton from "../../endfield/preview3d/EfmrPreviewButton.jsx";
 const ArknightsInlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
@@ -206,7 +207,10 @@ export function ModDetailsPanel({
                 </option>)}
             </select>
           </div>}
-          {activeGameId === "arknights" && <ArknightsScope mod={selectedMod} sections={appearanceSectionsWithStats} characterName={characterName} onChanged={onBundlesChanged} />}
+          {activeGameId === "arknights" && <>
+            <ArknightsStoryRelations key={selectedMod.name} mod={selectedMod} characterName={characterName} />
+            <ArknightsScope mod={selectedMod} sections={appearanceSectionsWithStats} characterName={characterName} onChanged={onBundlesChanged} />
+          </>}
           {selectedLocalCollection && <div className="local-collection-detail-panel">
               <div className="local-collection-detail-head">
                 <span className="local-collection-detail-title">

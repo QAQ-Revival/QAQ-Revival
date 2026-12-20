@@ -60,11 +60,11 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
     [cached, loaderFilter, loaders],
   );
   const covers = cache?.characterCovers || {};
-  const categories = useSubjectFilter(arknightsCategories, characters, query);
+  const categories = useSubjectFilter(arknightsCategories, characters, query, true);
   const folders = useFolderView(library, characters);
   const browsing = categories?.browsing;
   const backLabel = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
-    : browsing ? t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
+    : browsing ? categories.storyIndex.stories[categories.storyId]?.title || t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
   const searchLabel = t(browsing ? "arknights.categories.search" : "characters.rail.search");
   // Counts for the open character arrive with its Mods, so only outside changes need a list read.
   const stale =

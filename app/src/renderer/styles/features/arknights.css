@@ -94,6 +94,99 @@
   font-size: var(--text-xs);
   color: var(--fg-3);
 }
+.ak-story-relations {
+  flex: none;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+.ak-story-operators,
+.ak-story-operators .chip,
+.ak-story-links button,
+.ak-story-expand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ak-story-operators {
+  flex-wrap: wrap;
+  max-height: 112px;
+  overflow-y: auto;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.ak-story-operators + .mod-detail-section-head {
+  margin-top: 8px;
+}
+.ak-story-links {
+  position: relative;
+}
+.ak-story-links:not(.is-folded) {
+  max-height: min(42vh, 480px);
+  overflow-y: auto;
+}
+.ak-story-links button {
+  width: 100%;
+  min-height: 32px;
+  justify-content: space-between;
+  padding: 5px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+.ak-story-links button:hover {
+  background: var(--surface-2);
+  color: var(--accent-text);
+}
+.ak-story-links button svg {
+  flex: none;
+  color: var(--fg-3);
+}
+.ak-story-links.is-folded::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 23px;
+  background: linear-gradient(transparent, var(--bg-raised));
+  pointer-events: none;
+}
+.ak-story-links.is-folded:has(button:last-child:is(:hover, :focus-visible))::after {
+  opacity: 0;
+}
+.ak-story-expand {
+  width: 100%;
+  min-height: 32px;
+  justify-content: center;
+  color: var(--accent-text);
+}
+.ak-bundle-question {
+  width: min(420px, 92vw);
+  margin: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+}
+.ak-bundle-question::backdrop {
+  background: var(--scrim);
+}
+.ak-bundle-question ul {
+  list-style: none;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--text-sm);
+}
+.ak-bundle-question li {
+  padding: 7px 2px;
+  overflow-wrap: anywhere;
+}
+.ak-bundle-question li + li {
+  border-top: 1px solid var(--line);
+}
 .ak-bundles {
   min-width: 0;
   padding-top: 10px;

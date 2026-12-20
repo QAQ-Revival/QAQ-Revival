@@ -51,58 +51,87 @@ function readSubjectCover(modsPath, id) {
   return charactersImages.getLocalImageUrl(charactersImages.findModPreviewImageFile(dir));
 }
 
-let storyCatalogue;
-function readStoryTitles() {
-  const service = require("../games/arknights/service.cjs");
-  const { gamePath } = service.paths();
-  if (!gamePath || !fs.existsSync(gamePath)) return {};
-  const stamps = ["PersistentData/Bundles", "StreamingAssets/AB/Windows"].map(dir =>
-    fs.statSync(path.join(path.dirname(gamePath), "Arknights_Data", dir, "hot_update_list.json"), { throwIfNoEntry: false })?.mtimeMs);
-  const key = JSON.stringify([gamePath, ...stamps]);
-  if (storyCatalogue?.key !== key) {
-    // Older workers and installations without the story data still use
-    // Mod titles. This read is independent of the preview player.
-    const result = service.runWorker({ action: "story-image-titles", gamePath }).then(reply => reply.titles || {}, () => ({}));
-    storyCatalogue = { key, result };
+const storyIndex = require("../games/arknights/story-index.cjs");
+const stories = storyIndex.createStoryIndex({
+  paths: () => require("../games/arknights/service.cjs").paths(),
+  runWorker: request => require("../games/arknights/service.cjs").runWorker(request)
+});
+
+// A part-exclusive switch may turn off another shared story resource. Use
+// the same binding and byte comparison as selection.cjs, restricted to the
+// character it can actually displace. Pending choices are not live changes.
+async function displacedArknightsMods(modsPath, characterName, modName) {
+  const files = require("../games/arknights/files.cjs");
+  require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const character = charactersDirectories.resolveCharacterEntry(characterName, "arknights");
+  if (!character || charactersHidden.isCharacterHidden(character.displayName, "arknights")) return [];
+  const root = character.characterRootPath;
+  if (!files.inside(root, modsPath)) throw Error(i18n.t("arknights.errors.invalidPath"));
+  files.assertNoLinks(root);
+  const entries = [];
+  let target;
+  for (const child of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!child.isDirectory() || child.name.startsWith(".")) continue;
+    const name = child.name.replace(files.DISABLED, "");
+    const entry = { name, path: path.join(root, child.name) };
+    if (name === modName) {
+      if (!target || name === child.name) target = entry;
+    } else if (name === child.name) entries.push(entry);
   }
-  return storyCatalogue.result;
+  if (!target) throw Error(i18n.t("arknights.errors.modMissing"));
+  const conflicts = await require("../games/arknights/appearance.cjs").inspectResourceConflicts([...entries, target]);
+  const others = new Set(conflicts.filter(item => item.mods.includes(modName)).flatMap(item => item.mods));
+  return entries.filter(entry => others.has(entry.name)).map(entry => entry.name);
 }
 
-async function readArknightsSubjects(modsPath, onlyCharacter) {
+async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs) {
   require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const ready = storyRefs ? stories.read() : null;
   const listings = new Map();
   const entries = [];
-  for (const character of charactersDirectories.listCharacterDirectories(modsPath, "arknights", listings)) {
+  const characters = onlyCharacter ? [charactersDirectories.resolveCharacterEntry(onlyCharacter, "arknights")].filter(Boolean) :
+    charactersDirectories.listCharacterDirectories(modsPath, "arknights", listings);
+  for (const character of characters) {
     const characterName = character.displayName;
-    if (onlyCharacter && characterName !== onlyCharacter) continue;
     if (charactersHidden.isCharacterHidden(characterName, "arknights")) continue;
+    if (onlyCharacter) require("../games/arknights/files.cjs").assertNoLinks(character.characterRootPath);
     const hasOperator = !/^char_\d+_/i.test(characterName) && charactersCatalog.getCharacterAliasCandidates(characterName, "arknights", character)
       .some(alias => /^char_\d+_[a-z0-9]+$/i.test(alias));
-    for (const mod of listings.get(character.characterRootPath) || []) {
+    const children = listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true });
+    for (const mod of children) {
       if (!mod.isDirectory() || mod.name.startsWith(".")) continue;
       entries.push({
         directory: path.join(character.characterRootPath, mod.name),
         characterName, hasOperator,
-        modName: mod.name.replace(/^DISABLED_/, ""),
-        enabled: !mod.name.startsWith("DISABLED_")
+        modName: mod.name.replace(/^DISABLED?_/i, ""),
+        enabled: !/^DISABLED?_/i.test(mod.name)
       });
     }
   }
   const mods = await require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries);
   if (!onlyCharacter || subjectLibrary !== modsPath) subjectFolders.clear();
-  else for (const id of subjectFolders.keys()) if (id.startsWith(onlyCharacter + "/")) subjectFolders.delete(id);
+  else for (const id of subjectFolders.keys()) if (id.startsWith((characters[0]?.displayName || onlyCharacter) + "/")) subjectFolders.delete(id);
   subjectLibrary = modsPath;
   const dirs = new Map(entries.map(entry => [entry.characterName + "/" + entry.modName, entry.directory]));
   for (const mod of mods) {
     const id = mod.characterName + "/" + mod.modName;
     const dir = dirs.get(id);
-    subjectFolders.set(id, { directory: dir, bundles: mod.bundles });
+    subjectFolders.set(id, { directory: dir, bundles: mod.bundles, subjects: mod.subjects });
+    mod.bundleKeys = mod.bundles.length ? require("../games/arknights/bundle-selection.cjs").getSelection(dir) : null;
     const meta = require("../mods/metadata.cjs").readModMetadataFromDir(dir);
     if (typeof meta.displayName === "string" && meta.displayName.trim()) mod.displayName = meta.displayName;
     if (typeof meta.importDisplayName === "string" && meta.importDisplayName.trim()) mod.importDisplayName = meta.importDisplayName;
   }
   const conflicts = await require("../games/arknights/appearance.cjs").subjectConflicts(subjectFolders);
-  return { mods: mods.map(mod => ({ ...mod, bundles: mod.bundles.map(({ targets, ...group }) => group) })), conflicts };
+  const loaded = ready && await ready;
+  const snapshot = stories.snapshot();
+  const index = loaded || snapshot.index;
+  const rows = mods.map(mod => {
+    const refs = index && storyIndex.subjectRefs(index, mod);
+    const subjects = refs ? mod.subjects.map(item => ({ ...item, ...refs[item.key] })) : mod.subjects;
+    return { ...mod, subjects, bundles: mod.bundles.map(({ targets, ...group }) => group) };
+  });
+  return { mods: rows, conflicts, storyVersion: snapshot.key, ...(storyRefs ? { stories: index.stories, titles: index.titles } : {}) };
 }
 async function readCurrentCharacters(options) {
   try {
@@ -114,9 +143,16 @@ async function readCurrentCharacters(options) {
       code: status.code
     };
     if (gameId2 === "arknights" && options?.arknightsSubjects === true) {
-      if (options.storyTitles === true) return { success: true, titles: await readStoryTitles() };
+      if (typeof options.displaceFor === "string") {
+        const displaced = await displacedArknightsMods(status.modsPath, options.characterName, options.displaceFor);
+        return { success: true, displaced };
+      }
+      if (options.storyTitles === true) {
+        const index = await stories.read();
+        return { success: true, ...storyIndex.catalogue(index, subjectLibrary === status.modsPath ? subjectFolders : []) };
+      }
       if (typeof options.cover === "string") return { success: true, url: readSubjectCover(status.modsPath, options.cover) };
-      return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName) };
+      return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true) };
     }
     return {
       success: true,

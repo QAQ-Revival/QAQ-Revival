@@ -118,7 +118,9 @@ function CharacterView({
   });
   const [draggingOver, setDraggingOver] = React.useState(null);
   const [refreshingCharacters, setRefreshingCharacters] = React.useState(false);
-  const [searchQuery, setSearchQuery] = React.useState("");
+  const [localQuery, setLocalQuery] = React.useState("");
+  const searchQuery = arknightsCategories?.query ?? localQuery;
+  const setSearchQuery = arknightsCategories?.search || setLocalQuery;
   const [sortMethod, setSortMethod] = React.useState(() => {
     try {
       return (
@@ -466,7 +468,7 @@ function CharacterView({
       }
     })();
     setSortMethod(nextSortMethod);
-    setSearchQuery("");
+    setLocalQuery("");
     setShowAllCharactersStorageKey(
       getCharacterShowAllStorageKey(activeGame?.id),
     );
@@ -502,8 +504,8 @@ function CharacterView({
     return () => clearTimeout(timer);
   }, [showReorderHint]);
   const trackGridScroll = categories?.trackGridScroll;
-  const gridReady = categories?.browsing ? !categories.loading : initialized;
-  const gridFilters = trackGridScroll && JSON.stringify([searchQuery, showAllCharacters, activeLoader, sortMethod]);
+  const gridReady = categories?.browsing ? !categories.loading && !categories.loadingStories : initialized;
+  const gridFilters = trackGridScroll && JSON.stringify([showAllCharacters, activeLoader, sortMethod]);
   const previousFilters = React.useRef(gridFilters);
   React.useLayoutEffect(() => {
     if (!trackGridScroll) return;

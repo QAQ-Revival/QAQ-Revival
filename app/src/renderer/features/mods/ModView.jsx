@@ -20,6 +20,8 @@ import { IniRollbackDialog } from "./components/IniRollbackDialog.jsx";
 import { ModContextMenu } from "./components/ModContextMenu.jsx";
 import { ArknightsLibraryNotice, ArknightsToolsDialog } from "../arknights/ArknightsTools.jsx";
 import { ArknightsResourceEntries } from "../arknights/ArknightsResourceEntries.jsx";
+import { ArknightsStoryContext, useStoryImpact } from "../arknights/ArknightsStoryRelations.jsx";
+import { affectedStories } from "../arknights/storyRelations.js";
 import { allContent, contentMenu, groupContent, matchesContent, previewOnly, conversionHint } from "../arknights/modLibrary.js";
 import { RenameModDialog } from "./components/RenameModDialog.jsx";
 import { MarkedModsToolbar } from "./components/MarkedModsToolbar.jsx";
@@ -40,6 +42,7 @@ import { countMods, loaderCounts, matchesLoader, shownMods } from "../../lib/mod
 function ModView({
   characterName,
   activeGameId,
+  arknightsStories,
   loaderFilter: { loaders, filter: loaderFilter, setFilter: setLoaderFilter },
   managerTarget,
   onBack,
@@ -93,6 +96,11 @@ function ModView({
   // What the page shows: in "all", Mods of a loader that is off are dormant. Changes still go to `mods`.
   const viewMods = React.useMemo(() => shownMods(mods, loaders, loaderFilter), [mods, loaders, loaderFilter]);
   const isArknights = activeGameId === "arknights";
+  const storyImpact = useStoryImpact(arknightsStories);
+  const checkingDisplacement = React.useRef(false);
+  // A toast can outlive the Mod and selection snapshots from the original click.
+  const undoRef = React.useRef(undoDisplaced);
+  undoRef.current = undoDisplaced;
   const [choice, setChoice] = React.useState(allContent);
   const autoImport = React.useRef(BASE_SECTION_ID);
   const menu = React.useMemo(() => isArknights ? contentMenu(viewMods, appearanceSections, choice) : null,
@@ -941,11 +949,37 @@ function ModView({
   function showQueuedToast(enable) {
     setToast({ type: "info", message: t(enable ? "mods.queue.enabling" : "mods.queue.disabling") });
   }
+  async function confirmStoryChanges(names, enable, opposite = [], displaceFor) {
+    const change = (modName, value) => ({ characterName, modName, enable: value, mod: mods.find(item => item.name === modName) });
+    // In part mode only the loader knows which other Mods actually conflict.
+    // Avoid a second conflict read when none could affect a shared story unit.
+    if (displaceFor && arknightsStories) {
+      if (checkingDisplacement.current) return false;
+      const candidates = mods.filter(mod => mod.enabled && mod.name !== displaceFor)
+        .map(mod => ({ characterName, modName: mod.name, mod, enable: false }));
+      if (candidates.length && (!arknightsStories.ready || affectedStories(arknightsStories, candidates).length)) {
+        checkingDisplacement.current = true;
+        try {
+          const result = await window.api.refreshCharacters({ arknightsSubjects: true, characterName, displaceFor });
+          if (modViewUnmountedRef.current || characterNameRef.current !== characterName || queuedToggleFor(displaceFor) !== undefined) return false;
+          if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
+          opposite = result.displaced;
+        } catch (error) {
+          setToast({ type: "error", message: error.message });
+          return false;
+        } finally {
+          checkingDisplacement.current = false;
+        }
+      }
+    }
+    return storyImpact.confirm([...names.map(name => change(name, enable)), ...opposite.map(name => change(name, !enable))]);
+  }
   async function batchToggle(enable) {
     const targets = [...selectedMods].filter(modName => {
       const mod = viewMods.find(item => item.name === modName);
       return mod && !mod.dormant && !(enable && isArknights && previewOnly(mod)) && !(enable ? mod.enabled : !mod.enabled && !mod.pendingEnabled) && queuedToggleFor(modName) === undefined;
     });
+    if (isArknights && !(await confirmStoryChanges(targets, enable))) return;
     setSelectedMods(new Set());
     const results = await Promise.all(targets.map(modName => requestToggle(modName, enable)));
     const count = results.filter(result => result.success && !result.cancelledPending).length;
@@ -1030,13 +1064,20 @@ function ModView({
   async function handleToggle(modName, currentStatus, e) {
     if (e) e.stopPropagation();
     // Its own switch would change nothing that shows here, or that the next launch loads.
-    const entry = isArknights && mods.find(mod => mod.name === modName);
-    if (entry && previewOnly(entry)) return setToast({ type: "info", message: conversionHint(entry) });
+    const target = mods.find(mod => mod.name === modName);
+    if (isArknights && target && previewOnly(target)) return setToast({ type: "info", message: conversionHint(target) });
     const dormant = viewMods.find(mod => mod.name === modName && mod.dormant);
     if (dormant) return setToast({ type: "info", message: t("mods.loaders.dormantHint", { loader: dormant.loaderLabel }) });
     const queued = queuedToggleFor(modName);
     if (queued !== undefined) return showQueuedToast(queued);
-    const newState = !(currentStatus || mods.find(mod => mod.name === modName)?.pendingEnabled);
+    const newState = !(currentStatus || target?.pendingEnabled);
+    const displace = exclusiveMode === "part" && newState && isPrimaryLoaderMod(target, loaders);
+    if (isArknights && !target?.pendingEnabled) {
+      // Ask before queuing even the first automatic switch-off.
+      const others = newState ? displacedBy(mods, target, exclusiveMode, loaders)
+        .filter(mod => queuedToggleFor(mod.name) === undefined).map(mod => mod.name) : [];
+      if (!(await confirmStoryChanges([modName], newState, others, displace && modName))) return;
+    }
     pendingFocusRef.current = {
       characterName,
       modName,
@@ -1045,7 +1086,6 @@ function ModView({
     };
     // Single-select: the Mods switched off on the way (here, or by the main process in "part" mode) can be switched
     // back with one click on the toast.
-    const target = mods.find(mod => mod.name === modName);
     const displaced = [];
     if (exclusiveMode === "character" && newState) {
       for (const m of mods) {
@@ -1065,7 +1105,6 @@ function ModView({
         displaced.push(m.name);
       }
     }
-    const displace = exclusiveMode === "part" && newState && isPrimaryLoaderMod(target, loaders);
     const result = await requestToggle(modName, newState, displace ? { displace: true } : undefined);
     if (result.busy) {
       pendingFocusRef.current = null;
@@ -1082,7 +1121,7 @@ function ModView({
       if (switchedOff.length) setToast({
         type: "info",
         message: t("mods.library.exclusiveDisplaced", { modName, count: switchedOff.length }),
-        action: { label: t("mods.library.exclusiveUndo"), run: () => undoDisplaced(modName, switchedOff) }
+        action: { label: t("mods.library.exclusiveUndo"), run: () => undoRef.current(modName, switchedOff) }
       });
       if (result.persistRestored) {
         setToast({
@@ -1106,8 +1145,9 @@ function ModView({
     }
   }
   // Puts back what a single-select click changed: the Mod it enabled goes off, the Mods it switched off come back.
-  function undoDisplaced(modName, names) {
+  async function undoDisplaced(modName, names) {
     if (characterNameRef.current !== characterName) return;
+    if (isArknights && !(await confirmStoryChanges(names, true, [modName]))) return;
     setToast(null);
     requestToggle(modName, false);
     for (const name of names) requestToggle(name, true);
@@ -1296,7 +1336,9 @@ function ModView({
     setModContextMenu(null);
     setArknightsMod(mod);
   }
-  return <div ref={galleryContainerRef} className={`mod-view-container page-transition-enter ${activeGameId === "arknights" ? "arknights-mod-view" : ""} view-mode-${viewMode}${isResizingGallery ? " resizing-gallery" : ""} `}>
+  return <ArknightsStoryContext.Provider value={arknightsStories}>
+    <div ref={galleryContainerRef} className={`mod-view-container page-transition-enter ${activeGameId === "arknights" ? "arknights-mod-view" : ""} view-mode-${viewMode}${isResizingGallery ? " resizing-gallery" : ""} `}>
+      {storyImpact.dialog}
       {activeGameId === "arknights" && <ArknightsLibraryNotice />}
       {activeGameId === "arknights" && arknightsMod && <ArknightsToolsDialog key={`${characterName}:${arknightsMod.name}`} characterName={characterName} mod={arknightsMod} onClose={() => setArknightsMod(null)} onCreated={loadMods} />}
       <DirectImportDialog directImportReview={directImportReview} setDirectImportReview={setDirectImportReview} directImportHasManagedInstall={directImportHasManagedInstall} characterName={characterName} directImportTargetSectionName={directImportTargetSectionName} setDirectImportPlanScanMode={setDirectImportPlanScanMode} updateDirectImportScanItem={updateDirectImportScanItem} setDirectImportPreviewItemSelected={setDirectImportPreviewItemSelected} activeGameId={activeGameId} handleStartDirectImportDecrypt={handleStartDirectImportDecrypt} updateDirectClassifyItem={updateDirectClassifyItem} setDirectClassifyInstallMode={setDirectClassifyInstallMode} handleStartDirectImportInstall={handleStartDirectImportInstall} />
@@ -1400,6 +1442,7 @@ function ModView({
             </button>
           </div>, document.body)}
       <TagManagerDialog showTagManagerModal={showTagManagerModal} setShowTagManagerModal={setShowTagManagerModal} reloadServerTags={reloadServerTags} tagManagerLoading={tagManagerLoading} tagManagerAdminKey={tagManagerAdminKey} setTagManagerAdminKey={setTagManagerAdminKey} newTagName={newTagName} setNewTagName={setNewTagName} handleCreateTag={handleCreateTag} newTagColor={newTagColor} setNewTagColor={setNewTagColor} serverTags={serverTags} editingTagId={editingTagId} editingTagName={editingTagName} setEditingTagName={setEditingTagName} handleUpdateTag={handleUpdateTag} setEditingTagId={setEditingTagId} editingTagColor={editingTagColor} setEditingTagColor={setEditingTagColor} handleDeleteTag={handleDeleteTag} />
-    </div>;
+    </div>
+  </ArknightsStoryContext.Provider>;
 }
 export { ModView as default };

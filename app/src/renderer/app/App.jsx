@@ -821,6 +821,8 @@ function App() {
   const arknightsCategories = useArknightsCategories(
     activeGame?.id === "arknights" && activeTab === "characters" && !pendingModMove && characterScopeKey,
     openManagerTarget,
+    characterViewCache[characterCacheKey]?.characters,
+    setSelectedCharacter,
   );
   const currentCharacterViewCache =
     characterViewCache[characterCacheKey] || null;
@@ -1002,6 +1004,7 @@ function App() {
                 />
                 <ModView
                   characterName={selectedCharacter}
+                  arknightsStories={arknightsCategories?.storyIndex}
                   activeGameId={activeGame?.id}
                   loaderFilter={loaderFilter}
                   managerTarget={managerTarget}

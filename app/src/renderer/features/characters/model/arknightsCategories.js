@@ -1,7 +1,7 @@
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { t } from "../../../../shared/i18n/index.mjs";
 
-export const categories = ["all", "operators", "story", "cg", "audio", "interface", "other"];
+export const categories = ["all", "operators", "story", "audio", "interface", "other"];
 const pathOrder = new Intl.Collator("en", { numeric: true });
 const titleOrder = new Intl.Collator("zh", { numeric: true });
 
@@ -15,7 +15,7 @@ export function isOperator(character) {
 export function createCategorySelection(category) {
   let top = 0;
   return {
-    category, section: "all", status: "all",
+    category, section: "all", status: "all", query: "",
     trackGridScroll(grid, ready, filtersChanged, showScrollTop) {
       if (filtersChanged) top = 0;
       grid.scrollTop = ready ? top : 0;
@@ -31,15 +31,29 @@ export function createCategorySelection(category) {
   };
 }
 
-function subjectName(key, category, operators) {
+export function subjectName(key, category, operators, ref = {}) {
   const stem = key.split("/").at(-1).replace(/^\?/, "").replace(/\.[^.]+$/, "");
+  if (category === "cg") {
+    const number = stem.match(/^(?:pic_rogue_\d+_|\d+_(?:i|mini))(\d+)(?:_(\d+))?$/);
+    if (number) return "CG " + number[1] + (number[2] ? " · " + number[2] : "");
+    const atlas = stem.match(/^(?:avg_img|asp)_(\d+)_(\d+)$/);
+    if (atlas) return t("arknights.stories.atlas", { number: atlas[1], part: Number(atlas[2]) + 1 });
+    return stem;
+  }
   if (category !== "story") return stem;
+  const known = operators.get(ref.operatorId);
+  if (known) {
+    const variant = stem.match(/_(\d+)$/)?.[1];
+    return variant ? known + " " + variant : known;
+  }
   const npc = stem.match(/^avg_npc_(\d+)(?:_(\d+))?/);
   if (npc) return "NPC " + npc[1] + (npc[2] ? " · " + npc[2] : "");
   if (stem === "char_empty") return t("arknights.categories.blank");
   const portrait = stem.match(/^(?:avg(?:new)?_(?:char_)?|char_)(\d+_[a-z0-9]+)(?:_(\d+))?/);
   const name = portrait && operators.get("char_" + portrait[1]);
-  return name ? name + (portrait[2] ? " " + portrait[2] : "") : stem;
+  if (name) return name + (portrait[2] ? " " + portrait[2] : "");
+  if (portrait) return t("arknights.stories.person", { number: portrait[1].split("_")[0] }) + (portrait[2] ? " · " + portrait[2] : "");
+  return stem;
 }
 
 function sectionOf(category, mod, resources, operators) {
@@ -78,6 +92,7 @@ function cardName(mod, category, titles) {
 export function groupSubjects(mods, category, characters, query, titles = {}, section = "all", status = "all", conflicts = {}) {
   const operators = new Map();
   for (const character of characters) {
+    if (!isOperator(character)) continue;
     for (const term of character.searchTerms || []) {
       if (/^char_\d+_/i.test(term)) operators.set(term.toLowerCase(), character.name);
     }
@@ -100,7 +115,8 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
       if (category !== "all" && subject.category !== category) continue;
       const key = subject.key || "?" + id;
       const group = groups.get(key) || {
-        key, name: subject.key ? subjectName(key, subject.category, operators) : modName,
+        key, name: subject.key ? subjectName(key, subject.category, operators, subject) : modName,
+        operatorId: subject.operatorId, portraitId: subject.portraitId,
         path: (subject.key || "").replace(/^\?/, ""), mods: new Map(), enabled: 0,
       };
       if (group.mods.has(id)) continue;
@@ -112,10 +128,10 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
     }
     if (!resources.length) continue;
     const ranked = [...scores].sort((a, b) => b[1] - a[1] || titleOrder.compare(a[0], b[0]));
-    const family = category === "all" ? categories.find(id => mod.subjects.some(subject => subject.category === id)) : category;
+    const family = category === "all" ? categories.find(id => mod.subjects.some(subject => subject.category === id || id === "story" && subject.category === "cg")) : category;
     const title = cardName(mod, family, ranked);
     const matching = !search || [id, title].some(value => normalizeSearchValue(value).includes(search)) ? resources :
-      resources.filter(item => [item.name, item.key, ...Object.keys(titles[item.key] || {})]
+      resources.filter(item => [item.name, item.key, item.portraitId, item.operatorId, ...Object.keys(titles[item.key] || {})]
         .some(value => normalizeSearchValue(value).includes(search)));
     if (!matching.length) continue;
     const group = category === "all" ? family : sectionOf(category, mod, resources, operators);

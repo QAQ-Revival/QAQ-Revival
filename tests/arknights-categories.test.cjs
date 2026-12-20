@@ -8,6 +8,74 @@ const files = require('../app/src/main/games/arknights/files.cjs');
 const { classifyContentTypes, classifySubjects } = require('../app/src/main/games/arknights/content-types.cjs');
 const store = require('../app/src/main/mods/store.cjs');
 const model = import('../app/src/renderer/features/characters/model/arknightsCategories.js');
+const storyModel = import('../app/src/renderer/features/characters/model/arknightsStories.js');
+
+test('stories combine CG and portraits by actual references with one shared Mod identity', async () => {
+  const { buildStoryGroups, storyIndexFor, storyListing, storyDetail, outsideStories } = await storyModel;
+  const { categories } = await model;
+  assert.equal(categories.includes('cg'), false);
+  const pic17 = 'avg/images/pic_rogue_6_17.ab', pic18 = 'avg/images/pic_rogue_6_18.ab';
+  const portrait = 'avg/characters/avg_1013_spchen_1.ab', operatorId = 'char_1013_chen2';
+  const characters = [{ name: '假日威龙陈', searchTerms: [operatorId] }];
+  const other = 'avg/characters/avg_npc_123.ab';
+  const catalogue = {
+    stories: {
+      rogue_6: { id: 'rogue_6', title: '沉沦者的黑流树海', kind: 'rogue' },
+      event: { id: 'event', title: '多索雷斯假日', kind: 'activity' },
+      record2: { id: 'record2', title: '假日威龙陈 · 道路', kind: 'record' },
+      record1: { id: 'record1', title: '假日威龙陈 · 归属', kind: 'record' },
+    },
+    refs: {
+      [pic17]: { storyIds: ['rogue_6'] }, [pic18]: { storyIds: ['rogue_6'] },
+      [portrait]: { storyIds: ['event', 'record1', 'record2'], operatorId },
+      [other]: { storyIds: ['event', 'rogue_6'] },
+    },
+  };
+  const mod = {
+    characterName: 'NPC', modName: '多索雷斯假日 合集', enabled: true,
+    subjects: [pic17, pic18, portrait, other].map(key => ({ key, category: key.includes('images') ? 'cg' : 'story' })),
+    bundles: [pic17, pic18, portrait, other].map(key => ({ key, enabled: key !== pic18 })),
+  };
+  const groups = buildStoryGroups(storyIndexFor([mod], catalogue), characters, { [portrait]: ['NPC/' + mod.modName] });
+  assert.deepEqual(groups.map(g => g.id), ['event', 'rogue_6', 'record1', 'record2']);
+  assert.deepEqual(outsideStories([mod]), []);
+  assert.equal(storyListing(groups, '').modCount, 1);
+  assert.equal(storyListing(groups, '多索雷斯假日').stories.length, 1, 'exact chapter takes priority over Mod names');
+  for (const query of ['pic_rogue_6_17', 'pic_rogue_6_18', '沉沦者的黑流树海']) {
+    assert.deepEqual(storyListing(groups, query).stories.map(g => g.id), ['rogue_6']);
+  }
+  assert.equal(storyListing(groups, 'avg_1013_spchen_1').stories.length, 3);
+  assert.equal(storyListing(groups, '', 'record').stories.length, 2);
+  assert.equal(storyListing(groups, '', 'all', 'overlap').stories.length, 3);
+  const [chapter] = storyListing(groups, '', 'all', 'partial').stories;
+  assert.deepEqual([chapter.id, chapter.cg, chapter.portraits, chapter.enabled], ['rogue_6', 1, 1, 1]);
+  const page = storyDetail(chapter, characters, '', 'all', 'all');
+  assert.deepEqual([page.modCount, page.cards.length, page.subjects.length], [1, 2, 3]);
+  assert.deepEqual(page.cards[0].bundles.map(unit => unit.key), [pic17, pic18]);
+  assert.equal(page.cards[0].mod.bundles.length, 4, 'keep original size so bulk controls never include another chapter');
+  const byActor = storyDetail(groups[0], characters, '假日威龙陈', 'portraits', 'all');
+  assert.deepEqual(byActor.cards[0].bundles.map(unit => unit.key), [portrait]);
+  assert.equal(byActor.cards[0].resources[0].name, '假日威龙陈 1');
+});
+
+test('one album can supply different stories per Mod, including unassigned and newly imported objects', async () => {
+  const { buildStoryGroups, storyIndexFor, storyListing } = await storyModel;
+  const key = 'avg/imgs/avg_img_12_0.ab';
+  const mods = ['a', 'b', 'c'].map(modName => ({
+    characterName: '其他', modName, enabled: false, subjects: [{ key, category: 'cg' }],
+  }));
+  const data = {
+    stories: { one: { id: 'one', kind: 'main', title: '第一章' }, two: { id: 'two', kind: 'main', title: '第二章' } },
+    refs: { [key]: { storyIds: ['one'] } },
+    modRefs: { '其他/b': { [key]: { storyIds: ['two'] } }, '其他/c': { [key]: { storyIds: [] } } },
+  };
+  const groups = () => buildStoryGroups(storyIndexFor(mods, data), []);
+  assert.deepEqual(groups().map(g => [g.id, g.mods.map(m => m.modName)]), [['one', ['a']], ['two', ['b']], ['unassigned', ['c']]]);
+  assert.equal(storyListing(groups(), 'avg_img_12_0', 'other').modCount, 1);
+  mods[1].subjects[0].storyIds = ['one'];
+  assert.deepEqual(groups().map(g => [g.id, g.mods.length]), [['one', 2], ['unassigned', 1]]);
+  assert.equal(buildStoryGroups(storyIndexFor([mods[0]], {}), [])[0].id, 'unassigned');
+});
 
 test('only operators appear as characters and one gallery is one Mod even with many ABs', async () => {
   const { groupSubjects, isOperator, subjectTarget } = await model;

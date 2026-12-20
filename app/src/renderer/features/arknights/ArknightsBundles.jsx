@@ -2,6 +2,7 @@ import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
 import { normalizeSearchValue } from "../characters/model/characterHelpers.js";
+import { BundleQuestion, useStoryImpact } from "./ArknightsStoryRelations.jsx";
 
 export function bundleName(key, sections = []) {
   const file = key.split("/").at(-1).replace(/\.ab$/i, "");
@@ -24,7 +25,8 @@ export function bundleSummary(bundles) {
 
 // Both entry points operate on the same logical keys. The folder-level
 // switch keeps its selection on disable; these explicit bulk actions set it.
-export function ArknightsBundles({ modName, characterName, bundles, total, onChanged, children }) {
+export function ArknightsBundles({ modName, characterName, bundles, total, onChanged, children, storyIndex, compact = false }) {
+  const impact = useStoryImpact(storyIndex);
   const [query, setQuery] = React.useState("");
   const [onlyConflicts, setOnlyConflicts] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -45,6 +47,8 @@ export function ArknightsBundles({ modName, characterName, bundles, total, onCha
     setBusy(true);
     setError("");
     try {
+      // A conflict retry continues the same approved selection.
+      if (!confirmedConflictIds && !(await impact.confirm([{ characterName, modName, bundles, keys, enable }]))) return;
       const result = await window.api.arknightsSetBundles({ characterName, modName, keys, enable, confirmedConflictIds });
       if (!result?.success && result?.conflicts?.length) {
         setPending({ keys, enable, conflicts: result.conflicts });
@@ -61,7 +65,23 @@ export function ArknightsBundles({ modName, characterName, bundles, total, onCha
       setBusy(false);
     }
   }
+  function toggle(bundle) {
+    return <button type="button" role="switch" data-ak-bundle={bundle.key}
+      aria-label={[bundle.group, bundle.name || bundleName(bundle.bundle || bundle.key)].filter(Boolean).join(" · ")} disabled={locked}
+      aria-checked={bundle.enabled} className={`toggle-switch-refined ${bundle.enabled ? "active" : ""}`}
+      onClick={event => { event.stopPropagation(); apply([bundle.key], !bundle.enabled); }} />;
+  }
+  const retry = () => apply(pending.keys, pending.enable, pending.conflicts.map(c => c.id));
+  const conflicts = pending && [...new Set(pending.conflicts.flatMap(c => c.mods))];
+  if (compact && bundles.length === 1) return <>
+    {toggle(bundles[0])}
+    {impact.dialog}
+    {pending && !busy && <BundleQuestion title={t("arknights.library.conflict", { count: pending.conflicts.length })}
+      items={conflicts} action={t("common.actions.confirm")} onAnswer={ok => ok ? retry() : setPending(null)} />}
+    {error && <span className="ak-bundle-error" role="alert">{error}</span>}
+  </>;
   return <div className="ak-bundles" aria-busy={busy}>
+    {impact.dialog}
     <div className="ak-bundle-actions">
       <span>{children ? bundleSummary(bundles) : groups.size === 1 ? bundles[0].group : ""}</span>
       <button type="button" className="btn btn-sm" disabled={locked || enabled === bundles.length} onClick={() => apply(bulk, true)}>{t("arknights.library.enableAll")}</button>
@@ -76,9 +96,9 @@ export function ArknightsBundles({ modName, characterName, bundles, total, onCha
     </div>}
     {pending && <div className="ak-bundle-confirm" role="alert">
       <strong>{t("arknights.library.conflict", { count: pending.conflicts.length })}</strong>
-      <p>{[...new Set(pending.conflicts.flatMap(c => c.mods))].join(" · ")}</p>
+      <p>{conflicts.join(" · ")}</p>
       <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setPending(null)}>{t("common.actions.cancel")}</button>
-      <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(pending.keys, pending.enable, pending.conflicts.map(c => c.id))}>{t("common.actions.confirm")}</button>
+      <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={retry}>{t("common.actions.confirm")}</button>
     </div>}
     {error && <p className="ak-bundle-error" role="alert">{error}</p>}
     <div className="ak-bundle-list">
@@ -103,9 +123,7 @@ export function ArknightsBundles({ modName, characterName, bundles, total, onCha
         <div className="ak-bundle-row">
           <span title={bundle.bundle || bundle.key}>{bundle.name}</span>
           {bundle.conflict && <span className="subject-stacked" title={t("arknights.categories.stacked")}><Icon name="alert" size={14} /></span>}
-          <button type="button" role="switch" data-ak-bundle={bundle.key} aria-label={[bundle.group, bundle.name].filter(Boolean).join(" · ")} disabled={locked}
-            aria-checked={bundle.enabled} className={`toggle-switch-refined ${bundle.enabled ? "active" : ""}`}
-            onClick={() => apply([bundle.key], !bundle.enabled)} />
+          {toggle(bundle)}
         </div>
         {children?.(bundle)}
       </div>)}

@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
+import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
 import { buildTree, initialPath, itemReplacements, musicPair, replacementConflict, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
@@ -504,6 +505,7 @@ function TreeRows({ rows, onChoose, replacements }) {
 // The Mods that replace what is on screen of the game: jump to one, or switch it off here. Two or
 // more Mods can share a bundle without replacing the same objects.
 function Replacements({ mods, onChanged, onClose }) {
+  const impact = useStoryImpact();
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   if (!mods?.length) return null;
@@ -512,6 +514,7 @@ function Replacements({ mods, onChanged, onClose }) {
     setBusy(true);
     setError("");
     try {
+      if (!(await impact.confirm([{ characterName, modName, keys: key ? [key] : undefined, enable: false }]))) return;
       const result = key ? await window.api.arknightsSetBundles({ characterName, modName, keys: [key], enable: false }) :
         await window.api.toggleMod(characterName, modName, false);
       if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
@@ -520,6 +523,7 @@ function Replacements({ mods, onChanged, onClose }) {
     finally { setBusy(false); }
   }
   return <div className={`ak-preview-replaced ${conflict ? "is-conflict" : ""}`} role="note">
+      {impact.dialog}
       <span>{conflict ? t("arknights.preview.replacedTwice", { count: mods.length }) : t("arknights.preview.replaced")}</span>
       {mods.map(mod => <span className="ak-preview-replaced-mod" key={`${mod.characterName}/${mod.modName}`}>
           <button type="button" className="link-btn" onClick={() => {

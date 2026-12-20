@@ -1,0 +1,111 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const model = import('../app/src/renderer/features/arknights/storyRelations.js');
+
+const portrait = 'avg/characters/avg_1013_spchen_1.ab';
+const album = 'avg/imgs/avg_img_0_0.ab';
+const rogue = 'avg/images/pic_rogue_6_17.ab';
+const target = { characterName: '其他', modName: 'Pack' };
+const shared = ['act12side', 'story_chen2_set_1', 'story_chen2_set_2'];
+const ids = stories => stories.map(story => story.id);
+function fixture() {
+  const stories = [
+    ['act12side', 'activity', '多索雷斯假日'],
+    ['act47side', 'activity', '未许之地'],
+    ['rogue_6', 'rogue', '沉沦者的黑流树海'],
+    ['story_chen2_set_1', 'record', '假日威龙陈 · 归属'],
+    ['story_chen2_set_2', 'record', '假日威龙陈 · 道路'],
+  ].map(([id, kind, title]) => ({ id, kind, title }));
+  const subjects = [portrait, album, rogue].map(key => ({ key }));
+  return {
+    stories: Object.fromEntries(stories.map(story => [story.id, story])),
+    refs: {
+      [portrait]: { operatorId: 'char_1013_chen2', storyIds: [...shared, ...shared, 'unassigned', 'unknown'] },
+      [rogue]: { storyIds: ['rogue_6'] },
+      [album]: { storyIds: ['act47side', 'rogue_6'] },
+    },
+    modRefs: { '其他/Pack': { [album]: { storyIds: ['act47side'] } } },
+    operators: { char_1013_chen2: '假日威龙陈' },
+    mods: [{ ...target, subjects, enabled: false, bundleKeys: null,
+      bundles: subjects.map(({ key }) => ({ key, bundle: key, enabled: false })) }],
+  };
+}
+
+test('Mod details combine all known stories and operator aliases without changing the switch owner', async () => {
+  const { storyRelations } = await model;
+  const index = fixture();
+  const links = storyRelations(index, target.characterName, { name: 'Pack', displayName: 'Display name' });
+  assert.deepEqual(ids(links.stories), ['act12side', 'act47side', 'rogue_6', 'story_chen2_set_1', 'story_chen2_set_2']);
+  assert.deepEqual(links.operators, ['char_1013_chen2']);
+  assert.equal(index.mods[0].characterName, '其他');
+  index.modRefs['其他/Pack'][album].storyIds = [];
+  assert.ok(!ids(storyRelations(index, '其他', { name: 'Pack' }).stories).includes('act47side'));
+});
+
+test('one shared unit prompts once, independent units and unchanged choices do not', async () => {
+  const { affectedStories } = await model;
+  const index = fixture();
+  const change = { ...target, enable: true };
+  const run = keys => ids(affectedStories(index, [{ ...change, keys }]));
+  assert.deepEqual(run([album, rogue]), []);
+  assert.deepEqual(run([portrait]), shared);
+  assert.deepEqual(run(null), shared);
+  assert.deepEqual(affectedStories(index, [{ ...change, enable: false }]), []);
+  assert.deepEqual(affectedStories(index, [{ ...change, mod: { pendingEnabled: true } }]), []);
+  index.mods[0].bundles[0].enabled = true;
+  assert.deepEqual(run(null), []);
+  assert.deepEqual(ids(affectedStories(index, [{ ...target, keys: [portrait], enable: false }])), shared);
+});
+
+test('parent switches restore the remembered subset, explicit bulk and batches use actual changed keys', async () => {
+  const { affectedStories } = await model;
+  const index = fixture();
+  const mod = index.mods[0];
+  const change = { ...target, enable: true };
+  mod.bundleKeys = [rogue];
+  assert.deepEqual(affectedStories(index, [change]), []);
+  assert.deepEqual(ids(affectedStories(index, [{ ...change, keys: null }])), shared);
+  mod.bundleKeys = [portrait];
+  const second = { ...mod, characterName: 'A', bundleKeys: [album] };
+  index.mods.push(second);
+  const another = { ...change, characterName: 'A' };
+  assert.deepEqual(ids(affectedStories(index, [change, another, change])),
+    ['act12side', 'act47side', 'rogue_6', 'story_chen2_set_1', 'story_chen2_set_2']);
+  mod.enabled = true;
+  mod.bundles[2].enabled = true;
+  assert.deepEqual(affectedStories(index, [{ ...target, enable: false }]), []);
+});
+
+test('only lists longer than three fold, and a compact story row has exactly one switch', async t => {
+  const { registerHooks, createRequire } = require('node:module');
+  const { transformSync } = await import('rolldown/experimental');
+  const hooks = registerHooks({
+    load(url, context, next) {
+      if (!url.endsWith('.jsx')) return next(url, context);
+      const file = require('node:url').fileURLToPath(url);
+      const { code } = transformSync(file, require('node:fs').readFileSync(file, 'utf8'), { jsx: { runtime: 'classic' } });
+      return { format: 'module', source: code, shortCircuit: true };
+    },
+  });
+  t.after(() => hooks.deregister());
+  const app = createRequire(require.resolve('../app/package.json'));
+  const { createElement: h } = app('react');
+  const { renderToStaticMarkup: render } = app('react-dom/server');
+  const { ArknightsStoryContext, ArknightsStoryRelations } = await import('../app/src/renderer/features/arknights/ArknightsStoryRelations.jsx');
+  const { ArknightsBundles } = await import('../app/src/renderer/features/arknights/ArknightsBundles.jsx');
+  const index = fixture();
+  const details = () => render(h(ArknightsStoryContext.Provider, { value: index },
+    h(ArknightsStoryRelations, { characterName: '其他', mod: { name: 'Pack' } })));
+  const folded = details();
+  assert.equal(folded.match(/data-ak-story-link=/g).length, 3);
+  assert.match(folded, /aria-expanded="false"/);
+  assert.match(folded, /data-ak-operator="char_1013_chen2"/);
+  index.mods[0].subjects.length = 1;
+  const short = details();
+  assert.equal(short.match(/data-ak-story-link=/g).length, 3);
+  assert.doesNotMatch(short, /is-folded|aria-expanded/);
+  const row = render(h(ArknightsBundles, { ...target, storyIndex: index, compact: true,
+    bundles: [index.mods[0].bundles[0]], total: 3 }));
+  assert.equal(row.match(/role="switch"/g).length, 1);
+  assert.doesNotMatch(row, /ak-bundle-actions/);
+});
