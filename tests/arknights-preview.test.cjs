@@ -175,6 +175,22 @@ test('a preview is read once per state of the Mod and its items are written once
   assert.notEqual((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
 });
 
+test('chibis list Default first but open on their battle or base animation', async () => {
+  const { animationChoices } = await import('../app/src/renderer/features/arknights/preview/spineView.js');
+  const animations = ['Attack', 'Default', 'Idle', 'Relax'].map(name => ({ name, duration: name === 'Default' ? 0 : 3 }));
+  for (const role of ['front', 'back', 'build']) {
+    const { ordered, initial } = animationChoices(animations, role);
+    assert.deepEqual(ordered.map(item => item.name), ['Default', 'Attack', 'Idle', 'Relax']);
+    assert.equal(initial.name, role === 'build' ? 'Relax' : 'Idle');
+    assert.equal(animationChoices(animations.filter(item => item !== initial), role).initial.name, 'Default');
+  }
+  assert.equal(animationChoices(animations, 'dynamic').initial.name, 'Idle');
+  assert.equal(animationChoices([{ name: 'default' }, { name: 'RELAX' }], 'build').initial.name, 'RELAX');
+  assert.equal(animationChoices([{ name: 'Idle', duration: 0 }, { name: 'Default', duration: 1 }], 'front').initial.name, 'Default');
+  assert.equal(animationChoices([{ name: 'Default', duration: 0 }, { name: 'Loop', duration: 2 }], 'dynamic').initial.name, 'Loop');
+  assert.deepEqual(animations.map(item => item.name), ['Attack', 'Default', 'Idle', 'Relax']);
+});
+
 test('a music intro and loop of the same name are paired, from either clip', async () => {
   const { musicPair } = await import('../app/src/renderer/features/arknights/preview/sections.js');
   const items = [{ id: 'i', kind: 'audio', name: 'm_bat_demo_intro' }, { id: 'l', kind: 'audio', name: 'm_bat_demo_loop' }, { id: 'v', kind: 'audio', name: 'CN_001' }, { id: 'x', kind: 'audio', name: 'm_bat_other_loop.ogg' }];

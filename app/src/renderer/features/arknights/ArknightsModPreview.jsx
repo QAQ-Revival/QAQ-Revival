@@ -185,7 +185,7 @@ function Seekbar({ value, max, onSeek, label, marker, inputRef }) {
     </span>;
 }
 
-function SpinePlayer({ result, onReady }) {
+function SpinePlayer({ result, role, onReady }) {
   const canvasRef = React.useRef(null);
   const viewRef = React.useRef(null);
   const progressRef = React.useRef(null);
@@ -217,7 +217,7 @@ function SpinePlayer({ result, onReady }) {
         if (disposed) return;
         resize();
         view = new SpineView(canvas);
-        const info = view.load(model, pages);
+        const info = view.load(model, pages, role);
         const saved = memory.get(result.base);
         if (saved) view.restore(saved);
         viewRef.current = view;
@@ -270,7 +270,7 @@ function SpinePlayer({ result, onReady }) {
       view?.dispose();
       viewRef.current = null;
     };
-  }, [result]);
+  }, [result, role]);
   const view = viewRef.current;
   const actions = <span className="ak-preview-actions">
       <button type="button" className="btn btn-sm" disabled={!view} onClick={() => view.resetCamera()}>{t("arknights.preview.resetView")}</button>
@@ -284,11 +284,13 @@ function SpinePlayer({ result, onReady }) {
       <div className="ak-preview-overlay">
         <TabRow label={t("arknights.preview.animation")} options={state.animations.map(item => ({ id: item.name, label: item.name, title: `${item.duration.toFixed(1)}s` }))} value={state.animation} onChange={name => { view?.setAnimation(name); setState(current => ({ ...current, animation: name, duration: view?.animation?.duration || 0 })); }} />
         <div className="ak-preview-toolbar ak-preview-controls">
-          <button type="button" className="btn btn-sm ak-icon-button" disabled={!view} aria-label={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} title={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} onClick={() => { view.playing = !view.playing; setState(current => ({ ...current, playing: view.playing })); }}>
-            <Icon name={state.playing ? "pause" : "play"} size={13} />
-          </button>
-          <Seekbar inputRef={progressRef} max={state.duration} label={t("arknights.preview.progress")} onSeek={time => view?.seek(time)} />
-          <span className="ak-preview-clock" ref={clockRef} />
+          {state.duration > 0 && <>
+            <button type="button" className="btn btn-sm ak-icon-button" disabled={!view} aria-label={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} title={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} onClick={() => { view.playing = !view.playing; setState(current => ({ ...current, playing: view.playing })); }}>
+              <Icon name={state.playing ? "pause" : "play"} size={13} />
+            </button>
+            <Seekbar inputRef={progressRef} max={state.duration} label={t("arknights.preview.progress")} onSeek={time => view?.seek(time)} />
+            <span className="ak-preview-clock" ref={clockRef} />
+          </>}
           {actions}
         </div>
       </div>
@@ -441,7 +443,7 @@ export function Viewer({ item, result, onReady }) {
   React.useEffect(() => { if (result?.error) onReady?.(); }, [result]);
   if (!result) return null;
   if (result.error) return <p className="ak-preview-empty is-error">{result.error}</p>;
-  if (item.kind === "spine") return <SpinePlayer result={result} onReady={onReady} />;
+  if (item.kind === "spine") return <SpinePlayer result={result} role={item.role} onReady={onReady} />;
   if (item.kind === "portrait") return <PortraitViewer result={result} memoryKey={result.base} onReady={onReady} />;
   if (item.kind === "image") return <ZoomStage memoryKey={result.base} onReady={onReady}><img className="ak-preview-image" src={new URL(result.image, result.base).href} alt="" draggable={false} /></ZoomStage>;
   return <TextViewer result={result} onReady={onReady} />;

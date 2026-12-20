@@ -202,8 +202,12 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
       await captureUI('arknights-content-preview.png');
       await click('.ak-preview .ak-preview-actions button:last-child');
       await waitFor(`document.fullscreenElement?.matches('.ak-preview .ak-preview-player.is-fullscreen') && ${fitted('.ak-preview')}`, 'fullscreen player is fitted');
+      await tab('.ak-preview .ak-preview-overlay', 'Default');
+      await waitFor(`document.fullscreenElement.querySelector('canvas').spineView.animation.name === 'Default' &&
+        !document.fullscreenElement.querySelector('.ak-icon-button, .ak-seekbar, .ak-preview-clock') &&
+        document.fullscreenElement.querySelectorAll('.ak-preview-actions button').length === 2`, 'static pose keeps view actions without playback controls');
       await tab('.ak-preview .ak-preview-overlay', 'Interact');
-      await waitFor(`document.fullscreenElement.querySelector('.ak-seekbar input').max === '2'`, 'fullscreen animation switched');
+      await waitFor(`document.fullscreenElement.querySelector('.ak-seekbar input')?.max === '2'`, 'fullscreen animation switched');
       await evaluate(`(() => {
         const player = document.fullscreenElement;
         if (player.querySelector('canvas').spineView.playing) player.querySelector('.ak-icon-button').click();

@@ -41,6 +41,20 @@ export async function loadImage(url) {
   return createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
 }
 
+// The setup pose comes first in the list. Start on a moving pose when the
+// model has one, using the same choice for the player and its library card.
+export function animationChoices(animations, role) {
+  const battle = role === "front" || role === "back";
+  const chibi = battle || role === "build";
+  const preferred = chibi ? [battle ? "idle" : "relax", "default"] : ["idle", "default", "relax", "loop"];
+  const named = name => animations.find(item => item.name.toLowerCase() === name);
+  const pose = chibi && named("default");
+  const ordered = pose ? [pose, ...animations.filter(item => item !== pose)] : animations;
+  const choices = preferred.map(named).filter(Boolean);
+  const initial = choices.find(item => item.duration > 0) || choices[0] || animations[0];
+  return { ordered, initial };
+}
+
 export class SpineView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -79,7 +93,7 @@ export class SpineView {
     this.playing = true;
   }
   // model: the tools' description; pages: decoded page images in atlas order.
-  load(model, pages) {
+  load(model, pages, role = model.role) {
     const gl = this.gl;
     for (const texture of this.textures) gl.deleteTexture(texture);
     this.textures = pages.map(image => {
@@ -100,9 +114,9 @@ export class SpineView {
     // What the game's camera shows of a dynamic illustration (minX, minY, maxX, maxY), when the bundle says.
     this.frame = Array.isArray(model.view) && model.view.length === 4 ? model.view : null;
     this.skeleton = new Skeleton(this.data);
-    this.animations = this.data.animations;
-    const preferred = ["Idle", "Default", "Relax", "Loop"];
-    this.setAnimation((preferred.map(name => this.animations.find(item => item.name === name)).find(Boolean) || this.animations[0])?.name || null);
+    const { ordered, initial } = animationChoices(this.data.animations, role);
+    this.animations = ordered;
+    this.setAnimation(initial?.name || null);
     return { animations: this.animations.map(item => ({ name: item.name, duration: item.duration })), missingRegions: [...this.data.missingRegions] };
   }
   setAnimation(name) {

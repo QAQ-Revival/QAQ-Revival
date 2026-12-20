@@ -10,8 +10,9 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
-// Generation 4 adds ranked card items and bundle identities for loose resources.
-const GENERATION = 4;
+// Generation 5 groups special skin art and records the model role. This only
+// invalidates on-demand previews, not the library's generated card pictures.
+const GENERATION = 5;
 const KEEP = 24;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
