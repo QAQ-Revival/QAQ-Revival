@@ -67,6 +67,9 @@ test('non-operator details keep UI, sound and other groups scoped to the same Mo
   assert.equal(subjectName(card, 'namecards', new Map(), {}, names), '精选');
   assert.deepEqual(['arts/ui/hometheme/[uc]tm_rhodes_day.ab', 'arts/ui/homebackground/wrapper/bg_rhodes_day.ab', 'Audio/Sound_Beta_2/Music/beta1/m_sys_void.ab',
     'audio/sound_beta_2/music/beta1/m_other.ab', 'arts/ui/hometheme/tm_new.ab', 'chararts/nc_2025.ab'].map(key => listedName(names, key)), ['日间', '视野', '生命流', '', '', '']);
+  const more = { tokens: { token_10032_jesca2_jckshd: '机动盾牌' }, enemies: { enemy_1007_slime: '源石虫' } };
+  assert.deepEqual(['chararts/token_10032_jesca2_jckshd.ab', 'skinpack/[uc]token_10032_jesca2_jckshd.ab', '?enemy_1007_slime.png', 'chararts/token_9_none.ab'].map(key => listedName(more, key)), ['机动盾牌', '机动盾牌', '', '']);
+  assert.equal(subjectName('chararts/token_10032_jesca2_jckshd.ab', 'other', new Map(), {}, more), '机动盾牌');
   assert.equal(resourceDetail(resourceGroups(listed, [], {}, names).find(group => group.id === 'namecards'), [], '', 'all', {}, names).subjects[0].name, '精选');
   assert.equal(resourceListing(groups, 'all', '', 'all').modCount, 1);
   assert.equal(resourceListing(groups, 'other', 'token_01', 'disabled').resources[0].id, 'summons');
