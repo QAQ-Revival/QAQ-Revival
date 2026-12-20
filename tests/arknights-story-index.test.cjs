@@ -188,4 +188,8 @@ test('character IPC joins the existing subject scan by Mod, keeps saved keys, an
   assert.equal(fs.existsSync(path.join(character.characterRootPath, 'One')), true);
   assert.equal(scans, 1);
   assert.equal(workers, 1);
+  // The library overview carries the whole catalogue, the game's names included: a page that has
+  // it asks for nothing more.
+  const overview = await invoke({ overview: true });
+  assert.deepEqual(overview.catalogue.names, metadata.names);
 });

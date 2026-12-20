@@ -160,7 +160,7 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overvie
   return {
     mods: rows, conflicts, storyVersion: snapshot.key,
     ...(scan.stats ? { cache: scan.stats } : {}),
-    ...(overview && index ? { catalogue: { stories: index.stories, refs: index.refs, albums: index.albums } } : {}),
+    ...(overview && index ? { catalogue: { stories: index.stories, refs: index.refs, albums: index.albums, names: index.names || {} } } : {}),
     ...(storyRefs ? { stories: index.stories, titles: index.titles } : {}),
   };
 }
