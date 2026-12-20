@@ -10,6 +10,22 @@
 .library-heading {
   margin-inline: var(--page-gutter);
 }
+.category-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: auto;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.category-view-all:hover,
+.category-view-all:focus-visible {
+  color: var(--accent-text);
+}
 .library-heading span,
 .library-section h2 span,
 .library-resource small,

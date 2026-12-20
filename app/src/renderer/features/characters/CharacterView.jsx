@@ -1835,10 +1835,10 @@ function CharacterView({
               />,
               document.body,
             )}
-          {categories?.all && visibleCharacters.length > 0 && <h2 className="ak-operator-heading">{t("arknights.categories.operators")} <span>{visibleCharacters.length}</span></h2>}
-          {folders?.id === "all" && visibleCharacters.length > 0 && <h2 className="library-heading">{t("characters.categories.characters")} <span>{visibleCharacters.length}</span></h2>}
           {(!categories?.browsing || (categories.all && visibleCharacters.length > 0)) &&
             (!folders || visibleCharacters.length > 0 || !resourceSections.length) && <CharacterGrid
+            overviewTitle={categories?.all ? t("arknights.categories.operators") : folders?.id === "all" ? t("characters.categories.characters") : null}
+            onViewAll={categories?.all ? () => categories.select("operators") : folders?.id === "all" ? () => folders.select("characters") : null}
             setShowAddModal={value => { setNewType(folders && folders.id !== "all" ? folders.id : "auto"); setShowAddModal(value); }}
             visibleCharacters={visibleCharacters}
             emptyLoader={

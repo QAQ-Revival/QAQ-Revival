@@ -1,6 +1,8 @@
 {
   "categories": {
     "all": "All",
+    "viewAll": "View all",
+    "viewCategory": "View all {{title}}",
     "characters": "Characters",
     "npc": "NPCs",
     "weapons": "Weapons",

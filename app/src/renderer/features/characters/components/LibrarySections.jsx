@@ -3,6 +3,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { matchesLoader, shownMods, withLoaderCounts } from "../../../lib/modLoaders.js";
 import { Icon } from "../../../components/Icon.jsx";
 import { normalizeSearchValue } from "../model/characterHelpers.js";
+import { CategoryGrid } from "./CategoryGrid.jsx";
 
 const label = id => t("characters.categories." + id);
 
@@ -66,7 +67,7 @@ export function useResourceSections(view, gameId, filter, loaders, includeEmpty,
     if (id === "characters" || (view.id !== "all" && view.id !== id)) continue;
     const folders = [];
     for (const group of withLoaderCounts(buckets, filter, loaders)) {
-      if (!group.modCount && (!includeEmpty || filter)) continue;
+      if (!group.modCount && (view.id === "all" || !includeEmpty || filter)) continue;
       const loaded = snapshot.sections === sections;
       const mods = loaded ? snapshot.results.get(group.name) : null;
       const showAll = !term || matches(label(id)) || matches(group.name);
@@ -85,7 +86,28 @@ export function useResourceSections(view, gameId, filter, loaders, includeEmpty,
   return rows;
 }
 
+function ResourceCard({ view, group, mod, showFolder }) {
+  return <button type="button" className="library-resource"
+    onClick={() => view.open({ characterName: group.name, modName: mod.name })}>
+    {mod.previewUrl ? <img src={mod.previewUrl} alt="" loading="lazy" /> : <Icon name="layers" size={20} />}
+    <span>{mod.displayName || mod.name}<small>{[showFolder && group.name, mod.loaderLabel,
+      t(mod.enabled ? "common.status.enabled" : "common.status.disabled")].filter(Boolean).join(" · ")}</small></span>
+    {mod.enabled && <i aria-hidden="true" />}
+  </button>;
+}
+
 export function LibrarySections({ view, sections, onSelect, onMenu, pinned, rename }) {
+  // Several directories can belong to a single category. Share the same
+  // two rows across them and keep the folder controls in the full view.
+  if (view.id === "all") return sections.map(({ id, count, folders }) => {
+    const items = folders.flatMap(group => group.items.map(mod => ({ group, mod })));
+    return <section key={id} className="library-section" data-resource-category={id}>
+      <CategoryGrid className="library-resources" title={label(id)} count={count} onViewAll={() => view.select(id)}>
+        {limit => items.slice(0, limit).map(({ group, mod }) =>
+          <ResourceCard key={group.name + "/" + mod.name} view={view} group={group} mod={mod} showFolder={folders.length > 1} />)}
+      </CategoryGrid>
+    </section>;
+  });
   return sections.map(({ id, count, folders }) => (
     <section key={id} className="library-section" data-resource-category={id}>
       {folders.length > 1 && <h2>{label(id)} <span>{count}</span></h2>}
@@ -109,12 +131,7 @@ export function LibrarySections({ view, sections, onSelect, onMenu, pinned, rena
           </div>
           {group.error && <p role="alert">{t("characters.categories.readFailed")}</p>}
           {!!group.items.length && <div className="library-resources">
-            {group.items.map(mod => <button type="button" className="library-resource" key={mod.name}
-              onClick={() => view.open({ characterName: group.name, modName: mod.name })}>
-              {mod.previewUrl ? <img src={mod.previewUrl} alt="" loading="lazy" /> : <Icon name="layers" size={20} />}
-              <span>{mod.displayName || mod.name}<small>{[mod.loaderLabel, t(mod.enabled ? "common.status.enabled" : "common.status.disabled")].filter(Boolean).join(" · ")}</small></span>
-              {mod.enabled && <i aria-hidden="true" />}
-            </button>)}
+            {group.items.map(mod => <ResourceCard key={mod.name} view={view} group={group} mod={mod} />)}
           </div>}
         </div>
       ))}

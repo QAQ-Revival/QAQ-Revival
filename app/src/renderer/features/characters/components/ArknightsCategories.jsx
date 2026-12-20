@@ -3,6 +3,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { categories } from "../model/arknightsCategories.js";
 import { ArknightsBundles, bundleSummary } from "../../arknights/ArknightsBundles.jsx";
+import { CategoryGrid } from "./CategoryGrid.jsx";
 
 const categoryName = id => t(`arknights.categories.${id}`);
 
@@ -165,9 +166,9 @@ export function ArknightsSubjects({ view, query, target, rail = false }) {
         const cards = view.cards.filter(card => card.group === id);
         if (!cards.length) return null;
         return <section className="ak-library-section" key={id} data-kind={id}>
-          {id !== view.category && <h2>{categoryName(id)} <span>{cards.length}</span></h2>}
-          <div className="ak-library-grid">
-            {cards.map(card => {
+          <CategoryGrid className="ak-library-grid" title={id !== view.category && categoryName(id)}
+            count={cards.length} onViewAll={!rail && view.all ? () => view.select(id) : null}>
+            {limit => cards.slice(0, limit).map(card => {
               const { characterName, modName } = card.mod;
               const enabled = card.state !== "disabled";
               const status = card.bundles.length > 1 ? bundleSummary(card.bundles) : t(enabled ? "common.status.enabled" : "common.status.disabled");
@@ -195,7 +196,7 @@ export function ArknightsSubjects({ view, query, target, rail = false }) {
                 </button>
               </article>;
             })}
-          </div>
+          </CategoryGrid>
         </section>;
       })}
       {active && <ResourceDetails card={active} view={view} close={() => setDetail(null)} />}

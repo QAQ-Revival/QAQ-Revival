@@ -1,6 +1,8 @@
 {
   "categories": {
     "all": "全部",
+    "viewAll": "查看全部",
+    "viewCategory": "查看全部{{title}}",
     "characters": "角色",
     "npc": "NPC",
     "weapons": "武器",

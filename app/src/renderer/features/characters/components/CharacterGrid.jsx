@@ -1,11 +1,14 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
+import { CategoryGrid } from "./CategoryGrid.jsx";
 import {
   getCharacterSkinCount,
   dataTransferIncludesCoverImage,
 } from "../model/characterHelpers.js";
 export function CharacterGrid({
+  overviewTitle,
+  onViewAll,
   setShowAddModal,
   visibleCharacters,
   emptyLoader,
@@ -33,8 +36,10 @@ export function CharacterGrid({
   setRenamingChar,
 }) {
   return (
-    <div className="character-grid">
-      {visibleCharacters.map((char) => {
+    <CategoryGrid className="character-grid" headingClass="library-heading"
+      title={visibleCharacters.length ? overviewTitle : null} count={visibleCharacters.length} onViewAll={onViewAll}>
+      {limit => <>
+      {visibleCharacters.slice(0, limit).map((char) => {
         const charName = char.name;
         const isPinned = pinnedCharacters.has(charName);
         const skinCount = getCharacterSkinCount(char);
@@ -213,7 +218,7 @@ export function CharacterGrid({
           </div>
         );
       })}
-      <div
+      {visibleCharacters.length < limit && <div
         className="character-card add-card form-pop-enter"
         onClick={() => setShowAddModal(true)}
         onKeyDown={(event) => {
@@ -230,7 +235,7 @@ export function CharacterGrid({
         <div className="character-grid-heading">
           {t("characters.actions.add")}
         </div>
-      </div>
+      </div>}
       {visibleCharacters.length === 0 && (
         <div className="character-empty-state empty-state form-pop-enter">
           <div className="empty-face" aria-hidden={true}>
@@ -248,6 +253,7 @@ export function CharacterGrid({
           </div>
         </div>
       )}
-    </div>
+      </>}
+    </CategoryGrid>
   );
 }

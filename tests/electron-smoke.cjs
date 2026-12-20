@@ -66,6 +66,10 @@ if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
   fixture('UI/DISABLED_小地图/mod.ini');
   fixture('公用/公共材质/mod.ini');
   fixture('功能/辅助设置/mod.ini');
+  for (let i = 0; i < 40; i++) {
+    fixture(`演示角色${i}/DISABLED_样本/mod.ini`);
+    fixture(`${i % 2 ? '公用' : '模块依赖'}/DISABLED_共享组件${i}/mod.ini`);
+  }
 }
 fs.mkdirSync(path.join(mods, '女主'), { recursive: true });
 fs.mkdirSync(path.join(endfield, '佩丽卡/测试模组'), { recursive: true });
