@@ -270,6 +270,27 @@ test('reject missing checksums, wrong sources, corrupt archives and redirects be
   await assert.rejects(prepareDownload(params), { code: 'checksum' });
   await assert.rejects(prepareDownload({ ...params, fetch: async () => Response.redirect('https://github.com.invalid/asset') }), { code: 'untrusted' });
 });
+test('the installer rechecks the stable tag and verifies the archive when the API is rate limited', async t => {
+  const { root } = await fixture(t);
+  const mock = mockRelease();
+  const fetch = async (url, options) => {
+    if (url === API_URL) return new Response(null, { status: 429 });
+    if (url === REPO + 'latest') return Response.redirect(mock.release.html_url);
+    if (options.method === 'HEAD') return new Response(null, {headers:{'content-length':String(mock.files.get(url).length)}});
+    return mock.fetch(url,options);
+  };
+  const installer = createInstaller({root, version:'1.0.0', api:API_URL, fetch, publish(){},
+    extract: async (_exe, _rar, source) => portable(source, '1.1.0')});
+  const current = {updateAvailable:true,release:{version:'1.1.0'}};
+  await installer.action({action:'download',version:'1.1.0'}, current);
+  assert.equal(installer.state().phase,'ready');
+  await installer.action({action:'cancel'}, current);
+  const rar = mock.release.assets[0];
+  mock.files.set(rar.browser_download_url, Buffer.alloc(rar.size));
+  await installer.action({action:'download',version:'1.1.0'}, current);
+  assert.equal(installer.state().error.code,'checksum');
+});
+
 test('download, cancel, preview and queue never launch or close the manager before a normal quit', async t => {
   const { root, check } = await fixture(t);
   const { fetch } = mockRelease();

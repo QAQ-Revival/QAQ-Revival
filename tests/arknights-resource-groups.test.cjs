@@ -4,6 +4,15 @@ const { groupResources, logicalKey, selectionKey, bundleOf } = require('../app/s
 
 const operator = 'char_377_gdglow';
 const bundle = 'skinpack/' + operator + '.ab';
+test('legacy alpha suffixes follow the selected elite stage', () => {
+  for (const suffix of ['[alphe]', '_alpha']) {
+    const targets = ['illust_' + operator + '_2.png', operator + '__texture_' + operator + '_2' + suffix + '.png'];
+    const groups = groupResources(targets.map(target => ({ target, bundle: 'chararts/' + operator + '.ab' })));
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].resources.length, 2);
+    assert.equal(groups[0].stage, '2');
+  }
+});
 function outfit(variant, masked, withIllustrationMasks) {
   const skin = operator + '_' + variant;
   const targets = ['illust_' + skin + '.png', 'illust_' + skin + 'b.png'];

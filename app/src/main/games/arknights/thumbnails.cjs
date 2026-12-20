@@ -5,11 +5,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 
-// Both generated pictures and empty listings are versioned. The old "kept" and "kept:1"
-// knew only about Spine models and must be reconsidered once. Version 4 redraws what was
-// drawn before masks were matched to their own pictures and single-facing models were
-// recognised, and gives a name card its main picture where it had none.
-const VERSION = 4;
+// Version 5 combines legacy illustration masks with their colour pictures.
+// Author covers and the user's own choices remain independent.
+const VERSION = 5;
 const MARK = "arknightsPreview";
 const KEPT = "kept:" + VERSION;
 const ORDER = ["dynamic", "front", "build", "other", "back"];
@@ -52,6 +50,10 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
     const owner = store.owner(modPath);
     const mark = store.get(owner, MARK);
     if (!imported && (mark === VERSION || mark === KEPT)) return false;
+    if (!imported && (mark === 4 || mark === "kept:4")) {
+      const bindings = store.get(owner, "arknights-bindings");
+      if (bindings && !/__texture_char_[^"\\]+(?:\[alph[ae]\]|_alpha)\.png/i.test(bindings)) return false;
+    }
     const selection = store.get(owner, "selection");
     if (selection === gallery.CUSTOM) return typeof mark === "number";
     return !selection || !store.get(owner, "previewPicked");

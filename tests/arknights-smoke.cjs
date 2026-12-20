@@ -242,6 +242,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   };
   try {
     await panelWait('!!document.querySelector(".overlay-app-panel")');
+    assert.ok(panel.isFullScreenable(), 'the native library overlay can follow the preview into fullscreen');
     panel.webContents.send('overlay-window-shown');
     await panelWait('!!document.querySelector("[data-operator]")');
     assert.equal(await runPanel('document.querySelectorAll(".overlay-app-panel nav, .overlay-app-panel [data-tab]").length'), 0);

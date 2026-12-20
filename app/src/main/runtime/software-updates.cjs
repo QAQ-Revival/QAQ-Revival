@@ -2,7 +2,7 @@
 
 const i18n = require("../../shared/i18n/core.cjs");
 const path = require('node:path');
-const { portableAssets, REPO } = require('./software-update/download.cjs');
+const { portableAssets, latestRelease, REPO } = require('./software-update/download.cjs');
 const { createInstaller, isMainFrame } = require('./software-update/service.cjs');
 const {
   readJsonFileSync,
@@ -81,7 +81,18 @@ function createSoftwareUpdates({
   } catch (error) {
     if (error.code !== 'ENOENT') storageError = i18n.t("backend.softwareUpdates.settingsReadFailed");
   }
-  const installer = root && createInstaller({ root, version, api: API_URL, fetch: fetchImpl, publish });
+  const installer = root && createInstaller({ root, version, api: API_URL, fetch: fetchImpl, publish, lookup });
+  function lookup(signal, etag) {
+    return latestRelease(fetchImpl, API_URL, signal, {
+      etag, skipApi: state.retryAfter > now(),
+      limited(headers) {
+        const seconds = Number(headers.get('retry-after'));
+        const reset = Number(headers.get('x-ratelimit-reset')) * 1000;
+        const retryAfter = Math.max(now() + (seconds > 0 ? seconds * 1000 : 60000), Number.isFinite(reset) ? reset : 0);
+        save({ ...state, retryAfter });
+      }
+    });
+  }
   function getState() {
     return {
       installer: installer?.state(),
@@ -130,8 +141,11 @@ function createSoftwareUpdates({
       return getState();
     }
     if (storageError) throw Error(storageError);
-    if (!manual && !due()) return getState();
-    if (state.retryAfter > now()) return getState();
+    // A previous build could only save the rate limit error. Let the first
+    // check after upgrading recover via the public link even on the same day.
+    const recover = state.enabled && state.retryAfter && state.error && !state.webAttemptAt;
+    if (!manual && !due() && !recover) return getState();
+    if (state.retryAfter > now() && state.webAttemptAt && now() - state.webAttemptAt < 60000) return getState();
     // Reserve the local calendar day before the request. A failed attempt is not retried all day.
     save({
       ...state,
@@ -143,19 +157,7 @@ function createSoftwareUpdates({
       const controller = new AbortController(),
         timeout = setTimeout(() => controller.abort(), 15000);
       try {
-        const headers = {
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28'
-        };
-        if (state.etag) headers['If-None-Match'] = state.etag;
-        // Public API only: never reuse the publishing bot or any personal credentials.
-        const response = await fetchImpl(API_URL, {
-          headers,
-          credentials: 'omit',
-          redirect: 'error',
-          cache: 'no-store',
-          signal: controller.signal
-        });
+        const response = await lookup(controller.signal, state.etag);
         if (response.status === 304) {
           if (!state.release && !state.noRelease) {
             save({
@@ -181,34 +183,31 @@ function createSoftwareUpdates({
             retryAfter: 0
           });
         } else {
-          if ([403, 429].includes(response.status)) {
-            const retrySeconds = Number(response.headers.get('retry-after'));
-            const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
-            const retryAfter = Math.max(now() + (retrySeconds > 0 ? retrySeconds * 1000 : 60000), Number.isFinite(reset) ? reset : 0);
-            save({
-              ...state,
-              retryAfter
-            });
-            throw Error(i18n.t("backend.softwareUpdates.rateLimited"));
-          }
-          if (!response.ok) throw Error(i18n.t("backend.softwareUpdates.checkFailed", {
+          if ([403, 429].includes(response.status)) throw Error(i18n.t("backend.softwareUpdates.rateLimited"));
+          if (response.status !== 200) throw Error(i18n.t("backend.softwareUpdates.checkFailed", {
             status: response.status
           }));
-          const release = normalizeRelease(await response.json());
+          const release = normalizeRelease(response.data);
+          if (response.web && state.release?.version === release.version) {
+            release.notes = state.release.notes;
+            release.publishedAt = state.release.publishedAt;
+          }
           save({
             ...state,
             release,
             noRelease: false,
             lastCheckedAt: now(),
-            etag: response.headers.get('etag') || '',
+            etag: response.etag || '',
             error: '',
-            retryAfter: 0
+            webAttemptAt: response.web ? now() : 0,
+            retryAfter: response.web ? state.retryAfter : 0
           });
         }
       } catch (error) {
         const message = controller.signal.aborted ? i18n.t("backend.softwareUpdates.checkTimedOut") : error.message || i18n.t("backend.softwareUpdates.connectionFailed");
         save({
           ...state,
+          webAttemptAt: state.retryAfter ? now() : 0,
           error: message
         });
       } finally {

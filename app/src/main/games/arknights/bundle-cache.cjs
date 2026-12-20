@@ -27,9 +27,13 @@ function recordedGeneration(state) {
 // A build that left Mods out is tried again when the game's bundles are another version, since
 // only those decide which Mods fit. Trying on every launch made each one a build of its own.
 function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersion }) {
-  const reusable = !!generation && recordedGeneration(state) === generation;
+  const previous = recordedGeneration(state);
+  const same = !!generation && previous === generation;
+  // v2 explicitly rechecks the texture layout of v1 bundles before reuse.
+  // The index may be migrated in place, but its old manifest cannot launch.
+  const reusable = same || (previous === SCHEMA_2_GENERATION && generation === "incremental-bundle-build-v2");
   const settled = !state?.skippedMods?.length || (!!gameVersion && state.gameVersion === gameVersion);
-  return { reusable, unchanged: reusable && settled && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
+  return { reusable, unchanged: same && settled && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
 }
 function record({ generation, gamePath, resourceFingerprint, gameVersion }, { bundleCount, resourceCount, skippedMods = [] }) {
   return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, gameVersion, bundleCount, resourceCount, skippedMods };

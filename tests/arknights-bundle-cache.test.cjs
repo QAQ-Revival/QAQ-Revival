@@ -21,7 +21,7 @@ test('changed resources rebuild from the cache instead of from nothing', () => {
 
 test('only a new build generation discards the cache; a moved game rebuilds from it', () => {
   const state = record(current('aaaa'), { bundleCount: 1, resourceCount: 1 });
-  assert.deepEqual(evaluate(state, current('aaaa', ['incremental-bundle-build-v2'])), { reusable: false, unchanged: false });
+  assert.deepEqual(evaluate(state, current('aaaa', ['incremental-bundle-build-v3'])), { reusable: false, unchanged: false });
   assert.deepEqual(evaluate(state, { ...current('aaaa'), gamePath: 'E:\\Arknights.exe' }), { reusable: true, unchanged: false });
 });
 
@@ -45,7 +45,7 @@ test('leftover builds are found by their exact names and removed without followi
 test('builds recorded with the package hash carry over as generation 1', () => {
   const state = { schemaVersion: 2, resourceFingerprint: 'resources', componentFingerprint: 'c'.repeat(64), gamePath, bundleCount: 1, resourceCount: 1 };
   assert.deepEqual(evaluate(state, current('bbbb')), { reusable: true, unchanged: true });
-  assert.deepEqual(evaluate(state, current('bbbb', ['incremental-bundle-build-v2'])), { reusable: false, unchanged: false });
+  assert.deepEqual(evaluate(state, current('bbbb', ['incremental-bundle-build-v3'])), { reusable: false, unchanged: false });
   assert.deepEqual(evaluate({ ...state, schemaVersion: 1 }, current('bbbb')), { reusable: false, unchanged: false });
 });
 
@@ -72,5 +72,13 @@ test('a build that left Mods out is used as it is until the game has other bundl
 test('a directory being built in lends its bundles and is never launched from', () => {
   const state = started(current('aaaa'));
   assert.deepEqual(evaluate(state, current('bbbb')), { reusable: true, unchanged: false });
-  assert.deepEqual(evaluate(state, current('aaaa', ['incremental-bundle-build-v2'])), { reusable: false, unchanged: false });
+  assert.deepEqual(evaluate(state, current('aaaa', ['incremental-bundle-build-v3'])), { reusable: false, unchanged: false });
+});
+
+test("the split-alpha builder migrates v1 entries but never launches their manifest directly", () => {
+  const v2 = current('bbbb', ['incremental-bundle-build-v2']);
+  const state = record(current('aaaa'), { bundleCount: 1, resourceCount: 1 });
+  assert.deepEqual(evaluate(state, v2), { reusable: true, unchanged: false });
+  assert.deepEqual(evaluate(record(v2, state), v2), { reusable: true, unchanged: true });
+  assert.deepEqual(evaluate(record(v2, state), current('aaaa')), { reusable: false, unchanged: false });
 });

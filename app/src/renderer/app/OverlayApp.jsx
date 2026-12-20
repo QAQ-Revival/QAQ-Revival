@@ -117,9 +117,13 @@ export default function OverlayApp() {
     show();
     document.addEventListener("visibilitychange", show);
     const shown = window.overlayApi.onWindowShown(() => setOpened(true));
+    const hidden = window.overlayApi.onWindowHidden(() => {
+      // Hiding with the overlay hotkey should leave the next open in panel mode.
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    });
     const changed = window.overlayApi.onOverlayScaleChanged(data => setScale(Number(data.scale) || 1));
     window.overlayApi.getSettings().then(value => setScale(Number(value?.settings?.overlayScale ?? value?.overlayScale) || 1));
-    return () => { shown?.(); changed?.(); document.removeEventListener("visibilitychange", show); };
+    return () => { shown?.(); hidden?.(); changed?.(); document.removeEventListener("visibilitychange", show); };
   }, []);
   const controls = <>
     <Action icon="pin" active={pinned} title={t("overlay.pin.window")} onClick={() => {

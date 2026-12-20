@@ -24,11 +24,12 @@ function portableAssets(release) {
   const archive = asset(name, 2 * 1024 ** 3), checksum = asset(name + '.sha256', 512);
   return archive && checksum ? { name, archive, checksum } : null;
 }
-async function downloadAsset(fetch, asset, file, signal, progress) {
+async function assetResponse(fetch, asset, signal, method) {
   let url = asset.url;
   for (let redirects = 0; redirects <= 3; redirects++) {
     signal.throwIfAborted();
-    const response = await fetch(url, { credentials: 'omit', redirect: 'manual', cache: 'no-store', signal });
+    const response = await fetch(url, { method, credentials: 'omit', redirect: 'manual', cache: 'no-store', signal });
+    if (response.redirected) fail('untrusted');
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       await response.body?.cancel();
       const next = new URL(response.headers.get('location'), url);
@@ -37,23 +38,80 @@ async function downloadAsset(fetch, asset, file, signal, progress) {
       url = next.href;
       continue;
     }
-    if (response.status !== 200 || !response.body || response.redirected) fail('downloadFailed');
-    let received = 0;
-    const hash = crypto.createHash('sha256');
-    await pipeline(response.body, async function* (stream) {
-      for await (const chunk of stream) {
-        received += chunk.length;
-        if (received > asset.size) fail('checksum');
-        hash.update(chunk);
-        progress?.(received, asset.size);
-        yield chunk;
-      }
-    }, fs.createWriteStream(file, { flags: 'wx' }), { signal });
-    const actual = hash.digest('hex');
-    if (received !== asset.size || (asset.sha256 && asset.sha256 !== actual)) fail('checksum');
-    return actual;
+    return response;
   }
   fail('untrusted');
+}
+
+// GitHub's public latest-release link points to the published stable tag.
+// Only use the tag to construct canonical asset URLs; never parse arbitrary
+// links from HTML or persist temporary CDN URLs.
+async function linkedRelease(fetch, signal) {
+  const response = await fetch(REPO + 'latest', { method: 'HEAD', credentials: 'omit', redirect: 'manual', cache: 'no-store', signal });
+  const location = response.headers.get('location');
+  if (![301, 302, 303, 307, 308].includes(response.status) || !location || response.redirected) fail('downloadFailed');
+  const href = new URL(location, REPO).href;
+  const tag = href.slice((REPO + 'tag/').length);
+  if (href !== REPO + 'tag/' + tag || !tag.startsWith('v') || !validVersion(tag.slice(1))) fail('untrusted');
+  const archive = 'QAQ-Revival-' + tag.slice(1) + '-win-x64-portable.rar';
+  const assets = await Promise.all([archive, archive + '.sha256'].map(async name => {
+    const url = REPO + 'download/' + tag + '/' + name;
+    const head = await assetResponse(fetch, { url }, signal, 'HEAD');
+    if (head.status !== 200) return null;
+    return { name, browser_download_url: url, size: Number(head.headers.get('content-length')) };
+  }));
+  return { tag_name: tag, html_url: href, assets: assets.filter(Boolean) };
+}
+
+// Both checking and installing need a fresh result. Keep API throttling separate
+// from availability of the public release page and its downloadable files.
+async function latestRelease(fetch, api, signal, { etag, skipApi, limited } = {}) {
+  let response, networkError;
+  if (!skipApi) {
+    const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (etag) headers['If-None-Match'] = etag;
+    try {
+      response = await fetch(api, {
+        headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(7000)])
+      });
+    } catch (error) {
+      signal.throwIfAborted();
+      networkError = error;
+    }
+    if (response) {
+      if (response.status === 200) return { status: 200, data: await response.json(), etag: response.headers.get('etag') || '' };
+      if (response.status === 403 || response.status === 429) limited?.(response.headers);
+      else if (response.status < 500) return { status: response.status };
+    }
+  }
+  try {
+    return { status: 200, data: await linkedRelease(fetch, signal), web: true };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (networkError) throw networkError;
+    if (error.code === 'untrusted') throw error;
+    return { status: response?.status || 429 };
+  }
+}
+
+async function downloadAsset(fetch, asset, file, signal, progress) {
+  const response = await assetResponse(fetch, asset, signal, 'GET');
+  if (response.status !== 200 || !response.body) fail('downloadFailed');
+  let received = 0;
+  const hash = crypto.createHash('sha256');
+  await pipeline(response.body, async function* (stream) {
+    for await (const chunk of stream) {
+      received += chunk.length;
+      if (received > asset.size) fail('checksum');
+      hash.update(chunk);
+      progress?.(received, asset.size);
+      yield chunk;
+    }
+  }, fs.createWriteStream(file, { flags: 'wx' }), { signal });
+  const actual = hash.digest('hex');
+  if (received !== asset.size || (asset.sha256 && asset.sha256 !== actual)) fail('checksum');
+  return actual;
 }
 
 // The bundled Windows UnRAR prints localized technical listings. Only ordinary files and
@@ -110,4 +168,4 @@ async function prepareDownload({ root, directory, fetch, assets, signal, progres
   fs.unlinkSync(sidecar);
   return digest(source, RELEASE, signal);
 }
-module.exports = { REPO, portableAssets, checkListing, prepareDownload, unpack };
+module.exports = { REPO, portableAssets, latestRelease, checkListing, prepareDownload, unpack };

@@ -36,7 +36,8 @@ function mergedKey(key) {
 // The worker names bound Spine pages after their skeleton. Front and back
 // remain one battle model. Only the bound target is authoritative here.
 function identify(entry, character, isSkin) {
-  const target = String(entry.target || entry.resource || "").toLowerCase().replaceAll("@", "#");
+  const target = String(entry.target || entry.resource || "").toLowerCase().replaceAll("@", "#")
+    .replace(/(?:\[alphe\]|_alpha)(?=\.png$)/, "[alpha]");
   const stem = target.replace(/\.(?:png|skel|atlas|json)$/, "")
     .replace(/__binding_[a-f0-9]{12}$/, "").replace(/\[alpha\]$/, "")
     .replace(/__(?:page|atlas)\d+$/, "");

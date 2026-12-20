@@ -308,28 +308,53 @@ html.app-overlay[data-theme="dark"] {
 .overlay-app-panel .ak-part-card-head { padding: 14px 15px 4px; }
 .overlay-app-panel .ak-part-card-head strong { font-size: 16px; font-weight: 550; }
 .overlay-app-panel .ak-part-card-head .btn { color: var(--amr-blue); background: var(--accent-soft); border: 0; border-radius: 20px; padding: 0 14px; height: 34px; }
-.overlay-app-panel .ak-inline-preview, .overlay-app-panel .ak-part-preview { padding: 6px 10px; }
-.overlay-app-panel .ak-part-preview { --ak-card-height: calc(var(--ak-preview-height) + 2 * var(--control-h-sm) + 32px); }
+.overlay-app-panel .ak-part-preview {
+  padding: 6px 15px 14px;
+  --ak-card-height: calc(var(--ak-preview-height) + 2 * var(--control-h-sm) + 36px);
+}
+.overlay-app-panel .ak-part-preview .ak-inline-preview { padding: 0; }
+.overlay-app-panel .amr-player .ak-inline-preview { padding: 4px 5px; }
+.overlay-app-panel .ak-part-preview .ak-inline-preview-placeholder { margin: calc(var(--control-h-sm) + 8px) 0 0; }
 .overlay-app-panel .ak-inline-view, .overlay-app-panel .ak-inline-preview-placeholder, .overlay-app-panel .ak-part-preview {
   --ak-preview-height: min(340px, 48vh) !important;
 }
 .overlay-app-panel .ak-inline-resize { display: none; }
-.overlay-app-panel .ak-inline-head { margin: 0; align-items: center; }
+.overlay-app-panel .ak-inline-head { margin: 0 0 8px; align-items: flex-start; }
 .overlay-app-panel .ak-inline-view .ak-preview-stage { background: transparent; }
+/* Fullscreen uses display pixels, independently of the floating panel's UI
+   scale. Keep the controls scaled and fit the entire image on the stage. */
+html.app-overlay .ak-preview-player:fullscreen .ak-preview-stage {
+  zoom: calc(1 / var(--overlay-ui-scale, 1));
+  background: #000;
+}
+html.app-overlay .ak-preview-player:fullscreen .ak-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .overlay-app-panel .ak-preview-bar, .overlay-app-panel .ak-preview-actions { flex-wrap: wrap; }
 .overlay-app-panel .ak-preview-bar-tabs { max-width: 100%; }
-.amr-strip { display: flex; min-width: 0; gap: 4px; align-items: flex-start; }
+.amr-strip { display: flex; min-width: 0; gap: 6px; align-items: center; }
 .amr-strip + .amr-strip { margin-top: 6px; }
 html.app-overlay .ak-preview-tabs {
   position: relative;
   flex: 1;
+  min-width: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
 }
 html.app-overlay .amr-strip.expanded .ak-preview-tabs { flex-wrap: wrap; }
 html.app-overlay .amr-strip > button { flex: none; border-radius: 50%; background: var(--amr-chip); }
-html.app-overlay .ak-preview-tab { border: 0; border-radius: 18px; padding: 6px 12px; background: var(--amr-chip); }
+html.app-overlay .ak-preview-tab {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 0;
+  border-radius: 18px;
+  padding: 6px 12px;
+  background: var(--amr-chip);
+}
 html.app-overlay .ak-preview-tab.is-active { background: var(--accent-soft); color: var(--amr-blue); }
 html.app-overlay .ak-preview-controls { flex-wrap: wrap; gap: 6px; }
 html.app-overlay .ak-preview-controls .ak-seekbar { min-width: 60px; }

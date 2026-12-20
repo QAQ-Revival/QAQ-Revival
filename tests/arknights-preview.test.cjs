@@ -190,6 +190,41 @@ test('a preview is read once per state of the Mod and its items are written once
   assert.notEqual((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
 });
 
+test('a preview recovers an old missing-file marker and a rename while extraction is queued', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-toggle-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const library = path.join(root, 'Mods');
+  const off = path.join(library, 'Demo', 'DISABLED_Art'), on = path.join(library, 'Demo', 'Art');
+  fs.mkdirSync(off, { recursive: true });
+  fs.writeFileSync(path.join(off, 'art.png'), 'unchanged');
+  const source = { kind: 'mod', characterName: 'Demo', modName: 'Art' };
+  const first = 'a'.repeat(16), second = 'b'.repeat(16);
+  const calls = [];
+  const preview = createModPreview({
+    paths: () => ({ root, library, gamePath: '' }), resolveMod: () => fs.existsSync(on) ? on : off,
+    supported: () => true, characterIds: () => [], sections: () => [],
+    ask: async payload => {
+      if (payload.action === 'preview-index') return { items: [first, second].map(id => ({ id, kind: 'image' })) };
+      calls.push(payload.source);
+      assert.deepEqual(payload.items, [second]);
+      assert.equal(fs.existsSync(path.join(payload.output, second, 'result.json')), false);
+      if (payload.source === off) { fs.renameSync(off, on); throw Error('Source moved'); }
+      return { results: { [second]: { image: 'image.png' } } };
+    }
+  });
+  const { key } = await preview.open(source);
+  for (const id of [first, second]) {
+    const dir = path.join(root, 'Preview', key, id);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(id === first ?
+      { image: 'kept.png' } : { error: '[Errno 2] No such file or directory' }));
+  }
+  const { results } = await preview.extract({ source, key, ids: [first, second] });
+  assert.deepEqual(calls, [off, on]);
+  assert.equal(results[first].image, 'kept.png');
+  assert.equal(results[second].image, 'image.png');
+});
+
 test('card sweeps and hover prefetch cannot evict open previews or an extraction in progress', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-readers-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

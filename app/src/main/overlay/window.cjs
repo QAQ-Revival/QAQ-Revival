@@ -182,7 +182,8 @@ function createOverlayWindow() {
     minimizable: false,
     maximizable: false,
     focusable: true,
-    fullscreenable: false,
+    // HTML fullscreen must also expand the native window for the library viewer.
+    fullscreenable: overlayMode === "library",
     hasShadow: compatibilityMode,
     paintWhenInitiallyHidden: overlayMode !== "library",
     webPreferences: {

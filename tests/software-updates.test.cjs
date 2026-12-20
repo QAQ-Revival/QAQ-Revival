@@ -11,7 +11,7 @@ function fixture(t) {
   t.after(()=>{ assert.equal(path.dirname(userData),base);fs.rmSync(userData,{recursive:true,force:true}); });
   let time = new Date(2026,9,6,23,59).getTime(), responder = () => new Response(JSON.stringify(release()),{headers:{etag:'"release-1"'}});
   const calls=[];
-  const options={userData,version:'1.0.1',now:()=>time,fetch:async (url,options)=>{calls.push({url,options});return responder();}};
+  const options={userData,version:'1.0.1',now:()=>time,fetch:async (url,options)=>{calls.push({url,options});return responder(url,options);}};
   return { userData,options,calls,service:createSoftwareUpdates(options),at:value=>time=value,response:value=>responder=value };
 }
 test('public GitHub check defaults to one local calendar day, including midnight and restart',async t=>{
@@ -33,8 +33,9 @@ test('disabled automatic checking still allows manual checks; frequency persists
 });
 test('failed checks reserve the day; manual retry recovers without a restart',async t=>{
   const f=fixture(t);f.response(()=>{throw Error('offline')});assert.match((await f.service.check()).error,/offline/);
-  await f.service.check();await createSoftwareUpdates(f.options).check();assert.equal(f.calls.length,1);
-  f.response(()=>new Response(JSON.stringify(release())));assert.equal((await f.service.check({manual:true})).error,'');assert.equal(f.calls.length,2);
+  await f.service.check();await createSoftwareUpdates(f.options).check();
+  assert.deepEqual(f.calls.map(call=>call.url), [API_URL,'https://github.com/QAQ-Revival/QAQ-Revival/releases/latest']);
+  f.response(()=>new Response(JSON.stringify(release())));assert.equal((await f.service.check({manual:true})).error,'');assert.equal(f.calls.length,3);
 });
 test('concurrent checks share one request and return settled state',async t=>{
   const f=fixture(t);let complete;f.response(()=>new Promise(resolve=>complete=resolve));
@@ -52,6 +53,52 @@ test('404, rate limiting and untrusted release URLs have distinct safe outcomes'
   const count=f.calls.length;await f.service.check({manual:true});assert.equal(f.calls.length,count);
   f.at(new Date(2026,9,7,1).getTime());f.response(()=>new Response(JSON.stringify({...release(),html_url:'https://evil.test/download'})));
   assert.match((await f.service.check({manual:true})).error,/地址无效/);assert.equal(f.service.getState().release,null);
+});
+test('an API cooldown survives restart without blocking checks through GitHub releases', async t => {
+  const f = fixture(t);
+  const repo = 'https://github.com/QAQ-Revival/QAQ-Revival/releases/';
+  let version = '1.1.0';
+  f.response((url, options) => {
+    if (url === API_URL) return new Response(null, {status: 403, headers: {'retry-after': '3600'}});
+    assert.equal(options.method, 'HEAD');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'manual');
+    if (url === repo + 'latest') return Response.redirect(repo + 'tag/v' + version);
+    if (url.startsWith(repo + 'download/')) return Response.redirect('https://release-assets.githubusercontent.com/item/' + url.split('/').pop());
+    assert.ok(url.startsWith('https://release-assets.githubusercontent.com/item/'));
+    return new Response(null, {headers: {'content-length': url.endsWith('.sha256') ? '102' : '123456'}});
+  });
+  const first = await f.service.check();
+  assert.equal(first.error, '');
+  assert.ok(first.updateAvailable && first.release.portable);
+  assert.equal(first.release.url, repo + 'tag/v1.1.0');
+  f.at(f.options.now() + 75000);
+  version = '1.1.1';
+  const next = await createSoftwareUpdates(f.options).check({manual: true});
+  assert.equal(next.release.version, version);
+  assert.equal(f.calls.filter(r => r.url === API_URL).length, 1);
+  assert.doesNotMatch(fs.readFileSync(path.join(f.userData,'software-updates.json'),'utf8'), /githubusercontent/);
+});
+
+test('a legacy rate-limit error recovers without an API call and a foreign redirect is rejected', async t => {
+  const f = fixture(t);
+  await f.service.check();
+  const file = path.join(f.userData, 'software-updates.json');
+  const saved = JSON.parse(fs.readFileSync(file));
+  delete saved.webAttemptAt;
+  fs.writeFileSync(file, JSON.stringify({...saved, retryAfter: f.options.now() + 3600000, error: 'rate limited'}));
+  f.response(url => url.endsWith('/latest') ? Response.redirect(release().html_url) : new Response(null, {status:404}));
+  const service = createSoftwareUpdates(f.options);
+  const recovered = await service.check();
+  assert.equal(recovered.error, '');
+  assert.equal(recovered.release.portable, false);
+  assert.equal(recovered.release.notes, '修复说明');
+  f.at(f.options.now() + 75000);
+  f.response(() => Response.redirect('https://example.invalid/releases/tag/v9.0.0'));
+  const bad = await service.check({manual:true});
+  assert.ok(bad.error);
+  assert.equal(bad.release.version,'1.0.2');
+  assert.equal(f.calls.filter(r => r.url === API_URL).length, 1);
 });
 test('version comparisons are numeric and do not promote prereleases or downgrades',()=>{
   assert.equal(newerVersion('1.10.0','1.9.9'),true);assert.equal(newerVersion('1.0.0','1.0.1'),false);

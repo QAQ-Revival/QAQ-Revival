@@ -37,6 +37,9 @@ function modSource({ modPath, library, gamePath, version }) {
   const { manifests, bindings } = files.readBindings(modPath, { directoryEntries });
   const entries = [...resources, ...manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
   const request = { source: modPath, gamePath, bindings: [...bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target })) };
+  // Rebuild old picture lists and stills only for sources with separate masks.
+  const isMask = name => /(?:\[alph[ae]\]|_alpha)\.png$/i.test(name);
+  if (resources.some(file => isMask(file.name)) || request.bindings.some(item => isMask(item.target))) entries.push(["split-alpha-v2"]);
   return { request, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]) };
 }
 
@@ -83,8 +86,31 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
       return { request: { source: file, gamePath }, key: digest(["file", file.toLowerCase(), stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "" };
     }
     const modPath = resolveMod(source?.characterName, source?.modName);
-    const snapshot = await inspectMod({ modPath, library, gamePath, version });
+    const inspect = folder => inspectMod({ modPath: folder, library, gamePath, version });
+    const snapshot = await followRename(source, modPath, inspect);
     return { ...snapshot, characterName: source?.characterName };
+  }
+  // The directory can move while either the file scan or extraction is queued.
+  // Retry once only if the same Mod now resolves to a different directory.
+  async function followRename(source, folder, read) {
+    try { return await read(folder); }
+    catch (error) {
+      if (source?.kind !== "mod" || fs.existsSync(folder)) throw error;
+      const current = resolveMod(source.characterName, source.modName);
+      if (current === folder) throw error;
+      return read(current);
+    }
+  }
+  function askPreview(source, request, key, operation, priority) {
+    return followRename(source, request.source, async folder => {
+      let input = request;
+      if (folder !== request.source) {
+        const current = await resolve(source);
+        if (current.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
+        input = current.request;
+      }
+      return ask({ ...operation, ...input, cacheKey: key }, priority);
+    });
   }
   function prune(current) {
     let entries;
@@ -159,7 +185,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
         fs.utimesSync(indexFile, now, now);
         return stored;
       }
-      const result = await ask({ action: "preview-index", ...request, cacheKey: key }, priority);
+      const result = await askPreview(source, request, key, { action: "preview-index" }, priority);
       fs.mkdirSync(directory, { recursive: true });
       // An empty list is authoritative. Only older workers omit the field.
       const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], warnings: result.warnings };
@@ -206,19 +232,22 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
       catch { return null; }
     };
     const cached = repair === true ? new Map() : new Map(ids.map(id => [id, read(id)]));
+    // Older workers saved missing-file errors under the otherwise valid
+    // content key. Repair only those markers, leaving the other items intact.
+    const expired = ids.filter(id => /^\[(?:Errno 2|WinError [23])\]/.test(cached.get(id)?.error));
+    for (const id of expired) cached.delete(id);
     const missing = ids.filter(id => !cached.get(id));
     if (missing.length) {
       const written = await once(key + ":" + missing.join(","), () => {
         // The worker also trusts result.json. A failed local read can mean
         // partial eviction: invalidate only this generated item's marker.
-        if (repair === true) {
-          for (const id of missing) {
-            const marker = path.join(directory, id, "result.json");
-            files.assertOutsideGame(marker, paths().gamePath);
-            fs.rmSync(marker, { force: true });
-          }
+        for (const id of repair === true ? missing : expired) {
+          const marker = path.join(directory, id, "result.json");
+          files.assertOutsideGame(marker, paths().gamePath);
+          fs.rmSync(marker, { force: true });
         }
-        return ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user");
+        return askPreview(source, resolved.request, key, { action: "preview-extract", output: directory, items: missing },
+          ["user", "prefetch", "background"].includes(priority) ? priority : "user");
       });
       // Current workers return the JSON they just wrote. Older ones only leave it on disk.
       for (const id of missing) cached.set(id, written?.results?.[id] || read(id));

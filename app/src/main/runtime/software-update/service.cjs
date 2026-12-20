@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { fail, inspect, installedFiles, digest, readJson } = require('./payload.cjs');
-const { portableAssets, prepareDownload } = require('./download.cjs');
+const { portableAssets, prepareDownload, latestRelease } = require('./download.cjs');
 const { HOME, readState, newSlot, slotPath, dryRun, confirm, checkRestore, retire } = require('./transaction.cjs');
 const { SWITCH, alive, prepareWorker, launchWorker, RUNTIME, SCRIPTS } = require('./worker.cjs');
 
@@ -29,7 +29,8 @@ async function verifyWorker(root, job) {
     if (!files[key] || await digest(dir, key) !== files[key]) fail('checksum', name);
   }
 }
-function createInstaller({ root, version, api, fetch, extract, publish, argv = process.argv, launch = launchWorker }) {
+function createInstaller({ root, version, api, fetch, extract, publish, argv = process.argv, launch = launchWorker,
+  lookup = signal => latestRelease(fetch, api, signal) }) {
   let saved, problemState, controller, staged, queued, summary, backupBytes, currentFiles;
   let phase = 'idle', received = 0, total = 0, lastProgress = 0;
   function refresh() {
@@ -82,13 +83,8 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
     signal.throwIfAborted();
     // The saved check result is for display only. Resolve the exact assets again without using
     // URLs, sizes or digests supplied by a renderer or a cached preference file.
-    const response = await fetch(api, {
-      credentials: 'omit', redirect: 'error', cache: 'no-store',
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
-    });
-    if (response.status !== 200) fail('downloadFailed');
-    const data = await response.json();
+    const { status, data } = await lookup(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+    if (status !== 200) fail('downloadFailed');
     const assets = portableAssets(data);
     if (!assets || data.tag_name !== 'v' + release.version) fail('untrusted');
     signal.throwIfAborted();
