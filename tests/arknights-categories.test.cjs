@@ -11,6 +11,22 @@ const model = import('../app/src/renderer/features/characters/model/arknightsCat
 const storyModel = import('../app/src/renderer/features/characters/model/arknightsStories.js');
 const resourcesModel = import('../app/src/renderer/features/characters/model/arknightsResources.js');
 
+test('loose chibis and bare character bundles follow the operator, including reserve and old prefab IDs', async () => {
+  const { extra, operatorOf } = require('../app/src/main/games/arknights/operators.cjs');
+  const { isOperator } = await model;
+  const item = id => ({ bundle: 'chararts/' + id + '.ab', target: 'front_' + id + '.png' });
+  for (const [id, name] of [['char_008_owl', '夜刀'], ['char_279_knit3', '芬'], ['char_4170_hdbell', '行铃'],
+    ['char_504_rguard', '预备干员-近战'], ['char_609_acguad', 'Sharp'], ['char_614_acsupo', '电弧']]) {
+    assert.equal(operatorOf({ bundles: [], identities: [item(id)] }, () => null), name);
+    assert.equal(isOperator({ name, searchTerms: extra.get(name) }), true);
+  }
+  assert.equal(operatorOf({ bundles: [], identities: [item('char_008_owl'), item('char_279_knit3')] }, () => null), null);
+  for (const resource of ['back_char_4152_morphs.atlas', 'front_char_4152_morphs.skel', 'build_char_4152_morphs.png', 'char_4152_morphs.ab']) {
+    assert.equal(classifySubjects([{ resource }], true)[0].category, 'operators');
+    assert.equal(classifySubjects([{ resource }], false)[0].category, 'other');
+  }
+});
+
 test('non-operator details keep UI, sound and other groups scoped to the same Mod', async () => {
   const { resourceGroups, resourceListing, resourceDetail } = await resourcesModel;
   const card = 'arts/ui/namecardskin/[uc]nc_2025.ab', music = 'audio/sound_beta_2/bgm/intro.ab';

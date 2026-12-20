@@ -131,7 +131,7 @@ async function installFromLocalPath({
     }
     charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
     const installTarget = targets.character(target, characterName);
-    const canonicalCharacterName = installTarget.characterName || characterName;
+    let canonicalCharacterName = installTarget.characterName || characterName;
     const charPath = installTarget.characterPath;
     if (!charPath) {
       return {
@@ -170,6 +170,9 @@ async function installFromLocalPath({
       } else if (!realModName) {
         coreLogger.logger.warn("[Disguise] No real mod name detected from inner ZIP — folder will keep numeric name");
       }
+    } else if (gameId2 === "arknights" && sourceStat.isFile() && require("../games/arknights/files.cjs").BUNDLES.has(ext)) {
+      await fs.promises.mkdir(targetPath, { recursive: true });
+      await fs.promises.copyFile(filePath, path.join(targetPath, path.basename(filePath)));
     } else if (ext === ".zip") {
       coreLogger.logger.info("Extracting ZIP file with external archive tool");
       await archivesExtract.extractArchiveWithExternalTool(filePath, targetPath);
@@ -240,11 +243,15 @@ async function installFromLocalPath({
       source: modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).sectionId || modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).skinId ? "explicit-install" : "name-match"
     });
     const parts = [];
-    if (gameId2 === "arknights") targetPath = require("../games/arknights/service.cjs").prepareImportedMod(targetPath, parts);
+    if (gameId2 === "arknights") {
+      targetPath = await require("../games/arknights/service.cjs").prepareImportedMod(targetPath, parts);
+      if (path.dirname(targetPath) !== charPath) canonicalCharacterName = path.basename(path.dirname(targetPath));
+    }
     modsConflicts.clearConflictCache(canonicalCharacterName, gameId2);
     desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, {
       gameId: gameId2,
       modName: path.basename(targetPath),
+      ...(parts.some(part => path.dirname(part) !== charPath) ? { fullRefresh: true } : {}),
       reason: "mod-import"
     });
     return {

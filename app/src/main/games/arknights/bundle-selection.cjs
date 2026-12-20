@@ -146,6 +146,9 @@ function replacements(index, enabledBundles) {
 function change(dir, keys, enable) {
   if (typeof enable !== "boolean") throw Error(i18n.t("arknights.errors.invalidPath"));
   const { bundles, loose } = available(dir);
+  // An unbound PC Mod has one folder switch and no selectable AB keys.
+  // The normal deployment still validates the files before enabling.
+  if (!bundles.length && loose && keys === null) return { enabled: enable, bundleKeys: undefined, bundles };
   if (!bundles.length) throw Error(i18n.t("arknights.errors.noResources"));
   const wanted = keys === null ? null : expand(bundles, normalize(keys));
   for (const item of bundles) if (!wanted || wanted.has(item.key)) item.enabled = enable;

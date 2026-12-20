@@ -106,6 +106,11 @@ async function listMods(characterName, { overview = false, overlay = false } = {
             }
           }
         } catch (_2) {}
+        if (!overview && resourceScopes?.[index]) {
+          const store = require("../mods/store.cjs");
+          const issue = store.get(store.owner(modPath), "arknights-import-issue");
+          if (issue) resourceScopes[index].importIssue = issue;
+        }
         let previewUrl = null;
         if (largeGroup && overlay) {
           previewUrl = modPreviews.cardUrl(modPath);

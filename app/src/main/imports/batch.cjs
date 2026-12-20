@@ -105,7 +105,7 @@ function registerIpc() {
         properties: ["openFile", "multiSelections"],
         filters: [{
           name: filterName,
-          extensions: ["zip", "rar", "7z", "exe", "mp4"]
+          extensions: ["zip", "rar", "7z", "exe", "mp4", ...(gamesSettings.getActiveGameScopeId() === "arknights" ? ["ab", "bundle", "unity3d"] : [])]
         }, {
           name: i18n.t("backend.imports.batch.allFiles"),
           extensions: ["*"]
@@ -292,6 +292,8 @@ function registerIpc() {
             reason: "plain-mp4"
           });
           continue;
+        } else if (gamesSettings.getActiveGameScopeId() === "arknights" && require("../games/arknights/files.cjs").BUNDLES.has(ext)) {
+          await fs.promises.copyFile(filePath, path.join(tmpDir, path.basename(filePath)));
         } else if (ext === ".zip") {
           event.sender.send("batch:decrypt-progress", {
             idx,
@@ -652,7 +654,7 @@ function registerIpc() {
             });
             entry.appearanceSectionId = appearance2.sectionId;
             const parts = [];
-            if (gameId2 === "arknights") require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts);
+            if (gameId2 === "arknights") await require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts);
             if (parts.length) {
               for (const targetPath of parts) installed.push({ ...entry, targetPath, modName: path.basename(targetPath).replace(/^DISABLED_/i, "") });
             } else installed.push(entry);

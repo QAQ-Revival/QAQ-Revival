@@ -41,6 +41,7 @@
     "noLimit": "Any",
     "otherResources": "Other resources",
     "previewOnly": "Preview only",
+    "wholeMod": "Entire Mod",
     "voicePreview": "You can listen to this voice pack. The PC loader cannot replace AudioClips.",
     "convert": "Preview the original bundle here. Analyze and convert it to PC resources before enabling.",
     "drop": "Imports are classified by their contents"
@@ -172,7 +173,6 @@
   "creating": "Creating copy…",
   "created": "Created {{name}} with {{count}} resources, disabled by default.",
   "copyHint": "The original Mod is preserved. Review the new copy before enabling it. Matching names does not verify the in-game appearance.",
-  "libraryHint": "Imported Mods start disabled. Convert mobile or legacy AB Mods first. After launching through the updated QAQR loader, toggling a Mod updates its affected bundles. You can also right-click Reload this Mod. Leave and reopen the operator view; cached scenes may require a scene change.",
   "syncFailed": "M4A sync failed: {{error}}. Correct the problem and sync again in game settings.",
   "skippedMods": "{{count}} Mods do not match the current game resources and were not loaded: {{names}}. This is common after a game update; right-click one and choose “Diagnose, repair and convert”.",
   "checkedSkippedMods": "Arknights resources were updated. {{count}} Mods do not match the new version and will not be loaded at launch: {{names}}. Right-click one and choose “Diagnose, repair and convert”.",
@@ -332,6 +332,8 @@
     }
   },
   "errors": {
+    "autoMatch": "No changes could be matched to a single PC bundle. The original was kept.",
+    "autoPartial": "Converted matched resources. {{count}} unmatched items remain in the original backup.",
     "reloadNotRunning": "Start Arknights using the QAQR loader before reloading a Mod.",
     "reloadUnavailable": "The running game is not connected to a loader that supports single-Mod reload. Restart it once using the updated QAQR loader.",
     "reloadUnsupported": "This game build lacks the interfaces required for single-Mod reload. Regular loading remains available.",

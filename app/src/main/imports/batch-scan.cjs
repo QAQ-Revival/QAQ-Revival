@@ -32,6 +32,10 @@ const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
 const BATCH_ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z", ".exe", ".mp4"]);
+function acceptsFile(ext) {
+  return BATCH_ARCHIVE_EXTS.has(ext) || (require("../games/arknights/files.cjs").BUNDLES.has(ext) &&
+    require("../games/settings.cjs").getActiveGameScopeId() === "arknights");
+}
 const BATCH_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".dds", ".webp", ".bmp", ".gif"]);
 const EXTERNAL_EXTRACT_ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z", ".exe"]);
 const LARGE_ARCHIVE_EXTERNAL_EXTRACT_BYTES = 10 * 1024 * 1024 * 1024;
@@ -294,7 +298,7 @@ function batchArchiveItem(filePath, allowExtensionlessDisguised = false) {
   const ext = path.extname(filePath).toLowerCase();
   const shouldProbeDisguised = ext === ".mp4" || ext === ".zip" || allowExtensionlessDisguised && !ext;
   const disguised = shouldProbeDisguised && archivesDisguised.isDisguisedMp4(filePath);
-  if (!BATCH_ARCHIVE_EXTS.has(ext) && !disguised) return null;
+  if (!acceptsFile(ext) && !disguised) return null;
   let fileSize = 0;
   try {
     fileSize = fs.statSync(filePath).size;
@@ -316,9 +320,9 @@ function batchArchiveItem(filePath, allowExtensionlessDisguised = false) {
 async function batchArchiveItemAsync(filePath, allowExtensionlessDisguised = false) {
   const ext = path.extname(filePath).toLowerCase();
   const shouldProbeDisguised = ext === ".mp4" || ext === ".zip" || allowExtensionlessDisguised && !ext;
-  if (!BATCH_ARCHIVE_EXTS.has(ext) && !shouldProbeDisguised) return null;
+  if (!acceptsFile(ext) && !shouldProbeDisguised) return null;
   const disguised = shouldProbeDisguised && (await archivesDisguised.isDisguisedMp4Async(filePath));
-  if (!BATCH_ARCHIVE_EXTS.has(ext) && !disguised) return null;
+  if (!acceptsFile(ext) && !disguised) return null;
   let fileSize = 0;
   try {
     fileSize = (await fs.promises.stat(filePath)).size;

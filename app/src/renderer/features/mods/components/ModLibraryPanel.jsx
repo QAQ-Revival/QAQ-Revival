@@ -28,8 +28,8 @@ function ModContentTypes({ mod, sections }) {
           {label}
         </span>
       ))}
-      {previewOnly(mod) && <span className="ak-preview-only" title={conversionHint(mod)}>
-        {t("arknights.library.previewOnly")}
+      {(previewOnly(mod) || mod.arknightsScope.importIssue) && <span className="ak-preview-only" title={mod.arknightsScope.importIssue || conversionHint(mod)}>
+        {t(previewOnly(mod) ? "arknights.library.previewOnly" : "arknights.library.partial")}
       </span>}
     </div>
   ) : null;

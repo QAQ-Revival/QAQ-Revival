@@ -127,7 +127,20 @@ function getCharacterCoverUrl(characterName, gameId2 = gamesSettings.getActiveGa
     if (coverFilePath && fs.existsSync(coverFilePath)) {
       return getLocalImageUrl(coverFilePath);
     }
-    return charactersCatalog.characterImageCache.coverUrl(charactersCatalog.getCharacterConfigForGame(gameId2).characterImages?.[canonicalCharacterName]);
+    const image = charactersCatalog.getCharacterConfigForGame(gameId2).characterImages?.[canonicalCharacterName];
+    // Temporary recruits have no portrait in the public catalogue. Reuse
+    // an existing local thumbnail without embedding the PNG in the list.
+    if (!image && gameId2 === "arknights" && knownEntry?.characterRootPath &&
+        require("../games/arknights/operators.cjs").extra.has(canonicalCharacterName)) {
+      const folder = knownEntry.characterRootPath;
+      require("../games/arknights/files.cjs").assertNoLinks(folder);
+      for (const item of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (!item.isDirectory() || item.name.startsWith(".")) continue;
+        const url = require("../mods/preview-gallery.cjs").cardUrl(path.join(folder, item.name));
+        if (url) return url;
+      }
+    }
+    return charactersCatalog.characterImageCache.coverUrl(image);
   } catch (e) {}
   return null;
 }

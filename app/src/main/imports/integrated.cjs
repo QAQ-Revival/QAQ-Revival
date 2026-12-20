@@ -339,7 +339,7 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
   }
   if (gameId2 === "arknights") {
     const installed = [];
-    for (const modDir of moveResult.primaryModDirs) require("../games/arknights/service.cjs").prepareImportedMod(modDir, installed);
+    for (const modDir of moveResult.primaryModDirs) await require("../games/arknights/service.cjs").prepareImportedMod(modDir, installed);
     moveResult.modCount += installed.length - moveResult.primaryModDirs.length;
     moveResult.primaryModDirs = installed;
     moveResult.installedModDirs = installed;

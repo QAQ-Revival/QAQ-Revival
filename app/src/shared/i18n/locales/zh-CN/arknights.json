@@ -41,6 +41,7 @@
     "noLimit": "不限",
     "otherResources": "其他资源",
     "previewOnly": "仅预览",
+    "wholeMod": "整个 Mod",
     "voicePreview": "可试听原始语音包，当前 PC 加载器不支持替换 AudioClip。",
     "convert": "原始 AB 包可预览，需先诊断并转换为 PC 资源后再启用。",
     "drop": "导入后按资源内容自动分类"
@@ -172,7 +173,6 @@
   "creating": "正在生成副本…",
   "created": "已生成 {{name}}，共 {{count}} 项，默认禁用",
   "copyHint": "原 Mod 不变，副本默认禁用。名称匹配不代表视觉效果已验证",
-  "libraryHint": "新导入的 Mod 默认禁用。手机或旧版 AB 包右键选择“诊断、修复与转 PC”",
   "syncFailed": "加载目录同步失败：{{error}}。修正后到游戏设置重新同步",
   "skippedMods": "{{count}} 个 Mod 与当前游戏资源对不上，本次未加载：{{names}}。游戏更新后常见，可右键选择“诊断、修复与转 PC”",
   "checkedSkippedMods": "明日方舟资源已更新，{{count}} 个 Mod 与新版本对不上，启动时不会加载：{{names}}。可右键选择“诊断、修复与转 PC”",
@@ -333,6 +333,8 @@
     }
   },
   "errors": {
+    "autoMatch": "未能匹配到同一个 PC 资源包内的改动，已保留原包。",
+    "autoPartial": "已转换能匹配的资源，另有 {{count}} 项未匹配。原包已备份。",
     "reloadNotRunning": "请先通过 QAQR 加载器启动明日方舟，再重载单个 MOD。",
     "reloadUnavailable": "当前游戏未连接到支持单 MOD 重载的加载器。请用更新后的 QAQR 重新启动一次游戏。",
     "reloadUnsupported": "当前游戏版本缺少单 MOD 重载所需的资源接口，常规加载仍可使用。",

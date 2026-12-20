@@ -141,7 +141,6 @@ export function ArknightsSettings({ notify, gamePath }) {
 
 export function ArknightsLibraryNotice() {
   const [error, setError] = React.useState("");
-  const [dismissed, setDismissed] = React.useState(false);
   React.useEffect(() => {
     let canceled = false;
     const refresh = () =>
@@ -155,27 +154,11 @@ export function ArknightsLibraryNotice() {
       off?.();
     };
   }, []);
-  if (dismissed && !error) return null;
+  if (!error) return null;
   return (
-    <div
-      className={`notice ${error ? "notice-danger" : ""} arknights-library-notice${error ? " is-error" : ""}`}
-      role={error ? "alert" : "note"}
-    >
-      <Icon name={error ? "alert" : "info"} size={14} />
-      <span>
-        {error ? t("arknights.syncFailed", { error }) : t("arknights.libraryHint")}
-      </span>
-      {!error && (
-        <button
-          type="button"
-          className="icon-btn icon-btn-sm"
-          title={t("common.actions.dismissNotice")}
-          aria-label={t("common.actions.dismissNotice")}
-          onClick={() => setDismissed(true)}
-        >
-          <Icon name="x" size={14} />
-        </button>
-      )}
+    <div className="notice notice-danger arknights-library-notice is-error" role="alert">
+      <Icon name="alert" size={14} />
+      <span>{t("arknights.syncFailed", { error })}</span>
     </div>
   );
 }

@@ -53,6 +53,42 @@ function fixture(t, disabled = false) {
   return { dir, home, options: { data, library, profile, backup: path.join(root, "archive") } };
 }
 
+test("automatic PC import keeps the original and metadata and publishes only matched changes", async t => {
+  const { home, options } = fixture(t);
+  const { convert, relocate } = require("../app/src/main/games/arknights/import-pc.cjs");
+  const from = path.join(options.library, "其他", "DISABLED_A");
+  fs.mkdirSync(from, { recursive: true });
+  fs.writeFileSync(path.join(from, "char_249_mlyss.ab"), "original");
+  store.set(store.owner(from), "metadata", "author");
+  const mod = relocate(from, home, options.library);
+  const plans = ["different", "identical", "unknown"].map((comparison, i) => ({
+    id: String(i), matched: i < 2, bundle: base, comparison
+  }));
+  const args = { root: options.data, gamePath: __filename, characterIds: [],
+    async runWorker({ output, selectedIds }) {
+      if (output) {
+        assert.deepEqual(selectedIds, ["0"]);
+        fs.mkdirSync(path.join(output, "resources"), { recursive: true });
+        const file = "resources/art.png";
+        fs.writeFileSync(path.join(output, file), "converted");
+        fs.writeFileSync(path.join(output, files.RESOURCE_MANIFEST), JSON.stringify({ schemaVersion: 1,
+          resources: [{ file, target: "art.png", bundle: base }] }));
+      }
+      return { kind: "bundle", baselineFingerprint: "baseline", plans, written: output ? 1 : 0 };
+    } };
+  const result = await convert(mod, args);
+  assert.equal(result.unmatched, 1);
+  assert.equal(fs.readFileSync(result.original, "utf8"), "original");
+  assert.equal(store.get(store.owner(mod), "metadata"), "author");
+  assert.equal(files.assertLoadable(mod).identities[0].bundle, base);
+  assert.equal(selection.available(mod).bundles[0].enabled, false);
+  const raw = path.join(home, "DISABLED_B");
+  fs.mkdirSync(raw);
+  fs.writeFileSync(path.join(raw, "test.ab"), "keep");
+  await assert.rejects(convert(raw, { ...args, runWorker: async () => ({ kind: "bundle", plans: [] }) }));
+  assert.equal(fs.readFileSync(path.join(raw, "test.ab"), "utf8"), "keep");
+});
+
 test("physical split preserves the live subset, destinations, pictures and original documents on rollback", t => {
   const { dir, home, options } = fixture(t);
   const chosen = [base + "::illustration::char_249_mlyss"];

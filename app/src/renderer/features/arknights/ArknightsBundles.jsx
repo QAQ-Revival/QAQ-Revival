@@ -25,14 +25,14 @@ export function bundleSummary(bundles) {
 
 // Both entry points operate on the same logical keys. The folder-level
 // switch keeps its selection on disable; these explicit bulk actions set it.
-export function ArknightsBundles({ modName, characterName, bundles, total, onChanged, children, storyIndex, compact = false, label, previewKey, onPreview }) {
+export function ArknightsBundles({ modName, characterName, bundles, total, onChanged, children, storyIndex, compact = false, label, previewKey, onPreview, packageEnabled }) {
   const impact = useStoryImpact(storyIndex);
   const [query, setQuery] = React.useState("");
   const [onlyConflicts, setOnlyConflicts] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [pending, setPending] = React.useState(null);
   const [error, setError] = React.useState("");
-  const enabled = bundles.filter(b => b.enabled).length;
+  const enabled = packageEnabled === undefined ? bundles.filter(b => b.enabled).length : Number(packageEnabled);
   const needle = normalizeSearchValue(query);
   const rows = bundles.filter(b => (!onlyConflicts || b.conflict) && (!needle || normalizeSearchValue((b.group || "") + b.name + b.key).includes(needle)));
   const bulk = bundles.length === total ? null : bundles.map(b => b.key);
@@ -77,7 +77,7 @@ export function ArknightsBundles({ modName, characterName, bundles, total, onCha
   if (compact) return <>
     {bundles.length === 1 ? toggle(bundles[0]) :
       <button type="button" role="switch" aria-checked={enabled > 0} disabled={locked}
-        aria-label={label || modName} title={bundleSummary(bundles)}
+        aria-label={label || modName} title={bundles.length ? bundleSummary(bundles) : t("arknights.library.wholeMod")}
         className={`toggle-switch-refined${enabled ? " active" : ""}`}
         onClick={event => { event.stopPropagation(); apply(bulk, enabled === 0); }} />}
     {impact.dialog}

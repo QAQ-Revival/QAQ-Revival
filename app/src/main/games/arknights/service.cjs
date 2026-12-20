@@ -131,7 +131,7 @@ function assertCanEnable(modPath, { characterName = "", confirmedConflictIds = [
   characterName = directories.resolveCharacterEntry(characterName, GAME)?.displayName || characterName;
   deployment.planDeployment(enabledEntries({ path: modPath, name: (characterName ? characterName + "/" : "") + path.basename(modPath).replace(files.DISABLED, "") }), { approvedConflictIds: conflictApprovals(confirmedConflictIds).ids });
 }
-function prepareImportedMod(modPath, installed = []) {
+async function prepareImportedMod(modPath, installed = []) {
   const p = paths();
   validateLibrary(p.library);
   if (!files.inside(modPath, p.library)) throw Error(i18n.t("arknights.errors.invalidPath"));
@@ -141,8 +141,37 @@ function prepareImportedMod(modPath, installed = []) {
   const destination = path.join(path.dirname(modPath), `DISABLED_${path.basename(modPath).replace(files.DISABLED, "")}`);
   if (destination !== modPath) files.renameDirectory(modPath, destination);
   const parts = require("./split.cjs").splitImported(destination);
-  for (const item of parts) { installed.push(item); scheduleCard(item); }
-  return parts[0];
+  const first = installed.length;
+  const folder = path.basename(path.dirname(destination));
+  const infer = folder === "其他" || /^char_\d+_[a-z0-9]+$/i.test(folder);
+  const importer = require("./import-pc.cjs");
+  for (let item of parts) {
+    const part = parts.length === 1 ? report : files.inspect(item);
+    if (infer) {
+      const name = require("./operators.cjs").operatorOf(part, id =>
+        require("../../characters/catalog.cjs").getCharacterMappingEntry(id, GAME)?.displayName);
+      if (name && !hidden.isCharacterHidden(name, GAME)) {
+        const target = directories.resolveCanonicalCharacterInstallTarget(name, GAME);
+        item = importer.relocate(item, target.characterPath, p.library);
+      }
+    }
+    if (part.bundles.length) {
+      const store = require("../../mods/store.cjs");
+      const owner = store.owner(item);
+      let issue;
+      try {
+        const converted = await importer.convert(item, { ...p, characterIds: characterIds(path.basename(path.dirname(item))), runWorker });
+        if (converted?.unmatched) issue = i18n.t("arknights.errors.autoPartial", { count: converted.unmatched });
+      } catch (error) {
+        // An unreadable or unsupported AB remains a disabled, repairable import.
+        issue = error.message;
+      }
+      store.set(owner, "arknights-import-issue", issue || null);
+    }
+    installed.push(item);
+    scheduleCard(item);
+  }
+  return installed[first];
 }
 function status() {
   const p = paths();

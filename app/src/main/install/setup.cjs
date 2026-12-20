@@ -422,7 +422,7 @@ function registerIpc() {
       properties: ["openFile", "openDirectory"],
       filters: [{
         name: i18n.t("backend.install.setup.modSourceFilter"),
-        extensions: ["mp4", "zip", "rar", "7z", "exe"]
+        extensions: ["mp4", "zip", "rar", "7z", "exe", ...(gamesSettings.getActiveGameScopeId() === "arknights" ? ["ab", "bundle", "unity3d"] : [])]
       }, {
         name: i18n.t("backend.install.setup.allFiles"),
         extensions: ["*"]

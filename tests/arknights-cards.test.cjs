@@ -284,7 +284,7 @@ test('import and conversion queue just their own cards and keep tags, bindings a
   fs.renameSync(f.mod.path, incoming);
   fs.writeFileSync(path.join(incoming, 'illust_char_demo.png'), 'art');
   fs.writeFileSync(path.join(incoming, 'tags.json'), JSON.stringify({ tags: [{ name: 'author' }], notes: 'description' }));
-  assert.equal(service.prepareImportedMod(incoming), f.mod.path);
+  assert.equal(await service.prepareImportedMod(incoming), f.mod.path);
   assert.equal(store.get(f.key, 'selection'), undefined);
   await new Promise(setImmediate);
   assert.deepEqual(queued, [f.mod]);

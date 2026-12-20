@@ -15,8 +15,12 @@ const noCharacters = [];
 
 function Switches({ card, view, compact = false, previewKey, onPreview }) {
   const { characterName, modName, bundles } = card.mod;
-  if (!card.bundles.length) return null;
+  const whole = !card.bundles.length;
+  if (whole && (!compact || bundles.length || card.mod.subjectCount !== card.resources.length)) return null;
+  if (whole && card.mod.packageMode !== "whole") return <button type="button" role="switch" className="toggle-switch-refined"
+    disabled aria-checked={false} aria-label={card.title} title={t(card.mod.packageMode === "convert" ? "arknights.library.convert" : "arknights.library.previewOnly")} />;
   return <ArknightsBundles compact={compact} storyIndex={view.storyIndex} label={card.title} previewKey={previewKey} onPreview={onPreview}
+    packageEnabled={whole ? card.mod.enabled : undefined}
     characterName={characterName} modName={modName} bundles={card.bundles} total={bundles.length}
     onChanged={() => view.refresh(characterName)} />;
 }
@@ -91,7 +95,9 @@ function ResourcePanel({ view, card, width }) {
         {card.bundles.length === 1 ? <div className="ak-bundle-row">
           <span title={card.key}>{card.bundles[0].name}</span><Switches card={card} view={view} compact />
         </div> : card.bundles.length ? <Switches card={card} view={view} previewKey={part?.key} onPreview={browse ? choose : undefined} /> :
-          <p className="ak-preview-note">{t("arknights.categories.managePackage")}</p>}
+          card.mod.packageMode === "whole" && card.mod.subjectCount === card.resources.length ?
+            <div className="ak-bundle-row"><span>{t("arknights.library.wholeMod")}</span><Switches card={card} view={view} compact /></div> :
+            <p className="ak-preview-note">{t(card.mod.packageMode === "convert" ? "arknights.library.convert" : "arknights.categories.managePackage")}</p>}
         {resource?.path && <details className="ak-related" key={resource.key}>
           <summary>{related.length ? t("arknights.library.related", { count: related.length }) : t("arknights.library.source")}</summary>
           <code>{resource.path}</code>

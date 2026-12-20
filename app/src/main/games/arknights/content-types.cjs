@@ -114,6 +114,7 @@ function subjectCategory(bundle, type) {
   if (/^avg\/(?:imgs|images|bg|backgrounds)\//.test(bundle)) return "cg";
   if (bundle.startsWith("arts/dynchars/effect")) return "other";
   if (/^(?:chararts|skinpack|arts\/dynchars)\//.test(bundle)) return "operators";
+  if (/^char_\d+_[a-z0-9]+(?:_[^/]*)?\.ab$/.test(bundle)) return "operators";
   if (bundle.startsWith("audio/")) return bundle.includes("/voice") ? "operators" : "audio";
   if (/^(?:arts\/(?:ui|charavatars|charportraits)|ui|spritepack|activity)\//.test(bundle)) return "interface";
   if (/^(?:avg|charpack|npcpack|battle|refs)\//.test(bundle)) return "other";
@@ -121,7 +122,7 @@ function subjectCategory(bundle, type) {
   if (type === "cg" || type === "background") return "cg";
   if (type === "music" || type === "sound") return "audio";
   if (["ui", "namecard", "avatar", "portrait"].includes(type)) return "interface";
-  if (["baseIllustration", "skinIllustration", "illustration", "dynamic", "voice"].includes(type)) return "operators";
+  if (["baseIllustration", "skinIllustration", "illustration", "dynamic", "voice", "chibi"].includes(type)) return "operators";
   return "other";
 }
 

@@ -135,7 +135,7 @@ test('a bound import starts disabled and lists logical keys, while raw ABs and u
   const f = fixture(t);
   const bound = f.add('PC', { sub: [['portrait.png', 'Avg/Characters/Demo.123ABC.ab'], ['other.png', cg]] });
   const parts = [];
-  const disabled = f.service.prepareImportedMod(bound, parts);
+  const disabled = await f.service.prepareImportedMod(bound, parts);
   assert.equal(parts[0], disabled);
   assert.equal(parts.length, 2);
   assert.deepEqual(parts.map(dir => selection.available(dir).bundles.map(item => [item.bundle, item.enabled])), [[[story, false]], [[cg, false]]]);
@@ -144,10 +144,11 @@ test('a bound import starts disabled and lists logical keys, while raw ABs and u
   for (const dir of [raw, loose]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(raw, 'original.ab'), 'UnityFS');
   fs.writeFileSync(path.join(loose, 'illust_char_377_gdglow.png'), 'unbound');
-  for (const mod of ['Raw', 'Loose']) {
-    assert.equal((await f.change(mod, null, true)).success, false);
-    assert.ok(fs.existsSync(f.dir(mod, true)));
-  }
+  assert.equal((await f.change('Raw', null, true)).success, false);
+  assert.ok(fs.existsSync(f.dir('Raw', true)));
+  assert.equal((await f.change('Loose', [cg], true)).success, false);
+  assert.equal((await f.change('Loose', null, true)).success, true);
+  assert.equal((await f.change('Loose', null, false)).success, true);
   assert.equal((await f.service.toggleMod({ characterName: name, modName: 'Loose', enable: true })).success, true);
   assert.equal(fs.existsSync(path.join(f.deployed('Loose'), 'illust_char_377_gdglow.png')), true);
   await new Promise(setImmediate);

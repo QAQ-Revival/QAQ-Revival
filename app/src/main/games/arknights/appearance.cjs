@@ -110,6 +110,12 @@ function inspectSubjectEntries(entries, cached, routes) {
         row.routes = [...new Set(resources.map(item => item.bundle))];
       }
       if (visible.length) row.bundles = selection.describeBundles(directory, resources, enabled);
+      if (visible.length && !row.bundles.length) {
+        const raw = resources.some(file => files.BUNDLES.has(file.ext));
+        const loadable = resources.some(file => selection.LOADABLE.has(file.ext));
+        row.packageMode = raw ? "convert" : loadable ? "whole" : "preview";
+        row.subjectCount = subjects.length;
+      }
       if (cached && visible.length) {
         row.bundleKeys = row.bundles.length ? selection.getSelection(directory) : null;
         const meta = require("../../mods/metadata.cjs").readModMetadataFromDir(directory);

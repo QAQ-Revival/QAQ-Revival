@@ -99,7 +99,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   // Open through the actual character card to exercise the normal manager route.
   await waitFor(`[...document.querySelectorAll('.character-card')].some(card => card.textContent.includes('罗德岛隐秘队'))`, 'operator card');
   await evaluate(`[...document.querySelectorAll('.character-card')].find(card => card.textContent.includes('罗德岛隐秘队')).click()`);
-  await waitFor(`!!document.querySelector('.arknights-library-notice') && !!document.querySelector('.mod-view-container')`, 'M4A Mod library');
+  await waitFor(`!!document.querySelector('.mod-view-container')`, 'M4A Mod library');
+  assert.equal(await evaluate(`!!document.querySelector('.arknights-library-notice:not(.is-error)')`), false);
   await waitFor(`!!document.querySelector('[data-ak-type="skins"]') && !!document.querySelector('[data-ak-type="other"]') && document.querySelectorAll('.mod-row').length === 3`, 'content types loaded');
   assert.equal(await evaluate(`document.querySelectorAll('.mod-row').length`), 3);
   assert.equal(await evaluate(`!!document.querySelector('.appearance-section-tab')`), false);

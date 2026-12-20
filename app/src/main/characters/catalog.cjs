@@ -211,6 +211,10 @@ function getCharacterAliasCandidates(characterName, gameId2 = gamesSettings.getA
     addAlias(resolvedEntry.diskName);
     addAlias(resolvedEntry.canonicalEnName);
   }
+  if (gameId2 === "arknights") {
+    const ids = require("../games/arknights/operators.cjs").extra.get(mappingEntry?.displayName || characterName);
+    ids?.forEach(addAlias);
+  }
   return aliases;
 }
 function initialize() {

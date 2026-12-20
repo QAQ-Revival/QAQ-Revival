@@ -80,9 +80,13 @@ function createLibraryCache(folder, lane) {
           if (row && row.signature === signature && hash(row.watched + row.result) === row.digest &&
               (fast || stamp(directory, JSON.parse(row.watched)) === row.stamp)) {
             const result = JSON.parse(row.result);
-            stats.reused++;
-            if (fast) stats.provisional = true;
-            return result;
+            // Only the old unbound entries need their package controls and
+            // loose operator classification re-evaluated.
+            if (!result.subjects?.length || result.bundles.length || result.packageMode) {
+              stats.reused++;
+              if (fast) stats.provisional = true;
+              return result;
+            }
           }
         } catch { /* Missing files and corrupt entries are reclassified below. */ }
       }
