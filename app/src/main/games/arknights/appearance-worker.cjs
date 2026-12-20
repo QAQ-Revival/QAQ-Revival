@@ -17,6 +17,7 @@ parentPort.on("message", ({ id, action, entries, modDirs, sections, options, tas
     if (action === "preview") {
       if (task === "cover") result = require("./art-cover.cjs").coverFile(options.dir, options.key, options.storyId, options.images);
       if (task === "listing") result = require("./game-bundles.cjs").gameBundles(options.gamePath, options.prefix);
+      if (task === "bundle") result = require("./game-bundles.cjs").bundleInfo(options);
       if (task === "mod") result = require("./preview.cjs").modSource(options);
     } else if (action === "subjects") {
       if (!cache || !options) result = inspectSubjectEntries(entries);

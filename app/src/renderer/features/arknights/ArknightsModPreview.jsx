@@ -229,18 +229,21 @@ function Seekbar({ value, max, onSeek, label, marker, inputRef }) {
 function SpinePlayer({ result, role, onReady, onFileError }) {
   const canvasRef = React.useRef(null);
   const viewRef = React.useRef(null);
+  const invalidate = React.useRef(null);
   const progressRef = React.useRef(null);
   const clockRef = React.useRef(null);
   const { frame, full, toggle, frameClass } = useFullscreen();
   const [state, setState] = React.useState({ error: "", animations: [], animation: "", playing: true, missing: 0, duration: 0 });
   React.useEffect(() => {
-    let disposed = false, frameId = 0, view = null, start;
+    let disposed = false, visible = false, frameId = 0, view = null;
     const canvas = canvasRef.current;
     // Keep the last frame and GPU resources for a quick return, but stop
     // posing and drawing a skeleton that isn't on screen.
     const visibility = new IntersectionObserver(([entry]) => {
       cancelAnimationFrame(frameId);
-      if (entry.isIntersecting) start?.();
+      frameId = 0;
+      visible = entry.isIntersecting;
+      if (visible) invalidate.current?.();
     });
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -277,18 +280,27 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
         viewRef.current = view;
         canvas.spineView = view;
         setState({ error: "", animations: info.animations, animation: view.animation?.name || "", playing: view.playing, missing: info.missingRegions.length, duration: view.animation?.duration || 0 });
-        let last;
+        let last, lastClock;
         const tick = now => {
+          frameId = 0;
           view.advance((now - last) / 1000);
           last = now;
           view.render();
           if (progressRef.current && !progressRef.current.dataset.dragging) progressRef.current.value = String(view.time);
-          if (clockRef.current) clockRef.current.textContent = `${fineClock(view.time)} / ${fineClock(view.animation?.duration || 0)}`;
-          frameId = requestAnimationFrame(tick);
+          if (clockRef.current) {
+            const clock = `${fineClock(view.time)} / ${fineClock(view.animation?.duration || 0)}`;
+            if (lastClock !== clock || !clockRef.current.textContent) clockRef.current.textContent = lastClock = clock;
+          }
+          if (visible && view.playing && view.animation?.duration > 0) frameId = requestAnimationFrame(tick);
         };
         view.render();
         onReady?.();
-        start = () => { last = performance.now(); frameId = requestAnimationFrame(tick); };
+        // Paused and setup poses only need a frame after an interaction.
+        invalidate.current = () => {
+          if (disposed || !visible || frameId) return;
+          last = performance.now();
+          frameId = requestAnimationFrame(tick);
+        };
         visibility.observe(canvas);
       } catch (error) {
         if (!disposed) { setState(current => ({ ...current, error: /WebGL/.test(error.message) ? t("arknights.preview.webgl") : error.message })); onReady?.(); }
@@ -300,6 +312,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       if (!drag || !view) return;
       const ratio = window.devicePixelRatio || 1;
       view.panBy((event.clientX - drag.x) * ratio, (event.clientY - drag.y) * ratio);
+      invalidate.current?.();
       drag = { x: event.clientX, y: event.clientY };
     };
     const up = () => { drag = null; };
@@ -310,6 +323,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       const ratio = window.devicePixelRatio || 1, box = canvas.getBoundingClientRect();
       // A touchpad pinch arrives as a wheel with Ctrl and small steps.
       view.zoomAt(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015)), (event.clientX - box.left) * ratio, (event.clientY - box.top) * ratio);
+      invalidate.current?.();
     };
     canvas.addEventListener("pointerdown", down);
     canvas.addEventListener("pointermove", move);
@@ -327,11 +341,12 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       if (view) remember(result.base, view.snapshot());
       view?.dispose();
       viewRef.current = null;
+      invalidate.current = null;
     };
   }, [result, role]);
   const view = viewRef.current;
   const actions = <span className="ak-preview-actions">
-      <button type="button" className="btn btn-sm" disabled={!view} onClick={() => view.resetCamera()}>{t("arknights.preview.resetView")}</button>
+      <button type="button" className="btn btn-sm" disabled={!view} onClick={() => { view.resetCamera(); invalidate.current?.(); }}>{t("arknights.preview.resetView")}</button>
       <FullscreenButton full={full} toggle={toggle} />
     </span>;
   return <div className={frameClass} ref={frame} data-spine-player="">
@@ -340,13 +355,13 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
         {state.error && <div className="ak-preview-status is-error">{state.error}</div>}
       </div>
       <div className="ak-preview-overlay">
-        <TabRow label={t("arknights.preview.animation")} options={state.animations.map(item => ({ id: item.name, label: item.name, title: `${item.duration.toFixed(1)}s` }))} value={state.animation} onChange={name => { view?.setAnimation(name); setState(current => ({ ...current, animation: name, duration: view?.animation?.duration || 0 })); }} />
+        <TabRow label={t("arknights.preview.animation")} options={state.animations.map(item => ({ id: item.name, label: item.name, title: `${item.duration.toFixed(1)}s` }))} value={state.animation} onChange={name => { view?.setAnimation(name); invalidate.current?.(); setState(current => ({ ...current, animation: name, duration: view?.animation?.duration || 0 })); }} />
         <div className="ak-preview-toolbar ak-preview-controls">
           {state.duration > 0 && <>
-            <button type="button" className="btn btn-sm ak-icon-button" disabled={!view} aria-label={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} title={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} onClick={() => { view.playing = !view.playing; setState(current => ({ ...current, playing: view.playing })); }}>
+            <button type="button" className="btn btn-sm ak-icon-button" disabled={!view} aria-label={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} title={state.playing ? t("arknights.preview.pause") : t("arknights.preview.play")} onClick={() => { view.playing = !view.playing; invalidate.current?.(); setState(current => ({ ...current, playing: view.playing })); }}>
               <Icon name={state.playing ? "pause" : "play"} size={13} />
             </button>
-            <Seekbar inputRef={progressRef} max={state.duration} label={t("arknights.preview.progress")} onSeek={time => view?.seek(time)} />
+            <Seekbar inputRef={progressRef} max={state.duration} label={t("arknights.preview.progress")} onSeek={time => { view?.seek(time); invalidate.current?.(); }} />
             <span className="ak-preview-clock" ref={clockRef} />
           </>}
           {actions}

@@ -246,6 +246,18 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
         const view = document.fullscreenElement.querySelector('canvas').spineView;
         return !view.playing && view.animation.name === 'Interact' && Math.abs(view.time - 1.25) < 0.01;
       })()`, 'fullscreen animation pauses and seeks');
+      assert.equal(await evaluate(`(async () => {
+        const view = document.fullscreenElement.querySelector('canvas').spineView;
+        const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await next(); await next();
+        let draws = 0;
+        const original = view.render;
+        view.render = function () { draws++; return original.call(this); };
+        try {
+          await next(); await next(); await next();
+          return draws;
+        } finally { view.render = original; }
+      })()`), 0, 'a stationary paused player consumes no render frames');
       // The viewport rounds to whole CSS pixels on scaled displays. Check the actual
       // fullscreen element and its floating controls, independently of the media clock.
       const bounds = await evaluate(`(() => {

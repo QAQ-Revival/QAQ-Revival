@@ -73,4 +73,11 @@ function gameBundles(gamePath, prefix) {
   return prefix ? [...found].sort(new Intl.Collator("en", { numeric: true }).compare) : [...found];
 }
 
-module.exports = { gameBundle, gameBundles };
+function bundleInfo({ gamePath, bundle }) {
+  if (!gamePath || !fs.existsSync(gamePath)) return null;
+  const file = gameBundle(gamePath, bundle);
+  if (!file) return null;
+  const { size, mtimeMs } = fs.statSync(file);
+  return { file, size, mtimeMs };
+}
+module.exports = { gameBundle, gameBundles, bundleInfo };

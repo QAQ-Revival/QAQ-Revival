@@ -194,14 +194,26 @@ function skippedNotice(skipped, key = "arknights.skippedMods", entries) {
   return i18n.t(key, { count: labels.length, names: shown });
 }
 // The newest hot update list version of the game's bundles, as the tools pick it.
+const versions = new Map();
 function gameVersion(gamePath) {
   let newest = "";
   for (const root of ["PersistentData/Bundles", "StreamingAssets/AB/Windows"]) {
     let fd;
     try {
-      fd = fs.openSync(path.join(path.dirname(gamePath), "Arknights_Data", root, "hot_update_list.json"), "r");
+      const file = path.join(path.dirname(gamePath), "Arknights_Data", root, "hot_update_list.json");
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      if (!stat) continue;
+      const stamp = stat.size + ":" + stat.mtimeMs + ":" + stat.ctimeMs;
+      const cached = versions.get(file);
+      if (cached?.stamp === stamp) {
+        if (cached.version > newest) newest = cached.version;
+        continue;
+      }
+      fd = fs.openSync(file, "r");
       const head = Buffer.alloc(256);
       const version = head.subarray(0, fs.readSync(fd, head, 0, head.length, 0)).toString("utf8").match(/^\s*\{\s*"versionId"\s*:\s*"([^"]+)"/)?.[1] || "";
+      if (versions.size >= 8) versions.clear();
+      versions.set(file, { stamp, version });
       if (version > newest) newest = version;
     } catch { /* This root has no list. */ }
     finally { if (fd !== undefined) fs.closeSync(fd); }
@@ -451,6 +463,7 @@ const previewWorker = require("./preview-worker.cjs").createPreviewWorker({ exec
 const originalWorker = require("./preview-worker.cjs").createPreviewWorker({ executable: workerPath });
 const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod,
   inspectMod: options => require("./appearance.cjs").previewTask("mod", options),
+  inspectBundle: options => require("./appearance.cjs").previewTask("bundle", options),
   ask: (payload, priority) => (payload.gameCharacters ? originalWorker : previewWorker).request(payload, priority),
   gameVersion, characterIds, supported: () => supportsCapability("preview-serve-v1"),
   sections: characterName => require("../../characters/skins.cjs").getOfficialAppearanceSections(characterName, GAME),

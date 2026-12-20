@@ -224,7 +224,7 @@ export class SpineView {
         if (!clip) {
           clip = attachment;
           this.flush();
-          this.writeClip(skeleton.attachmentVertices(slot));
+          this.writeClip(skeleton.attachmentVertices(slot, true));
         }
         continue;
       }
@@ -235,7 +235,7 @@ export class SpineView {
           const light = [color[0] * tint[0] * alpha, color[1] * tint[1] * alpha, color[2] * tint[2] * alpha, alpha];
           const dark = slot.dark ? [slot.dark[0] * alpha, slot.dark[1] * alpha, slot.dark[2] * alpha] : [0, 0, 0];
           const triangles = attachment.type === "region" ? QUAD : attachment.triangles;
-          this.push(attachment.region.page, slot.data.blend, skeleton.attachmentVertices(slot), attachment.uvs, triangles, light, dark);
+          this.push(attachment.region.page, slot.data.blend, skeleton.attachmentVertices(slot, true), attachment.uvs, triangles, light, dark);
         }
       }
       endClip(slot);

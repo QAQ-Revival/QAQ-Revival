@@ -78,6 +78,18 @@ test('switching off two-bone IK keeps the forearm and hand moving with the anima
   near(hand.worldX + hand.a * 10, 15, 'IK enabled again');
 });
 
+test('a Spine 3.8 bezier timeline interpolates between the ten sampled segments', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  // x = t³, y = 1 - (1 - t)³. Halfway from sample 0.1 to 0.2 on the time axis.
+  json.animations.ease = { bones: { arm: { translate: [
+    { time: 0, curve: [0, 1, 0, 1] }, { time: 1, x: 10 }
+  ] } } };
+  const rig = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  rig.pose(rig.data.animations.find(item => item.name === 'ease'), 0.0045);
+  near(rig.bones[1].worldX, 10 + 10 * (0.271 + 0.488) / 2, 'eased x');
+});
+
 test('two-bone IK brings the chain end to a target within reach', async () => {
   const { SkeletonData, Skeleton, createAtlas } = await spine();
   const json = skeletonJson();

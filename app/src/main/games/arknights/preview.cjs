@@ -50,7 +50,8 @@ function modSource({ modPath, library, gamePath, version }) {
 // `supported` tells whether the installed tools can read previews (content-preview-v1); `ask(payload,
 // priority)` sends a request to the long-lived preview worker.
 // `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
-function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
+function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBundle = require("./game-bundles.cjs").bundleInfo,
+  ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
   const pending = new Map();
   const picked = new Map();
   // The detail panel (also expanded), game and file dialogs keep their URLs
@@ -73,9 +74,9 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     if (source?.kind === "bundle") {
       // Named by its logical path only. The file is the one the game's own list gives for it.
       const bundle = require("./resource-groups.cjs").logicalKey(source.bundle);
-      const file = bundle && gamePath && fs.existsSync(gamePath) ? require("./game-bundles.cjs").gameBundle(gamePath, bundle) : null;
-      if (!file) throw Error(i18n.t(gamePath && fs.existsSync(gamePath) ? "arknights.preview.errors.noBundle" : "arknights.preview.errors.noGame"));
-      const stat = fs.statSync(file);
+      const stat = bundle && gamePath && await once("bundle:" + gamePath + "|" + bundle, async () => inspectBundle({ gamePath, bundle }));
+      if (!stat) throw Error(i18n.t(gamePath && fs.existsSync(gamePath) ? "arknights.preview.errors.noBundle" : "arknights.preview.errors.noGame"));
+      const file = stat.file;
       const themeId = homeThemeId(bundle);
       const effects = /^(?:skinpack|chararts)\/token_/.test(bundle);
       return { request: { source: file, gamePath, themeId, ...(effects && { linkedEffects: true }) },
@@ -88,7 +89,8 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
       return { request: { source: file, gamePath }, key: digest(["file", file.toLowerCase(), stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "" };
     }
     const modPath = resolveMod(source?.characterName, source?.modName);
-    const inspect = folder => inspectMod({ modPath: folder, library, gamePath, version });
+    const inspect = folder => once("scan:" + JSON.stringify([folder, library, gamePath, version]),
+      async () => inspectMod({ modPath: folder, library, gamePath, version }));
     const snapshot = await followRename(source, modPath, inspect);
     return { ...snapshot, characterName: source?.characterName };
   }
@@ -114,22 +116,66 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
       return ask({ ...operation, ...input, cacheKey: key }, priority);
     });
   }
-  function prune(current) {
-    let entries;
-    try { entries = fs.readdirSync(root(), { withFileTypes: true }).filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)); }
-    catch { return; }
-    if (entries.length <= KEEP) return;
+  // Read the ages of existing cache folders only once. Touch the in-memory
+  // order on access; the disk timestamp only needs to survive a restart.
+  const recent = new Map();
+  const removing = new Map();
+  // Cache only the immutable descriptions, never decoded images or a Mod
+  // directory. resolve() still validates the live files before every hit.
+  const indexes = new Map();
+  let indexBytes = 0;
+  function forgetIndex(folder) {
+    indexBytes -= indexes.get(folder)?.bytes || 0;
+    indexes.delete(folder);
+  }
+  async function indexStamp(file) {
+    const stat = await fs.promises.stat(file, { bigint: true }).catch(() => null);
+    return stat && [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
+  }
+  function keepIndex(folder, data, bytes, stamp) {
+    forgetIndex(folder);
+    if (!stamp) return data;
+    indexBytes += bytes;
+    indexes.set(folder, { data, bytes, stamp });
+    while (indexes.size > KEEP || indexBytes > 12 * 1024 * 1024) forgetIndex(indexes.keys().next().value);
+    return data;
+  }
+  let initial, cacheRoot;
+  function touch(directory, key) {
+    if (cacheRoot !== directory) {
+      cacheRoot = directory;
+      recent.clear();
+      initial = undefined;
+    }
+    const previous = recent.get(key);
+    recent.set(key, Date.now());
+    return previous;
+  }
+  async function prune(directory, current) {
+    touch(directory, current);
+    initial ||= (async () => {
+      const entries = await fs.promises.readdir(directory, { withFileTypes: true });
+      await Promise.all(entries.filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)).map(async entry => {
+        const used = await fs.promises.stat(path.join(directory, entry.name, "index.json")).catch(() => null);
+        if (cacheRoot === directory && !recent.has(entry.name)) recent.set(entry.name, used?.mtimeMs || 0);
+      }));
+    })().catch(() => { initial = undefined; });
+    await initial;
+    if (directory !== cacheRoot || recent.size <= KEEP) return;
     const retained = new Set([current, ...readers.values(), ...shown]);
     for (const operation of pending.keys()) retained.add(operation.split(":", 1)[0]);
-    const dated = entries.filter(entry => !retained.has(entry.name)).map(entry => {
-      const directory = path.join(root(), entry.name);
-      try { return { directory, used: fs.statSync(path.join(directory, "index.json")).mtimeMs }; }
-      catch { return { directory, used: 0 }; }
-    }).sort((a, b) => a.used - b.used);
-    for (const { directory } of dated.slice(0, entries.length - KEEP)) {
-      try { fs.rmSync(directory, { recursive: true, force: true }); }
-      catch { /* In use; a later preview removes it. */ }
-    }
+    const oldest = [...recent].filter(([key]) => !retained.has(key)).sort((a, b) => a[1] - b[1]);
+    const jobs = oldest.slice(0, recent.size - KEEP).map(([key, used]) => {
+      const folder = path.join(directory, key);
+      recent.delete(key);
+      forgetIndex(folder);
+      const done = fs.promises.rm(folder, { recursive: true, force: true })
+        .catch(() => { if (cacheRoot === directory && !recent.has(key)) recent.set(key, used); })
+        .finally(() => removing.delete(folder));
+      removing.set(folder, done);
+      return done;
+    });
+    await Promise.all(jobs);
   }
   function once(key, work) {
     if (!pending.has(key)) pending.set(key, work().finally(() => pending.delete(key)));
@@ -170,7 +216,6 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
     const { request, key, characterName, bundle: gameBundle } = resolved || await resolve(source);
     const directory = path.join(root(), key);
-    files.assertOutsideGame(directory, paths().gamePath);
     // Set before awaiting the worker: a slower earlier open must not replace
     // the current selection. Hover prefetch never displaces a visible source.
     if (priority === "user") {
@@ -181,20 +226,37 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     if (priority === "background") readers.set("card", key);
     const indexFile = path.join(directory, "index.json");
     const index = await once(key, async () => {
-      if (fs.existsSync(indexFile)) {
-        const stored = JSON.parse(fs.readFileSync(indexFile, "utf8"));
-        const now = new Date();
-        fs.utimesSync(indexFile, now, now);
-        return stored;
+      if (removing.has(directory)) await removing.get(directory);
+      const cached = indexes.get(directory);
+      // Cache maintenance or recovery can replace the on-disk listing
+      // without changing the source key. Do not mask the repaired index.
+      if (cached && cached.stamp === await indexStamp(indexFile)) {
+        touch(path.dirname(directory), key);
+        return keepIndex(directory, cached.data, cached.bytes, cached.stamp);
+      }
+      if (cached) forgetIndex(directory);
+      files.assertOutsideGame(directory, paths().gamePath);
+      const data = await fs.promises.readFile(indexFile, "utf8").catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (data) {
+        const previous = touch(path.dirname(directory), key);
+        if (!previous || Date.now() - previous > 30000) {
+          const now = new Date();
+          await fs.promises.utimes(indexFile, now, now).catch(() => {});
+        }
+        return keepIndex(directory, JSON.parse(data), data.length * 2, await indexStamp(indexFile));
       }
       const result = await askPreview(source, request, key, { action: "preview-index" }, priority);
-      fs.mkdirSync(directory, { recursive: true });
+      await fs.promises.mkdir(directory, { recursive: true });
       // An empty list is authoritative. Only older workers omit the field.
       const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], warnings: result.warnings };
       if (Array.isArray(result.cardItems)) stored.cardItems = result.cardItems;
-      fs.writeFileSync(indexFile, JSON.stringify(stored));
-      prune(key);
-      return stored;
+      const text = JSON.stringify(stored);
+      await fs.promises.writeFile(indexFile, text);
+      await prune(path.dirname(directory), key);
+      return keepIndex(directory, stored, text.length * 2, await indexStamp(indexFile));
     });
     const result = { success: true, key, ...index, items: priority === "user" ? annotate(index.items, characterName) : index.items };
     // A file read on its own is listed under its file name. The page looks its pictures up by bundle.
@@ -237,14 +299,18 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     const resolved = await resolve(source);
     if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
     const directory = path.join(root(), key);
-    const read = id => {
-      try { return JSON.parse(fs.readFileSync(path.join(directory, id, "result.json"), "utf8")); }
+    if (removing.has(directory)) await removing.get(directory);
+    const read = async id => {
+      try { return JSON.parse(await fs.promises.readFile(path.join(directory, id, "result.json"), "utf8")); }
       catch { return null; }
     };
-    const cached = repair === true ? new Map() : new Map(ids.map(id => [id, read(id)]));
+    const cached = repair === true ? new Map() : new Map(await Promise.all(ids.map(async id => [id, await read(id)])));
     // Older workers saved missing-file errors under the otherwise valid
     // content key. Repair only those markers, leaving the other items intact.
-    const expired = ids.filter(id => /^\[(?:Errno 2|WinError [23])\]/.test(cached.get(id)?.error));
+    const expired = ids.filter(id => {
+      const entry = cached.get(id);
+      return /^\[(?:Errno 2|WinError [23])\]/.test(entry?.error) || (entry?.model && !entry.modelVersion);
+    });
     for (const id of expired) cached.delete(id);
     const missing = ids.filter(id => !cached.get(id));
     if (missing.length) {
@@ -260,7 +326,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
           ["user", "prefetch", "background"].includes(priority) ? priority : "user");
       });
       // Current workers return the JSON they just wrote. Older ones only leave it on disk.
-      for (const id of missing) cached.set(id, written?.results?.[id] || read(id));
+      for (const id of missing) cached.set(id, written?.results?.[id] || await read(id));
     }
     const results = {};
     for (const id of ids) {
@@ -274,19 +340,24 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
   // it was drawn from: a list that is opened again reads small files and asks the tools nothing.
   const STILL = /^data:image\/webp;base64,([A-Za-z0-9+/]+=*)$/;
   let stillsWritten = 0;
-  function pruneStills(directory) {
-    let entries;
-    try { entries = fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)); }
-    catch { return; }
+  let pruningStills;
+  async function pruneStills(directory) {
+    const entries = (await fs.promises.readdir(directory, { withFileTypes: true }))
+      .filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name));
     if (entries.length <= KEEP_STILLS) return;
-    const dated = entries.map(entry => {
-      const folder = path.join(directory, entry.name);
-      try { return { folder, used: fs.statSync(folder).mtimeMs }; }
-      catch { return { folder, used: 0 }; }
-    }).sort((a, b) => a.used - b.used);
-    for (const { folder } of dated.slice(0, entries.length - KEEP_STILLS)) {
-      try { fs.rmSync(folder, { recursive: true, force: true }); }
-      catch { /* In use; a later one removes it. */ }
+    const dated = [];
+    // Keep the I/O queue available to visible previews.
+    for (let start = 0; start < entries.length; start += 12) {
+      await Promise.all(entries.slice(start, start + 12).map(async entry => {
+        const folder = path.join(directory, entry.name);
+        const stat = await fs.promises.stat(folder).catch(() => null);
+        if (stat) dated.push({ folder, used: stat.mtimeMs });
+      }));
+    }
+    dated.sort((a, b) => a.used - b.used);
+    for (const { folder, used } of dated.slice(0, entries.length - KEEP_STILLS)) {
+      if ((await fs.promises.stat(folder).catch(() => null))?.mtimeMs === used)
+        await fs.promises.rm(folder, { recursive: true, force: true }).catch(() => {});
     }
   }
   async function still({ source, part, prefer = "", frame, key }) {
@@ -297,20 +368,20 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     const directory = path.join(stills, resolved.key);
     files.assertOutsideGame(directory, paths().gamePath);
     const file = path.join(directory, crypto.createHash("sha256").update(JSON.stringify([part, prefer])).digest("hex").slice(0, 24) + ".webp");
-    const url = () => pathToFileURL(file).href + "?v=" + Math.round(fs.statSync(file).mtimeMs);
+    const url = stat => pathToFileURL(file).href + "?v=" + Math.round(stat.mtimeMs);
     if (frame !== undefined) {
       const data = typeof frame === "string" && frame.length < 512 * 1024 && STILL.exec(frame);
       if (!data) throw Error(i18n.t("arknights.preview.errors.invalid"));
-      fs.mkdirSync(directory, { recursive: true });
-      fs.writeFileSync(file, Buffer.from(data[1], "base64"));
-      if (stillsWritten++ % 200 === 0) pruneStills(stills);
-      return { url: url() };
+      await fs.promises.mkdir(directory, { recursive: true });
+      await fs.promises.writeFile(file, Buffer.from(data[1], "base64"));
+      if (stillsWritten++ % 200 === 0 && !pruningStills) pruningStills = pruneStills(stills).catch(() => {}).finally(() => { pruningStills = null; });
+      return { url: url(await fs.promises.stat(file)) };
     }
-    if (fs.existsSync(file)) {
-      // The ones in use are cleared last.
-      try { const now = new Date(); fs.utimesSync(directory, now, now); }
-      catch { /* Only its place in that order. */ }
-      return { url: url() };
+    const stat = await fs.promises.stat(file).catch(() => null);
+    if (stat) {
+      const now = new Date();
+      fs.promises.utimes(directory, now, now).catch(() => {});
+      return { url: url(stat) };
     }
     // Not drawn yet. The window gets the listing to draw it from, behind what the user looks at.
     return { index: await open(source, { priority: "prefetch", resolved }) };

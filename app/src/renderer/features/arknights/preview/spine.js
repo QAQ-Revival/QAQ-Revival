@@ -30,17 +30,30 @@ function readVertices(values, vertexCount) {
   return { bones, vertices: Float32Array.from(vertices), worldVerticesLength: vertexCount * 2 };
 }
 
-// The time of a bezier key's eased progress, as the editor curve defines it.
-function bezierPercent([cx1, cy1, cx2, cy2], percent) {
-  let low = 0, high = 1, t = percent;
-  for (let step = 0; step < 24; step++) {
-    const u = 1 - t, x = 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t;
-    if (Math.abs(x - percent) < 1e-5) break;
-    if (x < percent) low = t; else high = t;
-    t = (low + high) / 2;
+// Spine 3.8 interpolates along ten straight segments, even for very
+// steep curves. Solving the cubic exactly gives different poses near a key.
+function curveSamples(frame) {
+  const curve = frame.curve;
+  if (!Array.isArray(curve) && typeof curve !== "number") return null;
+  const [x1, y1, x2, y2] = Array.isArray(curve) ? curve : [curve, pick(frame.c2, 0), pick(frame.c3, 1), pick(frame.c4, 1)];
+  const points = new Float32Array(18);
+  for (let i = 1; i < 10; i++) {
+    const t = i / 10, u = 1 - t;
+    const a = 3 * u * u * t, b = 3 * u * t * t, c = t * t * t;
+    points[i * 2 - 2] = a * x1 + b * x2 + c;
+    points[i * 2 - 1] = a * y1 + b * y2 + c;
   }
-  const u = 1 - t;
-  return 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t;
+  return points;
+}
+function bezierPercent(points, percent) {
+  let x = 0, y = 0;
+  for (let i = 0; i < points.length; i += 2) {
+    const next = points[i];
+    if (next >= percent) return next === x ? y : y + (points[i + 1] - y) * (percent - x) / (next - x);
+    x = next;
+    y = points[i + 1];
+  }
+  return y + (1 - y) * (percent - x) / (1 - x);
 }
 // The key before `time` and the eased progress towards the next one.
 function sample(frames, time) {
@@ -55,8 +68,7 @@ function sample(frames, time) {
   const from = frames[low], to = frames[low + 1];
   let percent = (time - from.time) / (to.time - from.time || 1);
   if (from.curve === "stepped") percent = 0;
-  else if (Array.isArray(from.curve)) percent = bezierPercent(from.curve, percent);
-  else if (typeof from.curve === "number") percent = bezierPercent([from.curve, pick(from.c2, 0), pick(from.c3, 1), pick(from.c4, 1)], percent);
+  else if (from.samples) percent = bezierPercent(from.samples, percent);
   return { from, to, percent };
 }
 const lerp = (a, b, percent) => a + (b - a) * percent;
@@ -210,7 +222,7 @@ export class SkeletonData {
     let duration = 0;
     const add = (kind, target, frames, extra = {}) => {
       if (!target || !frames?.length) return;
-      frames = frames.map(frame => ({ ...frame, time: pick(frame.time, 0) }));
+      frames = frames.map(frame => ({ ...frame, time: pick(frame.time, 0), samples: curveSamples(frame) }));
       duration = Math.max(duration, frames.at(-1).time);
       timelines.push({ kind, target, frames, ...extra });
     };
@@ -312,11 +324,13 @@ class Bone {
   }
   setToSetupPose() {
     const data = this.data;
-    Object.assign(this, { x: data.x, y: data.y, rotation: data.rotation, scaleX: data.scaleX, scaleY: data.scaleY, shearX: data.shearX, shearY: data.shearY });
+    this.x = data.x; this.y = data.y; this.rotation = data.rotation;
+    this.scaleX = data.scaleX; this.scaleY = data.scaleY; this.shearX = data.shearX; this.shearY = data.shearY;
   }
   update() { this.updateWorldTransformWith(this.x, this.y, this.rotation, this.scaleX, this.scaleY, this.shearX, this.shearY); }
   updateWorldTransformWith(x, y, rotation, scaleX, scaleY, shearX, shearY) {
-    Object.assign(this, { ax: x, ay: y, arotation: rotation, ascaleX: scaleX, ascaleY: scaleY, ashearX: shearX, ashearY: shearY, appliedValid: true });
+    this.ax = x; this.ay = y; this.arotation = rotation;
+    this.ascaleX = scaleX; this.ascaleY = scaleY; this.ashearX = shearX; this.ashearY = shearY; this.appliedValid = true;
     const parent = this.parent;
     if (!parent) {
       const rotationY = rotation + 90 + shearY;
@@ -411,7 +425,9 @@ export class Skeleton {
       parent?.children.push(bone);
       this.bones.push(bone);
     }
-    this.slots = data.slots.map(slotData => ({ data: slotData, bone: this.bones[slotData.bone.index], color: [...slotData.color], dark: slotData.dark ? [...slotData.dark] : null, attachment: null, deform: null }));
+    this.slots = data.slots.map(slotData => ({ data: slotData, bone: this.bones[slotData.bone.index], color: [...slotData.color],
+      dark: slotData.dark ? [...slotData.dark] : null, attachment: null, deform: null, deformBuffer: null, positions: null }));
+    this.drawOrder = [...this.slots];
     this.constraints = [...data.ik, ...data.transform, ...data.path].map(constraintData => ({
       data: constraintData, bones: constraintData.bones.map(bone => this.bones[bone.index]),
       target: constraintData.kind === "path" ? this.slots[constraintData.target.index] : this.bones[constraintData.target.index]
@@ -440,12 +456,14 @@ export class Skeleton {
           : { position: data.position, spacing: data.spacing, rotateMix: data.rotateMix, translateMix: data.translateMix });
     }
     for (const slot of this.slots) {
-      slot.color = [...slot.data.color];
-      slot.dark = slot.data.dark ? [...slot.data.dark] : null;
+      for (let c = 0; c < 4; c++) slot.color[c] = slot.data.color[c];
+      if (slot.data.dark) {
+        for (let c = 0; c < 3; c++) slot.dark[c] = slot.data.dark[c];
+      } else slot.dark = null;
+      this.drawOrder[slot.data.index] = slot;
       this.setAttachment(slot, this.attachment(slot.data.index, slot.data.attachment));
       slot.deform = null;
     }
-    this.drawOrder = [...this.slots];
   }
   updateCache() {
     const cache = [], reset = [], skin = this.skin;
@@ -551,24 +569,30 @@ export class Skeleton {
     return out;
   }
   // The world-space corners or vertices an attachment draws with.
-  attachmentVertices(slot) {
+  attachmentVertices(slot, reuse = false) {
     const attachment = slot.attachment;
+    if (!attachment) return null;
+    const size = attachment.type === "region" ? 8 : attachment.worldVerticesLength;
+    // The renderer copies each slot into its batch immediately. Other callers
+    // can still ask for a snapshot that survives subsequent poses.
+    const out = reuse && slot.positions?.length === size ? slot.positions : new Float32Array(size);
+    if (reuse) slot.positions = out;
     if (attachment?.type === "region") {
-      const bone = slot.bone, offset = attachment.offset, out = new Float32Array(8);
+      const bone = slot.bone, offset = attachment.offset;
       for (let index = 0; index < 8; index += 2) {
         out[index] = offset[index] * bone.a + offset[index + 1] * bone.b + bone.worldX;
         out[index + 1] = offset[index] * bone.c + offset[index + 1] * bone.d + bone.worldY;
       }
       return out;
     }
-    if (attachment?.type === "mesh" || attachment?.type === "clipping") return this.computeVertices(slot, attachment, 0, attachment.worldVerticesLength, new Float32Array(attachment.worldVerticesLength));
+    if (attachment.type === "mesh" || attachment.type === "clipping") return this.computeVertices(slot, attachment, 0, size, out);
     return null;
   }
   bounds() {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const slot of this.drawOrder) {
       if (!slot.bone.active || (slot.attachment?.type !== "region" && slot.attachment?.type !== "mesh") || !slot.attachment.region) continue;
-      const vertices = this.attachmentVertices(slot);
+      const vertices = this.attachmentVertices(slot, true);
       for (let index = 0; index < vertices.length; index += 2) {
         minX = Math.min(minX, vertices[index]); maxX = Math.max(maxX, vertices[index]);
         minY = Math.min(minY, vertices[index + 1]); maxY = Math.max(maxY, vertices[index + 1]);
@@ -593,7 +617,7 @@ function applyTimeline(skeleton, timeline, time) {
     let index = frames.length - 1;
     while (index > 0 && frames[index].time > time) index--;
     const order = frames[index].order;
-    skeleton.drawOrder = order ? order.map(slotIndex => skeleton.slots[slotIndex]) : [...skeleton.slots];
+    for (let i = 0; i < skeleton.slots.length; i++) skeleton.drawOrder[i] = skeleton.slots[order ? order[i] : i];
     return;
   }
   const at = sample(frames, time);
@@ -618,19 +642,23 @@ function applyTimeline(skeleton, timeline, time) {
       return;
     }
     case "color": {
-      skeleton.slots[timeline.target.index].color = from.color.map((value, index) => lerp(value, to.color[index], percent));
+      const slot = skeleton.slots[timeline.target.index];
+      for (let i = 0; i < 4; i++) slot.color[i] = lerp(from.color[i], to.color[i], percent);
       return;
     }
     case "twoColor": {
       const slot = skeleton.slots[timeline.target.index];
-      slot.color = from.light.map((value, index) => lerp(value, to.light[index], percent));
-      slot.dark = from.dark.map((value, index) => lerp(value, to.dark[index], percent));
+      slot.dark ||= [0, 0, 0];
+      for (let i = 0; i < 4; i++) slot.color[i] = lerp(from.light[i], to.light[i], percent);
+      for (let i = 0; i < 3; i++) slot.dark[i] = lerp(from.dark[i], to.dark[i], percent);
       return;
     }
     case "deform": {
       const slot = skeleton.slots[timeline.target.index];
       if (slot.attachment?.deformAttachment !== timeline.attachment) return;
-      const a = from.vertices, b = to.vertices, out = slot.deform?.length === a.length ? slot.deform : new Float32Array(a.length);
+      const a = from.vertices, b = to.vertices;
+      if (slot.deformBuffer?.length !== a.length) slot.deformBuffer = new Float32Array(a.length);
+      const out = slot.deformBuffer;
       for (let index = 0; index < a.length; index++) out[index] = a[index] + (b[index] - a[index]) * percent;
       slot.deform = out;
       return;
