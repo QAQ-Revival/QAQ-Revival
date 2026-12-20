@@ -1,4 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
+import { imageStories } from "../../../../shared/arknights-art.mjs";
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { groupSubjects } from "./arknightsCategories.js";
 import { outsideStories, storyListing } from "./arknightsStories.js";
@@ -72,7 +73,7 @@ export function resourceDetail(group, characters, query, status, conflicts) {
 // intact: a texture atlas shared with another story still toggles together.
 export function previewFilter(keys, storyId, albums = {}) {
   const visible = new Set(keys);
-  const normalize = value => (value || "").toLowerCase().replaceAll("\\", "/").replace(/\.[a-f0-9]{6}(?=\.ab$)/, "");
+  const normalize = value => (value || "").toLowerCase().replaceAll("\\", "/").replace(/^game:/, "").replace(/\.[a-f0-9]{6}(?=\.ab$)/, "");
   return item => {
     const path = normalize(item.bundle || item.source);
     if (!visible.has(path)) {
@@ -82,8 +83,6 @@ export function previewFilter(keys, storyId, albums = {}) {
     }
     const images = albums[path];
     if (!images || !storyId || storyId === "unassigned") return true;
-    const texture = normalize(item.name).split("__texture_").at(-1).replace(/\.png$/, "").replace(/__binding_[0-9a-f]{12}$/, "");
-    const ids = images[texture] ?? images[texture.replace(/(?:\[alph[ae]\]|_alpha)$/, "")];
-    return !!ids?.includes(storyId);
+    return imageStories(images, item.name).includes(storyId);
   };
 }

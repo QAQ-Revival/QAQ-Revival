@@ -471,11 +471,11 @@ export function Viewer({ item, result, onReady, request }) {
 // The rows of tabs a tree of items is browsed with. A row of sounds becomes the audio list; the
 // deepest row of a long list (a bundle's own objects) scrolls as a list, where dozens of tabs in a
 // row would not be readable.
-function useTreePath(tree, initialId) {
+function useTreePath(tree, initialId, initialAlbum) {
   const [path, setPath] = React.useState(null);
   // Resolve the initial selection before requesting any files. A second render
   // would briefly open the first tab and put its extraction ahead of this one.
-  const start = React.useMemo(() => initialPath(tree, initialId), [tree, initialId]);
+  const start = React.useMemo(() => initialAlbum ? [initialAlbum, initialId] : initialPath(tree, initialId), [tree, initialId, initialAlbum]);
   const resolved = tree ? resolvePath(tree, path ?? start) : { rows: [], item: null };
   // Audio is listed, not chosen one by one with tabs.
   const last = resolved.rows.at(-1);
@@ -486,6 +486,20 @@ function useTreePath(tree, initialId) {
 }
 function TreeRows({ rows, onChoose, replacements }) {
   return rows.map((row, depth) => {
+    if (row.chosen.picture) {
+      const count = row.options.length;
+      const at = row.options.indexOf(row.chosen);
+      const step = delta => onChoose(depth, row.options[(at + delta + count) % count].id);
+      if (count === 1) return null;
+      return <div className="ak-art-pager" key={depth}>
+        <button type="button" className="icon-btn" aria-label={t("arknights.preview.previousImage")} onClick={() => step(-1)}><Icon name="chevron-left" size={15} /></button>
+        <select className="select" aria-label={t("arknights.preview.tabs.images")} value={row.chosen.id}
+          title={row.chosen.item.name} onChange={event => onChoose(depth, event.target.value)}>
+          {row.options.map((option, i) => <option key={option.id} value={option.id}>{i + 1} / {count} · {option.label}</option>)}
+        </select>
+        <button type="button" className="icon-btn" aria-label={t("arknights.preview.nextImage")} onClick={() => step(1)}><Icon name="chevron-right" size={15} /></button>
+      </div>;
+    }
     const options = row.options.map(option => {
       const status = replacementStatus(option, replacements);
       const notice = status ? t(status === "conflict" ? "arknights.preview.conflictTab" : "arknights.preview.moddedTab") : undefined;
@@ -536,18 +550,26 @@ function Replacements({ mods, onChanged, onClose }) {
     </div>;
 }
 
-function useContent({ tree, index, results, request, initialId = null, onReady, fetchItems, suspendAudio }) {
-  const { rows, item, audio, choose } = useTreePath(tree, initialId);
+function useContent({ tree, index, results, request, initialId = null, initialAlbum, onReady, fetchItems, suspendAudio }) {
+  const { rows, item, audio, choose } = useTreePath(tree, initialId, initialAlbum);
   React.useEffect(() => { if (item) request(item); else if (audio) onReady?.(); }, [item, audio, request]);
   return { rows, item, audio, choose, body: audio ? <AudioList items={audio} all={index.items} results={results} fetchItems={fetchItems} onReady={onReady} key={audio[0].id} suspended={suspendAudio} />
       : item ? <Viewer item={item} result={results[item.id]} key={item.id} onReady={onReady} request={request} /> : null };
 }
 
 // The large window: every item of a source in rows of tabs.
-export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem }) {
+function usePreviewTree(index, includeItem, fullAlbum, raw) {
+  return React.useMemo(() => {
+    if (!index) return null;
+    const scope = fullAlbum || includeItem;
+    return buildTree(scope ? index.items.filter(scope) : index.items, { raw, chapter: fullAlbum && includeItem });
+  }, [index, includeItem, fullAlbum, raw]);
+}
+
+export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem, fullAlbum, initialAlbum }) {
   const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = React.useMemo(() => index ? buildTree(includeItem ? index.items.filter(includeItem) : index.items, { raw: true }) : null, [index, includeItem]);
-  const content = useContent({ tree, index, results, request, initialId, fetchItems });
+  const tree = usePreviewTree(index, includeItem, fullAlbum, true);
+  const content = useContent({ tree, index, results, request, initialId, initialAlbum, fetchItems });
   React.useEffect(() => {
     const key = event => { if (event.key === "Escape" && !document.fullscreenElement) onClose(); };
     window.addEventListener("keydown", key);
@@ -577,20 +599,20 @@ const clampHeight = value => Math.round(Math.min(Math.max(value, 220), Math.max(
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover, includeItem }) {
+export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum }) {
   const { index, error, results, request, prefetch, fetchItems } = usePreview(source);
-  const tree = React.useMemo(() => index ? buildTree(includeItem ? index.items.filter(includeItem) : index.items) : null, [index, includeItem]);
+  const tree = usePreviewTree(index, includeItem, fullAlbum, false);
   const [ready, setReady] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(() => {
     const stored = Number(localStorage.getItem(HEIGHT_KEY));
     return clampHeight(stored > 0 ? stored : DEFAULT_HEIGHT);
   });
-  const content = useContent({ tree, index, results, request, initialId: index?.cardItems?.[0], onReady: () => setReady(true), fetchItems, suspendAudio: expanded });
+  const content = useContent({ tree, index, results, request, initialId: fullAlbum ? null : index?.cardItems?.[0], onReady: () => setReady(true), fetchItems, suspendAudio: expanded });
   // A pack may contain a hundred NPCs. Don't decode every figure, face and
   // voice just because the user opened one item.
   React.useEffect(() => {
-    if (ready && tree) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
+    if (ready && tree && !fullAlbum) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
   }, [ready, tree]);
   const saveHeight = value => {
     const next = clampHeight(value);
@@ -622,7 +644,8 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem }) {
       <div className="ak-inline-resize" role="separator" aria-orientation="horizontal" aria-label={t("arknights.preview.resizeHeight")} aria-valuenow={height} tabIndex={0}
         onPointerDown={startResize} onDoubleClick={() => saveHeight(DEFAULT_HEIGHT)}
         onKeyDown={event => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); saveHeight(height + (event.key === "ArrowUp" ? -20 : 20)); } }} />
-      {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id} onClose={() => setExpanded(false)} includeItem={includeItem} />}
+      {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id}
+        initialAlbum={fullAlbum && content.rows[0]?.chosen.id} fullAlbum={fullAlbum} onClose={() => setExpanded(false)} includeItem={includeItem} />}
     </div>;
 }
 

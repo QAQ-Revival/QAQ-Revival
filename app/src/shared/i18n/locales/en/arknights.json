@@ -54,6 +54,8 @@
     "impact": "These stories use the same resources. This change will affect all of them."
   },
   "stories": {
+    "variant": "Variant {{number}}/{{count}}",
+    "localImport": "Local import",
     "previous": "Previous resource",
     "next": "Next resource",
     "summary": "{{count}} groups · {{mods}} Mods",
@@ -220,6 +222,8 @@
     "unsupportedFile": "Unsupported file omitted from the copy"
   },
   "preview": {
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
     "fullscreen": "Full screen",
     "exitFullscreen": "Exit full screen",
     "expand": "Open larger",
@@ -246,6 +250,13 @@
       "build": "Base"
     },
     "tabs": {
+      "chapter": "This chapter ({{count}})",
+      "album": "Full album ({{count}})",
+      "cardBackground": "Main image",
+      "cardLong": "Long card",
+      "cardShort": "Short card",
+      "cardVertical": "Vertical",
+      "cardExtras": "Extras",
       "story": "Story",
       "cg": "Story CG",
       "background": "Backgrounds",

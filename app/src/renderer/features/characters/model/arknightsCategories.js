@@ -130,7 +130,7 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
     const ranked = [...scores].sort((a, b) => b[1] - a[1] || titleOrder.compare(a[0], b[0]));
     const family = category === "all" ? categories.find(id => mod.subjects.some(subject => subject.category === id || id === "story" && subject.category === "cg")) : category;
     const title = cardName(mod, family, ranked);
-    const matching = !search || [id, title].some(value => normalizeSearchValue(value).includes(search)) ? resources :
+    const matching = !search || [id, title, mod.collectionName].some(value => normalizeSearchValue(value).includes(search)) ? resources :
       resources.filter(item => [item.name, item.key, item.portraitId, item.operatorId, ...Object.keys(titles[item.key] || {})]
         .some(value => normalizeSearchValue(value).includes(search)));
     if (!matching.length) continue;

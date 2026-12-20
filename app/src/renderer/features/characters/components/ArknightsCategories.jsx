@@ -58,7 +58,7 @@ export function ArknightsFilters({ view, statusOnly }) {
 // of the category index and release them as cards leave the viewport.
 let observer;
 const observed = new Map();
-export function SubjectCover({ card, rail }) {
+export function SubjectCover({ card, rail, storyId }) {
   const ref = React.useRef(null);
   const [url, setUrl] = React.useState(null);
   React.useEffect(() => {
@@ -67,9 +67,16 @@ export function SubjectCover({ card, rail }) {
       for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
     }, { rootMargin: "160px 0px" });
     let visible = false, revision = 0;
+    const load = () => {
+      const current = ++revision;
+      window.api.refreshCharacters({ arknightsSubjects: true, cover: card.id, coverKey: card.key, storyId }).then(result => {
+        if (revision === current) setUrl(result.url || null);
+      }).catch(() => {});
+    };
     const update = event => {
       const data = event.detail;
       if (data.characterName === card.mod.characterName && data.modName === card.mod.modName) {
+        if (storyId || card.key?.includes("/namecardskin/")) return load();
         revision++;
         setUrl(data.previewUrl);
       }
@@ -77,16 +84,14 @@ export function SubjectCover({ card, rail }) {
     observed.set(node, next => {
       if (visible === next) return;
       visible = next;
-      const current = ++revision;
+      revision++;
       if (!visible) {
         window.removeEventListener("arknights-cover-changed", update);
         setUrl(null);
         return;
       }
       window.addEventListener("arknights-cover-changed", update);
-      window.api.refreshCharacters({ arknightsSubjects: true, cover: card.id }).then(result => {
-        if (revision === current) setUrl(result.url || null);
-      }).catch(() => {});
+      load();
     });
     observer.observe(node);
     return () => {
@@ -95,7 +100,7 @@ export function SubjectCover({ card, rail }) {
       observed.delete(node);
       window.removeEventListener("arknights-cover-changed", update);
     };
-  }, [card.id, card.mod.characterName, card.mod.modName]);
+  }, [card.id, card.key, storyId, card.mod.characterName, card.mod.modName]);
   return <span ref={ref} className={rail ? "character-rail-avatar" : "ak-library-cover"}>
     {url ? <img alt="" src={url} decoding="async" onError={() => setUrl(null)} /> :
       <Icon name={card.resources.length > 1 ? "layers" : "image"} size={rail ? 16 : 28} />}
@@ -117,13 +122,13 @@ function GroupList({ view, rail, id, rows }) {
         const conflict = group.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>;
         if (rail) return <button key={group.id} {...props} className={`character-rail-item${group.enabled ? " is-lit" : ""}`}
           aria-current={(view.storyId || view.resourceId) === group.id || undefined}>
-          <SubjectCover card={group.cover} rail />
+          <SubjectCover card={group.cover} storyId={story ? group.id : undefined} rail />
           <span className="character-rail-name">{group.title}</span>
           {conflict}
           <span className="character-rail-count">{group.enabled}/{group.mods.length}</span>
         </button>;
         return <button key={group.id} {...props} className="ak-story-card">
-          <SubjectCover card={group.cover} />
+          <SubjectCover card={group.cover} storyId={story ? group.id : undefined} />
           <span className="ak-story-label">
             <strong>{group.title}</strong>
             <span>{story ? [

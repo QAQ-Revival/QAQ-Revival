@@ -13,6 +13,17 @@ const slash = value => value.split(path.sep).join("/");
 const keyOf = value => value.toLowerCase();
 const cleanName = name => name.replace(files.DISABLED, "");
 
+// Only the matching split receipt can identify the collection this AB
+// came from. A new Mod can reuse a folder name after an import.
+function collectionName(directory, bundle) {
+  const value = store.get(store.owner(directory), ORIGIN);
+  if (!value) return "";
+  try {
+    const receipt = JSON.parse(value);
+    return receipt.bundle === bundle && typeof receipt.source === "string" ? receipt.source : "";
+  } catch { return ""; }
+}
+
 // Partition the *complete* binding set. Several manifests can contribute to
 // one game AB; neither a subfolder nor an outfit is a package boundary.
 function partition(root, managed) {
@@ -233,5 +244,5 @@ function splitImported(root) {
     }
   }
 }
-module.exports = { ORIGIN, partition, describe, title, planParts, copyFile, writePart, cleanName,
+module.exports = { ORIGIN, collectionName, partition, describe, title, planParts, copyFile, writePart, cleanName,
   materialize, occupied, archiveOwner, splitImported };

@@ -44,10 +44,18 @@ function readCharacterDirectoryStatus(gameId2) {
 // the library's PNGs with the index would block the window on every refresh.
 let subjectLibrary = "";
 const subjectFolders = new Map();
-function readSubjectCover(modsPath, id) {
-  const dir = subjectLibrary === modsPath && subjectFolders.get(id)?.directory;
+async function readSubjectCover(modsPath, id, key, storyId) {
+  const folder = subjectLibrary === modsPath && subjectFolders.get(id);
+  const dir = folder?.directory;
   if (!dir) return null;
   require("../games/arknights/files.cjs").assertNoLinks(dir);
+  const subject = folder.subjects.find(item => item.key === key);
+  if (subject && (subject.category === "cg" || subject.category === "interface")) {
+    const art = require("../games/arknights/art-cover.cjs");
+    const images = storyId && stories.snapshot().index?.albums[key];
+    const file = art.coverFile(dir, key, storyId, images);
+    if (file) return art.thumbnail(file);
+  }
   // Only viewport requests reach this point. Reuse the validated index
   // instead of enumerating the NPC folder or sweeping the whole library.
   const slash = id.indexOf("/");
@@ -129,6 +137,10 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overvie
     const id = mod.characterName + "/" + mod.modName;
     const dir = dirs.get(id);
     subjectFolders.set(id, { directory: dir, bundles: mod.bundles, subjects: mod.subjects });
+    if (mod.subjects.length === 1 && mod.subjects[0].category === "cg") {
+      const origin = require("../games/arknights/split.cjs").collectionName(dir, mod.subjects[0].key);
+      if (origin) mod.collectionName = origin;
+    }
     if (Object.hasOwn(mod, "bundleKeys")) continue;
     mod.bundleKeys = mod.bundles.length ? require("../games/arknights/bundle-selection.cjs").getSelection(dir) : null;
     const meta = require("../mods/metadata.cjs").readModMetadataFromDir(dir);
@@ -169,7 +181,7 @@ async function readCurrentCharacters(options) {
         const index = await stories.read();
         return { success: true, ...storyIndex.catalogue(index, subjectLibrary === status.modsPath ? subjectFolders : []) };
       }
-      if (typeof options.cover === "string") return { success: true, url: readSubjectCover(status.modsPath, options.cover) };
+      if (typeof options.cover === "string") return { success: true, url: await readSubjectCover(status.modsPath, options.cover, options.coverKey, options.storyId) };
       return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }
     return {

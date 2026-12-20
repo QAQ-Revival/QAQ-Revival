@@ -54,6 +54,8 @@
     "impact": "以下剧情使用了相同的资源。此次切换会同时影响这些剧情。"
   },
   "stories": {
+    "variant": "版本 {{number}}/{{count}}",
+    "localImport": "本地导入",
     "previous": "上一个资源",
     "next": "下一个资源",
     "summary": "{{count}} 个分组 · {{mods}} 个 Mod",
@@ -221,6 +223,8 @@
     "unsupportedFile": "不支持转换的文件，未加入副本"
   },
   "preview": {
+    "previousImage": "上一张",
+    "nextImage": "下一张",
     "fullscreen": "全屏",
     "exitFullscreen": "退出全屏",
     "expand": "放大查看",
@@ -247,6 +251,13 @@
       "build": "基建"
     },
     "tabs": {
+      "chapter": "本章 {{count}} 张",
+      "album": "完整图集 {{count}} 张",
+      "cardBackground": "主图",
+      "cardLong": "长版名片",
+      "cardShort": "短版名片",
+      "cardVertical": "竖图",
+      "cardExtras": "辅助素材",
       "story": "剧情立绘",
       "cg": "剧情 CG",
       "background": "背景",

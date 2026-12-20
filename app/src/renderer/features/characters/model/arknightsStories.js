@@ -96,14 +96,19 @@ export function buildStoryGroups(index, characters, conflicts = {}) {
       }
       const member = { ...mod, subjects };
       group.mods.push(member);
-      group.terms.push(id, mod.displayName, mod.importDisplayName);
+      group.terms.push(id, mod.displayName, mod.importDisplayName, mod.collectionName);
       if (cg) group.cg++;
       if (portrait) group.portraits++;
       if (any) group.enabled++;
       if (!all) group.inactive = true;
-      // Prefer a CG cover, then a package specific to this chapter.
-      const rank = Number(cg) * 2 + subjects.length / mod.subjects.length;
-      if (!group.cover || rank > group.cover.rank) group.cover = { id, mod, resources: subjects, rank };
+      // The episode title AB is shared across many chapters. Prefer a
+      // scene specific to this story, then a portrait over generic titles.
+      for (const file of subjects) {
+        const scene = file.category === "cg" && !/\/avg_img_ep_\d+\.ab$/i.test(file.key);
+        const rank = (scene ? 4 : file.category === "story" ? 2 : 0) +
+          1 / (file.storyIds?.length || 1) + (any ? 0.001 : 0);
+        if (!group.cover || rank > group.cover.rank) group.cover = { id, mod, key: file.key, resources: subjects, rank };
+      }
       groups.set(storyId, group);
     }
   }
@@ -137,12 +142,21 @@ export function storyDetail(story, characters, query, section, status, conflicts
   for (const [type, category] of [["pictures", "cg"], ["portraits", "story"]]) {
     const result = groupSubjects(story.mods, category, characters, query, {}, "all", "all", conflicts);
     for (const card of result.cards) {
+      const resource = card.resources[0];
+      if (card.resources.length === 1 && resource.mods.length > 1) {
+        // Stable even when filtering, renaming a display title or toggling.
+        const ids = resource.mods.map(modId).sort(order.compare);
+        card.variant = t("arknights.stories.variant", { number: ids.indexOf(card.id) + 1, count: ids.length });
+        card.origin = card.mod.collectionName?.replace(/^剧情\s*CG\s*·\s*/i, "") ||
+          (card.mod.importDisplayName ? t("arknights.stories.localImport") : "");
+      }
       if (category === "cg" && story.id !== "unassigned" && !card.mod.displayName &&
           /^剧情\s*CG\s*·\s*图集\s*(?:rogue_\d+|\d+)$/i.test(card.mod.importDisplayName || "")) {
         card.title = story.title + " · CG";
         if (result.cards.length > 1) card.subtitle = card.mod.importDisplayName.split("·").at(-1).trim();
       }
     }
+    result.cards.sort((a, b) => order.compare(a.key, b.key) || order.compare(a.id, b.id));
     const rows = result.cards.filter(card => matchesStatus(card, status));
     if (rows.length) sections.push([type, rows.length]);
     if (section !== "all" && section !== type) continue;

@@ -41,6 +41,28 @@ function fixture(t) {
   return { root, library, mod, key: store.owner(mod.path), output, cards, worker, calls, notifications };
 }
 
+test('scoped artwork uses the bound image for each chapter and honours manual covers', async t => {
+  const f = fixture(t);
+  const art = require('../app/src/main/games/arknights/art-cover.cjs');
+  const card = 'arts/ui/namecardskin/[uc]nc_test.ab', cg = 'avg/imgs/avg_img_1_0.ab';
+  const resources = ['camera', 'bg', 'avg_1_1', 'bg_1_reflect'].map((name, i) => {
+    const file = 'actual' + i + '.png';
+    fs.writeFileSync(path.join(f.mod.path, file), 'fixture');
+    return { file, target: 'demo__texture_' + name + '.png', bundle: i < 2 ? card : cg };
+  });
+  store.set(f.key, files.BINDING_FIELD, JSON.stringify({ schemaVersion: 1, resources }));
+  gallery.customImage(f.mod.path, Buffer.from('camera'), '.png', { arknightsPreview: VERSION });
+  const images = { avg_1_1: ['main_0'], bg_1_reflect: ['main_1'] };
+  assert.equal(art.coverFile(f.mod.path, card), path.join(f.mod.path, 'actual1.png'));
+  assert.equal(art.coverFile(f.mod.path, cg, 'main_1', images), path.join(f.mod.path, 'actual3.png'));
+  assert.equal(art.coverFile(f.mod.path, cg, 'main_0', images), path.join(f.mod.path, 'actual2.png'));
+  assert.equal(art.coverFile(f.mod.path, cg, 'main_2', images), null);
+  gallery.customImage(f.mod.path, Buffer.from('manual'), '.png');
+  assert.equal(art.coverFile(f.mod.path, card), null);
+  gallery.selectImage(f.mod.path, 'actual0.png');
+  assert.equal(art.coverFile(f.mod.path, cg, 'main_1', images), null);
+});
+
 test('large overlay lists refer only to registered images and respect changed selections', async t => {
   const f = fixture(t);
   const { createCharacterImageCache } = require('../app/src/main/characters/image-cache.cjs');

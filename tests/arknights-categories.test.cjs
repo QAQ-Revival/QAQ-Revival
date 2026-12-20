@@ -48,6 +48,43 @@ test('inline and expanded previews can narrow one package to a chapter and the a
   assert.equal(previewFilter(['avg/characters/avg_npc_12.ab'])({ source: 'copy/avg/characters/avg_npc_12.ab' }), true);
 });
 
+test('shared episode logos yield to a scene, and independent versions of one AB stay adjacent', async () => {
+  const { buildStoryGroups, storyIndexFor, storyDetail } = await storyModel;
+  const logo = 'avg/imgs/avg_img_ep_0.ab', scene = 'avg/imgs/avg_img_1_0.ab';
+  const make = (modName, key, enabled) => ({ characterName: '其他', modName, enabled,
+    subjects: [{ key, category: 'cg', storyIds: ['main_1'] }], bundles: [{ key, enabled }] });
+  const mods = [make('B', logo, true), make('A', scene, false), make('C', scene, true)];
+  mods[1].collectionName = '剧情 CG · α合集·卷01-2';
+  mods[2].importDisplayName = '剧情 CG · 图集 01';
+  const [story] = buildStoryGroups(storyIndexFor(mods, { stories: { main_1: { title: '第一章', kind: 'main' } } }), []);
+  assert.equal(story.cover.id, '其他/C');
+  assert.equal(story.cover.key, scene);
+  const list = query => storyDetail(story, [], query, 'all', 'all').cards;
+  assert.deepEqual(list('').map(c => c.id), ['其他/A', '其他/C', '其他/B']);
+  assert.equal(list('α合集')[0].origin, 'α合集·卷01-2');
+  assert.ok(list('其他/C')[0].origin);
+  assert.match(list('其他/C')[0].variant, /2\/2/);
+});
+
+test('album browsing stays in one AB and name card helpers never become the main picture', async () => {
+  const { buildTree, resolvePath } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const { previewFilter } = await resourcesModel;
+  const bundle = 'avg/imgs/avg_img_1_0.ab';
+  const images = ['avg_1_1', 'bg_1_reflect', 'avg_1_3'].map(id => ({ kind: 'image', bundle, name: id + '.png', id }));
+  const chapter = previewFilter([bundle], 'main_1', { [bundle]: { bg_1_reflect: ['main_1'], avg_1_1: ['main_0'] } });
+  for (const raw of [true, false]) {
+    const tree = buildTree(images, { raw, chapter });
+    assert.equal(resolvePath(tree, []).item.id, 'bg_1_reflect');
+    assert.deepEqual(tree.children.map(node => node.children.length), [1, 3]);
+    assert.equal(resolvePath(tree, ['album', 'avg_1_3']).item.id, 'avg_1_3');
+  }
+  const card = buildTree(['bg_rhodes_day_camera_03', 'name_card_long_1', 'name_card_long_0', 'sdk_2', 'bg'].map(id =>
+    ({ id, bundle: 'arts/ui/namecardskin/[uc]nc_test.ab', name: 'nc__texture_' + id + '.png', kind: 'image' })));
+  assert.equal(resolvePath(card, []).item.id, 'bg');
+  assert.deepEqual(card.children.map(node => node.id), ['cardBackground', 'cardLong', 'cardVertical', 'cardExtras']);
+  assert.equal(resolvePath(card, ['cardLong']).item.id, 'name_card_long_0');
+});
+
 test('stories combine CG and portraits by actual references with one shared Mod identity', async () => {
   const { buildStoryGroups, storyIndexFor, storyListing, storyDetail, outsideStories } = await storyModel;
   const { categories } = await model;

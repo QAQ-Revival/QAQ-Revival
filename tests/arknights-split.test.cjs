@@ -69,6 +69,8 @@ test("physical split preserves the live subset, destinations, pictures and origi
   const items = fs.readdirSync(home).map(p => path.join(home,p));
   assert.equal(items.length, 2);
   const illustration = items.find(p => !files.DISABLED.test(path.basename(p)));
+  assert.equal(split.collectionName(illustration, base), path.basename(dir));
+  assert.equal(split.collectionName(illustration, dynamic), "");
   assert.equal(files.assertLoadable(illustration).resources.length, 1);
   assert.deepEqual(selection.getSelection(illustration), chosen);
   assert.deepEqual(selection.available(illustration).bundles.map(b => b.kind), ["battle", "illustration"]);

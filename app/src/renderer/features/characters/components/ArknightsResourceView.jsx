@@ -30,10 +30,10 @@ function ModRow({ view, card, selected, onSelect }) {
       aria-current={selected || undefined} onClick={onSelect} title={card.title}>
       <span className="ak-story-label">
         <strong>{card.title}{card.subtitle && " · " + card.subtitle}</strong>
-        <span>{summary}</span>
+        <span>{[summary, card.variant, card.origin, card.mod.packageMode === "convert" && t("arknights.library.previewOnly")].filter(Boolean).join(" · ")}</span>
       </span>
       {card.overlap && <span className="subject-stacked" title={t("arknights.categories.stacked")}><Icon name="alert" size={14} /></span>}
-      <SubjectCover card={card} />
+      <SubjectCover card={card} storyId={view.storyId} />
     </button>
   </div>;
 }
@@ -51,7 +51,10 @@ function ResourcePanel({ view, card, width }) {
   const resource = card.resources.find(entry => entry.key === (visible || card.key));
   const related = resource?.mods.filter(mod => mod !== card.mod) || [];
   const index = view.storyIndex;
-  const includeItem = React.useMemo(() => previewFilter(visible ? [visible] : [...paths], view.storyId, index.albums), [visible, paths, view.storyId, index.albums]);
+  const keys = React.useMemo(() => visible ? [visible] : [...paths], [visible, paths]);
+  const album = card.group === "pictures" && keys.length === 1 && index.albums?.[keys[0]] && view.storyId !== "unassigned";
+  const includeItem = React.useMemo(() => previewFilter(keys, view.storyId, index.albums), [keys, view.storyId, index.albums]);
+  const fullAlbum = React.useMemo(() => album ? previewFilter(keys) : null, [album, keys]);
   const choose = key => {
     view.choose(rowKey(card), key);
     pane.current.scrollTop = 0;
@@ -63,7 +66,7 @@ function ResourcePanel({ view, card, width }) {
   return <aside className="mod-detail-panel ak-work-detail" id="mod-detail-panel" style={{ "--mod-detail-width": width + "px" }}>
     <div className="mod-detail-card" ref={pane}>
       <header className="mod-detail-header">
-        <div className="mod-detail-heading"><span className="mod-detail-name" title={card.title}>{card.title}</span></div>
+        <div className="mod-detail-heading"><span className="mod-detail-name" title={card.title}>{card.title}{card.subtitle && " · " + card.subtitle}{card.variant && " · " + card.variant}</span></div>
         <button type="button" className="btn btn-sm" data-open-package="" onClick={() => view.open(card.mod, visible || card.key)}>
           {sectionTitle("openMod")} <Icon name="chevron-right" size={13} />
         </button>
@@ -77,7 +80,8 @@ function ResourcePanel({ view, card, width }) {
         <div className="ak-work-current"><Switches card={{ ...card, bundles: [part] }} view={view} compact /></div>
       </div>}
       <React.Suspense fallback={<div className="ak-inline-preview-placeholder" />}>
-        <InlinePreview source={source} title={t("arknights.preview.title", { name: card.title })} includeItem={includeItem} cover={fallback} />
+        <InlinePreview key={JSON.stringify([view.storyId, visible])} source={source} title={t("arknights.preview.title", { name: card.title })}
+          includeItem={includeItem} fullAlbum={fullAlbum} cover={fallback} />
       </React.Suspense>
       <section className="ak-work-controls">
         <div className="mod-detail-section-head">

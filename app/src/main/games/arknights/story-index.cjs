@@ -5,6 +5,7 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const files = require("./files.cjs");
 const { logicalKey } = require("./resource-groups.cjs");
+const { imageStories } = require("../../../shared/arknights-art.mjs");
 
 const EMPTY = { stories: {}, titles: {}, refs: {}, albums: {} };
 const sections = ["main", "activity", "rogue", "record", "other"];
@@ -99,10 +100,7 @@ function storyRef(index, key, targets) {
   if (!images || !targets?.length) return index.refs[bundle] || { storyIds: [] };
   const storyIds = new Set();
   for (const target of targets) {
-    const texture = target.toLowerCase().split("__texture_").at(-1).replace(/\.png$/, "").replace(/__binding_[0-9a-f]{12}$/, "");
-    const name = Object.hasOwn(images, texture) ? texture : texture.replace(/(?:\[alph[ae]\]|_alpha)$/, "");
-    if (!Object.hasOwn(images, name)) continue;
-    for (const id of images[name]) if (Object.hasOwn(index.stories, id)) storyIds.add(id);
+    for (const id of imageStories(images, target)) if (Object.hasOwn(index.stories, id)) storyIds.add(id);
   }
   return { storyIds: [...storyIds].sort((a, b) => compare(index.stories, a, b)) };
 }

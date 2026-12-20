@@ -1,4 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
+import { cardPart, cardParts, compareArt, textureName } from "../../../../shared/arknights-art.mjs";
 
 // The order a Mod's contents are listed in: the pictures that identify it first, effect textures last.
 const ORDER = ["dynamic", "illustration", "chibi", "storyPortrait", "enemy", "summon", "other", "effect"];
@@ -132,6 +133,16 @@ function outfitNode(id, text, items) {
 }
 function othersNodes(items, prefix) {
   const nodes = [];
+  const cards = items.filter(cardPart);
+  if (cards.length) {
+    items = items.filter(item => !cardPart(item));
+    for (const part of cardParts) {
+      const images = cards.filter(item => cardPart(item) === part).sort(compareArt);
+      if (!images.length) continue;
+      nodes.push(group(prefix + part, t("arknights.preview.tabs." + part),
+        images.map((item, i) => leaf(item, String(i + 1)))));
+    }
+  }
   for (const [kind, test] of OTHERS) {
     const matched = items.filter(test).sort(byName);
     items = items.filter(item => !matched.includes(item));
@@ -169,8 +180,23 @@ function outfitsAndOthers(items, prefix, original = label("original")) {
 // outfits, then story portraits, voices by language, music, sounds and other pictures. Models and
 // pictures without an outfit (a Mod of another kind, a bundle opened on its own) are grouped by kind.
 // `raw` adds each bundle's own textures and text for the large window.
-export function buildTree(items, { raw = false } = {}) {
+export function buildTree(items, { raw = false, chapter } = {}) {
   const shown = items.filter(item => !item.bundleObject || item.type === "Sprite" || item.kind === "audio");
+  // The caller has already restricted this to one logical AB in one Mod.
+  // The full album is an explicit preview option, never a new switch.
+  if (chapter) {
+    const images = shown.filter(item => item.kind === "image").sort(compareArt);
+    const local = images.filter(chapter);
+    const album = (id, pictures) => group(id, t("arknights.preview.tabs." + id, { count: pictures.length }),
+      pictures.map(item => ({ ...leaf(item, textureName(item.name)), picture: true })));
+    if (images.length && images.length === shown.length && !items.some(item => item.bundleObject)) {
+      const tabs = local.length ? [album("chapter", local)] : [];
+      if (local.length < images.length) tabs.push(album("album", images));
+      return group("root", "", tabs);
+    }
+    items = items.filter(chapter);
+    return buildTree(items, { raw });
+  }
   const forms = [...new Set(shown.map(item => item.form).filter(Boolean))];
   const FORMS = ["caster", "warrior", "medic"];
   forms.sort((a, b) => (FORMS.indexOf(a) + 99) % 99 - (FORMS.indexOf(b) + 99) % 99);

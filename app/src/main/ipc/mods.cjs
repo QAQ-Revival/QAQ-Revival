@@ -111,7 +111,10 @@ async function listMods(characterName, { overview = false, overlay = false } = {
           previewUrl = modPreviews.cardUrl(modPath);
         } else if (!deferCovers) {
           try {
-            const previewImagePath = charactersImages.findModPreviewImageFile(modPath);
+            const scope = resourceScopes?.[index];
+            const nameCard = scope?.contentTypes?.includes("namecard") && scope.bundles.length === 1 &&
+              require("../games/arknights/art-cover.cjs").coverFile(modPath, scope.bundles[0].bundle || scope.bundles[0].key);
+            const previewImagePath = nameCard || charactersImages.findModPreviewImageFile(modPath);
             if (previewImagePath) previewUrl = charactersImages.getLocalImageUrl(previewImagePath);
           } catch (_2) {}
         }

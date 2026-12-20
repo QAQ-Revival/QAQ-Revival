@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const files = require("./files.cjs");
+const { cardPart, compareArt } = require("../../../shared/arknights-art.mjs");
 const i18n = require("../../../shared/i18n/core.cjs");
 
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
@@ -141,6 +142,11 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return stored;
     });
     const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
+    // Older indexes ranked the camera mask ahead of the name card itself.
+    if (source.kind === "mod" && index.items.some(cardPart)) {
+      const covers = index.items.filter(item => cardPart(item) && cardPart(item) !== "cardExtras");
+      result.cardItems = covers.sort(compareArt).map(item => item.id);
+    }
     // Only the visible game's active bindings, down to outfit and role where known.
     if (source?.kind === "game") {
       result.replacements = require("./bundle-selection.cjs").replacements(index, enabledBundles);
