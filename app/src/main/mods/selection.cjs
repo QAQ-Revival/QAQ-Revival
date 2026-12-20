@@ -46,7 +46,7 @@ function createSelectionController({ scope, conflicts, apply, commit = async () 
     // Disabled, unselected Mods cannot conflict. Avoid scanning the whole
     // Arknights library just to display a character with no active Mods.
     if (selected.size || mods.some(mod => mod.enabled)) {
-      try { found = await conflicts(context, [...selected]); }
+      try { found = await conflicts(context, [...selected], mods); }
       catch { found = [...selected].map(name => ({ hash: "", mods: [name] })); }
     }
     return mods.map(mod => ({
@@ -209,7 +209,7 @@ function shared() {
       if (!root) throw Error("Character folder not found");
       return JSON.stringify([context.gameId, path.resolve(root).toLowerCase()]);
     },
-    conflicts: async (context, selected) => {
+    conflicts: async (context, selected, displayMods) => {
       const root = directories.resolveCharacterPath(context.characterName, context.gameId);
       if (!root || !fs.existsSync(root)) return [];
       if (context.gameId === "arknights") {
@@ -221,7 +221,9 @@ function shared() {
           if (modPath && !entries.some(entry => path.resolve(entry.path).toLowerCase() === path.resolve(modPath).toLowerCase())) entries.push({ path: modPath, name: `${canonicalName}/${name}` });
         }
         const prefix = canonicalName + "/";
-        const found = await require("../games/arknights/appearance.cjs").inspectResourceConflicts(entries);
+        const appearance = require("../games/arknights/appearance.cjs");
+        const candidates = displayMods ? appearance.displayCandidates(entries, prefix, displayMods, selected) : entries;
+        const found = await appearance.inspectResourceConflicts(candidates);
         return found.map(({ id, hash, mods, bundle }) => ({ id, hash, bundle, mods: mods.map(name => name.startsWith(prefix) ? name.slice(prefix.length) : name) }));
       }
       return detect.detectConflictsForCharacter(root, { includeDisabledNames: selected });

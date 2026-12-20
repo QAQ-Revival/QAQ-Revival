@@ -1220,6 +1220,7 @@ function CharacterView({
           setShowAddModal(true);
         }}
         visibleCharacters={visibleCharacters}
+        initialModTotal={categories?.all && !searchQuery ? characters.reduce((sum, c) => sum + (c.modCount || 0), 0) : null}
         characters={libraryCharacters}
         totalVisibleMods={totalVisibleMods}
         totalVisibleSkins={totalVisibleSkins}

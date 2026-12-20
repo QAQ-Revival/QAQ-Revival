@@ -2,7 +2,8 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
+const files = require("./files.cjs");
 const { logicalKey } = require("./resource-groups.cjs");
 
 const EMPTY = { stories: {}, titles: {}, refs: {}, albums: {} };
@@ -10,8 +11,41 @@ const sections = ["main", "activity", "rogue", "record", "other"];
 
 // One outstanding request per game version. Browsing the library and opening
 // details share the same result. The worker is independent of the preview player.
-function createStoryIndex({ paths, runWorker }) {
+function createStoryIndex({ paths, runWorker, cacheDir }) {
   let current;
+  // Keep only the current game catalogue. Per-Mod links depend on the
+  // library and are joined from the current targets on each request.
+  function diskFile(game) {
+    if (!cacheDir) return null;
+    const file = path.join(cacheDir(), "story-index-v1.json");
+    files.assertOutsideGame(file, game.gamePath);
+    return file;
+  }
+  function load(game) {
+    try {
+      const file = diskFile(game);
+      if (!file) return;
+      const record = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (record.key !== game.key || createHash("sha256").update(record.data).digest("hex") !== record.hash) return;
+      return JSON.parse(record.data);
+    } catch { /* A missing or incomplete cache is disposable. */ }
+  }
+  function save(game, value) {
+    if (!Object.keys(value.stories).length || !Object.keys(value.refs).length) return;
+    let temp;
+    try {
+      const file = diskFile(game);
+      if (!file) return;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      temp = file + "." + randomUUID() + ".tmp";
+      const data = JSON.stringify(value);
+      const hash = createHash("sha256").update(data).digest("hex");
+      fs.writeFileSync(temp, JSON.stringify({ key: game.key, hash, data }), { flag: "wx" });
+      fs.renameSync(temp, file);
+    } catch {
+      if (temp) try { fs.unlinkSync(temp); } catch { /* Already renamed or unavailable. */ }
+    }
+  }
   function version() {
     const { gamePath } = paths();
     if (!gamePath || !fs.existsSync(gamePath)) return null;
@@ -31,11 +65,16 @@ function createStoryIndex({ paths, runWorker }) {
     const game = version();
     if (!game) return Promise.resolve(EMPTY);
     if (current?.key === game.key) return current.promise;
-    const entry = current = { key: game.key };
+    const entry = current = { key: game.key, value: load(game) };
+    if (entry.value) {
+      entry.promise = Promise.resolve(entry.value);
+      return entry.promise;
+    }
     entry.promise = Promise.resolve().then(() => runWorker({ action: "story-image-titles", gamePath: game.gamePath })).then(reply => {
       if (entry !== current || version()?.key !== game.key) return EMPTY;
       // A pre-index worker can still supply its legacy title counts.
       entry.value = { stories: reply.stories || {}, refs: reply.refs || {}, albums: reply.albums || {}, titles: reply.titles || {} };
+      save(game, entry.value);
       return entry.value;
     }).catch(() => {
       if (entry === current) current = undefined;

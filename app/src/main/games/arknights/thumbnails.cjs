@@ -12,7 +12,7 @@ const MARK = "arknightsPreview";
 const KEPT = "kept:" + VERSION;
 const ORDER = ["dynamic", "front", "build", "other", "back"];
 const LONG_SIDE = 960;
-const EAGER_LIMIT = 32;
+const EAGER_LIMIT = 8;
 
 function pickModel(items) {
   const models = items.filter(item => item.kind === "spine" && ORDER.includes(item.role));

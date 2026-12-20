@@ -147,6 +147,7 @@ function ImportDropZone({
 
 export function ModLibraryPanel({
   arkMenu,
+  initialCounts,
   mods,
   collectionByPath,
   confirmingConflicts,
@@ -234,7 +235,8 @@ export function ModLibraryPanel({
 }) {
   const availableTags = collectModTags(mods);
   const pendingMods = mods.filter((mod) => mod.pendingEnabled);
-  const enabledTotal = displayMods.filter((mod) => mod.enabled).length;
+  const knownCounts = modsLoading && !mods.length ? initialCounts : null;
+  const enabledTotal = knownCounts?.enabledCount ?? displayMods.filter((mod) => mod.enabled).length;
   const queuedLabel = (enable) => t(enable ? "mods.queue.enabling" : "mods.queue.disabling");
   const isMarked = (mod) =>
     isMarkedModEntry(markedMods, mod, characterName, activeGameId);
@@ -349,7 +351,7 @@ export function ModLibraryPanel({
           <span className="mod-view-count" title={t("mods.library.enabledCount", { filterCount: enabledTotal })}>
             <strong className={enabledTotal > 0 ? "is-lit" : ""}>{enabledTotal}</strong>
             {" / "}
-            {displayMods.length}
+            {knownCounts?.modCount ?? displayMods.length}
             {" "}
             {t("common.status.enabled")}
           </span>

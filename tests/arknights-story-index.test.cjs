@@ -84,6 +84,31 @@ test('the story worker is shared across page visits and refreshed by a hot updat
   assert.equal(reads, 3);
 });
 
+test('the game catalogue survives restarts but not a changed manifest or a broken cache', async t => {
+  const f = fixture(t);
+  const dir = path.join(f.temp, 'cache');
+  // The game path must not encompass the cache.
+  const game = path.join(f.temp, 'game');
+  fs.mkdirSync(game);
+  fs.renameSync(path.dirname(path.dirname(path.dirname(f.list))), path.join(game, 'Arknights_Data'));
+  fs.renameSync(f.gamePath, path.join(game, 'Arknights.exe'));
+  f.gamePath = path.join(game, 'Arknights.exe');
+  let calls = 0;
+  const create = () => createStoryIndex({
+    cacheDir: () => dir, paths: () => f,
+    runWorker: () => { calls++; return metadata; }
+  });
+  assert.deepEqual(await create().read(), metadata);
+  assert.deepEqual(await create().read(), metadata);
+  assert.equal(calls, 1);
+  fs.writeFileSync(path.join(game, 'Arknights_Data/PersistentData/Bundles/hot_update_list.json'), 'changed');
+  assert.deepEqual(await create().read(), metadata);
+  assert.equal(calls, 2);
+  fs.writeFileSync(path.join(dir, fs.readdirSync(dir)[0]), '{');
+  assert.deepEqual(await create().read(), metadata);
+  assert.equal(calls, 3);
+});
+
 test('character IPC joins the existing subject scan by Mod, keeps saved keys, and refreshes only the requested character', async t => {
   const f = fixture(t), handlers = new Map();
   const character = { characterRootPath: path.join(f.temp, 'Mods', 'Demo'), displayName: 'Demo' };

@@ -1011,6 +1011,7 @@ function App() {
                   key={arknightsCategories.storyId || arknightsCategories.resourceId}
                 /> : <ModView
                   characterName={selectedCharacter}
+                  initialCounts={activeGame?.id === "arknights" ? currentCharacterViewCache?.characters?.find(item => item.name === selectedCharacter) : undefined}
                   arknightsStories={arknightsCategories?.storyIndex}
                   activeGameId={activeGame?.id}
                   loaderFilter={loaderFilter}

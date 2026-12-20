@@ -59,6 +59,7 @@ function readSubjectCover(modsPath, id) {
 
 const storyIndex = require("../games/arknights/story-index.cjs");
 const stories = storyIndex.createStoryIndex({
+  cacheDir: () => path.join(require("../mods/store.cjs").directory(), "cache", "arknights"),
   paths: () => require("../games/arknights/service.cjs").paths(),
   runWorker: request => require("../games/arknights/service.cjs").runWorker(request)
 });
@@ -90,8 +91,10 @@ async function displacedArknightsMods(modsPath, characterName, modName) {
   return entries.filter(entry => others.has(entry.name)).map(entry => entry.name);
 }
 
-async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs) {
+async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overview) {
   require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  // The script index is independent of the library. Start both reads together.
+  if (overview) void stories.read();
   const ready = storyRefs ? stories.read() : null;
   const listings = new Map();
   const entries = [];
@@ -114,7 +117,10 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs) {
       });
     }
   }
-  const mods = await require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries);
+  const scan = await require("../games/arknights/appearance.cjs").inspectLibrarySubjects(entries, {
+    library: onlyCharacter ? null : modsPath, fast: overview,
+  });
+  const mods = scan.result || scan;
   if (!onlyCharacter || subjectLibrary !== modsPath) subjectFolders.clear();
   else for (const id of subjectFolders.keys()) if (id.startsWith((characters[0]?.displayName || onlyCharacter) + "/")) subjectFolders.delete(id);
   subjectLibrary = modsPath;
@@ -123,6 +129,7 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs) {
     const id = mod.characterName + "/" + mod.modName;
     const dir = dirs.get(id);
     subjectFolders.set(id, { directory: dir, bundles: mod.bundles, subjects: mod.subjects });
+    if (Object.hasOwn(mod, "bundleKeys")) continue;
     mod.bundleKeys = mod.bundles.length ? require("../games/arknights/bundle-selection.cjs").getSelection(dir) : null;
     const meta = require("../mods/metadata.cjs").readModMetadataFromDir(dir);
     if (typeof meta.displayName === "string" && meta.displayName.trim()) mod.displayName = meta.displayName;
@@ -137,7 +144,12 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs) {
     const subjects = refs ? mod.subjects.map(item => ({ ...item, ...refs[item.key] })) : mod.subjects;
     return { ...mod, subjects, bundles: mod.bundles.map(({ targets, ...group }) => group) };
   });
-  return { mods: rows, conflicts, storyVersion: snapshot.key, ...(storyRefs ? { stories: index.stories, titles: index.titles } : {}) };
+  return {
+    mods: rows, conflicts, storyVersion: snapshot.key,
+    ...(scan.stats ? { cache: scan.stats } : {}),
+    ...(overview && index ? { catalogue: { stories: index.stories, refs: index.refs, albums: index.albums } } : {}),
+    ...(storyRefs ? { stories: index.stories, titles: index.titles } : {}),
+  };
 }
 async function readCurrentCharacters(options) {
   try {
@@ -158,7 +170,7 @@ async function readCurrentCharacters(options) {
         return { success: true, ...storyIndex.catalogue(index, subjectLibrary === status.modsPath ? subjectFolders : []) };
       }
       if (typeof options.cover === "string") return { success: true, url: readSubjectCover(status.modsPath, options.cover) };
-      return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true) };
+      return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }
     return {
       success: true,

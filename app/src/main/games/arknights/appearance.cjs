@@ -60,8 +60,7 @@ function classifyResources(resources, sections) {
   return { sectionId: sectionIds.length === 1 ? sectionIds[0] : SHARED_SECTION, sectionIds, uncertain: affected.has(SHARED_SECTION) };
 }
 
-function readResources(modDir, checkedRoots) {
-  const directoryEntries = new Map();
+function readResources(modDir, checkedRoots, directoryEntries = new Map()) {
   const entries = files.walk(modDir, { includeStats: false, directoryEntries, checkedRoots });
   const { bindings } = files.readBindings(modDir, { directoryEntries });
   return entries.map(file => {
@@ -70,8 +69,8 @@ function readResources(modDir, checkedRoots) {
   });
 }
 
-function inspectAppearance(modDir, sections) {
-  const resources = readResources(modDir);
+function inspectAppearance(modDir, sections, listing) {
+  const resources = readResources(modDir, undefined, listing);
   const names = resources.filter(file => files.BUNDLES.has(file.ext) ||
     (files.RESOURCES.has(file.ext) && ![".txt", ".ini"].includes(file.ext)));
   const contentTypes = classifyContentTypes(resources, resource => classifyResources([resource], sections).sectionId);
@@ -90,37 +89,80 @@ function inspectAppearance(modDir, sections) {
   }
   return {
     ...classifyResources(names, sections), contentTypes,
+    unbound: names.some(item => !item.bundle),
     languages: [...languages], forms: [...forms], voiceSkins: [...voiceSkins], bundles: selection.describeBundles(modDir, resources),
     needsConversion: names.some(file => files.BUNDLES.has(file.ext)) ||
       !names.some(file => [".png", ".json", ".skel", ".atlas"].includes(file.ext)),
   };
 }
 
-function inspectSubjectEntries(entries) {
+function inspectSubjectEntries(entries, cached, routes) {
   const checkedRoots = new Set();
   const mods = [];
   for (const { directory, hasOperator, characterName, modName, enabled } of entries) {
-    let subjects, bundles = [];
+    function scan(listing) {
+      const resources = readResources(directory, checkedRoots, listing);
+      const subjects = classifySubjects(resources, hasOperator);
+      if (!subjects.length) subjects.push({ category: "other", key: "" });
+      const visible = subjects.filter(subject => subject.category !== "operators");
+      const row = { subjects: visible, bundles: [] };
+      if (enabled && resources.length && resources.every(item => item.bundle)) {
+        row.routes = [...new Set(resources.map(item => item.bundle))];
+      }
+      if (visible.length) row.bundles = selection.describeBundles(directory, resources, enabled);
+      if (cached && visible.length) {
+        row.bundleKeys = row.bundles.length ? selection.getSelection(directory) : null;
+        const meta = require("../../mods/metadata.cjs").readModMetadataFromDir(directory);
+        for (const key of ["displayName", "importDisplayName"]) {
+          if (typeof meta[key] === "string" && meta[key].trim()) row[key] = meta[key];
+        }
+      }
+      return row;
+    }
     try {
-      const resources = readResources(directory, checkedRoots);
-      subjects = classifySubjects(resources, hasOperator);
-      bundles = selection.describeBundles(directory, resources, enabled);
+      const { routes: bundles, ...row } = cached ? cached(directory, JSON.stringify([hasOperator, enabled]), scan) : scan();
+      if (bundles) routes?.push([directory, bundles]);
+      if (row.subjects.length) mods.push({ characterName, modName, enabled, ...row });
     } catch (error) {
       // A broken manifest must not hide the rest of the library.
       checkedRoots.clear();
       if (error.code === "ENOENT") continue;
-      subjects = [];
+      mods.push({ characterName, modName, enabled, bundles: [], subjects: [{ category: "other", key: "" }] });
     }
-    if (!subjects.length) subjects.push({ category: "other", key: "" });
-    const visible = subjects.filter(subject => subject.category !== "operators");
-    if (visible.length) mods.push({ characterName, modName, enabled, bundles, subjects: visible });
   }
   return mods;
 }
 
-function inspectLibrarySubjects(entries) {
-  if (!entries.length) return Promise.resolve([]);
-  return requestWorker({ action: "subjects", entries });
+const knownBundles = new Map();
+async function inspectLibrarySubjects(entries, options) {
+  if (!entries.length) {
+    if (options?.library) knownBundles.clear();
+    return [];
+  }
+  const reply = await requestWorker({ action: "subjects", entries, options });
+  if (reply.routes) {
+    if (options.library) knownBundles.clear();
+    else for (const entry of entries) knownBundles.delete(entry.directory);
+    for (const [dir, bundles] of reply.routes) knownBundles.set(dir, bundles);
+  }
+  return reply;
+}
+
+// Only narrow display reads. Actual toggles, approvals and deployment always
+// resolve the complete live set. Unbound resources may affect any bundle.
+function displayCandidates(entries, prefix, mods, selected, routes = knownBundles) {
+  const wanted = new Set();
+  for (const mod of mods) {
+    if (!mod.enabled && !selected.includes(mod.name)) continue;
+    const scope = mod.arknightsScope;
+    if (scope?.unbound || !scope?.bundles?.length) return entries;
+    for (const group of scope.bundles) wanted.add(group.bundle || group.key);
+  }
+  return entries.filter(entry => {
+    if (entry.name.startsWith(prefix)) return true;
+    const bundles = routes.get(entry.path);
+    return !bundles || bundles.some(key => wanted.has(key));
+  });
 }
 
 // A shared AB alone is not a conflict: different objects can coexist.
@@ -152,9 +194,8 @@ async function subjectConflicts(folders, inspect = inspectResourceConflicts) {
   return result;
 }
 
-let appearanceWorker = null;
+const workers = new Map();
 let nextRequestId = 0;
-const pending = new Map();
 function inspectAppearances(modDirs, sections) {
   if (!modDirs.length) return Promise.resolve([]);
   return requestWorker({ modDirs, sections });
@@ -164,18 +205,24 @@ function inspectResourceConflicts(entries) {
   return requestWorker({ action: "conflicts", entries });
 }
 function requestWorker(payload) {
-  if (!appearanceWorker) {
+  const lane = payload.action === "subjects" ? "library" : "detail";
+  if (!workers.has(lane)) {
     const { Worker } = require("node:worker_threads");
     const dataRoot = process.env.QAQR_DATA_DIR || (process.type === "browser" && require("../../runtime/data-paths.cjs").getDataRoot());
-    const worker = new Worker(path.join(__dirname, "appearance-worker.cjs"), { workerData: { dataRoot } });
-    appearanceWorker = worker;
+    const worker = new Worker(path.join(__dirname, "appearance-worker.cjs"), { workerData: { dataRoot, lane } });
+    const pending = new Map();
+    workers.set(lane, { worker, pending });
     const fail = error => {
-      if (appearanceWorker !== worker) return;
-      appearanceWorker = null;
+      if (workers.get(lane)?.worker !== worker) return;
+      workers.delete(lane);
       for (const request of pending.values()) request.reject(error);
       pending.clear();
     };
-    worker.on("message", ({ id, result, error }) => {
+    worker.on("message", ({ id, result, error, routes }) => {
+      if (routes) {
+        for (const [dir, bundles] of routes) if (Array.isArray(bundles)) knownBundles.set(dir, bundles);
+        return;
+      }
       const request = pending.get(id);
       if (!request) return;
       pending.delete(id);
@@ -187,7 +234,7 @@ function requestWorker(payload) {
     worker.on("exit", code => fail(new Error(`Appearance worker exited (${code})`)));
     worker.unref();
   }
-  const worker = appearanceWorker;
+  const { worker, pending } = workers.get(lane);
   return new Promise((resolve, reject) => {
     const id = ++nextRequestId;
     pending.set(id, { resolve, reject });
@@ -201,4 +248,4 @@ function requestWorker(payload) {
   });
 }
 
-module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts };
+module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts, displayCandidates };

@@ -12,8 +12,6 @@ module.exports = {
 };
 const path = require("path");
 const fs = require("fs");
-const charactersDirectories = require("../characters/directories.cjs");
-const configStore = require("../config/store.cjs");
 function normalizePinnedModNames(value, availableNames = null) {
   const list = Array.isArray(value) ? value : [];
   const seen = new Set();
@@ -29,6 +27,8 @@ function normalizePinnedModNames(value, availableNames = null) {
   return normalized;
 }
 function getPinnedModsForCharacter(characterName, availableNames = null) {
+  const charactersDirectories = require("../characters/directories.cjs");
+  const configStore = require("../config/store.cjs");
   if (!configStore.currentConfig.pinnedMods) configStore.currentConfig.pinnedMods = {};
   const {
     key,
@@ -47,6 +47,8 @@ function getPinnedModsForCharacter(characterName, availableNames = null) {
   return normalized;
 }
 function setPinnedModsForCharacter(characterName, pinnedMods) {
+  const charactersDirectories = require("../characters/directories.cjs");
+  const configStore = require("../config/store.cjs");
   const normalized = normalizePinnedModNames(pinnedMods);
   if (!configStore.currentConfig.pinnedMods) configStore.currentConfig.pinnedMods = {};
   const {

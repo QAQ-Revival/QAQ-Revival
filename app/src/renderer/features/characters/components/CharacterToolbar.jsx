@@ -10,6 +10,7 @@ export function CharacterToolbar({
   resourceSections,
   addGroup,
   visibleCharacters,
+  initialModTotal,
   characters,
   totalVisibleMods,
   totalVisibleSkins,
@@ -52,7 +53,8 @@ export function CharacterToolbar({
             mods: totalVisibleMods + resourceSections.reduce((n, section) => n + section.count, 0),
           }) : all ? t("arknights.categories.allSummary", {
             count: visibleCharacters.length,
-            mods: totalVisibleMods + [...(categories.packages?.values() || [])].filter(mod => !operatorNames.has(mod.characterName)).length,
+            mods: categories.loading && initialModTotal != null ? initialModTotal :
+              totalVisibleMods + [...(categories.packages?.values() || [])].filter(mod => !operatorNames.has(mod.characterName)).length,
           }) : browsing ? t("arknights.stories.summary", {
             count: categories.stories.length + (categories.resources?.length || 0),
             mods: categories.modCount,

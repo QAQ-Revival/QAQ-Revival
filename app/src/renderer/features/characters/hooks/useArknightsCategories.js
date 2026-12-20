@@ -16,16 +16,17 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   const error = index.scope === scope && index.error;
   const loaded = !!mods;
   const storyVersion = index.storyVersion;
+  const catalogueReady = catalogue.scope === scope && catalogue.storyVersion === storyVersion;
   React.useEffect(() => {
-    // Wait for the first subject read so the main process can reuse the
-    // bindings for target-level references within a shared picture atlas.
-    if (!scope || !loaded) return;
+    // A warm inventory already includes the catalogue. On the first run
+    // the worker has started in parallel and may still be parsing scripts.
+    if (!scope || !loaded || catalogueReady) return;
     let current = true;
     window.api.refreshCharacters({ arknightsSubjects: true, storyTitles: true }).then(result => {
       if (current) setCatalogue({ scope, storyVersion, data: result?.success ? result : {} });
     }).catch(() => { if (current) setCatalogue({ scope, storyVersion, data: {} }); });
     return () => { current = false; };
-  }, [scope, loaded, storyVersion]);
+  }, [scope, loaded, storyVersion, catalogueReady]);
   const storyIndex = React.useMemo(() => {
     if (!scope) return null;
     const operators = operatorNames(characters);
@@ -50,19 +51,24 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   }, [scope, catalogue, storyVersion, mods, error, characters, openManagerTarget, setSelectedCharacter]);
   const changed = React.useRef(new Set());
   const timer = React.useRef();
-  const refresh = useCoalescedRefresh(async (_, current) => {
+  const refresh = useCoalescedRefresh(async ({ overview, verify }, current) => {
     if (!scope) return;
     const pending = changed.current;
-    const characterName = mods && pending.size === 1 ? [...pending][0] : "";
+    const characterName = !verify && mods && pending.size === 1 ? [...pending][0] : "";
     pending.clear();
     try {
-      let result = await window.api.refreshCharacters({ arknightsSubjects: true, characterName });
+      let result = await window.api.refreshCharacters({ arknightsSubjects: true, characterName, overview });
       // Partial reads retain other Mods' target references. Those refer to
       // the previous scripts after a hot update, so refresh them together.
       const versionChanged = characterName && result?.success && result.storyVersion !== storyVersion;
       if (current() && versionChanged) result = await window.api.refreshCharacters({ arknightsSubjects: true });
       if (!current()) return;
       if (!result?.success || !result.mods) throw Error(result?.error || t("characters.errors.loadList"));
+      if (result.catalogue) setCatalogue({ scope, storyVersion: result.storyVersion, data: result.catalogue });
+      if (verify && result.cache?.scanned === 0 && result.storyVersion === verify.storyVersion &&
+          verify.mods.length === result.mods.length && verify.mods.every((m, i) => m.characterName === result.mods[i].characterName &&
+            m.modName === result.mods[i].modName && m.enabled === result.mods[i].enabled) &&
+          JSON.stringify(verify.conflicts) === JSON.stringify(result.conflicts)) return true;
       setIndex(previous => ({
         scope,
         storyVersion: result.storyVersion,
@@ -71,6 +77,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
           ? previous.mods.filter(mod => mod.characterName !== characterName).concat(result.mods)
           : result.mods,
       }));
+      if (result.cache?.provisional) refresh({ verify: result });
       return true;
     } catch (err) {
       if (current()) setIndex({ scope, error: err.message });
@@ -82,7 +89,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     // while the operator-only grid is open.
     if (!scope) return;
     changed.current.clear();
-    refresh();
+    refresh({ overview: true });
     const unsubscribe = window.api.onModsChanged?.((data = {}) => {
       if (data.gameId && data.gameId !== "arknights") return;
       if (data.reason === "mod-preview-changed") {
