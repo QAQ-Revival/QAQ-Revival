@@ -116,6 +116,8 @@ test('application services share current settings and preserve ordinary RAR extr
     assert.equal((await hide('missing-game')).success, false);
     assert.equal((await hide('endfield', 'true')).success, false);
     configStore.saveConfig = () => false;
+    assert.ok((await invoke('game:switch', 'wuthering-waves')).error);
+    assert.equal(configStore.currentConfig.activeGameId, initial.config.activeGameId);
     assert.equal((await hide('endfield')).success, false);
     assert.equal(configStore.currentConfig, originalConfig);
     configStore.saveConfig = saveConfig;
@@ -213,7 +215,8 @@ test('application services share current settings and preserve ordinary RAR extr
     writeIni('Mods/米米诺/DISABLED_礼服', effIni);
     const integrated = await batch({ expectedIntegratedPackage: true, filePath: path.join(source, 'Mods') });
     assert.equal(integrated.modCount, 1, integrated.error);
-    assert.deepEqual(integrated.installedModDirs, []);
+    assert.deepEqual(integrated.primaryModDirs, []);
+    assert.deepEqual(integrated.installedModDirs, [path.join(effRoot, 'Mods/米米诺/礼服')]);
     assert.ok(fs.existsSync(path.join(effRoot, 'Mods/米米诺/礼服/DISABLED_mod.ini')));
     assert.ok(fs.existsSync(path.join(source, 'Mods/米米诺/DISABLED_礼服/mod.ini')));
 
