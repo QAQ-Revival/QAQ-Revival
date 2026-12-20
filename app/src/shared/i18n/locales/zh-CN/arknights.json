@@ -54,7 +54,8 @@
     "hints": {
       "parts": "列出游戏里这名干员的每个部位，逐个选用哪个版本",
       "whole": "以 Mod 为单位查看和开关",
-      "game": "查看游戏自带的立绘、小人、动态立绘和语音"
+      "game": "查看游戏自带的立绘、小人、动态立绘和语音",
+      "storyParts": "列出这个剧情用到的每张 CG、背景和立绘，逐个选用哪个版本"
     }
   },
   "parts": {
@@ -63,7 +64,8 @@
     "sections": {
       "story": "剧情立绘",
       "cg": "剧情 CG",
-      "other": "其他资源"
+      "other": "其他资源",
+      "background": "剧情背景"
     },
     "original": "游戏原版",
     "gameVersion": "游戏原版",
@@ -90,7 +92,11 @@
     "wholeMods": "整包 Mod",
     "wholeHint": "这些 Mod 无法按部位拆分，点开后整个开关",
     "unreadable": "读不到游戏原版的这个部位",
-    "nothing": "这个 Mod 里没有这个部位可预览的内容"
+    "nothing": "这个 Mod 里没有这个部位可预览的内容",
+    "pictures": "本章 {{count}} 张",
+    "storyEmpty": "这个剧情没有可以按部位管理的内容",
+    "backgroundAlbum": "背景图集 {{name}} · {{part}}",
+    "chapterTitles": "章节标题图 · {{part}}"
   },
   "storyRelations": {
     "operators": "关联干员",
@@ -373,6 +379,7 @@
     "errors": {
       "invalid": "预览请求无效。",
       "noGame": "先在设置里填写明日方舟的游戏路径，再查看游戏内资源。",
+      "noBundle": "游戏里没有这个资源包。",
       "missing": "这项内容已不在 Mod 里，请重新打开预览。",
       "unreadable": "重新提取后仍无法读取预览文件，请检查源文件。",
       "changed": "Mod 的文件已变化，请重新打开预览。",

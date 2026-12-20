@@ -1,4 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
+import { imageStories } from "../../../shared/arknights-art.mjs";
+import { subjectName } from "../characters/model/arknightsCategories.js";
 import { resourceParts } from "./modLibrary.js";
 
 // A part is what the game shows as one thing: an outfit's artwork, its battle
@@ -103,10 +105,86 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
   return { sections: list, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
 }
 
+// A story by part: every picture album, background and portrait the game
+// shows in it, taken from the game's own story catalogue, so a part without a
+// Mod is listed too. The switch of a story resource is its whole bundle;
+// `story.mods` are the Mods that change something this story shows.
+const STORY_KINDS = ["cg", "background", "story"];
+function storyKind(bundle) {
+  if (bundle.startsWith("avg/characters/")) return "story";
+  return /^avg\/(?:bg|backgrounds)\//.test(bundle) ? "background" : "cg";
+}
+
+// Background albums and the chapter title pictures are numbered files with no
+// name of their own in the game. They are called what they are, with their number.
+function albumTitle(key) {
+  const stem = key.split("/").at(-1).replace(/\.ab$/, "");
+  const background = stem.match(/^avg_bkg_[a-z0-9]+?_(?:bg_)?([a-z0-9]+)_(\d+)$/);
+  if (background) return t("arknights.parts.backgroundAlbum", { name: background[1], part: Number(background[2]) + 1 });
+  const titles = stem.match(/^avg_img_ep_(\d+)$/);
+  return titles ? t("arknights.parts.chapterTitles", { part: Number(titles[1]) + 1 }) : "";
+}
+
+export function storyParts({ story, index, conflicts = {}, operators = new Map() }) {
+  const parts = new Map();
+  const part = key => {
+    if (!parts.has(key)) parts.set(key, { key, bundle: key, kind: storyKind(key), skin: "", items: [], versions: [], pictures: 0 });
+    return parts.get(key);
+  };
+  if (story.id !== "unassigned") {
+    for (const [key, images] of Object.entries(index?.albums || {})) {
+      const count = Object.values(images).filter(ids => ids.includes(story.id)).length;
+      if (count) part(key).pictures = count;
+    }
+    for (const [key, ref] of Object.entries(index?.refs || {})) if (ref.storyIds?.includes(story.id)) part(key);
+  }
+  const whole = [];
+  for (const mod of story.mods || []) {
+    const owner = { characterName: mod.characterName, modName: mod.modName };
+    const id = owner.characterName + "/" + owner.modName;
+    let loose = false;
+    for (const subject of mod.subjects) {
+      const groups = (mod.bundles || []).filter(group => (group.bundle || group.key) === subject.key);
+      if (!groups.length) { loose = true; continue; }
+      const enabled = groups.some(group => group.enabled);
+      const group = groups.find(item => item.key === subject.key) || groups[0];
+      part(subject.key).versions.push({ id, owner, mod, group, enabled,
+        conflict: groups.some(item => item.enabled && conflicts[item.key]?.includes(id)) });
+    }
+    if (loose) whole.push(mod);
+  }
+  const sections = STORY_KINDS.map(kind => ({ id: kind, kind, skin: "", title: t("arknights.parts.sections." + kind), parts: [] }));
+  for (const entry of parts.values()) {
+    const ref = index?.refs?.[entry.key] || {};
+    entry.title = albumTitle(entry.key) || subjectName(entry.key, entry.kind === "story" ? "story" : "cg", operators, ref);
+    entry.owner = t("arknights.parts.sections." + entry.kind);
+    if (entry.pictures) entry.note = t("arknights.parts.pictures", { count: entry.pictures });
+    entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
+    entry.active = entry.versions.filter(version => version.enabled);
+    entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
+    sections[STORY_KINDS.indexOf(entry.kind)].parts.push(entry);
+  }
+  const list = sections.filter(section => section.parts.length);
+  for (const section of list) {
+    section.parts.sort((a, b) => order.compare(a.key, b.key));
+    section.modded = section.parts.filter(entry => entry.active.length).length;
+  }
+  const all = list.flatMap(section => section.parts);
+  return { sections: list, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
+}
+
+// The picture a story's row shows for an album: one this story uses.
+export function storyPicture(index, story, entry) {
+  const images = index?.albums?.[entry.key];
+  if (!images || story.id === "unassigned") return undefined;
+  return { id: story.id, test: item => imageStories(images, item.name).includes(story.id) };
+}
+
 // What a list row says under the part's name.
 export function partSummary(entry) {
-  if (entry.active.length) return entry.active.map(version => modTitle(version.mod)).join(" · ");
-  return t(entry.versions.length ? "arknights.parts.original" : "arknights.parts.none");
+  const state = entry.active.length ? entry.active.map(version => modTitle(version.mod)).join(" · ") :
+    t(entry.versions.length ? "arknights.parts.original" : "arknights.parts.none");
+  return entry.note ? state + " · " + entry.note : state;
 }
 
 // The cards of a part's page: what is in use first, the game's own next, the

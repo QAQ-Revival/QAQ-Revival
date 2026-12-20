@@ -2,6 +2,7 @@ import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { ArknightsBundles, bundleSummary } from "../../arknights/ArknightsBundles.jsx";
+import { readOperatorView, saveOperatorView } from "../../arknights/ArknightsResourceEntries.jsx";
 import { ArknightsStoryContext, ArknightsStoryRelations } from "../../arknights/ArknightsStoryRelations.jsx";
 import { DEFAULT_DETAIL_WIDTH, useModGallery } from "../../mods/hooks/useModGallery.js";
 import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
@@ -9,6 +10,7 @@ import { previewFilter } from "../model/arknightsResources.js";
 import { ArknightsFilters, SubjectCover } from "./ArknightsCategories.jsx";
 
 const InlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
+const StoryParts = React.lazy(() => import("../../arknights/ArknightsParts.jsx").then(module => ({ default: module.ArknightsStoryParts })));
 const sectionTitle = id => t("arknights.stories." + id);
 const rowKey = card => card.group + "/" + card.id;
 const noCharacters = [];
@@ -133,20 +135,37 @@ export default function ArknightsResourceView({ categories, characters = noChara
   const view = useSubjectFilter(categories, characters, categories.query);
   const gallery = useModGallery({});
   const list = React.useRef(null);
+  // A story opens by part, like an operator, and the choice between the two is the same one.
+  const [mode, setMode] = React.useState(() => readOperatorView() === "whole" ? "whole" : "parts");
+  const byPart = !!view.story && mode === "parts";
   const title = view.story?.title || view.resource?.title || t("arknights.categories." + view.category);
   const current = view.cards.find(card => rowKey(card) === view.selected) || view.cards[0];
   const groups = view.story ? view.sections : [[view.category]];
   React.useLayoutEffect(() => {
     if (view.loading || !list.current) return;
     return view.trackGridScroll(list.current, true, false, () => {});
-  }, [view.trackGridScroll, view.loading]);
+  }, [view.trackGridScroll, view.loading, byPart]);
+  const titlebar = <div className="mod-view-titlebar">
+    <h1 className="mod-view-title" title={title}>{title}</h1>
+    <span className="mod-view-count">{t("arknights.categories.summary", { mods: view.modCount, subjects: view.subjects.length })}</span>
+    {view.story && <div className="mod-view-titlebar-actions">
+      <div className="segmented ak-view-switch" role="group" aria-label={t("arknights.views.label")}>
+        {["parts", "whole"].map(id => <button type="button" key={id} data-ak-view={id} aria-pressed={mode === id}
+          title={t("arknights.views.hints." + (id === "parts" ? "storyParts" : "whole"))}
+          onClick={() => { saveOperatorView(id); setMode(id); }}>{t("arknights.views." + id)}</button>)}
+      </div>
+    </div>}
+  </div>;
+  if (byPart) return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}
+    ref={gallery.galleryContainerRef} data-library={view.category}>
+    <React.Suspense fallback={<section className="mod-library-panel">{titlebar}</section>}>
+      <StoryParts view={view} titlebar={titlebar} gallery={gallery} />
+    </React.Suspense>
+  </div>;
   return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}
     ref={gallery.galleryContainerRef} data-library={view.category}>
     <section className="mod-library-panel">
-      <div className="mod-view-titlebar">
-        <h1 className="mod-view-title" title={title}>{title}</h1>
-        <span className="mod-view-count">{t("arknights.categories.summary", { mods: view.modCount, subjects: view.subjects.length })}</span>
-      </div>
+      {titlebar}
       {view.story && (view.sections.length > 1 || view.section !== "all") && <div className="ak-content-tabs ak-work-types">
         {[["all", view.story.mods.length], ...view.sections].map(([id, count]) =>
           <button key={id} type="button" className="chip sort-option" aria-pressed={view.section === id}

@@ -23,9 +23,10 @@ const normalize = value => String(value || "").toLowerCase().replace(/[#@]/g, "_
 // table. Its resource ids still identify Amiya's form, even without a game path.
 const AMIYA_FORMS = { char_002_amiya: "caster", char_1001_amiya2: "warrior", char_1037_amiya3: "medic" };
 
-// A preview reads one of three sources: a Mod of the library ({ kind: "mod", characterName, modName }),
-// an operator's own resources in the game ({ kind: "game", characterName }), or one bundle file the user
-// picked in a system dialog ({ kind: "file", token }); the window never names a path itself.
+// A preview reads one of four sources: a Mod of the library ({ kind: "mod", characterName, modName }),
+// an operator's own resources in the game ({ kind: "game", characterName }), one of the game's own
+// bundles by its logical path ({ kind: "bundle", bundle }), or one bundle file the user picked in a
+// system dialog ({ kind: "file", token }); the window never names a path itself.
 // `supported` tells whether the installed tools can read previews (content-preview-v1); `ask(payload,
 // priority)` sends a request to the long-lived preview worker.
 // `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
@@ -46,6 +47,14 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       const ids = characterIds(source.characterName);
       if (!ids.length || !gamePath || !fs.existsSync(gamePath)) throw Error(i18n.t("arknights.preview.errors.noGame"));
       return { request: { gameCharacters: ids, gamePath }, key: digest(["game", ids, gamePath.toLowerCase(), version]), characterName: source.characterName };
+    }
+    if (source?.kind === "bundle") {
+      // Named by its logical path only. The file is the one the game's own list gives for it.
+      const bundle = require("./resource-groups.cjs").logicalKey(source.bundle);
+      const file = bundle && gamePath && fs.existsSync(gamePath) ? require("./game-bundles.cjs").gameBundle(gamePath, bundle) : null;
+      if (!file) throw Error(i18n.t(gamePath && fs.existsSync(gamePath) ? "arknights.preview.errors.noBundle" : "arknights.preview.errors.noGame"));
+      const stat = fs.statSync(file);
+      return { request: { source: file, gamePath }, key: digest(["bundle", bundle, stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "", bundle };
     }
     if (source?.kind === "file") {
       const file = TOKEN.test(source.token) && picked.get(source.token);
@@ -117,12 +126,12 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   }
   async function open(source, { priority = "user" } = {}) {
     if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
-    const { request, key, characterName } = resolve(source);
+    const { request, key, characterName, bundle: gameBundle } = resolve(source);
     const directory = path.join(root(), key);
     files.assertOutsideGame(directory, paths().gamePath);
     // Set before awaiting the worker: a slower earlier open must not replace
     // the current selection. Hover prefetch never displaces a visible source.
-    if (priority === "user") readers.set(source.kind === "game" || source.kind === "file" ? source.kind : "mod", key);
+    if (priority === "user") readers.set(["game", "file", "bundle"].includes(source.kind) ? source.kind : "mod", key);
     if (priority === "background") readers.set("card", key);
     const indexFile = path.join(directory, "index.json");
     const index = await once(key, async () => {
@@ -142,6 +151,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return stored;
     });
     const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
+    // A file read on its own is listed under its file name. The page looks its pictures up by bundle.
+    if (gameBundle) result.items = result.items.map(item => ({ ...item, bundle: gameBundle }));
     // Older indexes ranked the camera mask ahead of the name card itself.
     if (source.kind === "mod" && index.items.some(cardPart)) {
       const covers = index.items.filter(item => cardPart(item) && cardPart(item) !== "cardExtras");
@@ -152,8 +163,9 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const selection = require("./bundle-selection.cjs");
     result.partKeys = {};
     for (const item of index.items) {
-      if (item.bundleObject) continue;
-      const bundle = selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
+      // A bundle read on its own lists its pictures as the sprites it holds.
+      if (item.bundleObject && !(gameBundle && item.type === "Sprite")) continue;
+      const bundle = gameBundle || selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
       if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }
     // Only the visible game's active bindings, down to outfit and role where known.

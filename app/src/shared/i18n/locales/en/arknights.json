@@ -54,7 +54,8 @@
     "hints": {
       "parts": "List every part the game has for this operator and choose a version for each",
       "whole": "Browse and switch whole Mods",
-      "game": "Browse the game's own art, models, animated art and voices"
+      "game": "Browse the game's own art, models, animated art and voices",
+      "storyParts": "List every picture, background and portrait this story shows and choose a version for each"
     }
   },
   "parts": {
@@ -63,7 +64,8 @@
     "sections": {
       "story": "Story portraits",
       "cg": "Story CG",
-      "other": "Other resources"
+      "other": "Other resources",
+      "background": "Story backgrounds"
     },
     "original": "Game original",
     "gameVersion": "Game original",
@@ -90,7 +92,11 @@
     "wholeMods": "Whole Mods",
     "wholeHint": "These Mods cannot be split into parts. Open one to switch it as a whole.",
     "unreadable": "The game's original of this part cannot be read",
-    "nothing": "This Mod has nothing to preview for this part"
+    "nothing": "This Mod has nothing to preview for this part",
+    "pictures": "{{count}} in this chapter",
+    "storyEmpty": "Nothing in this story can be managed by part",
+    "backgroundAlbum": "Background album {{name}} · {{part}}",
+    "chapterTitles": "Chapter title pictures · {{part}}"
   },
   "storyRelations": {
     "operators": "Related operators",
@@ -372,6 +378,7 @@
     "errors": {
       "invalid": "Invalid preview request.",
       "noGame": "Set the Arknights game path in settings to see game resources.",
+      "noBundle": "The game does not have this bundle.",
       "missing": "This item is no longer in the Mod. Reopen the preview.",
       "unreadable": "The preview is still unreadable after re-extraction. Check the source files.",
       "changed": "The Mod's files have changed. Reopen the preview.",

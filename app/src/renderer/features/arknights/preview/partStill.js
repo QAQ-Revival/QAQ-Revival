@@ -32,11 +32,12 @@ function listing(source) {
   return listings.get(key);
 }
 
-function representative(index, part) {
-  const items = index.items.filter(item => !item.bundleObject && inPart(index, item, part));
+function representative(index, part, prefer) {
+  const items = index.items.filter(item => (!item.bundleObject || item.type === "Sprite") && inPart(index, item, part));
   const rank = (list, value) => (list.indexOf(value) + list.length + 1) % (list.length + 1);
-  const images = items.filter(item => item.kind === "image" && item.category !== "effect")
-    .sort((a, b) => rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage));
+  // Masks are never the picture. A story's row prefers a picture that story shows.
+  const images = items.filter(item => item.kind === "image" && item.category !== "effect" && !/(?:\[alph[ae]\]|_alpha)(?:\.png)?$/i.test(item.name))
+    .sort((a, b) => Number(!!prefer?.test(b)) - Number(!!prefer?.test(a)) || rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage));
   const models = items.filter(item => item.kind === "spine").sort((a, b) => rank(ROLE_ORDER, a.role) - rank(ROLE_ORDER, b.role));
   // Animated artwork is the model; the pictures beside it are its effects.
   return (part.includes("::dynamic::") ? models[0] : null) || images[0] || items.find(item => item.kind === "portrait") || models[0] || null;
@@ -64,11 +65,11 @@ function draw(result, role) {
 }
 
 // Resolves to a URL, or to null when the source has nothing to show for the part.
-export async function partStill(source, part) {
+export async function partStill(source, part, prefer) {
   const index = await listing(source);
-  const key = index.key + "|" + part;
+  const key = index.key + "|" + part + "|" + (prefer?.id || "");
   if (stills.has(key)) return stills.get(key);
-  const item = representative(index, part);
+  const item = representative(index, part, prefer);
   if (!item) return null;
   const request = (async () => {
     const reply = await window.api.arknightsPreviewExtract({ source, key: index.key, ids: [item.id], priority: "prefetch" });
