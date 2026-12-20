@@ -1,7 +1,21 @@
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { isNameCard } from "../../../../shared/arknights-art.mjs";
-import { listedName } from "../../arknights/listed.js";
+import { fileCategory, listedName } from "../../arknights/listed.js";
+
+// "all" is all installed packages (including disabled ones), "game" also
+// shows unmodified resources. Inspect the inventory before search and filters.
+export function installedTabs(mods, characters) {
+  const tabs = new Set();
+  if (characters.some(character => character.modCount && isOperator(character))) tabs.add("operators");
+  for (const mod of mods || []) {
+    for (const subject of mod.subjects) {
+      tabs.add(fileCategory(subject.key || "?", subject.category));
+    }
+  }
+  if (tabs.size || mods?.length) tabs.add("all");
+  return tabs;
+}
 
 // Every category is offered, with or without Mods: an empty one shows what is still to be made.
 export const categories = ["all", "operators", "story", "namecards", "interface", "audio", "other"];

@@ -1,7 +1,7 @@
 import React from "react";
 import { getLanguage, t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
-import { createCategorySelection, subjectTarget, withCategories } from "../model/arknightsCategories.js";
+import { createCategorySelection, installedTabs, subjectTarget, withCategories } from "../model/arknightsCategories.js";
 import { bareStory, buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
 import { resourceDetail } from "../model/arknightsResources.js";
 import { categoryItems, itemCategory, itemGroup, itemKey, itemListing, itemSection, itemListedKind, orderSubjects, rememberSubject } from "../model/arknightsItems.js";
@@ -12,10 +12,16 @@ const noListings = {};
 // second library scan ahead of the appearance and conflict reads for that Mod.
 export function useArknightsCategories(scope, openManagerTarget, characters, setSelectedCharacter, initialCategory = "all") {
   const [selection, setSelection] = React.useState(() => createCategorySelection(initialCategory));
+  const tabs = React.useRef(new Map());
+  const tab = React.useCallback(id => tabs.current.get(id) || createCategorySelection(id), []);
+  React.useLayoutEffect(() => {
+    if (!selection.parent) tabs.current.set(selection.category, selection);
+  }, [selection]);
   const browsing = !!scope && selection.category !== "operators";
   const [index, setIndex] = React.useState({});
   const [catalogue, setCatalogue] = React.useState({});
   const inventory = index.scope === scope ? index.mods : null;
+  const installed = React.useMemo(() => scope && installedTabs(inventory, characters || []), [scope, inventory, characters]);
   const error = index.scope === scope && index.error;
   const loaded = !!inventory;
   const storyVersion = index.storyVersion;
@@ -70,7 +76,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
         rememberSubject(storyId);
         setSelection(current => {
           if (current.storyId === storyId) return current;
-          const parent = current.parent || (["story", "all"].includes(current.category) ? current : createCategorySelection("story"));
+          const parent = current.parent || (["story", "all"].includes(current.category) ? current : tab("story"));
           // Opened from the list of everything, the rail keeps listing everything.
           return { ...createCategorySelection("story"), parent, storyId, ...(parent.status === "game" ? { status: "game" } : {}) };
         });
@@ -79,11 +85,11 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       openOperator(operatorId) {
         const name = operators[operatorId];
         if (!name) return;
-        setSelection(createCategorySelection("operators"));
+        setSelection(tab("operators"));
         openManagerTarget({ gameId: "arknights", characterName: name });
       },
     };
-  }, [scope, catalogue, storyVersion, mods, error, characters, openManagerTarget, setSelectedCharacter]);
+  }, [scope, catalogue, storyVersion, mods, error, characters, openManagerTarget, setSelectedCharacter, tab]);
   const changed = React.useRef(new Set());
   const timer = React.useRef();
   const refresh = useCoalescedRefresh(async ({ overview, verify }, current) => {
@@ -148,19 +154,18 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   if (!scope) return null;
   return {
     ...selection, browsing, all: selection.category === "all", mods, loading: browsing && !mods && !error, error,
+    status: selection.parent || selection.statusChosen ? selection.status : installed.has(selection.category) ? "all" : "game",
     storyIndex,
     listings: listingScope.data,
     listingsReady: listingScope.data !== noListings,
     conflicts: index.scope === scope ? index.conflicts : undefined,
     detail: !!(selection.storyId || selection.resourceId),
-    select: next => setSelection(current => {
-      const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
-      return selection;
-    }),
-    back: () => setSelection(current => current.parent || createCategorySelection("story")),
+    select: next => setSelection(tab(next)),
+    back: () => setSelection(current => current.parent || tab("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),
     filter: patch => setSelection(current => ({
-      ...current, trackGridScroll: createCategorySelection(current.category).trackGridScroll, ...patch
+      ...current, trackGridScroll: createCategorySelection(current.category).trackGridScroll, ...patch,
+      statusChosen: current.statusChosen || patch.status !== undefined
     })),
     openResource({ id, kind }) {
       rememberSubject(id);

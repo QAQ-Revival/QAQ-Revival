@@ -132,11 +132,14 @@ export function Categories() {
   const category = view.category;
   const operator = category === "operators", story = category === "story";
   const [menu, setMenu] = React.useState("");
-  const [query, setQuery] = React.useState(null);
-  const [filter, setFilter] = React.useState("all");
-  const [section, setSection] = React.useState("all");
+  const [tabs, setTabs] = React.useState({});
+  const { query = null, section = "all", filter: chosen } = tabs[category] || {};
+  const update = patch => setTabs(current => ({ ...current, [category]: { ...current[category], ...patch } }));
+  const setQuery = query => update({ query });
+  const setFilter = filter => update({ filter });
   const list = data[category];
   const count = list.filter(entry => operator ? entry.modCount : entry.mods.length).length;
+  const filter = chosen ?? (count ? "with" : "all");
   const needle = normalizeSearchValue(React.useDeferredValue(query));
   const status = { with: "all", all: "game", on: "enabled", conflict: "overlap" }[filter];
   const groups = React.useMemo(() => {
@@ -151,9 +154,6 @@ export function Categories() {
   const select = key => {
     if (key === category) return;
     view.select(key);
-    setQuery(null);
-    setFilter("all");
-    setSection("all");
   };
   const summary = key => {
     const entries = data[key].filter(item => key === "operators" ? item.modCount : item.mods.length);
@@ -195,7 +195,7 @@ export function Categories() {
       {(menu === "category" ? sections : ["all", ...choices]).map(key => {
         const chosen = key === (menu === "category" ? category : section);
         return <button key={key} role="menuitemradio" data-option={key} aria-checked={chosen}
-          onClick={() => menu === "category" ? select(key) : setSection(key)}>
+          onClick={() => menu === "category" ? select(key) : update({ section: key })}>
           <span>{menu === "category" ? categoryName(key) : key === "all" ? label("all") : groupName(key)}
             {menu === "category" && <small>{summary(key)}</small>}
           </span>{chosen && <Icon name="check" size={21} />}</button>;

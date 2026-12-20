@@ -687,9 +687,16 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, full
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
+  if (source?.kind === "bundle") {
+    if (error) return <p role="status" className="ak-preview-empty">{error}</p>;
+    if (tree && !tree.children.length) return <p role="status" className="ak-preview-empty">
+      {t(index?.warnings?.some(w => w.code === "bundleUnreadable") ? "arknights.parts.unreadable" : "arknights.parts.noMedia")}
+    </p>;
+  }
   if (error || (tree && !tree.children.length)) return cover;
   if (!tree) return <div className="ak-inline-preview-placeholder" aria-busy="true" style={{ "--ak-preview-height": `${height}px` }} />;
   return <div className="ak-inline-preview" data-ready={ready ? "true" : "false"}>
+    {index?.items.some(item => item.effectBundle) && <p className="ak-preview-note">{t("arknights.parts.particleTextures")}</p>}
       <div className="ak-inline-head">
           <div className="ak-inline-rows"><TreeRows rows={content.rows} onChoose={content.choose} /></div>
           <button type="button" className="icon-btn icon-btn-sm ak-preview-expand" title={t("arknights.preview.expand")} aria-label={t("arknights.preview.expand")} onClick={() => setExpanded(true)}><Icon name="external" size={14} /></button>

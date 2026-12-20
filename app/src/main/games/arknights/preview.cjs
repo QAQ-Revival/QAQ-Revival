@@ -77,7 +77,9 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
       if (!file) throw Error(i18n.t(gamePath && fs.existsSync(gamePath) ? "arknights.preview.errors.noBundle" : "arknights.preview.errors.noGame"));
       const stat = fs.statSync(file);
       const themeId = homeThemeId(bundle);
-      return { request: { source: file, gamePath, themeId }, key: digest([themeId ? "theme-gallery" : "bundle", bundle, stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "", bundle };
+      const effects = /^(?:skinpack|chararts)\/token_/.test(bundle);
+      return { request: { source: file, gamePath, themeId, ...(effects && { linkedEffects: true }) },
+        key: digest([effects ? "token-effects-v1" : themeId ? "theme-gallery" : "bundle", bundle, stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "", bundle };
     }
     if (source?.kind === "file") {
       const file = TOKEN.test(source.token) && picked.get(source.token);
@@ -196,7 +198,15 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     });
     const result = { success: true, key, ...index, items: priority === "user" ? annotate(index.items, characterName) : index.items };
     // A file read on its own is listed under its file name. The page looks its pictures up by bundle.
-    if (gameBundle) result.items = result.items.map(item => ({ ...item, bundle: gameBundle }));
+    if (gameBundle) {
+      // Some standalone original bundles only have Texture2D objects. Offer
+      // those when there is no sprite, model or other normal preview.
+      const rawOnly = !index.items.some(item => !item.bundleObject || item.type === "Sprite" || item.kind === "audio");
+      result.items = result.items.map(item => {
+        const texture = rawOnly && item.type === "Texture2D" && !/(?:\[alph[ae]\]|_alpha)(?:\.png)?$/i.test(item.name);
+        return { ...item, bundle: gameBundle, ...(texture && { bundleObject: false, textureOnly: true }) };
+      });
+    }
     if (request.themeId) result.cardItems = result.items.filter(item => item.category === "themePreview").map(item => item.id);
     // Older indexes ranked the camera mask ahead of the name card itself, and a card of the
     // game opens on its main picture like a Mod's.
@@ -208,7 +218,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, game
     // a page can show one part of a Mod beside the same part of the game.
     const selection = require("./bundle-selection.cjs");
     result.partKeys = {};
-    for (const item of index.items) {
+    for (const item of result.items) {
       // The game keeps much of its artwork as sprites: an outfit's picture, the elite 2 picture, the
       // pictures of an album. They are parts like any other; a bundle's raw textures and text are not.
       // A bundle read on its own also lists its sounds as clips.

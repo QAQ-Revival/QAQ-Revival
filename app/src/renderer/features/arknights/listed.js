@@ -60,6 +60,9 @@ export function otherSection(key) {
 }
 
 export function fileCategory(key, fallback, refs) {
+  // Raw imports can be filed as characters/avg_….ab without an avg/ prefix.
+  // Honour their detected type even before the PC conversion has a binding.
+  if (fallback === "story" || fallback === "cg") return "story";
   if (LISTED.namecards.match.test(key)) return "namecards";
   if (key.startsWith("audio/")) return "audio";
   if (/^(?:ui\/|arts\/(?:ui|charportraits|charavatars)\/|spritepack\/(?:ui_|char_))/.test(key)) return "interface";

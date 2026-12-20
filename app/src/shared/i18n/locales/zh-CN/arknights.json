@@ -99,6 +99,8 @@
     "wholeMods": "整包 Mod",
     "wholeHint": "这些 Mod 无法按部位拆分，点开后整个开关",
     "unreadable": "读不到游戏原版的这个部位",
+    "noMedia": "已读取游戏原版，该资源包没有可单独预览的图片、模型或音频。",
+    "particleTextures": "游戏使用粒子系统生成这个特效。以下是原版特效贴图，预览器暂不模拟粒子动画。",
     "nothing": "这个 Mod 里没有这个部位可预览的内容",
     "pictures": "本章 {{count}} 张",
     "storyEmpty": "这个剧情没有可以按部位管理的内容",

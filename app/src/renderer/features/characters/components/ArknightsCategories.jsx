@@ -3,7 +3,8 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { imageStories } from "../../../../shared/arknights-art.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { categories } from "../model/arknightsCategories.js";
-import { itemCategory, itemSectionName } from "../model/arknightsItems.js";
+import { itemSectionName } from "../model/arknightsItems.js";
+import { horizontalStrip } from "../../../lib/horizontalStrip.js";
 import { CategoryGrid } from "./CategoryGrid.jsx";
 
 const categoryName = id => t(`arknights.categories.${id}`);
@@ -30,26 +31,42 @@ export function ArknightsCategories({ view, rail = false }) {
   );
 }
 
-export function ArknightsFilters({ view, statusOnly }) {
-  const label = view.category === "story" ? storyName : itemCategory(view.category) ? itemSectionName : categoryName;
-  const status = [["all", t("characters.filter.withContent")], ["game", categoryName("all")],
-    ["enabled", t("common.status.enabled")], ["partial", t("arknights.library.partial")],
-    ["disabled", t("common.status.disabled")], ["overlap", categoryName("overlap")]];
-  const sorts = [["common", t("characters.sort.usage")], ["modCount", t("characters.sort.modCount")], ["name", t("common.fields.name")]];
-  const buttons = (field, options, title) => <div className="segmented" role="group" aria-label={title}>
-    {options.map(([id, text]) => <button type="button" key={id} className={"character-sort-option" + (view[field] === id ? " active" : "")}
-      aria-pressed={view[field] === id} data-ak-filter={field + "-" + id} onClick={() => view.filter({ [field]: id })}>{text}</button>)}
+function FilterGroup({ view, field, title, options }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const strip = ref.current;
+    horizontalStrip(strip);
+    const active = strip.querySelector('[aria-pressed="true"]');
+    if (active && strip.scrollWidth > strip.clientWidth) {
+      const left = active.offsetLeft - strip.scrollLeft;
+      if (left < 0 || left + active.offsetWidth > strip.clientWidth)
+        strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [view.category, view[field], options.length]);
+  return <div className={"ak-filter-field ak-filter-" + field}>
+    <span className="ak-filter-label">{title}</span>
+    <div ref={ref} className="ak-filter-options" role="group" aria-label={title}>
+      {options.map(([id, text, count]) => <button type="button" key={id}
+        aria-pressed={view[field] === id} data-ak-filter={field + "-" + id}
+        onClick={() => view.filter({ [field]: id })}>{text}{count != null && <small>{count}</small>}</button>)}
+    </div>
   </div>;
+}
+
+export function ArknightsFilters({ view, statusOnly, sortOnly }) {
+  const operator = view.category === "operators";
+  const status = [["all", t("characters.filter.withContent")], ["game", categoryName(operator ? "allOperators" : "all")]];
+  if (!view.all && !operator) status.push(["enabled", t("common.status.enabled")], ["partial", t("arknights.library.partial")],
+    ["disabled", t("common.status.disabled")], ["overlap", categoryName("overlap")]);
+  const sorts = [["common", t("characters.sort.usage")], ["modCount", t("characters.sort.modCount")], ["name", t("common.fields.name")]];
+  if (sortOnly) return <FilterGroup view={view} field="sort" options={sorts} title={t("common.fields.sort")} />;
+  const label = view.category === "story" ? storyName : itemSectionName;
+  const sections = !statusOnly && !view.all && !operator && (view.sections.length > 1 || view.section !== "all")
+    ? [["all", categoryName("allGroups")], ...view.sections.map(([id, count]) => [id, label(id), count])] : null;
+  if (sections && !sections.some(([id]) => id === view.section)) sections.push([view.section, label(view.section), 0]);
   return <div className="ak-library-filters">
-    {!statusOnly && !view.all && (view.sections.length > 1 || view.section !== "all") &&
-      <select className="select" value={view.section} aria-label={categoryName("group")} onChange={event => view.filter({ section: event.target.value })}>
-        <option value="all">{categoryName("allGroups")}</option>
-        {view.sections.map(([id, count]) => <option value={id} key={id}>{label(id)} ({count})</option>)}
-        {view.section !== "all" && !view.sections.some(([id]) => id === view.section) &&
-          <option value={view.section}>{label(view.section)} (0)</option>}
-      </select>}
-    {buttons("status", view.all ? status.slice(0, 2) : status, categoryName("state"))}
-    {!statusOnly && buttons("sort", sorts, t("common.fields.sort"))}
+    <FilterGroup view={view} field="status" options={status} title={t("common.fields.display")} />
+    {sections && <FilterGroup view={view} field="section" options={sections} title={categoryName("group")} />}
   </div>;
 }
 

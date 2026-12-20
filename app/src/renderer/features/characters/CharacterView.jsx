@@ -153,7 +153,7 @@ function CharacterView({
   const [showScrollTop, setShowScrollTop] = React.useState(false);
   const isManagementModalOpen =
     showAddModal || !!showDeleteModal || showHiddenCharacters;
-  const canDragReorder = sortMethod === "common" && !searchQuery.trim();
+  const canDragReorder = (arknightsCategories?.sort || sortMethod) === "common" && !searchQuery.trim();
   const [updatingCharacters, setUpdatingCharacters] = React.useState(false);
   const [pinnedCharacters, setPinnedCharacters] = React.useState(() =>
     readCharacterPinnedSet(activeGame?.id),
@@ -291,8 +291,8 @@ function CharacterView({
   });
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
   const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
-  const characterSort = categories?.all ? categories.sort : sortMethod;
-  const showEmpty = categories?.all ? categories.status === "game" : showAllCharacters;
+  const characterSort = categories?.sort || sortMethod;
+  const showEmpty = categories ? categories.status === "game" : showAllCharacters;
   const visibleCharacters = React.useMemo(() => {
     const counted = withLoaderCounts(libraryCharacters, activeLoader, loaderFilter.loaders);
     const modeFiltered =
@@ -508,7 +508,7 @@ function CharacterView({
   }, [showReorderHint]);
   const trackGridScroll = categories?.trackGridScroll;
   const gridReady = categories?.browsing ? !categories.loading && !categories.loadingStories : initialized;
-  const gridFilters = trackGridScroll && JSON.stringify([showAllCharacters, activeLoader, sortMethod]);
+  const gridFilters = trackGridScroll && JSON.stringify([showEmpty, activeLoader, characterSort]);
   const previousFilters = React.useRef(gridFilters);
   React.useLayoutEffect(() => {
     if (!trackGridScroll) return;
@@ -723,7 +723,8 @@ function CharacterView({
       if (result.success) {
         if (folders) {
           folders.assign(newCharName.trim(), newType, true);
-          setShowAllCharacters(true);
+          if (arknightsCategories) arknightsCategories.filter({ status: "game" });
+          else setShowAllCharacters(true);
           setSearchQuery("");
         }
         setShowAddModal(false);

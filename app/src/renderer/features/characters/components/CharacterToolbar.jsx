@@ -123,7 +123,7 @@ export function CharacterToolbar({
             </button>
           )}
         </div>
-        {browsing && <ArknightsFilters view={categories} />}
+        {categories && <ArknightsFilters view={categories} sortOnly />}
         {isNeverness && (
           <div
             className={`character-sort-group ${nevernessMode === "dx12" ? "is-pak" : ""}`}
@@ -171,7 +171,7 @@ export function CharacterToolbar({
             )}
           </div>
         )}
-        {!browsing && <div className="character-sort-group">
+        {!categories && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.display")}>
             <button
               type="button"
@@ -191,7 +191,7 @@ export function CharacterToolbar({
             </button>
           </div>
         </div>}
-        {!browsing && <div className="character-sort-group">
+        {!categories && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.sort")}>
             <button
               type="button"
@@ -227,6 +227,7 @@ export function CharacterToolbar({
           />
         )}
       </div>
+      {categories && <ArknightsFilters view={categories} />}
       {showReorderHint && !browsing && (
         <div className="notice character-toolbar-tip">
           <Icon name="info" size={14} />

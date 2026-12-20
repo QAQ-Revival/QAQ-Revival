@@ -99,6 +99,8 @@
     "wholeMods": "Whole Mods",
     "wholeHint": "These Mods cannot be split into parts. Open one to switch it as a whole.",
     "unreadable": "The game's original of this part cannot be read",
+    "noMedia": "The original bundle contains no standalone image, model or sound to preview.",
+    "particleTextures": "The game generates this effect with a particle system. These are the original effect textures. Particle animation is unavailable in the viewer.",
     "nothing": "This Mod has nothing to preview for this part",
     "pictures": "{{count}} in this chapter",
     "storyEmpty": "Nothing in this story can be managed by part",
