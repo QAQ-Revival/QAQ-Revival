@@ -10,9 +10,9 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
-// Generation 6 separates single-facing battle models from pictures and
-// groups full-body expressions. Generated library cards are independent.
-const GENERATION = 6;
+// Generation 7 excludes masks owned by other resources even when the battle
+// skeleton is missing. Generated library cards are independent.
+const GENERATION = 7;
 const KEEP = 24;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
