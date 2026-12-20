@@ -846,6 +846,10 @@ function registerIpc() {
       return { success: true, results: Object.fromEntries(Object.entries(results).map(([id, { directory: _directory, ...result }]) => [id, result])) };
     } catch (error) { return { success: false, error: error.message }; }
   });
+  electron.ipcMain.handle("arknights:preview-still", async (_, args) => {
+    try { return { success: true, ...(await modPreview.still(args || {})) }; }
+    catch (error) { return { success: false, error: error.message }; }
+  });
   // The operator pages warm the worker, and a Mod the pointer or the keyboard rests on is listed ahead.
   electron.ipcMain.handle("arknights:preview-warm", async (_event, source) => {
     if (!supportsCapability("preview-serve-v1")) return { success: false };

@@ -1,36 +1,20 @@
 import { cardPart, compareArt } from "../../../../shared/arknights-art.mjs";
 import { SpineView, loadImage } from "./spineView.js";
 
-// The small picture of one part in a list: the artwork itself, a portrait's
-// body, or a model in its first pose. Everything comes from the files the
-// preview already writes, so a row shows the part and not its Mod's cover.
-const LONG_SIDE = 256;
+// The small picture of one part in a list: the artwork itself, a portrait's body, or a model in
+// its first pose, so a row shows the part and not its Mod's cover. It is drawn once at the size
+// a row needs and kept by the manager; a list opened again reads those small files only.
+// The ones still to draw are drawn one after another, behind the preview the user is looking at.
+const LONG_SIDE = 320;
 const ROLE_ORDER = ["dynamic", "front", "battle", "build", "back", "entrance", "portrait"];
 const STAGE_ORDER = ["1", "1+", "2"];
-const listings = new Map();
-const stills = new Map();
+const asked = new Map();
 let canvas = null;
-let drawing = Promise.resolve();
+let line = Promise.resolve();
 
 function inPart(index, item, part) {
   const key = index.partKeys?.[item.id];
   return !!key && (key === part || key.split("::", 1)[0] === part);
-}
-
-// A row asks for its listing as it scrolls in. Rows of one source share the
-// request, and a later visit asks again so a changed Mod is read anew.
-function listing(source) {
-  const key = JSON.stringify(source);
-  if (!listings.has(key)) {
-    const request = window.api.arknightsPreviewOpen(source).then(result => {
-      if (!result?.success) throw Error(result?.error || "preview");
-      return result;
-    });
-    listings.set(key, request);
-    const forget = () => { if (listings.get(key) === request) listings.delete(key); };
-    request.then(() => setTimeout(forget, 20000), forget);
-  }
-  return listings.get(key);
 }
 
 // A name card's own pictures are filed with the effects. Elsewhere an effect is no one's picture.
@@ -49,44 +33,68 @@ function representative(index, part, prefer) {
   return (part.includes("::dynamic::") ? models[0] : null) || images[0] || items.find(item => item.kind === "portrait") || models[0] || null;
 }
 
-function draw(result, role) {
-  const job = drawing.catch(() => {}).then(async () => {
-    const model = await (await fetch(new URL(result.model, result.base))).json();
-    const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
-    canvas ||= document.createElement("canvas");
-    const view = new SpineView(canvas);
-    try {
-      view.load(model, pages, role);
-      const box = view.bounds;
-      const scale = LONG_SIDE / Math.max(box.width, box.height, 1);
-      canvas.width = Math.max(1, Math.round(box.width * scale));
-      canvas.height = Math.max(1, Math.round(box.height * scale));
-      view.resetCamera();
-      view.render();
-      return canvas.toDataURL("image/png");
-    } finally { view.dispose(); }
-  });
-  drawing = job;
-  return job;
+function sized(target, width, height) {
+  const scale = Math.min(1, LONG_SIDE / Math.max(width, height, 1));
+  target.width = Math.max(1, Math.round(width * scale));
+  target.height = Math.max(1, Math.round(height * scale));
+  return target;
+}
+
+// The picture is decoded away from the interface, and only its small copy is drawn here.
+async function shrink(url) {
+  const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+  try {
+    const target = sized(document.createElement("canvas"), bitmap.width, bitmap.height);
+    const context = target.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, target.width, target.height);
+    return target.toDataURL("image/webp", 0.86);
+  } finally { bitmap.close(); }
+}
+
+async function pose(result, role) {
+  const model = await (await fetch(new URL(result.model, result.base))).json();
+  const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
+  canvas ||= document.createElement("canvas");
+  const view = new SpineView(sized(canvas, 1, 1));
+  try {
+    view.load(model, pages, role);
+    sized(canvas, view.bounds.width, view.bounds.height);
+    view.resetCamera();
+    view.render();
+    return canvas.toDataURL("image/webp", 0.9);
+  } finally { view.dispose(); }
+}
+
+async function draw(place, index) {
+  const item = representative(index, place.part, place.test && { test: place.test });
+  if (!item) return null;
+  const reply = await window.api.arknightsPreviewExtract({ source: place.source, key: index.key, ids: [item.id], priority: "prefetch" });
+  const result = reply?.success && reply.results?.[item.id];
+  if (!result || result.error) return null;
+  const frame = item.kind === "spine" ? await pose(result, item.role) :
+    await shrink(new URL(item.kind === "portrait" ? result.variants[0].image : result.image, result.base).href);
+  // Kept for the next time. This time the drawing itself is shown.
+  window.api.arknightsPreviewStill({ source: place.source, part: place.part, prefer: place.prefer, frame }).catch(() => {});
+  return frame;
 }
 
 // Resolves to a URL, or to null when the source has nothing to show for the part.
-export async function partStill(source, part, prefer) {
-  const index = await listing(source);
-  const key = index.key + "|" + part + "|" + (prefer?.id || "");
-  if (stills.has(key)) return stills.get(key);
-  const item = representative(index, part, prefer);
-  if (!item) return null;
-  const request = (async () => {
-    const reply = await window.api.arknightsPreviewExtract({ source, key: index.key, ids: [item.id], priority: "prefetch" });
-    const result = reply?.success && reply.results[item.id];
-    if (!result || result.error) return null;
-    if (item.kind === "image") return new URL(result.image, result.base).href;
-    if (item.kind === "portrait") return new URL(result.variants[0].image, result.base).href;
-    return draw(result, item.role);
-  })();
-  stills.set(key, request);
-  if (stills.size > 400) stills.delete(stills.keys().next().value);
-  request.catch(() => stills.delete(key));
-  return request;
+export function partStill(source, part, prefer) {
+  const place = { source, part, prefer: prefer?.id || "", test: prefer?.test };
+  const id = JSON.stringify([source, part, place.prefer]);
+  if (!asked.has(id)) {
+    const request = window.api.arknightsPreviewStill({ source, part, prefer: place.prefer }).then(kept => {
+      if (!kept?.success) throw Error(kept?.error || "preview");
+      if (kept.url) return kept.url;
+      const drawing = line.catch(() => {}).then(() => draw(place, kept.index));
+      line = drawing;
+      return drawing;
+    });
+    asked.set(id, request);
+    // A later visit asks again, so a changed Mod is drawn anew.
+    const forget = () => { if (asked.get(id) === request) asked.delete(id); };
+    request.then(() => setTimeout(forget, 20000), forget);
+  }
+  return asked.get(id);
 }

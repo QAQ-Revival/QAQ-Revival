@@ -609,7 +609,7 @@ const clampHeight = value => Math.round(Math.min(Math.max(value, 220), Math.max(
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey }) {
+export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey, eager = true }) {
   const { index, error, results, request, prefetch, fetchItems } = usePreview(source);
   const tree = usePreviewTree(index, includeItem, fullAlbum, false, partKey);
   const [ready, setReady] = React.useState(false);
@@ -622,7 +622,8 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, full
   // A pack may contain a hundred NPCs. Don't decode every figure, face and
   // voice just because the user opened one item.
   React.useEffect(() => {
-    if (ready && tree && !fullAlbum) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
+    // Beside other versions of one part only what is on screen is prepared.
+    if (ready && tree && !fullAlbum && eager) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
   }, [ready, tree]);
   const saveHeight = value => {
     const next = clampHeight(value);

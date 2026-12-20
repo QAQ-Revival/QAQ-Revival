@@ -211,15 +211,53 @@ test('card sweeps and hover prefetch cannot evict open previews or an extraction
     files.push(path.join(results[id].directory, results[id].image));
     fs.utimesSync(path.join(cache, key, 'index.json'), 1, 1);
   }
-  for (let i = 0; i < 36; i++) await preview.open(source('other-' + i), { priority: i % 2 ? 'background' : 'prefetch' });
+  for (let i = 0; i < 80; i++) await preview.open(source('other-' + i), { priority: i % 2 ? 'background' : 'prefetch' });
   waiting.resolve();
   await writing;
-  assert.equal(fs.readdirSync(cache).length, 24);
+  assert.equal(fs.readdirSync(cache).length, 64);
   for (const file of files) assert.equal(fs.readFileSync(file, 'utf8'), 'picture');
-  await preview.open(source('next'));
+  // The versions of one part are on screen together: the Mods opened last stay too.
+  for (let i = 0; i < 8; i++) await preview.open(source('version-' + i));
+  await preview.open(source('card'), { priority: 'background' });
+  assert.equal(fs.readFileSync(files[0], 'utf8'), 'picture');
+  for (let i = 8; i < 16; i++) await preview.open(source('version-' + i));
   await preview.open(source('next-card'), { priority: 'background' });
-  assert.equal(fs.existsSync(files[0]), false, 'a superseded Mod can be evicted again');
+  assert.equal(fs.existsSync(files[0]), false, 'a Mod opened long ago can be evicted again');
   assert.ok(files.slice(1).every(file => fs.existsSync(file)), 'the game and file views are independent');
+});
+
+test("a part's small picture outlives the files it was drawn from and is drawn anew for a changed Mod", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-stills-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const library = path.join(root, 'Mods');
+  const mod = path.join(library, 'art');
+  fs.mkdirSync(mod, { recursive: true });
+  fs.writeFileSync(path.join(mod, 'illust_char_001_demo_1.png'), 'one');
+  const asked = [];
+  const preview = createModPreview({
+    paths: () => ({ root, library, gamePath: __filename }), supported: () => true,
+    gameVersion: () => '', characterIds: () => ['char_001_demo'], sections: () => [],
+    resolveMod: (_, name) => path.join(library, name),
+    ask: async (payload, priority) => { asked.push(priority); return { items: [{ id: 'a'.repeat(16), kind: 'image' }], bundles: [] }; }
+  });
+  const source = { kind: 'mod', characterName: 'Demo', modName: 'art' };
+  const part = 'chararts/char_001_demo.ab::illustration::char_001_demo_1';
+  const frame = 'data:image/webp;base64,' + Buffer.from('small').toString('base64');
+  const first = await preview.still({ source, part });
+  assert.equal(first.url, undefined);
+  assert.equal(first.index.items.length, 1, 'not drawn yet: the window gets the listing to draw it from');
+  assert.deepEqual(asked, ['prefetch'], 'behind what the user is looking at');
+  const kept = await preview.still({ source, part, frame });
+  assert.match(kept.url, /\/Preview\/stills\/[0-9a-f]{24}\/[0-9a-f]{24}\.webp\?v=\d+$/);
+  fs.rmSync(path.join(root, 'Preview', first.index.key), { recursive: true, force: true });
+  assert.equal((await preview.still({ source, part })).url, kept.url, 'kept apart from the listing and its files');
+  assert.deepEqual(asked, ['prefetch'], 'and read without the tools');
+  assert.equal((await preview.still({ source, part: part.replace(/1$/, '2') })).url, undefined, 'each part has its own');
+  assert.equal((await preview.still({ source, part, prefer: 'main_1' })).url, undefined, 'and each story its own of an album');
+  await assert.rejects(preview.still({ source, part, frame: 'data:text/html;base64,AAAA' }));
+  await assert.rejects(preview.still({ source, part: '' }));
+  fs.writeFileSync(path.join(mod, 'illust_char_001_demo_1.png'), 'another');
+  assert.equal((await preview.still({ source, part })).url, undefined, 'a changed Mod is drawn anew');
 });
 
 test('chibis list Default first but open on their battle or base animation', async () => {

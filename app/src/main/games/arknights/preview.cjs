@@ -14,7 +14,9 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // Generation 7 excludes masks owned by other resources even when the battle
 // skeleton is missing. Generated library cards are independent.
 const GENERATION = 7;
-const KEEP = 24;
+// A part's page has a source in every row and in every version of the open part.
+const KEEP = 64;
+const KEEP_STILLS = 1500;
 const CACHE_KEY = /^[0-9a-f]{24}$/;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
@@ -37,6 +39,9 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   // across tab changes. Each has one current source. The card renderer is
   // serial and can still be decoding its last result after extract returns.
   const readers = new Map();
+  // The versions of one part are on screen together, each from its own source: the ones the
+  // user opened last are kept as well.
+  const shown = [];
   const root = () => path.join(paths().root, "Preview");
   const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
   // What the worker reads, and the key of its results.
@@ -77,7 +82,7 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     try { entries = fs.readdirSync(root(), { withFileTypes: true }).filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)); }
     catch { return; }
     if (entries.length <= KEEP) return;
-    const retained = new Set([current, ...readers.values()]);
+    const retained = new Set([current, ...readers.values(), ...shown]);
     for (const operation of pending.keys()) retained.add(operation.split(":", 1)[0]);
     const dated = entries.filter(entry => !retained.has(entry.name)).map(entry => {
       const directory = path.join(root(), entry.name);
@@ -131,7 +136,11 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     files.assertOutsideGame(directory, paths().gamePath);
     // Set before awaiting the worker: a slower earlier open must not replace
     // the current selection. Hover prefetch never displaces a visible source.
-    if (priority === "user") readers.set(["game", "file", "bundle"].includes(source.kind) ? source.kind : "mod", key);
+    if (priority === "user") {
+      readers.set(["game", "file", "bundle"].includes(source.kind) ? source.kind : "mod", key);
+      if (shown.includes(key)) shown.splice(shown.indexOf(key), 1);
+      if (shown.push(key) > 16) shown.shift();
+    }
     if (priority === "background") readers.set("card", key);
     const indexFile = path.join(directory, "index.json");
     const index = await once(key, async () => {
@@ -210,6 +219,51 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     }
     return { success: true, results };
   }
+  // The small picture a list row shows of a part. The window draws it once from the part's files.
+  // It is kept apart from those files, which are large and cleared soon, under the key of what
+  // it was drawn from: a list that is opened again reads small files and asks the tools nothing.
+  const STILL = /^data:image\/webp;base64,([A-Za-z0-9+/]+=*)$/;
+  let stillsWritten = 0;
+  function pruneStills(directory) {
+    let entries;
+    try { entries = fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)); }
+    catch { return; }
+    if (entries.length <= KEEP_STILLS) return;
+    const dated = entries.map(entry => {
+      const folder = path.join(directory, entry.name);
+      try { return { folder, used: fs.statSync(folder).mtimeMs }; }
+      catch { return { folder, used: 0 }; }
+    }).sort((a, b) => a.used - b.used);
+    for (const { folder } of dated.slice(0, entries.length - KEEP_STILLS)) {
+      try { fs.rmSync(folder, { recursive: true, force: true }); }
+      catch { /* In use; a later one removes it. */ }
+    }
+  }
+  async function still({ source, part, prefer = "", frame }) {
+    if (typeof part !== "string" || !part || part.length > 400 || typeof prefer !== "string" || prefer.length > 200) throw Error(i18n.t("arknights.preview.errors.invalid"));
+    const stills = path.join(root(), "stills");
+    const directory = path.join(stills, resolve(source).key);
+    files.assertOutsideGame(directory, paths().gamePath);
+    const file = path.join(directory, crypto.createHash("sha256").update(JSON.stringify([part, prefer])).digest("hex").slice(0, 24) + ".webp");
+    const url = () => pathToFileURL(file).href + "?v=" + Math.round(fs.statSync(file).mtimeMs);
+    if (frame !== undefined) {
+      const data = typeof frame === "string" && frame.length < 512 * 1024 && STILL.exec(frame);
+      if (!data) throw Error(i18n.t("arknights.preview.errors.invalid"));
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(file, Buffer.from(data[1], "base64"));
+      if (stillsWritten++ % 200 === 0) pruneStills(stills);
+      return { url: url() };
+    }
+    if (fs.existsSync(file)) {
+      // The ones in use are cleared last.
+      try { const now = new Date(); fs.utimesSync(directory, now, now); }
+      catch { /* Only its place in that order. */ }
+      return { url: url() };
+    }
+    // Not drawn yet. The window gets the listing to draw it from, behind what the user looks at.
+    return { index: await open(source, { priority: "prefetch" }) };
+  }
+
   // A bundle the user chose in the system's file dialog; the window gets a token for it.
   function remember(file) {
     const token = crypto.randomBytes(16).toString("hex");
@@ -223,7 +277,7 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const { gamePath } = paths();
     return ask({ action: "preview-warm", gamePath: gamePath && fs.existsSync(gamePath) ? gamePath : "" }, "prefetch").catch(() => {});
   }
-  return { open, extract, remember, warm };
+  return { open, extract, still, remember, warm };
 }
 
 module.exports = { createModPreview };

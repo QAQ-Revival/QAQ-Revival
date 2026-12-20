@@ -88,6 +88,7 @@ module.exports = [
   main("arknightsCreateCopy", "arknights:create-copy", pass),
   main("arknightsPreviewOpen", "arknights:preview-open", pass),
   main("arknightsPreviewExtract", "arknights:preview-extract", pass),
+  main("arknightsPreviewStill", "arknights:preview-still", pass),
   main("arknightsPreviewPickFile", "arknights:preview-pick-file"),
   main("arknightsPreviewWarm", "arknights:preview-warm", source => source ?? null),
   main("arknightsPreviewPrioritize", "arknights:preview-prioritize", pass),

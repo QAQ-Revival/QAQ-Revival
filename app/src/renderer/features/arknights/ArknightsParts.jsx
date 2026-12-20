@@ -102,7 +102,7 @@ function PartPreview({ source, title, filter }) {
   const [ref, visible] = useVisible();
   const empty = <p className="ak-preview-empty">{label(source.kind === "mod" ? "nothing" : "unreadable")}</p>;
   return <div ref={ref} className="ak-part-preview">
-    {visible && <ArknightsInlinePreview source={source} title={title} cover={empty} {...filter} />}
+    {visible && <ArknightsInlinePreview source={source} title={title} cover={empty} eager={false} {...filter} />}
   </div>;
 }
 
