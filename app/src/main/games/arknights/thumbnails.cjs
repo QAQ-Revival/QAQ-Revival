@@ -6,8 +6,10 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 
 // Both generated pictures and empty listings are versioned. The old "kept" and "kept:1"
-// knew only about Spine models and must be reconsidered once.
-const VERSION = 3;
+// knew only about Spine models and must be reconsidered once. Version 4 redraws what was
+// drawn before masks were matched to their own pictures and single-facing models were
+// recognised, and gives a name card its main picture where it had none.
+const VERSION = 4;
 const MARK = "arknightsPreview";
 const KEPT = "kept:" + VERSION;
 const ORDER = ["dynamic", "front", "build", "other", "back"];
