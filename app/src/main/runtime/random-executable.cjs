@@ -1,4 +1,4 @@
-const i18n = require("../../shared/i18n/core.cjs");
+const i18n = { t: (...args) => require("../../shared/i18n/core.cjs").t(...args) };
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');

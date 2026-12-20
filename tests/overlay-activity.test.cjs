@@ -33,7 +33,11 @@ test('bridge setup preserves Mod files, excludes disabled Mods and restores load
   }
   const chars = [{ characterRootPath: char, displayName: '角色' }];
   const tracker = createActivityTracker();
-  const state = await tracker.prepare(env, chars);
+  let scans = 0;
+  const read = async () => { scans++; return chars; };
+  const state = await tracker.prepare(env, read);
+  assert.equal(await tracker.prepare(env, read), state);
+  assert.equal(scans, 1);
   assert.deepEqual(state.mods, [{ characterName: '角色', modName: '当前' }]);
   assert.equal(fs.readFileSync(path.join(char, '当前', 'mod.ini'), 'utf8'), modIni);
   const bridgePath = path.join(env.root, 'qaqm/qaqm_activity.ini');
@@ -52,7 +56,7 @@ test('bridge setup preserves Mod files, excludes disabled Mods and restores load
   assert.match(config, /settings_auto_save_interval = 60\nkeep_setting = 1/);
   assert.doesNotMatch(bridge, /global persist|\$tick = time/);
   assert.equal(fs.existsSync(env.d3dxPath + '.qaqm-activity.bak'), false);
-  await tracker.prepare(env, chars, false);
+  await tracker.prepare(env, () => assert.fail('disabled activity must not scan the library'), false);
   assert.match(fs.readFileSync(env.d3dxPath, 'utf8'), /settings_auto_save_interval = 60/);
   assert.doesNotMatch(fs.readFileSync(env.d3dxPath, 'utf8'), /IncludeQAQMActivity/);
   assert.deepEqual(tracker.read(env).mods, []);

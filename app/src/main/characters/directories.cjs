@@ -4,6 +4,7 @@ const i18n = require("../../shared/i18n/core.cjs");
 module.exports = {
   listCharacterDirectories,
   readCharacterInventory,
+  readCharacterList,
   sortCharacterEntries,
   resolveCharacterEntry,
   resolveCharacterPath,
@@ -100,7 +101,7 @@ function compareCharacterDirectoryEntries(left, right) {
   return rightKey.localeCompare(leftKey);
 }
 // UI readers share an in-flight listing, never a stale snapshot after a
-// completed scan. Filesystem work runs on Node's background I/O pool.
+// completed scan. Large flat libraries use the native reader off-thread.
 const reading = new Map();
 async function mapBatches(rows, visit) {
   const result = [];
@@ -114,10 +115,12 @@ function readCharacterInventory(modsPath, gameId) {
   const key = gameId + "|" + modsPath;
   if (reading.has(key)) return reading.get(key);
   const task = (async () => {
-    const listings = new Map();
     const root = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId);
     const entries = (await fs.promises.readdir(root, { withFileTypes: true }))
       .filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !charactersOrganization.isLegacyCharacterContainerName(entry.name));
+    const native = await require("./inventory.cjs").scanFolders(entries.map(entry => path.join(root, entry.name)));
+    if (native) return { entries: characterEntries(root, gameId, entries, native, true), listings: native };
+    const listings = new Map();
     await mapBatches(entries, async entry => {
       const folder = path.join(root, entry.name);
       const children = await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []);
@@ -140,7 +143,8 @@ function characterEntries(characterBasePath, gameId2, entries, directoryEntries,
   const foreignDefaults = getForeignDefaultCharacters(gameId2);
   const nevernessDx12Paths = gamesNevernessLoader.isNevernessDx12Mode(gameId2) ? gamesNevernessLoader.getNevernessDx12Paths(gameId2) : null;
   const deduped = new Map();
-  entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !charactersOrganization.isLegacyCharacterContainerName(entry.name)).forEach(entry => {
+  entries.forEach(entry => {
+    if (!scanned && (!entry.isDirectory() || entry.name.startsWith(".") || charactersOrganization.isLegacyCharacterContainerName(entry.name))) return;
     const mappingEntry = charactersCatalog.getCharacterMappingEntry(entry.name, gameId2);
     const characterRootPath = path.join(characterBasePath, entry.name);
     const disabledCharacterPath = nevernessDx12Paths ? modsNevernessPaks.getNevernessDx12DisabledCharacterPath(mappingEntry?.displayName || entry.name, nevernessDx12Paths, {
@@ -165,12 +169,19 @@ function characterEntries(characterBasePath, gameId2, entries, directoryEntries,
   });
   return Array.from(deduped.values());
 }
+let characterNames;
 function sortCharacterEntries(entries, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const customOrder = Array.isArray(configStore.currentConfig.characterOrdersByGame?.[gameId2]) ? configStore.currentConfig.characterOrdersByGame[gameId2] : gameId2 === "endfield" && Array.isArray(configStore.currentConfig.characterOrder) ? configStore.currentConfig.characterOrder : [];
-  const orderIndex = new Map(customOrder.map((name, index) => [charactersCatalog.normalizeCharacterFolderKey(name), index]));
+  // Folder keys and collation were recomputed on every comparator call.
+  characterNames ||= new Intl.Collator("zh");
+  const orderIndex = new Map();
+  if (customOrder.length) {
+    const ranks = new Map(customOrder.map((name, index) => [charactersCatalog.normalizeCharacterFolderKey(name), index]));
+    for (const entry of entries) orderIndex.set(entry, ranks.get(charactersCatalog.normalizeCharacterFolderKey(entry.displayName)));
+  }
   return [...entries].sort((left, right) => {
-    const leftIndex = orderIndex.get(charactersCatalog.normalizeCharacterFolderKey(left.displayName));
-    const rightIndex = orderIndex.get(charactersCatalog.normalizeCharacterFolderKey(right.displayName));
+    const leftIndex = orderIndex.get(left);
+    const rightIndex = orderIndex.get(right);
     const hasLeftIndex = Number.isInteger(leftIndex);
     const hasRightIndex = Number.isInteger(rightIndex);
     if (hasLeftIndex && hasRightIndex && leftIndex !== rightIndex) {
@@ -180,7 +191,7 @@ function sortCharacterEntries(entries, gameId2 = gamesSettings.getActiveGameScop
       return hasLeftIndex ? -1 : 1;
     }
     if (right.modCount !== left.modCount) return right.modCount - left.modCount;
-    return left.displayName.localeCompare(right.displayName, "zh");
+    return characterNames.compare(left.displayName, right.displayName);
   });
 }
 function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getActiveGameScopeId(), withStats = true) {
@@ -510,6 +521,10 @@ function buildLegacyImportResponse(modsPath, gameId2 = gamesSettings.getActiveGa
   return charactersOrganization.buildImportPreview(charactersOrganization.scanImportCandidates(modsPath, gameId2), modsPath);
 }
 async function buildCharacterRefreshResponse(modsPath, gameId = gamesSettings.getActiveGameScopeId()) {
+  const { characters } = await readCharacterList(modsPath, gameId);
+  return { characters, hiddenCount: charactersHidden.hiddenCharacters.list(gameId).length };
+}
+async function readCharacterList(modsPath, gameId, overlay = false) {
   // A refresh always lists disk state. The nested Pak layout also has a
   // second, disabled root and its own cover search.
   CHARACTER_DIRECTORY_STATS_CACHE.clear();
@@ -523,14 +538,16 @@ async function buildCharacterRefreshResponse(modsPath, gameId = gamesSettings.ge
   const characters = await mapBatches(visible, async entry => {
     const name = entry.displayName;
     const searchTerms = charactersCatalog.getCharacterAliasCandidates(name, gameId, entry);
+    const basic = { name, modCount: entry.modCount, enabledCount: entry.enabledCount, coverUrl: await cover(entry, searchTerms) };
+    if (overlay) return { ...basic, searchText: searchTerms.join(" ") };
     return {
-      name, modCount: entry.modCount, enabledCount: entry.enabledCount,
+      ...basic,
       ...(entry.loaders ? { loaders: entry.loaders } : {}),
       skinCount: charactersSkins.getCharacterOfficialSkinCount(name, gameId),
-      coverUrl: await cover(entry, searchTerms), searchTerms
+      searchTerms
     };
   });
-  return { characters, hiddenCount: charactersHidden.hiddenCharacters.list(gameId).length };
+  return { characters, entries };
 }
 function buildCharacterOrganizePreview(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
   return {

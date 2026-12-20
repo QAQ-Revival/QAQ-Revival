@@ -141,10 +141,10 @@ async function createCoverLookup(gameId, listings) {
     return new Map(entries.filter(e => e.isDirectory()).map(e => [e.name.toLowerCase(), path.join(root, e.name)]));
   }
   const roots = await Promise.all([folders(path.dirname(getScopedCharacterImagesDir("_", gameId))), folders(IMAGES_PATH)]);
-  const mods = new Map([...listings.keys()].map(dir => [path.basename(dir).toLowerCase(), dir]));
+  roots.push(new Map([...listings.keys()].map(dir => [path.basename(dir).toLowerCase(), dir])));
   return async (entry, terms) => {
     const aliases = terms.filter(charactersSkins.isSafeAppearancePathSegment).map(name => name.toLowerCase());
-    for (const index of [...roots, mods]) for (const alias of aliases) {
+    for (const index of roots) for (const alias of aliases) {
       const folder = index.get(alias);
       if (!folder) continue;
       const children = listings.get(folder) || await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []);

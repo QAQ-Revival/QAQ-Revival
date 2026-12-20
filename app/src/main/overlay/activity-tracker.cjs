@@ -161,7 +161,9 @@ function createActivityTracker({ supportsRuntime = supportsActivityChannel, open
         try { previous = JSON.parse(await fs.promises.readFile(metadataPath, 'utf8')); } catch {}
         const capable = enabled && supportsRuntime(env.root);
         if (!probeCaches.has(key)) probeCaches.set(key, new Map());
-        const probes = capable ? await collectProbes(env, characters, probeCaches.get(key)) : [];
+        // A cache hit or unsupported runtime should not enumerate the Mod library.
+        const rows = capable && typeof characters === "function" ? await characters() : characters;
+        const probes = capable ? await collectProbes(env, rows, probeCaches.get(key)) : [];
         const signature = crypto.createHash('sha256').update('v3-memory:' + JSON.stringify(probes)).digest('hex');
         const reused = signature === previous.signature && Number.isInteger(previous.token) && previous.token > 0 && previous.token <= 0xffffff;
         const token = reused ? previous.token : crypto.randomBytes(3).readUIntBE(0, 3) || 1;

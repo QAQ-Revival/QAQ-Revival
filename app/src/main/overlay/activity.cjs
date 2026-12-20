@@ -11,12 +11,16 @@ const gamesEnvironment = require("../games/environment.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const overlayActivity = require("./activity-tracker.cjs").createActivityTracker();
-async function prepareOverlayActivity() {
+async function prepareOverlayActivity(entries) {
   const gameId = gamesSettings.getActiveGameScopeId();
   const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId);
   if (!env || gamesNevernessLoader.isNevernessDx12Mode(gameId)) return;
   try {
-    await overlayActivity.prepare(env, charactersDirectories.listCharacterDirectories(gamesSettings.getModsPath(gameId), gameId).filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId)), configStore.currentConfig.overlayActivityEnabled !== false);
+    const modsPath = gamesSettings.getModsPath(gameId);
+    await overlayActivity.prepare(env, async () => {
+      const rows = entries || (await charactersDirectories.readCharacterInventory(modsPath, gameId)).entries;
+      return rows.filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId));
+    }, configStore.currentConfig.overlayActivityEnabled !== false);
   } catch (error) {
     coreLogger.logger.warn('Could not prepare overlay activity detection:', error.message);
   }

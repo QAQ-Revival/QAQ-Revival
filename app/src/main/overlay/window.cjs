@@ -20,10 +20,7 @@ const electron = require("electron");
 const path = require("path");
 const fs = require("fs");
 const utils = require("@electron-toolkit/utils");
-const charactersCatalog = require("../characters/catalog.cjs");
 const charactersDirectories = require("../characters/directories.cjs");
-const charactersHidden = require("../characters/hidden.cjs");
-const charactersImages = require("../characters/images.cjs");
 const charactersOrganization = require("../characters/organization.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
@@ -32,7 +29,6 @@ const desktopWindows = require("../desktop/windows.cjs");
 const developerMarked = require("../developer/marked.cjs");
 const gamesEnvironment = require("../games/environment.cjs");
 const gamesSettings = require("../games/settings.cjs");
-const modLoaders = require("../mods/loaders.cjs");
 const overlayActivity = require("./activity.cjs");
 const overlayHelper = require("./helper.cjs");
 const overlayKeypress = require("./keypress.cjs");
@@ -416,18 +412,14 @@ function registerIpc() {
         modsPath
       } = modsPathStatus;
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      await overlayActivity.prepareOverlayActivity();
-      const characters = charactersDirectories.sortCharacterEntries(modLoaders.withCounts(charactersDirectories.listCharacterDirectories(modsPath, gameId2), gameId2), gameId2).map(entry => ({
-        name: entry.displayName,
-        searchText: charactersCatalog.getCharacterAliasCandidates(entry.displayName, gameId2).join(" "),
-        modCount: entry.modCount,
-        enabledCount: entry.enabledCount,
-        coverUrl: charactersImages.getCharacterCoverUrl(entry.displayName)
-      }));
+      const { characters, entries } = await charactersDirectories.readCharacterList(modsPath, gameId2, true);
+      if (gameId2 === gamesSettings.getActiveGameScopeId() && modsPath === gamesSettings.getModsPath(gameId2)) {
+        await overlayActivity.prepareOverlayActivity(entries);
+      }
       return {
         success: true,
         gameId: gameId2,
-        characters: characters.filter(character => !charactersHidden.isCharacterHidden(character.name, gameId2))
+        characters
       };
     } catch (e) {
       return {

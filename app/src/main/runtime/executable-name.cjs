@@ -1,4 +1,4 @@
-const i18n = require("../../shared/i18n/core.cjs");
+const i18n = { t: (...args) => require("../../shared/i18n/core.cjs").t(...args) };
 const NAME_FIELDS = new Set(['FileDescription', 'ProductName', 'InternalName', 'OriginalFilename']);
 const align4 = value => Math.ceil(value / 4) * 4;
 
