@@ -25,7 +25,7 @@ function readTexture(root, file, reserve) {
     let { width, height } = info;
     if (kind === "dds") {
       if (info.faces !== 1 || info.arraySize !== 1 || info.depth !== 1 ||
-          !/^(BC[1237]_|R8G8B8A8_|B8G8R8[AX]8_)/.test(info.format)) throw invalid(file);
+          !/^(BC[1237]_|BC[45]_UNORM$|R8_UNORM$|R8G8B8A8_|B8G8R8[AX]8_)/.test(info.format)) throw invalid(file);
       format = info.format;
       offset = info.headerBytes;
       // Seek directly to a useful mip rather than copying an entire 4K/8K chain through IPC.
@@ -52,7 +52,7 @@ function readTexture(root, file, reserve) {
 }
 
 function attributes(bytes, resource, size, count) {
-  const half = resource.format?.startsWith("R16G16_FLOAT") || resource.stride === 4;
+  const half = size === 2 && (resource.format?.startsWith("R16G16_FLOAT") || resource.stride === 4);
   const stride = resource.stride ?? (size === 3 ? 16 : half ? 4 : 8);
   const rows = bytes.length / stride;
   if (!Number.isInteger(stride) || stride > 256 || stride < size * (half ? 2 : 4) ||
@@ -95,9 +95,33 @@ function geometry(positions, indices, normals) {
   return surface ? { min, max } : null;
 }
 
-function loadModel(root, draws) {
+// EFMR shape and shape.sparse are absolute target streams. Convert each map once,
+// retaining the original base so opposite weights and repeated edits never drift.
+function readShape({ id, name, target, map }, positions, read, reserve) {
+  const count = positions.length / 3;
+  const points = attributes(read(target), target, 3, map ? undefined : count);
+  const mapping = map ? read(map) : null;
+  if (mapping && mapping.length !== count * 4) throw invalid(map.file);
+  reserve(positions.byteLength);
+  const delta = new Float32Array(positions.length);
+  let changed = false;
+  for (let i = 0; i < count; i++) {
+    const j = mapping ? mapping.readUInt32LE(i * 4) : i;
+    if (j === 0xffffffff) continue;
+    if (j * 3 >= points.length) throw invalid(map.file);
+    for (let k = 0; k < 3; k++) {
+      const value = points[j * 3 + k] - positions[i * 3 + k];
+      delta[i * 3 + k] = value;
+      if (value !== 0) changed = true;
+    }
+  }
+  return changed ? { id, name, delta } : null;
+}
+
+function loadModel(root, draws, { cover = false } = {}) {
   const meshes = [], textures = [], textureIds = new Map(), warnings = new Set();
   let budget = 128 * 1024 ** 2, remaining = 9000000;
+  let textureBudget = 128 * 1024 ** 2;
   const reserve = bytes => {
     if (bytes > budget) throw limit();
     budget -= bytes;
@@ -111,7 +135,10 @@ function loadModel(root, draws) {
     if (!textureIds.has(file)) {
       let id = -1;
       try {
-        const texture = readTexture(root, file, reserve);
+        const texture = readTexture(root, file, size => {
+          if (size > textureBudget) throw limit();
+          textureBudget -= size;
+        });
         id = textures.push(texture) - 1;
       } catch { warnings.add(t("mods.efmr3d.textureFailed", { file: path.basename(file) })); }
       textureIds.set(file, id);
@@ -120,7 +147,8 @@ function loadModel(root, draws) {
   }
   const groups = new Map();
   for (const draw of draws) {
-    const id = JSON.stringify([draw.pos.file, draw.uv?.file, draw.ib.file, draw.pos.stride, draw.ib.format]);
+    const id = JSON.stringify([draw.pos.file, draw.uv?.file, draw.ib.file, draw.pos.stride,
+      draw.uv?.stride, draw.uv?.format, draw.ib.format, draw.ib.stride, draw.shapes?.map(s => [s.id, s.target.file, s.map?.file])]);
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(draw);
   }
@@ -164,21 +192,39 @@ function loadModel(root, draws) {
         }
         const bounds = geometry(positions, indices, normals);
         if (!bounds) continue;
-        const texture = coords && diffuse ? material(diffuse.file) : -1;
-        parts.push({ name: title || path.parse(ib.file).name, offset, count, texture, bounds });
+        const map = resource => coords && resource ? material(resource.file) : -1;
+        parts.push({ name: title || path.parse(ib.file).name, offset, count, bounds,
+          guard: draw.guard, outfit: draw.outfit, lod: draw.lod,
+          texture: map(diffuse), cutout: map(draw.cutout), mask: map(draw.mask), normalFile: draw.normal?.file,
+          opacity: draw.opacity ?? 1, channel: draw.channel, invert: draw.invert });
         chunks.push(indices);
         offset += count;
       }
       if (!parts.length) continue;
       const indices = new Uint32Array(offset);
       chunks.forEach((chunk, i) => indices.set(chunk, parts[i].offset));
-      meshes.push({ name: path.parse(ib.file).name, positions, normals, uv: coords, indices, parts });
+      const shapes = [];
+      if (!cover) for (const shape of group[0].shapes || []) {
+        try {
+          const item = readShape(shape, positions, read, reserve);
+          if (item) shapes.push(item);
+        } catch { warnings.add(t("mods.efmr3d.shapeFailed", { name: shape.name })); }
+      }
+      meshes.push({ name: path.parse(ib.file).name, positions, normals, uv: coords, indices, parts, shapes });
     } catch (error) {
       warnings.add(error.code ? t("mods.efmr3d.unreadable") : error.message);
     }
   }
   if (!meshes.length) throw Error([...warnings][0] || t("mods.efmr3d.noMesh"));
-  return { meshes, textures, warnings: [...warnings] };
+  // Diffuse and coverage maps take precedence over optional normal maps.
+  for (const mesh of meshes) {
+    for (const part of mesh.parts) {
+      part.normal = mesh.uv && part.normalFile ? material(part.normalFile) : -1;
+      delete part.normalFile;
+    }
+  }
+  const defaults = Object.fromEntries(draws[0].defaults || []);
+  return { meshes, textures, defaults, warnings: [...warnings] };
 }
 
 module.exports = { loadModel };

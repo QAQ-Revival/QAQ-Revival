@@ -64,7 +64,7 @@
 .ef3 summary { cursor: pointer; }
 .ef3 details p { margin: 6px 0; color: var(--fg-2); }
 
-.ef3-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(216px, 26vw, 310px); }
+.ef3-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(238px, 28vw, 328px); }
 .ef3-stage {
   position: relative;
   min-height: 0;
@@ -118,3 +118,32 @@
 .ef3-part input:not(:checked) + span { color: var(--fg-3); }
 .ef3-part small { font-variant-numeric: tabular-nums; color: var(--fg-2); font-size: var(--text-xs); }
 .ef3-parts footer { border-top: 1px solid var(--line); padding: 12px 16px; line-height: 1.6; overflow: auto; max-height: 32%; }
+.ef3-parts footer p { color: var(--warning); }
+.ef3-tabs, .ef3-restore { display: flex; gap: 5px; padding: 10px; }
+.ef3-tabs { border-bottom: 1px solid var(--line); }
+.ef3-restore { border-top: 1px solid var(--line); }
+.ef3-tabs .btn, .ef3-restore .btn { flex: 1; padding: 0 4px; }
+.ef3-switch, .ef3-shape {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 40px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 6px;
+  cursor: pointer;
+}
+.ef3-switch:hover, .ef3-shape:hover { background: var(--surface-2); }
+.ef3-switch span, .ef3-shape span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ef3-switch select {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  padding: 3px 6px;
+  background: var(--surface-2);
+  min-width: 55px;
+}
+.ef3-switch input { width: 16px; height: 16px; cursor: pointer; }
+.ef3-shape { padding: 12px 6px; }
+.ef3-shape output, .ef3-part .icon-btn[aria-pressed="true"] { color: var(--accent-text); }
+.ef3-shape input { grid-column: 1 / -1; width: 100%; margin: 0; cursor: ew-resize; }
+.ef3-part label:has(input:disabled) { color: var(--fg-3); cursor: default; }

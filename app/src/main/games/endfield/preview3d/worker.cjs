@@ -17,8 +17,8 @@ parentPort.on("message", selection => {
     }
     const draws = source.models[selection.model]?.levels.get(selection.lod);
     if (!draws) throw Error(t("mods.efmr3d.expired"));
-    const result = loadModel(workerData, draws);
-    const buffers = result.meshes.flatMap(mesh => [mesh.positions, mesh.normals, mesh.indices, mesh.uv])
+    const result = loadModel(workerData, draws, selection);
+    const buffers = result.meshes.flatMap(mesh => [mesh.positions, mesh.normals, mesh.indices, mesh.uv, ...mesh.shapes.map(shape => shape.delta)])
       .concat(result.textures.map(texture => texture.data)).filter(Boolean);
     parentPort.postMessage(result, [...new Set(buffers.map(view => view.buffer))]);
   } catch (error) {

@@ -1,14 +1,18 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import { createScene, frame } from "./scene.mjs";
+import { modelControls, enabled } from "./variants.mjs";
 
 async function renderCover(canvas, data, signal) {
+  const { parts, defaults } = modelControls(data);
+  const visible = parts.filter(part => enabled(part, defaults));
+  if (!visible.length) return null;
   const scene = createScene(canvas, data);
   try {
     await scene.loadTextures();
     signal.throwIfAborted();
-    const parts = data.meshes.flatMap(mesh => mesh.parts);
-    const camera = frame(parts);
-    scene.draw(camera, { hidden: new Set(), wire: false, materials: true });
+    const camera = frame(visible);
+    const hidden = new Set(parts.filter(part => !enabled(part, defaults)));
+    scene.draw(camera, { hidden, wire: false, materials: true });
     // Copy in this turn, before WebGL releases the back buffer. Never save an empty view.
     const output = document.createElement("canvas");
     output.width = canvas.width;

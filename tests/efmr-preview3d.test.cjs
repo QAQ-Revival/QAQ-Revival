@@ -212,3 +212,175 @@ test("EFMR IPC confines the worker to the resolved Mod and ends the session on c
   await invoke("close");
   assert.ok((await invoke("load", { model: 0, lod: 0 })).error);
 });
+
+test("comparison retains outfit-only and shape-only edits and still allows returning or resetting", async () => {
+  const { previewEdits, original, enabled } = await variants();
+  const defaults = { coat: 1 };
+  const part = { guard: ["==", "coat", 1, "Coat"] };
+  for (const edits of [
+    { choices: { coat: 0 }, weights: {} },
+    { choices: {}, weights: { waist: .5 } },
+    { choices: { coat: 0 }, weights: { waist: -.5 } }
+  ]) {
+    const current = previewEdits(edits, defaults, false, false);
+    assert.equal(current.canReset, true);
+    assert.equal(enabled(part, { ...defaults, ...current.displayed.choices }), edits.choices.coat !== 0);
+    const comparison = previewEdits(edits, defaults, true, false);
+    assert.equal(comparison.canReset, true);
+    assert.deepEqual(comparison.displayed, { choices: {}, weights: {} });
+    assert.equal(enabled(part, { ...defaults, ...comparison.displayed.choices }), true);
+    assert.deepEqual(previewEdits(edits, defaults, false, false).displayed, edits);
+    assert.equal(previewEdits(original, defaults, false, false).canReset, false);
+  }
+  assert.equal(previewEdits(original, defaults, true, false).canReset, true);
+  assert.equal(previewEdits(original, defaults, false, true).canReset, true);
+});
+
+test("one draw after an if/else material choice switches textures without stacking identical geometry", async t => {
+  const { root, write } = sample(t);
+  const { modelControls, enabled } = await variants();
+  write("Assets/blue.dds", fs.readFileSync(path.join(root, "Assets/diffuse.dds")));
+  write("Modules/Outfit.efvk", [
+    "[ResourceBlue]", "filename=../Assets/blue.dds", "[CommandListDraw]",
+    "ib=ResourceLow", "vb0=ResourceBase0", "vb1=ResourceUV",
+    "if $Blue", "material.diffuse=ResourceBlue", "material=textures",
+    "else", "material.diffuse=ResourceMap", "material=textures", "endif",
+    "drawindexed=3,0,0", "[ResourceBase0]", "stride=16"
+  ].join("\n"));
+  const data = loadModel(root, catalog(root).models[0].levels.get(0));
+  const { parts, switches } = modelControls(data);
+  const shown = value => parts.filter(p => enabled(p, { [switches[0].id]: value })).map(p => data.textures[p.texture].name);
+  assert.deepEqual(shown(0), ["diffuse.dds"]);
+  assert.deepEqual(shown(1), ["blue.dds"]);
+});
+
+async function variants() {
+  return import("../app/src/renderer/features/endfield/preview3d/variants.mjs");
+}
+
+test("same IB range retains mutually exclusive materials, UV and translucent variants but merges identical draws", async t => {
+  const { root, write } = sample(t);
+  const { modelControls, enabled } = await variants();
+  const dds = fs.readFileSync(path.join(root, "Assets/diffuse.dds"));
+  write("Assets/blue.dds", dds);
+  write("Assets/mask.dds", dds);
+  const normal = Buffer.from(dds);
+  normal.writeUInt32LE(83, 128);
+  write("Assets/normal.dds", normal);
+  write("Assets/other.buf", new Uint16Array([0,0, 0x3800,0x3c00, 0,0, 0,0]));
+  write("Modules/Outfit.efvk", [
+    "[Constants]", "global persist $style = 2",
+    "[ResourceBlue]", "filename=../Assets/blue.dds",
+    "[ResourceMask]", "filename=../Assets/mask.dds",
+    "[ResourceNormal]", "filename=../Assets/normal.dds",
+    "[ResourceOtherUV]", "format=R16G16_FLOAT", "stride=4", "filename=../Assets/other.buf",
+    "[CommandListDraw]", "ib=ResourceLow", "vb0=ResourceBase0", "vb1=ResourceUV",
+    "material.diffuse=ResourceMap", "material.normal=ResourceNormal",
+    "if $Style == 1", "drawindexed=3,0,0", "drawindexed=3,0,0",
+    "else if $style == 2 && ($hat == 1 || $hat == 2)",
+    "Resource\\Local\\Wardrobe\\Materials\\CurrentDiffuse = ref ResourceBlue",
+    "material.cutout=ResourceMask", "vb1=ResourceOtherUV",
+    "drawindexed.translucent=3,0,0,.5,ResourceMask,2,1",
+    "else", "drawindexed.translucent=3,0,0,.4,ResourceMask,1,0", "endif",
+    "[ResourceBase0]", "stride=16"
+  ].join("\n"));
+  const draws = catalog(root).models[0].levels.get(0);
+  assert.equal(draws.length, 3);
+  const data = loadModel(root, draws);
+  const { defaults, parts, switches } = modelControls(data);
+  const style = switches.find(s => s.name === "Style"), hat = switches.find(s => s.name === "hat");
+  const shown = values => parts.filter(part => enabled(part, values));
+  assert.equal(defaults[style.id], 2);
+  assert.deepEqual(shown(defaults), [parts[1]]);
+  assert.deepEqual(shown({ ...defaults, [style.id]: 1 }), [parts[0]]);
+  assert.deepEqual(shown({ ...defaults, [hat.id]: 0 }), [parts[2]]);
+  assert.equal(data.textures[parts[0].texture].name, "diffuse.dds");
+  assert.equal(data.textures[parts[1].texture].name, "blue.dds");
+  assert.equal(data.textures[parts[1].normal].format, "BC5_UNORM");
+  assert.equal(data.textures[parts[1].mask].name, "mask.dds");
+  assert.equal(parts[1].cutout, parts[1].mask);
+  assert.equal(parts[1].opacity, .5);
+  assert.equal(parts[1].channel, 2);
+  assert.equal(parts[1].invert, true);
+  assert.deepEqual([...data.meshes[1].uv.slice(2,4)], [.5,1]);
+});
+
+test("shape.sparse and full targets blend against the untouched base and recompute normals", async t => {
+  const { root, write } = sample(t);
+  const { deform, modelControls, surfaceNormals } = await variants();
+  const input = [
+    "[ResourceShape]", "stride=16", "filename=../Assets/shape.buf",
+    "[ResourceRefs]", "format=R32_UINT", "stride=4", "filename=../Assets/refs.buf",
+    "[CommandListRebuild]", "shape.sparse=ResourceOutput,ResourceBase0,ResourceShape,ResourceRefs,proportion($Width)",
+    "[CommandListDraw]", "ib=ResourceLow", "vb0=ResourceOutput", "drawindexed=3,0,0",
+    "[ResourceBase0]", "stride=16"
+  ].join("\n");
+  write("Modules/Outfit.efvk", input);
+  write("Assets/shape.buf", new Float32Array([1,2,0,9]));
+  write("Assets/refs.buf", new Uint32Array([0xffffffff,0,0xffffffff,0xffffffff]));
+  const read = options => loadModel(root, catalog(root).models[0].levels.get(0), options);
+  const data = read();
+  const mesh = data.meshes[0];
+  const { shapes } = modelControls(data);
+  assert.equal(shapes[0].name, "Width");
+  const weights = { [shapes[0].id]: .5 };
+  const changed = deform(mesh, weights);
+  assert.deepEqual([...changed.slice(0,9)], [0,0,0, 1,1,0, 0,0,2]);
+  assert.notDeepEqual(surfaceNormals(mesh, changed, new Set()), mesh.normals);
+  assert.equal(deform(mesh, { [shapes[0].id]: -.5 })[4], -1);
+  assert.equal(deform(mesh, {})[4], 0);
+  assert.deepEqual(deform(mesh, weights), changed);
+  assert.equal(read({ cover: true }).meshes[0].shapes.length, 0);
+  write("Assets/refs.buf", new Uint32Array([1,0,0,0]));
+  const bad = read();
+  assert.equal(bad.meshes[0].shapes.length, 0);
+  assert.ok(bad.warnings.length);
+  write("Modules/Outfit.efvk", input.replace("shape.sparse=", "shape=").replace("ResourceRefs,proportion", "proportion"));
+  write("Assets/shape.buf", new Float32Array([0,0,0,0, 1,2,0,0, 0,0,2,0, 50,50,50,0]));
+  assert.deepEqual(deform(read().meshes[0], weights), changed);
+});
+
+test("LOD-dependent UV bindings follow the selected level and unknown branches are excluded from covers", async t => {
+  const { root, write } = sample(t);
+  const { modelControls, enabled } = await variants();
+  write("Modules/Outfit.efvk", [
+    "[ResourceLowUV]", "stride=8", "filename=../Assets/lowUV.buf",
+    "[CommandListMain]", "vb0=ResourcePosition0", "ib=ResourceLow",
+    "vb1=ResourceUV", "if $lod_level > 0", "vb1=ResourceLowUV", "endif",
+    "if $lod_level == 0", "drawindexed=3,0,0", "elif $lod_level == 1",
+    "if time * 5 > 3", "drawindexed=3,0,0", "else", "drawindexed=3,0,0", "endif", "endif",
+    "[ResourceBase0]", "stride=16"
+  ].join("\n"));
+  write("Assets/lowUV.buf", new Float32Array(8).fill(.25));
+  const { levels } = catalog(root).models[0];
+  assert.equal(loadModel(root, levels.get(0)).meshes[0].uv[0], 0);
+  const data = loadModel(root, levels.get(1), { cover: true });
+  assert.equal(data.meshes[0].uv[0], .25);
+  const { parts, defaults } = modelControls(data);
+  assert.deepEqual(parts.map(p => enabled(p, defaults)), [null, null]);
+});
+
+test("catalog prefers painted character sets and loads only the active combined wardrobe family", t => {
+  const { root, write } = sample(t);
+  const names = ["BaseBody", "Actor", "WinterA", "WinterB", "Spring", "Summer"];
+  const dds = fs.readFileSync(path.join(root, "Assets/diffuse.dds"));
+  const files = names.map(name => {
+    write("Assets/" + name + ".dds", dds);
+    return "[Resource" + name + "Diffuse]\nfilename=Assets/" + name + ".dds";
+  });
+  write("Actor.ini", [
+    ...files,
+    "[ResourcePosition]", "stride=16", "filename=Assets/Base.buf",
+    "[ResourceIndex]", "format=R32_UINT", "filename=Assets/low.ib",
+    "[ResourceUV]", "stride=8", "filename=Assets/UV.buf",
+    "[CommandListDraw]", "vb0=ResourcePosition", "ib=ResourceIndex", "vb1=ResourceUV",
+    ...names.map(name => "material.diffuse=Resource" + name + "Diffuse\ndrawindexed=3,0,0")
+  ].join("\n"));
+  write("000Head.ini", "[ResourcePosition]\nstride=16\nfilename=Assets/Base.buf\n[ResourceIndex]\nfilename=Assets/low.ib");
+  const { models } = catalog(root);
+  const filesIn = model => loadModel(root, model.levels.get(0)).textures.map(t => t.name);
+  const actor = models.find(m => m.name === "Actor");
+  assert.ok(models.indexOf(actor) < models.findIndex(m => m.name === "000Head"));
+  assert.deepEqual(filesIn(actor), ["BaseBody.dds", "Actor.dds"]);
+  assert.deepEqual(filesIn(models.find(m => m.name.endsWith(" · Winter"))), ["BaseBody.dds", "WinterA.dds", "WinterB.dds"]);
+});

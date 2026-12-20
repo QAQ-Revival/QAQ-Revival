@@ -59,7 +59,7 @@ function register(ipc, resolvePreviewMod, notifyPreviewChanged) {
           return { saved: true };
         }
         if (action === "load" && Number.isSafeInteger(model) && Number.isSafeInteger(lod)) {
-          const result = await current.ask({ model, lod });
+          const result = await current.ask({ model, lod, cover: !!batch });
           current.loaded = !!result.meshes?.length;
           return result;
         }

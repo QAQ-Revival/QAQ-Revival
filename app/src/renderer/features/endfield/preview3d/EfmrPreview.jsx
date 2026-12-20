@@ -4,6 +4,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { generateCovers } from "./covers.mjs";
 import { createScene, frame } from "./scene.mjs";
+import { modelControls, enabled, original, previewEdits } from "./variants.mjs";
 import "./preview.css";
 
 const text = (key, values) => t("mods.efmr3d." + key, values);
@@ -48,17 +49,41 @@ function Covers({ characterName, dismiss }) {
   </section>;
 }
 
-function Viewport({ data }) {
+function Viewport({ data, edits, setEdits }) {
   const canvas = React.useRef();
   const view = React.useRef();
   const [wire, setWire] = React.useState(false);
   const [materials, setMaterials] = React.useState(true);
-  const [hidden, setHidden] = React.useState(() => new Set());
+  const [normals, setNormals] = React.useState(true);
+  const [muted, setMuted] = React.useState(() => new Set());
+  const [solo, setSolo] = React.useState(null);
+  const [comparing, setComparing] = React.useState(false);
   const [warnings, setWarnings] = React.useState(data.warnings);
   const [error, setError] = React.useState("");
-  const parts = React.useMemo(() => data.meshes.flatMap(mesh => mesh.parts), [data]);
+  const { parts, defaults, switches, shapes } = React.useMemo(() => modelControls(data), [data]);
+  const [panel, setPanel] = React.useState(switches.length ? "outfit" : shapes.length ? "shape" : "mesh");
+  const { displayed, canReset } = previewEdits(edits, defaults, comparing, !!solo || muted.size > 0);
+  const { choices, weights } = displayed;
+  const values = React.useMemo(() => ({ ...defaults, ...choices }), [defaults, choices]);
+  const active = React.useMemo(() => new Map(parts.map(part => [part, enabled(part, values)])), [parts, values]);
+  const hidden = React.useMemo(() => new Set(parts.filter(part =>
+    !comparing && solo ? part !== solo : !active.get(part) || (!comparing && muted.has(part))
+  )), [parts, active, muted, solo, comparing]);
   const visible = parts.filter(part => !hidden.has(part));
   const faces = visible.reduce((n, part) => n + part.count / 3, 0);
+  const unknown = parts.filter(part => active.get(part) === null).length;
+  const hasNormals = parts.some(part => part.normal >= 0);
+  function change(field, id, value) {
+    setSolo(null);
+    setEdits(previous => ({ ...previous, [field]: { ...previous[field], [id]: value } }));
+  }
+  function restore() {
+    setComparing(false);
+    setEdits(original);
+    setMuted(new Set());
+    setSolo(null);
+    view.current?.reset(parts.filter(part => enabled(part, defaults)));
+  }
 
   React.useEffect(() => {
     const el = canvas.current;
@@ -66,7 +91,7 @@ function Viewport({ data }) {
     try { scene = createScene(el, data); }
     catch (error) { setError(error.message); return; }
     let active = true, request = 0, drag;
-    let camera = frame(parts);
+    let camera = frame(visible.length ? visible : parts);
     const options = { hidden: new Set(), wire: false, materials: true };
     const render = () => {
       if (!active || request) return;
@@ -113,7 +138,7 @@ function Viewport({ data }) {
     }
     view.current = {
       show(changes) { Object.assign(options, changes); render(); },
-      reset(selection) { camera = frame(selection); render(); },
+      reset(selection) { camera = frame(selection.length ? selection : parts); render(); },
       zoom
     };
     const observer = new ResizeObserver(resize);
@@ -137,16 +162,20 @@ function Viewport({ data }) {
       if (!el.isConnected) el.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     };
   }, [data, parts]);
-  React.useEffect(() => { view.current?.show({ wire, materials, hidden }); }, [wire, materials, hidden]);
+  React.useEffect(() => {
+    view.current?.show({ wire, materials, normals, hidden, weights });
+  }, [wire, materials, normals, hidden, weights]);
   function select(part) {
-    setHidden(new Set(part ? parts.filter(p => p !== part) : []));
-    view.current?.reset(part ? [part] : parts);
+    setSolo(part);
+    if (!part) setMuted(new Set());
+    view.current?.reset(part ? [part] : parts.filter(p => active.get(p)));
   }
   function toggle(part) {
-    const next = new Set(hidden);
+    const next = new Set(solo ? hidden : muted);
+    setSolo(null);
     if (next.has(part)) next.delete(part);
     else next.add(part);
-    setHidden(next);
+    setMuted(next);
   }
   return <div className="ef3-body">
     <section className="ef3-stage">
@@ -154,6 +183,8 @@ function Viewport({ data }) {
         onDoubleClick={() => view.current?.reset(visible.length ? visible : parts)} />
       <div className="ef3-tools">
         <button className="btn btn-sm" aria-pressed={materials} disabled={wire || !data.textures.length} onClick={() => setMaterials(!materials)}>{text("materials")}</button>
+        {hasNormals && <button className="btn btn-sm" aria-pressed={normals} disabled={wire || !materials}
+          onClick={() => setNormals(!normals)}>{text("normal")}</button>}
         <button className="btn btn-sm" aria-pressed={wire} onClick={() => setWire(!wire)}>{text("wire")}</button>
         <button className="icon-btn" aria-label={text("out")} onClick={() => view.current?.zoom(.8)}><Icon name="minus" size={15} /></button>
         <button className="icon-btn" aria-label={text("in")} onClick={() => view.current?.zoom(1.25)}><Icon name="plus" size={15} /></button>
@@ -166,25 +197,50 @@ function Viewport({ data }) {
       <header>
         <div><strong>{text("faces", { faces: number(faces) })}</strong>
           <span>{text("parts", { visible: visible.length, total: parts.length })}</span></div>
-        <button className="btn btn-sm" onClick={() => select(null)}>{text("all")}</button>
+        <button className="btn btn-sm" disabled={!canReset} aria-pressed={comparing}
+          onClick={() => setComparing(!comparing)}>{text(comparing ? "back" : "compare")}</button>
       </header>
-      <div className="ef3-scroll">
-        {data.meshes.map((mesh, i) => <section key={i}>
+      <div className="ef3-tabs">
+        {[["outfit", switches.length], ["shape", shapes.length], ["mesh", parts.length]].map(([id, count]) =>
+          count > 0 && <button className="btn btn-sm" key={id} onClick={() => setPanel(id)}
+            aria-pressed={panel === id}>{text(id)} {count}</button>)}
+      </div>
+      <div className="ef3-scroll" key={panel}>
+        {panel === "outfit" && switches.map(({ id, name, options }) => <label className="ef3-switch" key={id} title={id}>
+          <span>{name}</span>
+          {options.length === 2 ? <input type="checkbox" checked={!!values[id]} disabled={comparing}
+            onChange={event => change("choices", id, Number(event.target.checked))} /> :
+            <select value={values[id]} disabled={comparing} onChange={event => change("choices", id, Number(event.target.value))}>
+              {options.map(option => <option key={option} value={option}>{option}</option>)}
+            </select>}
+        </label>)}
+        {panel === "shape" && shapes.map(({ id, name }) => <label className="ef3-shape" key={id} title={id}>
+          <span>{name}</span><output>{Math.round((weights[id] || 0) * 100)}%</output>
+          <input type="range" min="-1" max="1" step=".01" value={weights[id] || 0} disabled={comparing}
+            aria-label={name} onDoubleClick={() => change("weights", id, 0)}
+            onChange={event => change("weights", id, Number(event.target.value))} />
+        </label>)}
+        {panel === "mesh" && data.meshes.map((mesh, i) => <section key={i}>
           <h4 title={mesh.name}>{mesh.name}</h4>
           {mesh.parts.map((part, j) => {
-            const map = data.textures[part.texture];
+            const maps = [part.texture, part.normal, part.cutout, part.mask].map(id => data.textures[id]).filter(Boolean);
             return <div key={j} className="ef3-part">
-              <label title={map ? part.name + " · " + map.name + " · " + map.format : part.name}>
-                <input type="checkbox" checked={!hidden.has(part)} onChange={() => toggle(part)} />
+              <label title={[part.name, ...maps.map(map => map.name + " · " + map.format)].join("\n")}>
+                <input type="checkbox" checked={!hidden.has(part)} disabled={comparing || !active.get(part)} onChange={() => toggle(part)} />
                 <span>{part.name}</span><small>{number(part.count / 3)}</small>
               </label>
               <button className="icon-btn icon-btn-sm" title={text("solo")} aria-label={text("solo") + " " + part.name}
-                onClick={() => select(part)}><Icon name="eye" size={14}/></button>
+                disabled={comparing} aria-pressed={solo === part} onClick={() => select(solo === part ? null : part)}><Icon name="eye" size={14}/></button>
             </div>;
           })}
         </section>)}
       </div>
+      <div className="ef3-restore">
+        {panel === "mesh" && <button className="btn btn-sm" disabled={comparing} onClick={() => select(null)}>{text("all")}</button>}
+        <button className="btn btn-sm" disabled={!canReset} onClick={restore}>{text("restore")}</button>
+      </div>
       <footer>
+        {unknown > 0 && <p>{text("dynamic", { n: unknown })}</p>}
         {warnings.length > 0 && <details><summary>{text("warningCount", { n: warnings.length })}</summary>
           {warnings.map((warning, i) => <p key={i}>{warning}</p>)}
         </details>}
@@ -201,8 +257,10 @@ export default function EfmrPreview({ characterName, mod, onClose }) {
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
   const [covers, setCovers] = React.useState(false);
+  const [edits, setEdits] = React.useState(original);
   const busy = !data && !error;
   const choose = (model, lod) => {
+    if (model !== selection.model) setEdits(original);
     setData(null);
     setError("");
     setSelection({ model, lod });
@@ -214,10 +272,13 @@ export default function EfmrPreview({ characterName, mod, onClose }) {
     let active = true;
     window.api.efmrPreview3D({ action: "open", session, characterName, modName: mod.name }).then(result => {
       if (!active) return;
-      if (result.error) { setError(result.error); return; }
+      if (!result?.models?.[0]?.lods?.length || result.error) {
+        setError(result?.error || text("noMesh"));
+        return;
+      }
       setSource({ session, models: result.models });
       setSelection({ model: 0, lod: result.models[0].lods[0] });
-    }).catch(error => { if (active) setError(error.message); });
+    }).catch(error => { if (active) setError(error?.message || text("unreadable")); });
     return () => {
       active = false;
       el.close();
@@ -229,9 +290,9 @@ export default function EfmrPreview({ characterName, mod, onClose }) {
     let active = true;
     window.api.efmrPreview3D({ action: "load", session: source.session, ...selection }).then(result => {
       if (!active) return;
-      if (result.error) setError(result.error);
+      if (!result?.meshes?.some(mesh => mesh.parts.length) || result.error) setError(result?.error || text("noMesh"));
       else setData(result);
-    }).catch(error => { if (active) setError(error.message); });
+    }).catch(error => { if (active) setError(error?.message || text("unreadable")); });
     return () => { active = false; };
   }, [source, selection]);
   const current = source?.models[selection?.model];
@@ -256,6 +317,6 @@ export default function EfmrPreview({ characterName, mod, onClose }) {
       <div>{current.lods.map(lod => <button key={lod} className="btn btn-sm" disabled={busy}
         aria-pressed={selection.lod === lod} onClick={() => { if (selection.lod !== lod) choose(selection.model, lod); }}>LOD {lod}</button>)}</div>
     </div>}
-    {data ? <Viewport data={data} /> : <div className="ef3-empty" role="status">{error || text("loading")}</div>}
+    {data ? <Viewport data={data} edits={edits} setEdits={setEdits} /> : <div className="ef3-empty" role="status">{error || text("loading")}</div>}
   </dialog>, document.body);
 }
