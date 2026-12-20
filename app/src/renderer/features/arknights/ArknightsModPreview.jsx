@@ -4,6 +4,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
 import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
+import { wheelZooms } from "./preview/wheelGate.js";
 import { buildTree, initialPath, itemReplacements, musicPair, replacementConflict, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
@@ -133,6 +134,7 @@ function ZoomStage({ children, toolbar, memoryKey, onReady, onFileError }) {
   React.useEffect(() => {
     const element = stage.current;
     const wheel = event => {
+      if (!wheelZooms(event, element)) return;
       event.preventDefault();
       const box = element.getBoundingClientRect();
       const px = event.clientX - box.left - box.width / 2, py = event.clientY - box.top - box.height / 2;
@@ -259,6 +261,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
     };
     const up = () => { drag = null; };
     const wheel = event => {
+      if (!wheelZooms(event, canvas)) return;
       event.preventDefault();
       if (!view) return;
       const ratio = window.devicePixelRatio || 1, box = canvas.getBoundingClientRect();
