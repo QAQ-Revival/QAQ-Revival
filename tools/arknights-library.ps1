@@ -7,13 +7,18 @@ param(
     [Parameter(Mandatory)][string]$DataRoot,
     [Parameter(Mandatory)][string]$Plan,
     [string]$Library,
-    [string]$Backup
+    [string]$Backup,
+    [switch]$MetadataOnly
 )
 $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $electron = Join-Path $project '.cache\electron-44.6.0-win32-x64\electron.exe'
-$arguments = @('tools/arknights-library.cjs', $Mode.ToLowerInvariant())
-if (!$Backup) { $Backup = [IO.Path]::ChangeExtension($Plan, 'recovery.sqlite') }
+$tool = if ($MetadataOnly) { 'tools/arknights-metadata.cjs' } else { 'tools/arknights-library.cjs' }
+$arguments = @($tool, $Mode.ToLowerInvariant())
+if (!$Backup) {
+    $extension = if ($MetadataOnly) { 'recovery.json' } else { 'recovery.sqlite' }
+    $Backup = [IO.Path]::ChangeExtension($Plan, $extension)
+}
 foreach ($pair in @(@('--data',$DataRoot), @('--plan',$Plan), @('--library',$Library), @('--backup',$Backup))) {
     if (!$pair[1]) { continue }
     $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($pair[1])

@@ -90,6 +90,7 @@ function normalizeModTags(tags) {
   return Array.isArray(tags) ? tags.map(tag => typeof tag === "string" ? tag : tag && tag.name ? String(tag.name) : "").filter(Boolean) : [];
 }
 const store = require("./store.cjs");
+const labels = require("./arknights-import-labels.cjs");
 function readModTagsFromDir(modDir) {
   return normalizeModTags(readModMetadataFromDir(modDir).tags);
 }
@@ -104,15 +105,31 @@ function updateMetadata(modDir, patch) {
   store.set(key, "metadata", JSON.stringify({ ...overrides, ...patch }));
 }
 function readModMetadataFromDir(modDir) {
-  let author = {};
+  const owner = store.owner(modDir);
+  let author = {}, imported = {};
   try {
     const file = path.join(modDir, "tags.json");
     const exists = fs.existsSync(file);
-    const fallback = !exists && store.get(store.owner(modDir), "tagsSource");
+    const fallback = !exists && store.get(owner, "tagsSource");
     if (fallback || exists) {
-      const data = JSON.parse(fallback ? store.loadBytes(fallback) : fs.readFileSync(file, "utf8"));
+      const bytes = fallback ? store.loadBytes(fallback) : fs.readFileSync(file);
+      const data = JSON.parse(bytes);
       if (data && typeof data === "object" && !Array.isArray(data)) author = data;
+      if (labels.knownBatch(author)) {
+        const rule = store.get(owner, labels.FIELD);
+        if (rule) imported = labels.present(author, fallback || store.digest(bytes), labels.folderName(modDir), JSON.parse(rule));
+      }
     }
   } catch { /* Keep user notes accessible if an author's file cannot be parsed. */ }
-  return { ...author, ...JSON.parse(store.get(store.owner(modDir), "metadata") || "{}") };
+  // Explicit edits (even empty values) always take precedence over imported defaults.
+  const metadata = { ...author, ...imported, ...JSON.parse(store.get(owner, "metadata") || "{}") };
+  // These two hints belong to the verified import receipt alone. Neither
+  // tags.json nor a generic metadata patch can supply a substitute title.
+  delete metadata.importDisplayName;
+  delete metadata.importNameConflict;
+  if (!Object.hasOwn(metadata, "displayName")) {
+    if (imported.importDisplayName) metadata.importDisplayName = imported.importDisplayName;
+    if (imported.importNameConflict) metadata.importNameConflict = true;
+  }
+  return metadata;
 }

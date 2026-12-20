@@ -76,7 +76,15 @@ function publish(payload, destination, { gameId, characterName, loader = "" } = 
     for (const file of files) fs.unlinkSync(file);
   }
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.renameSync(payload, destination);
+  const rule = gameId === "arknights" && st.isDirectory() && require("./arknights-labels.cjs").importRule(payload, destination);
+  if (rule) {
+    const field = require("../mods/arknights-import-labels.cjs").FIELD;
+    const owner = store.owner(destination);
+    store.transaction(() => {
+      if (store.get(owner, field) == null) store.set(owner, field, JSON.stringify(rule));
+      fs.renameSync(payload, destination);
+    });
+  } else fs.renameSync(payload, destination);
   if (target?.other) return {
     modMode: loader, framework: loader, modName: path.basename(destination).replace(/^DISABLED_/i, ""), targetPath: destination
   };

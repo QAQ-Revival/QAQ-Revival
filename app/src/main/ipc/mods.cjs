@@ -108,7 +108,7 @@ async function listMods(characterName) {
         } catch (_2) {}
         return {
           name: displayName,
-          displayName: modMeta.displayName || displayName,
+          displayName: modMeta.displayName || (gameId2 === "arknights" && modMeta.importDisplayName) || displayName,
           originalName,
           enabled: !isDisabled,
           path: modPath,

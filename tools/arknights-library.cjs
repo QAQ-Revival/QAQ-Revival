@@ -574,7 +574,7 @@ function maintenance(options, undo) {
 }
 function apply(options) { return maintenance(options, false); }
 function rollback(options) { return maintenance(options, true); }
-module.exports = { audit, apply, rollback };
+module.exports = { audit, apply, rollback, context, external, packageList, snapshot, withStore };
 if (require.main === module) {
   try { main(process.argv.slice(2)); }
   catch (error) { console.error(error.message); process.exitCode = 1; }

@@ -572,10 +572,16 @@ async function createCopy({ token, selectedIds }) {
   const { fingerprint, managed } = files.sourceSnapshot(source);
   if (fingerprint !== report.fingerprint) throw Error(i18n.t("arknights.errors.changed"));
   hidden.assertCharacterVisible(report.characterName, GAME);
+  files.assertNoLinks(path.join(source, "tags.json"));
+  const metadata = require("../../mods/metadata.cjs");
+  const { tags, notes, importDisplayName } = metadata.readModMetadataFromDir(source);
+  // Only new copies use a verified shorter base. Existing directory identities
+  // and user-supplied labels are never used as replacement path segments.
+  const copyBase = importDisplayName || report.modName;
   const suffix = report.result.kind === "bundle" ? "PC" : "Repaired";
   let target;
   for (let index = 0; index < 1000; index++) {
-    const name = `${report.modName} (${suffix}${index ? ` ${index + 1}` : ""})`;
+    const name = `${copyBase} (${suffix}${index ? ` ${index + 1}` : ""})`;
     const enabled = path.join(path.dirname(source), name);
     const disabled = path.join(path.dirname(source), `DISABLED_${name}`);
     if (!fs.existsSync(enabled) && !fs.existsSync(disabled)) { target = disabled; break; }
@@ -602,14 +608,14 @@ async function createCopy({ token, selectedIds }) {
     const appearances = require("../../characters/skins.cjs").getOfficialAppearanceSections(report.characterName, GAME);
     const scope = require("./appearance.cjs").classifyResources(selected, appearances);
     const store = require("../../mods/store.cjs");
-    const metadata = require("../../mods/metadata.cjs");
-    files.assertNoLinks(path.join(source, "tags.json"));
-    const { tags, notes } = metadata.readModMetadataFromDir(source);
+    const copyMetadata = {};
+    if (Array.isArray(tags) && tags.length) copyMetadata.tags = tags;
+    if (typeof notes === "string" && notes.length) copyMetadata.notes = notes;
     store.transaction(() => {
       for (const file of files.storeBindings(stage)) fs.unlinkSync(path.join(stage, file.relative));
       store.set(store.owner(stage), "conversion", conversion);
       // The metadata reader merges author tags (on disk or archived) with the user's edits.
-      if (Array.isArray(tags) || typeof notes === "string") metadata.updateMetadata(stage, { tags, notes });
+      if (Object.keys(copyMetadata).length) metadata.updateMetadata(stage, copyMetadata);
       require("../../mods/preview-gallery.cjs").copySelectedImage(source, stage);
       require("../../mods/appearance.cjs").writeModAppearanceSectionMetadata(stage, report.characterName, scope.sectionId, { gameId: GAME, source: "arknights-resources" });
       store.move(stage, target);
