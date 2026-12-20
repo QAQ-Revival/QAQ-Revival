@@ -57,7 +57,7 @@ jobs:
       - name: Fetch the version tags the component builds read
         run: node tools/sync.cjs tags
 
-      # Allow CI reruns for an already published version.
+      # Whether this version already has a Release, for the publish step to replace its files.
       - name: Check existing publication
         id: publication
         env:
@@ -91,14 +91,22 @@ jobs:
       - name: Create and verify RAR archive
         run: node tools/package-release.cjs
 
+      # A version built again, on a rerun or after its tag moved, replaces what it published:
+      # the Release never keeps an archive of a commit the tag has left.
       - name: Publish GitHub Release
-        if: steps.publication.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_TITLE: ${{ steps.release.outputs.title }}
           RELEASE_ARCHIVE: ${{ steps.release.outputs.archive }}
+          RELEASE_EXISTS: ${{ steps.publication.outputs.exists }}
         run: |
+          if ($env:RELEASE_EXISTS -eq 'true') {
+            gh release upload $env:RELEASE_TAG "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:RELEASE_TITLE
+            exit $LASTEXITCODE
+          }
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           [System.IO.File]::WriteAllText($notesPath, '')
           gh release create $env:RELEASE_TAG "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:RELEASE_TITLE --notes-file $notesPath
