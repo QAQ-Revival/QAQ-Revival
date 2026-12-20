@@ -1,7 +1,7 @@
 import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
-import { createCategorySelection, subjectTarget } from "../model/arknightsCategories.js";
+import { createCategorySelection, subjectTarget, withCategories } from "../model/arknightsCategories.js";
 import { buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
 import { resourceGroups, resourceListing, resourceDetail } from "../model/arknightsResources.js";
 
@@ -64,6 +64,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       if (current() && versionChanged) result = await window.api.refreshCharacters({ arknightsSubjects: true });
       if (!current()) return;
       if (!result?.success || !result.mods) throw Error(result?.error || t("characters.errors.loadList"));
+      result.mods = withCategories(result.mods);
       if (result.catalogue) setCatalogue({ scope, storyVersion: result.storyVersion, data: result.catalogue });
       if (verify && result.cache?.scanned === 0 && result.storyVersion === verify.storyVersion &&
           verify.mods.length === result.mods.length && verify.mods.every((m, i) => m.characterName === result.mods[i].characterName &&
@@ -115,7 +116,12 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     storyIndex,
     conflicts: index.scope === scope ? index.conflicts : undefined,
     detail: !!(selection.storyId || selection.resourceId),
-    select: next => setSelection(current => ({ ...createCategorySelection(next), query: current.parent ? "" : current.query })),
+    select: next => setSelection(current => {
+      const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
+      // Name cards are one list. With any to show it opens at once, without a card to click first.
+      const cards = next === "namecards" && mods?.some(mod => mod.subjects.some(subject => subject.category === "namecards"));
+      return cards ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
+    }),
     back: () => setSelection(current => current.parent || createCategorySelection("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),
     filter: patch => setSelection(current => ({

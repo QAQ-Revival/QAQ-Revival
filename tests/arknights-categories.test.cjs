@@ -39,6 +39,14 @@ test('non-operator details keep UI, sound and other groups scoped to the same Mo
     bundles: subjects.map(({ key }) => ({ key, enabled: key === card })) };
   const groups = resourceGroups([mod], [], { [card]: ['其他/原名'] });
   assert.deepEqual(groups.map(g => g.id), ['namecards', 'music', 'summons']);
+  // Name cards are a category of their own on the page, and a file's mark is not part of its name.
+  const { categories, subjectName, withCategories } = await model;
+  assert.deepEqual(categories, ['all', 'operators', 'story', 'namecards', 'interface', 'audio', 'other']);
+  const listed = withCategories([mod, { ...mod, subjects: [subjects[1]] }]);
+  assert.deepEqual(listed[0].subjects.map(subject => subject.category), ['namecards', 'audio', 'other', 'story']);
+  assert.equal(listed[1].subjects[0], subjects[1]);
+  assert.deepEqual(resourceGroups(listed, [], {}).filter(group => group.id === 'namecards').map(group => group.kind), ['namecards']);
+  assert.equal(subjectName(card, 'namecards', new Map()), 'nc_2025');
   assert.equal(resourceListing(groups, 'all', '', 'all').modCount, 1);
   assert.equal(resourceListing(groups, 'other', 'token_01', 'disabled').resources[0].id, 'summons');
   assert.equal(resourceListing(groups, 'interface', '精选', 'overlap').resources[0].id, 'namecards');

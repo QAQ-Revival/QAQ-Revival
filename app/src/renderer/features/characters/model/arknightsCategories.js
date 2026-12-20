@@ -1,7 +1,17 @@
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { t } from "../../../../shared/i18n/index.mjs";
+import { isNameCard } from "../../../../shared/arknights-art.mjs";
 
-export const categories = ["all", "operators", "story", "audio", "interface", "other"];
+// Every category is offered, with or without Mods: an empty one shows what is still to be made.
+export const categories = ["all", "operators", "story", "namecards", "interface", "audio", "other"];
+
+// The library index files name cards with the rest of the interface. Here they are a category of
+// their own, as the game lists them.
+export function withCategories(mods) {
+  return mods.map(mod => mod.subjects.some(subject => subject.category === "interface" && isNameCard(subject.key))
+    ? { ...mod, subjects: mod.subjects.map(subject => subject.category === "interface" && isNameCard(subject.key) ? { ...subject, category: "namecards" } : subject) }
+    : mod);
+}
 const pathOrder = new Intl.Collator("en", { numeric: true });
 const titleOrder = new Intl.Collator("zh", { numeric: true });
 
@@ -32,7 +42,8 @@ export function createCategorySelection(category) {
 }
 
 export function subjectName(key, category, operators, ref = {}) {
-  const stem = key.split("/").at(-1).replace(/^\?/, "").replace(/\.[^.]+$/, "");
+  // A mark such as [uc] belongs to the file, not to the name of what it holds.
+  const stem = key.split("/").at(-1).replace(/^\?/, "").replace(/\.[^.]+$/, "").replace(/^\[[a-z]+\]/i, "");
   if (category === "cg") {
     const number = stem.match(/^(?:pic_rogue_\d+_|\d+_(?:i|mini))(\d+)(?:_(\d+))?$/);
     if (number) return "CG " + number[1] + (number[2] ? " · " + number[2] : "");

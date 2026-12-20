@@ -10,6 +10,7 @@ function family(category, key) {
     if (/(?:^|\/)voice(?:_\w+)?\//.test(key)) return "voice";
     return "sounds";
   }
+  if (category === "namecards") return "namecards";
   if (category === "interface") {
     if (key.includes("/namecardskin/")) return "namecards";
     if (/char(?:portraits|avatars)|spritepack\/(?:portraits|avatars)/.test(key)) return "portraitsUI";

@@ -9,8 +9,7 @@ const storyName = id => t(`arknights.stories.${id}`);
 
 export function ArknightsCategories({ view, rail = false }) {
   if (!view) return null;
-  const available = categories.filter(id => id === "all" || id === "operators" || id === view.category ||
-    view.mods?.some(mod => mod.subjects.some(subject => subject.category === id || id === "story" && subject.category === "cg")));
+  const available = categories;
   if (rail) return (
     <select className="select character-rail-category" aria-label={t("arknights.categories.label")}
       value={view.category} onChange={event => view.select(event.target.value)}>
