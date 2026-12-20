@@ -5,6 +5,9 @@ const { REPOSITORY, readRegistration, createJwt } = require('./github-app-auth.c
 const { owner, forks } = require('./upstream-repositories.json');
 const components = require('./component-repositories.json');
 const repositories = [...new Set([REPOSITORY, ...Object.values(components).map(item => item.repository), ...forks.map(item => `${owner}/${item.name}`)])];
+// AMR shares Arknights work but is released separately. Only explicit requests
+// for AMR should include it in the GitHub App installation token.
+const publishable = new Set([...repositories, `${owner}/AMR`]);
 
 function checkoutConfig(directory) {
   // Keep the checkout's line-ending rules when isolating Git from personal credentials.
@@ -26,7 +29,7 @@ function registration() {
 }
 
 async function createAppClient({ permissions = { contents: 'read' }, names = repositories.map(item => item.split('/')[1]) } = {}) {
-  if (names.some(name => !repositories.includes(`${owner}/${name}`))) throw Error('Unregistered component repository');
+  if (names.some(name => !publishable.has(`${owner}/${name}`))) throw Error('Unregistered component repository');
   const app = registration();
   const baseHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'QAQ-Revival-components', 'X-GitHub-Api-Version': '2022-11-28' };
   async function request(route, access, { method = 'GET', body, allowed = [] } = {}) {
@@ -67,7 +70,7 @@ async function createAppClient({ permissions = { contents: 'read' }, names = rep
       const lease = /^--force-with-lease=[\w./-]+:[0-9a-f]{40}$/;
       if (args[args[0] === 'lfs' ? 2 : 1] !== 'origin' || args.some(arg => /^--force|^\+/.test(arg) && !lease.test(arg))) throw Error('Only non-forced or lease-protected pushes to a registered organization origin are allowed');
       const remote = git(directory, ['remote', 'get-url', '--push', 'origin']).stdout;
-      if (!repositories.some(repository => remote.replace(/\.git$/, '') === `https://github.com/${repository}`)) throw Error('Refusing to push to upstream or an unregistered repository');
+      if (!names.some(name => remote.replace(/\.git$/, '') === `https://github.com/${owner}/${name}`)) throw Error('Refusing to push to upstream or an unregistered repository');
       if (args[0] === 'push' && remote.replace(/\.git$/, '') === `https://github.com/${REPOSITORY}`) {
         args = require('./release-push.cjs').releasePushArguments(args, (command, options) => git(directory, command, options));
       }
