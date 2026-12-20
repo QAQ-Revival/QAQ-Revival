@@ -21,7 +21,7 @@ const STAYS = "button[role=switch], input, select, label, .toggle-switch-refined
 
 function readOpacity() {
   const value = Number(localStorage.getItem(OPACITY_KEY));
-  return Number.isFinite(value) && value >= 60 && value <= 100 ? value : 96;
+  return Number.isFinite(value) && value >= 60 && value <= 100 ? value : 100;
 }
 
 // The overlay's own controls, as its classic list has them: how large and how opaque it is, and
@@ -65,6 +65,8 @@ export default function OverlayApp() {
   const [cache, setCache] = React.useState(null);
   const [detail, setDetail] = React.useState(false);
   const [settings, setSettings] = React.useState(false);
+  // The list's own actions (import, organise, refresh…) wait in a menu, as a phone keeps them.
+  const [actions, setActions] = React.useState(false);
   const [pinned, setPinned] = React.useState(false);
   const [scale, setScale] = React.useState(1);
   const [opacity, setOpacity] = React.useState(readOpacity);
@@ -108,8 +110,17 @@ export default function OverlayApp() {
     categories?.back();
   };
   const openOnClick = event => {
-    if (!page || detail) return;
     const target = event.target;
+    if (actions && target instanceof Element) {
+      // A pick in the menu does what it says, then the menu closes; a click elsewhere only closes it.
+      if (target.closest(".page-actions")) setTimeout(() => setActions(false), 0);
+      else {
+        setActions(false);
+        event.stopPropagation();
+        return;
+      }
+    }
+    if (!page || detail) return;
     if (!(target instanceof Element) || target.closest(STAYS) || target.closest(".mod-detail-panel")) return;
     if (target.closest(OPENS)) setDetail(true);
   };
@@ -128,12 +139,14 @@ export default function OverlayApp() {
     window.overlayApi.togglePin?.(next);
   };
   return <ThemeProvider>
-    <div className="overlay-app" style={{ "--overlay-ui-scale": scale.toFixed(2), "--overlay-app-opacity": (opacity / 100).toFixed(2) }}>
+    <div className={`overlay-app${actions && !page ? " is-actions" : ""}`} style={{ "--overlay-ui-scale": scale.toFixed(2), "--overlay-app-opacity": (opacity / 100).toFixed(2) }}>
       <div className="overlay-app-panel">
         <header className="overlay-app-header">
           {page ? <button type="button" className="icon-btn" aria-label={t("common.actions.back")} title={t("common.actions.back")} onClick={back}><Icon name="arrow-left" size={16} /></button> :
             <span className="overlay-app-mark" aria-hidden="true" />}
           <div className="overlay-app-title">{t("overlay.title")}</div>
+          {!page && <button type="button" className={`icon-btn${actions ? " active" : ""}`} title={t("common.actions.more")} aria-expanded={actions}
+            onClick={() => setActions(open => !open)}><Icon name="more-v" size={16} /></button>}
           <button type="button" className={`icon-btn${settings ? " active" : ""}`} title={t("overlay.settings.title")} onClick={() => setSettings(open => !open)}><Icon name="gear" size={16} /></button>
           <button type="button" className={`icon-btn${pinned ? " active" : ""}`} title={t("overlay.pin.window")} aria-pressed={pinned} onClick={() => pin(!pinned)}><Icon name="pin" size={16} /></button>
           <button type="button" className="icon-btn" title={t("overlay.actions.close")} onClick={() => window.overlayApi.hideOverlay?.()}><Icon name="x" size={16} /></button>

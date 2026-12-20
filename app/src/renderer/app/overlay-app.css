@@ -191,3 +191,53 @@ html.app-overlay .ak-library-grid {
 html.app-overlay .ak-story-card {
   height: 92px;
 }
+
+/* As a phone lays them out: every row of choices on one line that slides sideways, the search on
+   a line of its own, and the list's own actions in a menu at the top end. */
+html.app-overlay .character-categories,
+html.app-overlay .character-toolbar-controls .segmented,
+html.app-overlay .ak-content-tabs,
+html.app-overlay .ak-content-details,
+html.app-overlay .mod-view-titlebar-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.app-overlay .character-categories > *,
+html.app-overlay .character-toolbar-controls .segmented > *,
+html.app-overlay .ak-content-tabs > *,
+html.app-overlay .ak-content-details > *,
+html.app-overlay .mod-view-titlebar-actions > * {
+  flex: none;
+}
+html.app-overlay .mod-view-titlebar-actions {
+  flex: 1 1 100%;
+  gap: 6px;
+}
+html.app-overlay .character-search-box,
+html.app-overlay .mod-sort-bar .search-field {
+  flex: 1 1 100%;
+}
+html.app-overlay .character-toolbar-shell .page-actions {
+  display: none;
+}
+html.app-overlay .overlay-app.is-actions .character-toolbar-shell .page-actions {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / 0.3);
+}
+html.app-overlay .page-actions .toolbar-divider {
+  display: none;
+}
