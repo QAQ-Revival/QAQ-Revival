@@ -149,7 +149,8 @@ async function prepareImportedMod(modPath, installed = []) {
     const part = parts.length === 1 ? report : files.inspect(item);
     if (infer) {
       const name = require("./operators.cjs").operatorOf(part, id =>
-        require("../../characters/catalog.cjs").getCharacterMappingEntry(id, GAME)?.displayName);
+        require("../../characters/catalog.cjs").getCharacterMappingEntry(id, GAME)?.displayName,
+      bundle => require("../../ipc/characters.cjs").portraitOperator?.(bundle));
       if (name && !hidden.isCharacterHidden(name, GAME)) {
         const target = directories.resolveCanonicalCharacterInstallTarget(name, GAME);
         item = importer.relocate(item, target.characterPath, p.library);

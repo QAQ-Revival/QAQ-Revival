@@ -21,7 +21,7 @@ import { ModContextMenu } from "./components/ModContextMenu.jsx";
 import { ArknightsLibraryNotice, ArknightsToolsDialog } from "../arknights/ArknightsTools.jsx";
 import { ArknightsResourceEntries, OPERATOR_VIEWS, readOperatorView, saveOperatorView } from "../arknights/ArknightsResourceEntries.jsx";
 import { ArknightsStoryContext, useStoryImpact } from "../arknights/ArknightsStoryRelations.jsx";
-import { affectedStories } from "../arknights/storyRelations.js";
+import { affectedStories, portraitsElsewhere } from "../arknights/storyRelations.js";
 import { allContent, contentMenu, groupContent, matchesContent, previewOnly, conversionHint } from "../arknights/modLibrary.js";
 import { RenameModDialog } from "./components/RenameModDialog.jsx";
 import { MarkedModsToolbar } from "./components/MarkedModsToolbar.jsx";
@@ -1354,7 +1354,15 @@ function ModView({
   }
   const operatorEntries = isArknights ? <ArknightsResourceEntries characterName={characterName} notify={setToast}
     view={operatorView} views={arknightsViews} onView={chooseOperatorView} /> : null;
+  // By part, the operator's story portraits are listed with the Mods for them that are filed elsewhere.
+  const portraitMods = React.useMemo(() => isArknights ? portraitsElsewhere(arknightsStories, characterName) : [], [isArknights, arknightsStories, characterName]);
+  const partMods = React.useMemo(() => portraitMods.length ? [...mods, ...portraitMods] : mods, [mods, portraitMods]);
   const openWholeMod = mod => {
+    // One that is filed elsewhere opens where it is.
+    if (mod.elsewhere) {
+      window.dispatchEvent(new CustomEvent("qaqm-open-manager-target", { detail: { gameId: "arknights", characterName: mod.characterName, modName: mod.modName } }));
+      return;
+    }
     setArknightsView("whole");
     setSelectedMod(mods.find(item => item.name === (mod.name || mod.modName)) || null);
     setDetailCollapsed(false);
@@ -1368,7 +1376,7 @@ function ModView({
     <div className="mod-view-titlebar-actions">{operatorEntries}</div>
   </div>;
   const operatorPage = operatorView === "whole" ? null : <React.Suspense fallback={<section className="mod-list-panel mod-library-panel">{operatorTitle}</section>}>
-    {operatorView === "parts" ? <ArknightsParts characterName={characterName} mods={mods} sections={appearanceSections} titlebar={operatorTitle}
+    {operatorView === "parts" ? <ArknightsParts characterName={characterName} mods={partMods} sections={appearanceSections} titlebar={operatorTitle}
       gallery={{ setGalleryDetailWidth, setIsResizingGallery, minDetailWidth, maxDetailWidth, visibleDetailWidth }}
       onChanged={() => loadMods({ syncCharacterCache: true })} onOpenMod={openWholeMod} notify={setToast} /> :
       <section className="mod-list-panel mod-library-panel ak-game-view">

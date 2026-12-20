@@ -69,3 +69,25 @@ export function affectedStories(index, changes) {
   }
   return ordered(index, affected);
 }
+
+// The story portraits of an operator that are filed somewhere else, under NPC or among other
+// things: the Mods that hold one, each narrowed to those portraits, so that the operator's page
+// lists them beside the operator's own Mods. Nothing is moved: a Mod stays where it was put.
+// `index` is the story index with the library's Mods and the operators' names by id.
+export function portraitsElsewhere(index, characterName) {
+  if (!index?.mods?.length || !characterName) return [];
+  const owner = subject => {
+    if (!subject.key?.startsWith("avg/characters/")) return "";
+    // The game's scripts say whose portrait it is. Without them its file does, where it is named after the operator.
+    const named = subject.key.match(/\/(?:avg(?:new)?|char)_(\d+_[a-z0-9]+)_\d+\.ab$/);
+    return index.operators?.[subject.operatorId || index.refs?.[subject.key]?.operatorId || (named ? "char_" + named[1] : "")] || "";
+  };
+  const found = [];
+  for (const mod of index.mods) {
+    if (mod.characterName === characterName) continue;
+    const keys = new Set(mod.subjects.filter(subject => owner(subject) === characterName).map(subject => subject.key));
+    const bundles = keys.size ? (mod.bundles || []).filter(group => keys.has(group.bundle || group.key)) : [];
+    if (bundles.length) found.push({ ...mod, bundles, elsewhere: true });
+  }
+  return found;
+}

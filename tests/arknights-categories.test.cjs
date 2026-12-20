@@ -21,6 +21,19 @@ test('loose chibis and bare character bundles follow the operator, including res
     assert.equal(isOperator({ name, searchTerms: extra.get(name) }), true);
   }
   assert.equal(operatorOf({ bundles: [], identities: [item('char_008_owl'), item('char_279_knit3')] }, () => null), null);
+  // A story portrait follows the operator it shows: by its name where the roster knows it, and
+  // by the game's scripts where it is named otherwise. An NPC's stays where it was put.
+  const roster = id => ({ char_1035_wisdel: '维什戴尔', char_1013_chen2: '假日威龙陈' })[id];
+  const scripts = bundle => ({ 'avg/characters/avg_1013_spchen_1.ab': 'char_1013_chen2' })[bundle] || null;
+  const raw = relative => ({ bundles: [{ relative }], identities: [] });
+  assert.equal(operatorOf(raw('avg\\characters\\avg_1035_wisdel_1.fb6d92.ab'), roster, scripts), '维什戴尔');
+  assert.equal(operatorOf(raw('avgnew_1035_wisdel_2.ab'), roster), '维什戴尔');
+  assert.equal(operatorOf(raw('avg/characters/char_1035_wisdel_1.ab'), roster), '维什戴尔', 'the older portraits are named like the operator');
+  assert.equal(operatorOf(raw('avg/characters/avg_1013_spchen_1.ab'), roster, scripts), '假日威龙陈');
+  assert.equal(operatorOf(raw('avg/characters/avg_1013_spchen_1.ab'), roster), null, 'not without the scripts');
+  assert.equal(operatorOf(raw('avg/characters/avg_npc_005_1.ab'), roster, scripts), null);
+  assert.equal(operatorOf({ bundles: [], identities: [{ bundle: 'avg/characters/avg_1035_wisdel_1.ab', target: 'x.png' }, { bundle: 'chararts/char_1035_wisdel.ab', target: 'y.png' }] }, roster), '维什戴尔');
+  assert.equal(operatorOf({ bundles: [{ relative: 'avg/characters/avg_1035_wisdel_1.ab' }, { relative: 'avg/characters/avg_1013_spchen_1.ab' }], identities: [] }, roster, scripts), null, 'two operators');
   for (const resource of ['back_char_4152_morphs.atlas', 'front_char_4152_morphs.skel', 'build_char_4152_morphs.png', 'char_4152_morphs.ab']) {
     assert.equal(classifySubjects([{ resource }], true)[0].category, 'operators');
     assert.equal(classifySubjects([{ resource }], false)[0].category, 'other');

@@ -902,5 +902,7 @@ function registerIpc() {
   });
 }
 module.exports = {
-  registerIpc
+  registerIpc,
+  // The operator a story portrait shows, once the game's scripts have been read.
+  portraitOperator: bundle => stories.snapshot().index?.refs?.[bundle]?.operatorId || null
 };

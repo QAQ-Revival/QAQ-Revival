@@ -84,7 +84,8 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
       }
       part(group.key).versions.push({ id: owner.characterName + "/" + owner.modName, owner, mod, group, enabled: !!group.enabled, conflict: !!group.conflict });
     }
-    if (loose) whole.push(mod);
+    // A Mod filed elsewhere is listed for the portraits it holds of this operator, and only for them.
+    if (loose && !mod.elsewhere) whole.push(mod);
   }
 
   const outfits = new Map();

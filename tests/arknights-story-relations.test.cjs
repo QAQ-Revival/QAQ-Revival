@@ -2,6 +2,31 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const model = import('../app/src/renderer/features/arknights/storyRelations.js');
 
+test('an operator\'s story portraits are listed with the Mods for them that are filed elsewhere', async () => {
+  const { portraitsElsewhere } = await model;
+  const { operatorParts } = await import('../app/src/renderer/features/arknights/parts.js');
+  const own = 'avg/characters/char_1035_wisdel_1.ab', renamed = 'avg/characters/avg_1013_spchen_1.ab', npc = 'avg/characters/avg_npc_005_1.ab';
+  const group = (key, enabled) => ({ key, bundle: key, kind: 'bundle', skin: '', enabled });
+  const mod = (characterName, modName, keys, enabled = false) => ({ characterName, modName, enabled,
+    subjects: keys.map(key => ({ key, category: 'story' })), bundles: keys.map(key => group(key, enabled)) });
+  const index = {
+    operators: { char_1035_wisdel: '维什戴尔', char_1013_chen2: '假日威龙陈' }, refs: { [renamed]: { operatorId: 'char_1013_chen2' } },
+    mods: [mod('NPC', 'Pack', [own, renamed, npc], true), mod('维什戴尔', 'Hers', [own]), mod('其他', 'Other', [npc]),
+      { ...mod('NPC', 'Told', ['avg/characters/avg_x.ab']), subjects: [{ key: 'avg/characters/avg_x.ab', category: 'story', operatorId: 'char_1035_wisdel' }] }]
+  };
+  const found = portraitsElsewhere(index, '维什戴尔');
+  assert.deepEqual(found.map(item => [item.characterName, item.modName, item.bundles.map(unit => unit.key), item.elsewhere]),
+    [['NPC', 'Pack', [own], true], ['NPC', 'Told', ['avg/characters/avg_x.ab'], true]]);
+  assert.deepEqual(portraitsElsewhere(index, '假日威龙陈').map(item => [item.modName, item.bundles.map(unit => unit.key)]), [['Pack', [renamed]]]);
+  assert.deepEqual(portraitsElsewhere(index, 'NPC'), []);
+  assert.deepEqual(portraitsElsewhere(null, '维什戴尔'), []);
+  // On her page each is a version of the portrait, switched as the Mod it is, and never one of her whole Mods.
+  const parts = operatorParts({ index: null, characterName: '维什戴尔', mods: [{ name: 'Hers', enabled: false, arknightsScope: { bundles: [group(own, false)] } }, ...found] });
+  const portrait = parts.parts.find(part => part.key === own);
+  assert.deepEqual(portrait.versions.map(version => [version.owner.characterName, version.owner.modName, version.enabled]), [['NPC', 'Pack', true], ['维什戴尔', 'Hers', false]]);
+  assert.deepEqual(parts.whole, []);
+});
+
 const portrait = 'avg/characters/avg_1013_spchen_1.ab';
 const album = 'avg/imgs/avg_img_0_0.ab';
 const rogue = 'avg/images/pic_rogue_6_17.ab';
