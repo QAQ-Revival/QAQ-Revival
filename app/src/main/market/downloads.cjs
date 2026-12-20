@@ -19,7 +19,8 @@ const fs = require("fs");
 const {
   registerArchiveDownloads
 } = require("./archive-downloads.cjs");
-const crypto = require("crypto");
+const { createCacheSources, getMarketDownloadResumePath, sanitizeDownloadFileName } = require("./cache-sources.cjs");
+const sourceLinks = require("../mods/source-links.cjs");
 const archivesNames = require("../archives/names.cjs");
 const desktopWindows = require("../desktop/windows.cjs");
 const developerMarkedMove = require("../developer/marked-move.cjs");
@@ -31,10 +32,11 @@ const netQaqm = require("../net/qaqm.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemWindows = require("../system/windows.cjs");
 let archiveDownloadManager;
-function sanitizeDownloadFileName(value, fallback = "market-mod.7z") {
-  const raw = String(value || "").trim() || fallback;
-  return raw.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").slice(0, 180) || fallback;
-}
+const cacheSources = createCacheSources({
+  cacheDir: () => marketSettings.getMarketDownloadCacheDir(),
+  catalogPath: game => require("../games/settings.cjs").getModCachePath(game),
+  gameId: () => require("../games/settings.cjs").getMarketGameId()
+});
 const marketDownloadControls = new Map();
 function createMarketDownloadControl(taskId, sender) {
   const control = {
@@ -113,11 +115,6 @@ async function fetchMarketDownloadResponse(url, abortController2, options = {}) 
     headers: options.headers || {}
   };
   return (options.fetch || netQaqm.fetchWithElectronNet)(url, requestOptions);
-}
-function getMarketDownloadResumePath(downloadDir, fileName, download = {}) {
-  const identity = String(download.sha256 || download.objectKey || download.modId || download.url || fileName);
-  const key = crypto.createHash("sha256").update(identity).digest("hex").slice(0, 16);
-  return path.join(downloadDir, `${key}-${fileName}`);
 }
 function resolveMarketDownloadPath(download = {}) {
   if (!download?.url && !download?.fileName) return "";
@@ -409,6 +406,8 @@ async function installMarketArchiveFromPath({
       mod
     };
   }
+  // Record this before import: a failed import can be retried through the batch review.
+  try { cacheSources.remember(sourcePath, mod); } catch { /* Source tracking is optional. */ }
   const appearanceTarget = modsAppearance.extractRequestedAppearanceTarget(mod);
   const installResult = await importsLocal.importModFromLocalPath({
     characterName: mod?.characterName,
@@ -625,7 +624,8 @@ function registerIpc() {
     removePath: target => systemFiles.movePathToRecycleBin(target, "delete downloaded file"),
     openFile: file => electron.shell.showItemInFolder(file)
   });
-  require("../mods/source-links.cjs").registerSourceResolver(archiveDownloadManager.sourceUrlFor);
+  sourceLinks.registerSourceResolver(archiveDownloadManager.sourceUrlFor);
+  sourceLinks.registerSourceResolver(cacheSources.sourceUrlFor);
   require("./reinstall.cjs").registerIpc({
     ipcMain: electron.ipcMain,
     archive: () => archiveDownloadManager,

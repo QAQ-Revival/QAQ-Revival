@@ -89,14 +89,16 @@ function huiPost(value, gameId) {
     }).join('');
   }
   let content = nodes(value.body);
+  let hasShareCode = false;
   for (const version of value.resource_versions || []) for (const item of version.downloads || version.links || []) {
     const url = web(item.url, base);
     if (!url || item.enabled === false) continue;
+    if (item.code) hasShareCode = true;
     links.push({
       url,
       label: item.label || version.name || i18n.t("backend.siteContent.downloadLink")
     });
-    content += `<p><a href="${escape(url)}">${escape(item.label || version.name || i18n.t("backend.siteContent.downloadLink"))}</a>${item.code ? i18n.t("backend.siteContent.extractionCodePrefix") + escape(item.code) : ''}</p>`;
+    content += `<p><a href="${escape(url)}">${escape(item.label || version.name || i18n.t("backend.siteContent.downloadLink"))}</a></p>`;
   }
   const cover = web(value.cover || value.image_url || value.image || value.preview_image, base);
   if (cover && !images.some(item => item.url === cover)) images.unshift({
@@ -108,6 +110,7 @@ function huiPost(value, gameId) {
   return normalizePost('huiyue', gameId, {
     id: String(value.id),
     url: `${base}#page=${value.id}`,
+    hasShareCode,
     title: String(value.title || i18n.t("backend.gamebanana.untitled")),
     content,
     links,

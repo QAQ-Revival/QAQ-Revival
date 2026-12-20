@@ -4,6 +4,8 @@ const i18n = require("../../shared/i18n/core.cjs");
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { publicPage, fileStamp } = require('../mods/source-links.cjs');
+const { attachmentId, publicText } = require('./post-links.cjs');
 const {
   readJsonFileSync,
   writeJsonFileSync
@@ -13,7 +15,6 @@ const {
 } = require('./archive-media.cjs');
 const {
   SITES,
-  safeWebUrl,
   siteUrl
 } = require("./sites/definitions.cjs");
 const ENDED_STATUSES = new Set(['completed', 'error', 'canceled']);
@@ -49,7 +50,7 @@ function createArchiveDownloads({
     for (const task of saved) {
       if (!task.taskId?.startsWith('attachment:')) continue;
       if (task.browser) {
-        if (!Object.hasOwn(SITES, task.source) || !siteUrl(task.sourceUrl, task.source)) continue;
+        if (!Object.hasOwn(SITES, task.source) || (task.sourceUrl && !siteUrl(task.sourceUrl, task.source))) continue;
         if (!['completed', 'canceled', 'error'].includes(task.status)) {
           task.status = 'error';
           task.error = i18n.t("backend.archiveDownloads.restartInterrupted");
@@ -58,20 +59,16 @@ function createArchiveDownloads({
         if (!allowedFileUrl(task.download?.url, task.source)) continue;
         if (['queued', 'checking', 'downloading'].includes(task.status)) task.status = 'paused';
       }
+      task.sourceUrl = publicPage(task.sourceUrl || task.ref?.url || task.ref?.id, task.source);
       tasks.set(task.taskId, task);
     }
   } catch (error) {
     if (error.code !== 'ENOENT') stateError = i18n.t("backend.archiveDownloads.storageReadFailed");
   }
-  const view = ({
-    download,
-    ref,
-    sourceUrl,
-    partialPath,
-    savePath,
-    ...task
-  }) => ({
-    ...task,
+  const displayFields = ['taskId', 'source', 'gameId', 'loader', 'browser', 'archivePath', 'name', 'fileName',
+    'status', 'downloaded', 'total', 'percent', 'speed', 'resumedBytes', 'error', 'code', 'createdAt', 'updatedAt'];
+  const view = task => ({
+    ...Object.fromEntries(displayFields.filter(field => task[field] !== undefined).map(field => [field, publicText(task[field])])),
     provider: 'archive',
     retryPayload: {
       provider: 'archive'
@@ -126,6 +123,7 @@ function createArchiveDownloads({
   }
   function update(task, change, immediate = false, explicitResume = false) {
     if (stopping || !tasks.has(task.taskId)) return;
+    if (change.status === 'completed') task.archiveStamp = fileStamp(change.archivePath);
     if (!explicitResume && task.status === 'paused' && change.status === 'downloading') change = {
       ...change,
       status: 'paused'
@@ -194,21 +192,36 @@ function createArchiveDownloads({
     if (!Object.hasOwn(services, source) || typeof filePath !== 'string') throw Error(i18n.t("backend.archiveDownloads.invalidSource"));
     // The loader picked for the later import; checked against the game's loaders when it is imported.
     const loader = typeof payload.loader === 'string' && /^[a-z0-9-]{1,32}$/.test(payload.loader) ? payload.loader : '';
-    const requestKey = JSON.stringify([source, post?.service, post?.user, post?.id, post?.gameId, filePath]);
+    const requestKey = JSON.stringify([source, post?.service, post?.user, post?.id, post?.gameId, publicPage(post?.url, source), filePath]);
     if (pending.has(requestKey)) return pending.get(requestKey);
     const request = (async () => {
       const result = await services[source].getPost(post);
-      const file = [result.post.file, ...result.post.attachments].find(item => item?.path === filePath);
+      const attachmentKey = allowedFileUrl(filePath, source) ? attachmentId({ path: filePath }) : filePath;
+      const candidates = [result.post.file, ...result.post.attachments].filter(item => item && attachmentId(item) === attachmentKey);
+      // Some archives repeat the exact same file as both the main file and an attachment.
+      // A different signed URL sharing the same stable identity is not necessarily that file.
+      if (filePath.startsWith('ambiguous:') || new Set(candidates.map(item => item.url)).size > 1) {
+        throw Object.assign(Error(i18n.t("backend.archiveDownloads.attachmentUnavailable")), { code: 'AMBIGUOUS_ATTACHMENT' });
+      }
+      const [file] = candidates;
       if (!file || file.previewOnly || file.isImage || !allowedFileUrl(file.url, source)) throw Error(i18n.t("backend.archiveDownloads.attachmentUnavailable"));
-      const existing = [...tasks.values()].find(task => task.download?.url === file.url && !['error', 'canceled'].includes(task.status) && (task.status !== 'completed' || fs.existsSync(task.archivePath || '')));
+      const sourceUrl = publicPage(result.post.url, source);
+      const sameFile = [...tasks.values()].filter(task => task.download?.url === file.url ||
+        (sourceUrl && task.sourceUrl === sourceUrl && task.attachmentKey === attachmentKey));
+      const matches = sameFile.filter(task => task.source === source && task.ref?.id === result.post.id &&
+        task.ref?.service === result.post.service && task.ref?.user === result.post.user &&
+        (!task.sourceUrl || task.sourceUrl === sourceUrl) && !['error', 'canceled'].includes(task.status) &&
+        (task.status !== 'completed' || currentArchive(task)));
+      const existing = matches.length === 1 && matches[0];
       if (existing) {
-        if (loader && existing.loader !== loader) update(existing, {
-          loader
+        if ((loader && existing.loader !== loader) || (sourceUrl && !existing.sourceUrl)) update(existing, {
+          ...(loader ? { loader } : {}), sourceUrl
         }, true);
         return {
           task: view(existing)
         };
       }
+      const name = publicText(file.name);
       const task = {
         taskId: 'attachment:' + crypto.randomUUID(),
         source,
@@ -219,11 +232,14 @@ function createArchiveDownloads({
           id: result.post.id,
           gameId: result.post.gameId
         },
-        sourceUrl: safeWebUrl(result.post.url) ? result.post.url : '',
-        name: file.name,
+        sourceUrl,
+        attachmentKey,
+        name,
         download: {
           url: file.url,
-          fileName: file.name,
+          // Two posts can share one attachment URL. Keep separate resumable cache files.
+          ...(sameFile.length ? { objectKey: crypto.randomUUID() } : {}),
+          fileName: name,
           fileSize: file.size,
           rejectHtml: true
         },
@@ -271,7 +287,7 @@ function createArchiveDownloads({
       taskId,
       source,
       gameId,
-      sourceUrl,
+      sourceUrl: publicPage(sourceUrl, source),
       browser: true,
       savePath: archivePath,
       name: filename,
@@ -480,11 +496,18 @@ function createArchiveDownloads({
       paths: [task.archivePath]
     };
   }
-  // The page a completed download came from, for the Mod installed from its file.
+  function currentArchive(task) {
+    if (!task.archivePath || !path.isAbsolute(task.archivePath)) return false;
+    const stamp = fileStamp(task.archivePath);
+    return !!stamp && (!task.archiveStamp || task.archiveStamp === stamp);
+  }
+  // A reused cache path is not evidence for whichever old task happens to come first.
   function sourceUrlFor(filePath) {
+    if (!path.isAbsolute(filePath)) return '';
     const target = path.resolve(filePath).toLowerCase();
-    const task = [...tasks.values()].find(item => item.status === 'completed' && item.archivePath && path.resolve(item.archivePath).toLowerCase() === target);
-    return task && safeWebUrl(task.sourceUrl) ? task.sourceUrl : '';
+    const matches = [...tasks.values()].filter(item => item.status === 'completed' && item.archivePath &&
+      path.resolve(item.archivePath).toLowerCase() === target && currentArchive(item));
+    return matches.length === 1 ? publicPage(matches[0].sourceUrl, matches[0].source) : '';
   }
   async function open({
     taskId

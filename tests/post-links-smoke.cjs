@@ -19,7 +19,7 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, passed, ha
     await waitFor(`document.querySelector('.paw-gallery-counter')?.textContent === '1 / 3' && !!document.querySelector('.paw-files .paw-file')`, 'complete post');
     const files = await evaluate(`Array.from(document.querySelectorAll('.paw-files .paw-file')).map(x=>x.textContent)`);
     assert.equal(files.length, 1); assert.match(files[0], /mod\.zip/); assert.doesNotMatch(files[0], /png/i);
-    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.paw-content-links button')).some(x=>x.title === ${JSON.stringify(protectedLink)})`));
+    assert.ok(await evaluate(`!!document.querySelector('.paw-download-button') && !document.body.innerHTML.includes('mega.nz/')`));
     const openedBefore = externalLinks.length;
     await evaluate(`document.querySelector('.paw-files .paw-file').click()`);
     await waitFor(`Array.from(document.querySelectorAll('.qaqm-download-item')).some(x=>x.textContent.includes('mod.zip') && x.classList.contains('status-completed'))`, 'built-in attachment complete');
@@ -45,6 +45,6 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, passed, ha
     assert.ok(revivalChildren.some(child=>child.requests.some(request=>request.url===protectedNormal)));
     assert.ok(!fs.readFileSync(path.join(root, 'AppData/QAQ-Revival/mega-downloads.json'), 'utf8').includes('smoke-password'));
     await evaluate(`document.querySelector('[aria-label="关闭内容详情"]').click()`);
-    passed(`${source}: gallery-only images, correct attachment CDN/name, real built-in HTTP download bytes, plain protected MEGA links and password prompt`);
+    passed(`${source}: gallery-only images, correct attachment CDN/name, built-in download bytes and protected MEGA selection without exposing the link`);
   }
 };

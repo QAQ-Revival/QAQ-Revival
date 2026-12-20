@@ -564,9 +564,26 @@ function PostDialog({
               <div className="detail-body-text paw-post-content selectable">
                 {content.text || (loading ? "" : t("downloads.post.emptyBody"))}
               </div>
-              {content.links.length > 0 && (
+              {post.hasShareCode && post.url && (
+                <button type="button" className="link-btn detail-link" onClick={() => openExternal(post.url)}>
+                  <span>{t("downloads.post.openOriginalForCode")}</span>
+                  <Icon name="external" size={12} />
+                </button>
+              )}
+              {(content.links.length > 0 || post.privateLinks?.length > 0) && (
                 <section className="detail-section paw-content-links">
                   <h3>{t("downloads.post.bodyLinks")}</h3>
+                  {post.privateLinks?.map((link) => (
+                    <button
+                      type="button"
+                      key={link.token || "original"}
+                      className="link-btn detail-link"
+                      onClick={() => openExternal(link.original ? post.url : link.token)}
+                    >
+                      <span>{link.host}{link.original ? " · " + t("downloads.post.openOriginal") : ""}</span>
+                      <Icon name="external" size={12} />
+                    </button>
+                  ))}
                   {content.links.map((link, i) => (
                     <button
                       type="button"
@@ -692,7 +709,7 @@ function PostDialog({
               </button>
               {Download && !!post.megaLinks?.length && (
                 <Download
-                  key={key + post.megaLinks.map((link) => link.url).join("|")}
+                  key={key + post.megaLinks.map((link) => link.token).join("|")}
                   links={post.megaLinks}
                   name={post.title}
                 />

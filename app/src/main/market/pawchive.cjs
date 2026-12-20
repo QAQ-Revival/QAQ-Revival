@@ -759,6 +759,7 @@ function registerPawchiveIpc({
   BrowserWindow,
   powerMonitor,
   source = 'pawchive',
+  postLinks,
   ...options
 }) {
   const subscribers = new Map();
@@ -786,9 +787,10 @@ function registerPawchiveIpc({
     ipcMain.handle(source + ':' + channel, async (event, payload) => {
       if (event.sender) subscribers.set(event.sender, (subscribers.get(event.sender) || 0) + 1);
       try {
+        const result = await service[method](payload);
         return {
           success: true,
-          ...(await service[method](payload))
+          ...(postLinks && ['listPosts', 'getPost'].includes(method) ? postLinks.response(source, result) : result)
         };
       } catch (error) {
         return {

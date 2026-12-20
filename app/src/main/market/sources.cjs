@@ -51,11 +51,13 @@ let gamebananaService;
 let modSiteContent;
 let megaDownloads;
 function registerIpc() {
+  const postLinks = require("./post-links.cjs").createPostLinks();
   registerHotkeyTranslation({
     ipcMain: electron.ipcMain,
     fetch: (...args) => electron.net.fetch(...args)
   });
   pawchiveService = registerPawchiveIpc({
+    postLinks,
     ipcMain: electron.ipcMain,
     app: electron.app,
     BrowserWindow: electron.BrowserWindow,
@@ -64,6 +66,7 @@ function registerIpc() {
     fetch: (...args) => electron.net.fetch(...args)
   });
   kemonoService = registerPawchiveIpc({
+    postLinks,
     source: 'kemono',
     ipcMain: electron.ipcMain,
     app: electron.app,
@@ -73,6 +76,7 @@ function registerIpc() {
     fetch: (...args) => electron.net.fetch(...args)
   });
   siteSessions = registerSiteSessions({
+    resolvePostLink: postLinks.resolveExternal,
     ipcMain: electron.ipcMain,
     app: electron.app,
     session: electron.session,
@@ -94,9 +98,10 @@ function registerIpc() {
   for (const [channel, method] of [['list', 'list'], ['detail', 'getPost'], ['categories', 'categories'], ['updates', 'updates'], ['comments', 'comments']]) {
     electron.ipcMain.handle('mod-sites:' + channel, async (_event, payload) => {
       try {
+        const result = await modSiteContent[method](payload);
         return {
           success: true,
-          ...(await modSiteContent[method](payload))
+          ...(['list', 'getPost'].includes(method) ? postLinks.response(payload.source, result) : result)
         };
       } catch (error) {
         return {
@@ -113,7 +118,7 @@ function registerIpc() {
       try {
         return {
           success: true,
-          ...(await gamebananaService[method](payload))
+          ...postLinks.response('gamebanana', await gamebananaService[method](payload))
         };
       } catch (error) {
         return {
@@ -124,6 +129,7 @@ function registerIpc() {
     });
   }
   megaDownloads = registerRevivalIpc({
+    resolvePostLink: postLinks.resolve,
     ipcMain: electron.ipcMain,
     app: electron.app,
     BrowserWindow: electron.BrowserWindow,
@@ -132,6 +138,7 @@ function registerIpc() {
     getCacheDir: marketSettings.ensureMarketDownloadCacheDir,
     removePath: target => systemFiles.movePathToRecycleBin(target, "delete mega download")
   });
+  require("../mods/source-links.cjs").registerSourceResolver(megaDownloads.sourceUrlFor);
   registerSoftwareUpdates({
     ipcMain: electron.ipcMain,
     app: electron.app,

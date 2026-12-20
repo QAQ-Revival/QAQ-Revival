@@ -1,5 +1,8 @@
 {
   "title": "Downloads",
+  "post": {
+    "openOriginalForCode": "Open the original post to see the access code"
+  },
   "actions": {
     "pause": "Pause",
     "resume": "Resume",

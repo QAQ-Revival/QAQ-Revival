@@ -166,7 +166,8 @@
     "queuingSuffix": " · 正在加入…",
     "previewSuffix": " · 仅预览",
     "readBadge": "已读",
-    "openOriginal": "原帖"
+    "openOriginal": "原帖",
+    "openOriginalForCode": "打开原帖查看提取码"
   },
   "site": {
     "verificationIncomplete": "验证尚未完成",

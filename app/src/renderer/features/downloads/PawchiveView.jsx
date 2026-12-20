@@ -32,7 +32,7 @@ async function call(method, payload) {
 function RevivalDownload({ links, name }) {
   const [expanded, setExpanded] = React.useState(false);
   const [selected, setSelected] = React.useState(() =>
-    links.map((link) => link.url),
+    links.map((link) => link.token),
   );
   const [keys, setKeys] = React.useState({});
   const [passwords, setPasswords] = React.useState({});
@@ -48,14 +48,15 @@ function RevivalDownload({ links, name }) {
     setMessage("");
     try {
       const result = await call("megaRevivalDownload", {
-        links: selected.map((url) => ({
-          url,
-          key: keys[url] || "",
-          password: passwords[url] || "",
+        links: selected.map((token) => ({
+          token,
+          key: keys[token] || "",
+          password: passwords[token] || "",
         })),
         name,
       });
       setPasswords({});
+      setKeys({});
       setMessage(
         t("downloads.archive.tasksAdded", {
           count: result.count,
@@ -75,22 +76,21 @@ function RevivalDownload({ links, name }) {
         <div className="paw-mega-selection">
           <h3>{t("downloads.archive.chooseMegaLinks")}</h3>
           {links.map((link, index) => (
-            <div className="paw-mega-link" key={link.url}>
+            <div className="paw-mega-link" key={link.token}>
               <label>
                 <input
                   type="checkbox"
-                  checked={selected.includes(link.url)}
+                  checked={selected.includes(link.token)}
                   disabled={busy}
                   onChange={(event) =>
                     setSelected((values) =>
                       event.target.checked
-                        ? [...values, link.url]
-                        : values.filter((value) => value !== link.url),
+                        ? [...values, link.token]
+                        : values.filter((value) => value !== link.token),
                     )
                   }
                 />
                 {`${link.needsPassword ? t("downloads.archive.passwordProtected") : link.type === "folder" ? t("downloads.archive.folderLink") : link.type === "encrypted" ? t("downloads.archive.encryptedShare") : t("downloads.archive.fileLink")} ${index + 1}`}
-                {link.id ? ` · ${link.id}` : ""}
               </label>
               {link.needsPassword && (
                 <input
@@ -98,14 +98,14 @@ function RevivalDownload({ links, name }) {
                   type="password"
                   placeholder={t("downloads.archive.passwordPlaceholder")}
                   autoComplete="off"
-                  value={passwords[link.url] || ""}
+                  value={passwords[link.token] || ""}
                   aria-label={t("downloads.archive.linkPassword", {
                     count: index + 1,
                   })}
                   onChange={(event) =>
                     setPasswords((value) => ({
                       ...value,
-                      [link.url]: event.target.value,
+                      [link.token]: event.target.value,
                     }))
                   }
                   disabled={busy}
@@ -115,16 +115,17 @@ function RevivalDownload({ links, name }) {
               {link.needsKey && (
                 <input
                   className="input"
-                  type="text"
+                  type="password"
+                  autoComplete="off"
                   placeholder={t("downloads.archive.keyPlaceholder")}
-                  value={keys[link.url] || ""}
+                  value={keys[link.token] || ""}
                   aria-label={t("downloads.archive.linkKey", {
                     count: index + 1,
                   })}
                   onChange={(event) =>
                     setKeys((value) => ({
                       ...value,
-                      [link.url]: event.target.value,
+                      [link.token]: event.target.value,
                     }))
                   }
                   disabled={busy}

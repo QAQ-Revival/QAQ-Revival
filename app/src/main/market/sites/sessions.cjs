@@ -2,6 +2,7 @@
 
 const i18n = require("../../../shared/i18n/core.cjs");
 const path = require('node:path');
+const { publicPage } = require('../../mods/source-links.cjs');
 const {
   readJsonFileSync,
   writeJsonFileSync
@@ -33,6 +34,7 @@ function createSiteSessions({
   app,
   session,
   BrowserView,
+  resolvePostLink,
   userData,
   onDownload = () => false,
   onChanged = () => {}
@@ -93,12 +95,16 @@ function createSiteSessions({
         return;
       }
       try {
-        // The page that started the download is the Mod's own page; fall back to the site section.
         const page = contents.getURL();
+        // A site section is not a post. An external link can inherit its post only
+        // while the browser is still on that same verified link.
+        const section = resolveSite(source, entry.gameId, overrides).url;
+        const origin = page === entry.requestedUrl && entry.postPage ||
+          (page !== section && publicPage(page, source));
         if (!onDownload({
           source,
           gameId: entry.gameId,
-          sourceUrl: siteUrl(page, source) ? page : resolveSite(source, entry.gameId, overrides).url,
+          sourceUrl: origin || siteDefinition(source).home,
           item
         })) event.preventDefault();
       } catch {
@@ -231,11 +237,14 @@ function createSiteSessions({
     await app.whenReady();
     getSession(source);
     await sessionReady.get(source);
-    const target = url || resolveSite(source, gameId, overrides).url;
+    const privateLink = typeof url === 'string' && url.startsWith('post-link:');
+    const link = privateLink && resolvePostLink?.(url, source, gameId);
+    const target = privateLink ? link?.url : url || resolveSite(source, gameId, overrides).url;
     if (!siteUrl(target, source) && !allowedLinks.get(source + ':' + gameId)?.has(target)) throw Error(i18n.t("backend.siteSessions.unknownContentLink"));
     if (!owner || owner.isDestroyed() || !token) throw Error(i18n.t("backend.siteSessions.verifyInDownloadPage"));
     const entry = getView(source);
     entry.gameId = gameId;
+    entry.postPage = link?.sourceUrl || '';
     detach();
     embedded = {
       source,

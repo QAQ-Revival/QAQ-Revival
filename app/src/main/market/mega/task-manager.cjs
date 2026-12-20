@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { mainDir } = require('../../runtime/paths.cjs');
 const crypto = require('node:crypto');
+const { publicPage } = require('../../mods/source-links.cjs');
+const { publicText } = require('../post-links.cjs');
 const {
   spawn: nativeSpawn
 } = require('node:child_process');
@@ -20,6 +22,7 @@ const ENDED_STATUSES = new Set(['completed', 'error', 'canceled']);
 function createMegaTaskManager({
   userData,
   getCacheDir,
+  resolvePostLink = () => null,
   onProgress = () => {},
   openDirectory = async () => '',
   removePath = async target => {
@@ -50,14 +53,12 @@ function createMegaTaskManager({
   } catch (error) {
     if (error.code !== 'ENOENT') stateError = i18n.t("backend.megaTaskManager.storageReadFailed", { path: statePath });
   }
-  const view = ({
-    url,
-    directory,
-    ...task
-  }) => ({
-    ...task,
+  const displayFields = ['taskId', 'name', 'status', 'downloaded', 'total', 'percent', 'speed',
+    'currentFile', 'filesCompleted', 'filesTotal', 'filesScanned', 'error', 'code', 'createdAt', 'updatedAt'];
+  const view = task => ({
+    ...Object.fromEntries(displayFields.filter(field => task[field] !== undefined).map(field => [field, publicText(task[field])])),
     provider: 'mega',
-    archivePath: directory,
+    archivePath: task.directory,
     retryPayload: {
       provider: 'mega'
     }
@@ -230,22 +231,26 @@ function createMegaTaskManager({
     if (stateError) throw new Error(stateError);
     if (!fs.existsSync(executable)) throw new Error(i18n.t("backend.megaTaskManager.downloadCoreMissing"));
     if (!Array.isArray(links) || !links.length || links.length > 50) throw new Error(i18n.t("backend.megaTaskManager.invalidLinkCount"));
-    const resolvedUrls = [];
+    const resolvedUrls = new Map();
     for (const item of links) {
-      let link = parseMegaLink(typeof item === 'string' ? item : item?.url, item?.key || '');
+      const context = item?.token && resolvePostLink(item.token);
+      if (item?.token && !context) throw Error(i18n.t("backend.megaRevival.invalidLink"));
+      const input = context ? context.url : typeof item === 'string' ? item : item?.url;
+      let link = parseMegaLink(input, item?.key || '');
       if (link.needsPassword) link = await unlockMegaLink(link.url, item?.password);
       if (link.needsKey) throw new Error(i18n.t("backend.megaTaskManager.decryptionKeyMissing"));
       if (link.type === 'encrypted' && /^mega:\/\/elc/i.test(link.url)) throw new Error(i18n.t("backend.megaTaskManager.containerUnsupported"));
-      resolvedUrls.push(link.url);
+      const page = publicPage(context?.sourceUrl);
+      resolvedUrls.set(link.url, resolvedUrls.has(link.url) && resolvedUrls.get(link.url) !== page ? '' : page);
     }
-    const urls = [...new Set(resolvedUrls)];
     const base = path.resolve(getCacheDir(), 'MEGA');
     fs.mkdirSync(base, {
       recursive: true
     });
     const queued = [];
-    for (const url of urls) {
-      const existing = [...tasks.values()].find(task => task.url === url && ['queued', 'checking', 'downloading', 'paused'].includes(task.status));
+    for (const [url, sourceUrl] of resolvedUrls) {
+      const existing = [...tasks.values()].find(task => task.url === url && publicPage(task.sourceUrl) === sourceUrl &&
+        ['queued', 'checking', 'downloading', 'paused'].includes(task.status));
       if (existing) {
         queued.push(view(existing));
         continue;
@@ -254,7 +259,8 @@ function createMegaTaskManager({
       const task = {
         taskId: 'mega:' + id,
         url,
-        name: String(name || i18n.t("backend.megaTaskManager.downloadTaskName")).slice(0, 300),
+        ...(sourceUrl ? { sourceUrl } : {}),
+        name: publicText(String(name || i18n.t("backend.megaTaskManager.downloadTaskName"))).slice(0, 300),
         provider: 'mega',
         directory: path.join(base, id),
         status: 'queued',
@@ -279,6 +285,30 @@ function createMegaTaskManager({
     if (!task?.directory || !path.isAbsolute(task.directory)) return false;
     const id = String(task.taskId || '').slice(5);
     return Boolean(id) && path.basename(task.directory) === id && path.basename(path.dirname(task.directory)).toLowerCase() === 'mega';
+  }
+  // A batch scan can return the whole task folder, an archive, or a nested loose Mod.
+  // Only an unambiguous, completed task owns those paths. Never compare basenames.
+  function sourceUrlFor(filePath) {
+    if (!path.isAbsolute(filePath)) return '';
+    const target = path.resolve(filePath);
+    const matches = [...tasks.values()].filter(task => {
+      const relative = path.relative(task.directory, target);
+      return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
+    });
+    const [task] = matches;
+    if (matches.length !== 1 || task.status !== 'completed' || !isSafeMegaTaskDir(task) || removing.has(task.taskId)) return '';
+    const page = publicPage(task.sourceUrl);
+    if (!page) return '';
+    let current = task.directory;
+    try {
+      if (!fs.lstatSync(current).isDirectory()) return '';
+      for (const part of path.relative(current, target).split(path.sep).filter(Boolean)) {
+        if (/^\.resume-|\.(part|tmp)$/i.test(part)) return '';
+        current = path.join(current, part);
+        if (fs.lstatSync(current).isSymbolicLink()) return '';
+      }
+    } catch { return ''; }
+    return page;
   }
   function collectProtectedDirs(excludedIds) {
     const dirs = new Set();
@@ -466,6 +496,7 @@ function createMegaTaskManager({
     clear,
     open,
     importPaths,
+    sourceUrlFor,
     list: () => {
       if (stateError) throw new Error(stateError);
       return {
