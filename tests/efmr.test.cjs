@@ -296,6 +296,49 @@ test('squad wetness takes off or a strength from 0 to 1, and shows and writes on
   }
 });
 
+test('EFMR .263 adds a fourth independent squad weather setting without rewriting existing effects', t => {
+  const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-squad-weather-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'efmr-options.ini');
+  const fields = ['squad_rain', 'squad_wet', 'squad_wet_global', 'squad_snow'];
+  const version = '1.1.0.263';
+  const read = () => fs.readFileSync(file, 'utf8');
+  const values = () => fields.map(name => nativeOptions(root, version)[name]);
+  const save = (field, value, v = version) => setNativeOption(root, { field, value }, v);
+  for (const older of ['1.1.0.257', '1.1.0.262']) {
+    assert.deepEqual(fields.map(name => nativeOptions(root, older)[name]), ['off', 'off', undefined, 'off']);
+    assert.throws(() => save('squad_wet_global', '0.5', older));
+  }
+  assert.throws(() => save('squad_wet_global', '0.5', 'unknown'));
+  assert.deepEqual(values(), ['off', 'off', 'off', 'off']);
+  save('squad_wet_global', 'off');
+  assert.equal(fs.existsSync(file), false);
+  const previous = '\uFEFF[native]\r\n; preserve\r\nsquad_wet = 0.375\r\nsquad_rain=0\r\nsquad_snow=1\r\nrain=off\r\n';
+  fs.writeFileSync(file, previous);
+  assert.deepEqual(values(), ['0', '0.375', 'off', '1']);
+  assert.equal(read(), previous);
+  for (const value of ['1', '0.625', '0', 'off']) {
+    save('squad_wet_global', value);
+    assert.deepEqual(values(), ['0', '0.375', value, '1']);
+    assert.equal(read(), previous + 'squad_wet_global=' + value + '\r\n');
+  }
+  save('squad_wet_global', '0.625');
+  save('squad_rain', 'off', '1.1.0.262');
+  assert.equal(nativeOptions(root, '1.1.0.262').squad_wet_global, undefined);
+  assert.deepEqual(values(), ['off', '0.375', '0.625', '1']);
+  const before = read();
+  for (const bad of ['-0.1', '1.001', 'inherit', 'on', 'NaN', 0.1]) assert.throws(() => save('squad_wet_global', bad));
+  assert.equal(read(), before);
+  for (const bad of ['squad_wet_global=2', 'squad_wet_global=off\nsquad_wet_global=1']) {
+    const manual = previous + bad;
+    fs.writeFileSync(file, manual);
+    assert.deepEqual(nativeOptions(root, version), { readOnly: true });
+    assert.throws(() => save('squad_wet', '0'), /efmr-options/);
+    assert.equal(read(), manual);
+  }
+});
+
 test('UID edits refuse unknown, malformed or oversized files and reset all fields in one replacement', async t => {
   const f = fixture(t);
   await f.service.install();

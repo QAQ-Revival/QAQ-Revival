@@ -28,7 +28,8 @@ const profiles = {
       shortcuts: [1, 1, 0, 260],
       cameraPad: [1, 1, 0, 261],
       slotOutline: [1, 1, 0, 262],
-      dollyZoom: [1, 1, 0, 262]
+      dollyZoom: [1, 1, 0, 262],
+      squadGlobalWetness: [1, 1, 0, 263]
     })
   },
   eff: { packages: ["eff"], features: versionRows({ control: eff.firstVersion }) },

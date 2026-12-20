@@ -128,4 +128,10 @@ test("a shared background query reports installed evidence independently of pack
     assert.equal(efmr.rows.find(row => row.id === feature).state, "outdated");
     assert.equal(next.rows.find(row => row.id === feature).state, "supported");
   }
+  assert.equal(next.rows.find(row => row.id === "squadWeather").state, "supported");
+  assert.equal(next.rows.find(row => row.id === "squadGlobalWetness").state, "outdated");
+  write("data/EFMR/efmr.dll", runtime(263));
+  const updated = find(await query.read(true), "efmr");
+  assert.equal(updated.rows.find(row => row.id === "squadGlobalWetness").state, "supported");
+  assert.equal(updated.packages[0].version, "1.1.0.262", "the installed DLL decides, independently of the older package and log");
 });

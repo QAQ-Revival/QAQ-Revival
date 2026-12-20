@@ -13,16 +13,17 @@ const names = { file: 'efmr-names.ini', section: '[names]', fields: ['menu', 'ca
 const nicknameFields = new Map([['menuName', 'menu'], ['cardName', 'card'], ['allNames', 'all']]);
 const modes = ['inherit', 'hide', 'show'];
 const defaults = { ...shortcutDefaults, texture_max_size: 'off', glow: 'on', rain: 'on', translucency: 'on', menu: 'on', menu_only: 'off', proportions: 'on', no_fade: 'on', radial_blur: 'on', lod0: 'on', block_log_upload: 'on',
-  outline: 'off', outline_color: 'FFFFFF', outline_width: '0.06', squad_wet: 'off', squad_rain: 'off', squad_snow: 'off' };
+  outline: 'off', outline_color: 'FFFFFF', outline_width: '0.06',
+  squad_rain: 'off', squad_wet: 'off', squad_wet_global: 'off', squad_snow: 'off' };
 const optionChoices = {
   texture_max_size: ['off', '1024', '2048', '4096']
 };
 const decimal = value => /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
-// `off` leaves the effect to the game; a strength from 0, which keeps the squad dry, to 1 replaces it.
+// `off` leaves the channel to the game. Zero is an explicit override for that channel alone.
 const strength = value => value === 'off' || (decimal(value) && Number(value) >= 0 && Number(value) <= 1);
 // Values checked as native/efmr/src/script/options.cpp reads them rather than picked from a list.
 const optionValues = {
-  squad_wet: strength, squad_rain: strength, squad_snow: strength,
+  squad_rain: strength, squad_wet: strength, squad_wet_global: strength, squad_snow: strength,
   outline_color: value => /^[0-9a-fA-F]{6}$/.test(value),
   outline_width: value => decimal(value) && Number(value) > 0 && Number(value) <= 1
 };
@@ -30,7 +31,7 @@ const optionValues = {
 const since = {
   reload_key: [1, 1, 0, 260], capture_key: [1, 1, 0, 260], skip_key: [1, 1, 0, 260],
   outline: [1, 1, 0, 256], outline_key: [1, 1, 0, 256], outline_color: [1, 1, 0, 256], outline_width: [1, 1, 0, 256],
-  squad_wet: [1, 1, 0, 257], squad_rain: [1, 1, 0, 257], squad_snow: [1, 1, 0, 257]
+  squad_rain: [1, 1, 0, 257], squad_wet: [1, 1, 0, 257], squad_wet_global: [1, 1, 0, 263], squad_snow: [1, 1, 0, 257]
 };
 // Each position inherits colour and width separately. Leave that link intact when the global style changes.
 for (const slot of [1, 2, 3, 4]) {

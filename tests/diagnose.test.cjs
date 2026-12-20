@@ -179,7 +179,8 @@ test("feature boundaries agree with the settings readers, including unknown vers
       const version = "1.1.0." + n;
       const camera = cameraSettings(root, version).features || {}, options = nativeOptions(root, version);
       const expected = { control: n >= 248, depthOfField: !!camera.dof, cameraPath: !!camera.path, cameraPad: !!camera.pad,
-        outline: "outline" in options, squadWeather: "squad_wet" in options, shortcuts: "reload_key" in options,
+        outline: "outline" in options, squadWeather: ["squad_rain", "squad_wet", "squad_snow"].every(key => key in options),
+        squadGlobalWetness: "squad_wet_global" in options, shortcuts: "reload_key" in options,
         slotOutline: "outline_color_1" in options && "outline_width_4" in options, dollyZoom: !!camera.dolly };
       assert.equal(loaderCapabilities("efmr", { version }).find(item => item.id === row.id).supported, expected[row.id], row.id);
     }

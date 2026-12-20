@@ -178,21 +178,35 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
     passed('EFMR squad outline colour and width can follow global settings independently in each position');
   } else assert.equal(await evaluate(`!!${slots}`), false);
 
-  // Squad wetness: left to the game until a strength is set, which then shows its slider and is written.
-  assert.equal(options.squad_wet, 'off', 'the bundled runtime offers squad wetness, left to the game');
-  const wet = choice('squad_wet', 'custom');
-  await waitFor(`${choice('squad_wet', 'off')}?.getAttribute('aria-pressed') === 'true' && !${outline('squad_wet')}.querySelector('input[type=range]')`, 'squad wetness left to the game');
-  await evaluate(`${wet}.click()`);
-  await waitFor(`${wet}.getAttribute('aria-pressed') === 'true' && ${outline('squad_wet')}.querySelector('input[type=range]')?.value === '1' && !${outline('outline')}.disabled`, 'squad wetness set');
-  assert.match(fs.readFileSync(file, 'utf8'), /\r\nsquad_wet=1\r\n/);
-  const strength = `${outline('squad_wet')}.querySelector('.settings-range-number')`;
-  await typeInto(strength, '0');
-  await enter(strength);
-  await waitFor(`${outline('squad_wet')}.querySelector('input[type=range]').value === '0' && ${wet}.getAttribute('aria-pressed') === 'true' && !${outline('outline')}.disabled`, 'squad forced dry');
-  assert.match(fs.readFileSync(file, 'utf8'), /\r\nsquad_wet=0\r\n/);
-  await evaluate(`${outline('outline')}.scrollIntoView({block:'start'})`);
+  // The global material channel arrived after the original three. Each keeps its own override.
+  const weather = ['squad_rain', 'squad_wet', 'squad_wet_global', 'squad_snow'].filter(field => options[field] !== undefined);
+  assert.deepEqual(await evaluate(`Array.from(${nativePage}.querySelectorAll('[data-native-option^="squad_"]'), el => el.dataset.nativeOption)`), weather);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /squad_wet_global=/);
+  const amounts = { squad_rain: '0.25', squad_wet: '0', squad_wet_global: '0.625', squad_snow: '1' };
+  for (const field of weather) {
+    const custom = choice(field, 'custom');
+    const number = `${outline(field)}.querySelector('.settings-range-number')`;
+    const slider = `${outline(field)}.querySelector('input[type=range]')`;
+    await waitFor(`${choice(field, 'off')}?.getAttribute('aria-pressed') === 'true' && !${slider}`, field + ' follows the game');
+    await evaluate(`${custom}.click()`);
+    await waitFor(`${slider}?.value === '1' && !${custom}.disabled`, field + ' can be set independently');
+    if (amounts[field] !== '1') {
+      await typeInto(number, amounts[field]);
+      await enter(number);
+      await waitFor(`${slider}.value === '${amounts[field]}' && ${custom}.getAttribute('aria-pressed') === 'true' && !${custom}.disabled`, field + ' saved');
+    }
+  }
+  const adjusted = (await status()).options;
+  assert.deepEqual(weather.map(field => adjusted[field]), weather.map(field => amounts[field]));
+  await evaluate(`${outline('squad_wet')}.scrollIntoView({block:'center'})`);
   await captureUI('efmr-native-outline-weather.png');
-  passed('Squad wetness keeps 0 apart from leaving it to the game and writes efmr-options.ini');
+  if (options.squad_wet_global !== undefined) {
+    await evaluate(`${choice('squad_wet_global', 'off')}.click()`);
+    await waitFor(`!${outline('squad_wet_global')}.querySelector('input[type=range]') && !${control}.disabled`, 'global wetness follows the game again');
+    const released = (await status()).options;
+    assert.deepEqual(weather.map(field => released[field]), ['0.25', '0', 'off', '1']);
+  }
+  passed('Squad weather keeps zero, custom strengths and game control independent');
   passed('EFMR native options persist in its own folder');
 
   const cameraFile = path.join(root, 'efmr-camera.ini');

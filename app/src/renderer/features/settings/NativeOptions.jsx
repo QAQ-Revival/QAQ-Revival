@@ -12,12 +12,10 @@ const groups = {
   screen: ["radial_blur", "hud_key", "mods_key"],
   shortcuts: ["reload_key", "capture_key", "skip_key"],
   outline: ["outline", "outline_key", "outline_color", "outline_width"],
-  weather: ["squad_wet", "squad_rain", "squad_snow"],
+  weather: ["squad_rain", "squad_wet", "squad_wet_global", "squad_snow"],
 };
 // Groups with a note under their title.
 const summaries = { weather: "weatherSummary" };
-// Strengths that are either left to the game (`off`) or set from 0 to 1; 0 keeps the squad dry.
-const strengths = ["squad_wet", "squad_rain", "squad_snow"];
 // The strength offered when one is first set.
 const STRENGTH = "1";
 // Rows shown only while the option they belong to is on.
@@ -134,13 +132,13 @@ export function NativeOptions({ settings, camera, disabled, run }) {
         }))}
         onChange={value => save(field, value)} />
     </span>
-  ) : strengths.includes(field) ? (
+  ) : groups.weather.includes(field) ? (
     <span data-native-option={field}>
       <Choices label={text(field)} value={settings[field] === "off" ? "off" : "custom"} disabled={disabled}
         options={[{ value: "off", label: text("strengthGame") }, { value: "custom", label: text("strengthCustom") }]}
         onChange={value => value !== (settings[field] === "off" ? "off" : "custom") && save(field, value === "off" ? "off" : STRENGTH)} />
       {settings[field] !== "off" && (
-        <Range label={text(field)} value={Number(settings[field])} min={0} max={1} step={0.05} suffix="" disabled={disabled}
+        <Range label={text(field)} value={Number(settings[field])} min={0} max={1} step={0.001} suffix="" disabled={disabled}
           onChange={value => save(field, String(value))} />
       )}
     </span>
