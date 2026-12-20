@@ -47,7 +47,7 @@ function PartThumb({ source, part, kind, prefer }) {
 }
 
 function PartRow({ part, scope, selected, onSelect }) {
-  const lead = part.active[0];
+  const lead = part.effective;
   const source = lead ? { kind: "mod", ...lead.owner } : scope.original(part);
   return <div className={`mod-row ak-work-row ak-part-row${selected ? " selected" : ""}${lead ? " is-lit" : ""}${part.conflict ? " is-conflict" : ""}`}>
     <button type="button" className="ak-work-choose" data-ak-part={part.key} aria-current={selected || undefined} onClick={onSelect}
@@ -82,8 +82,9 @@ function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod }) {
   return <section className={`ak-part-card${used ? " is-used" : ""}`} data-ak-version={version ? version.id : ""}>
     <div className="ak-part-card-head">
       <strong title={title}>{title}</strong>
-      {used && <span className="ak-part-tag is-used">{label("inUse")}</span>}
-      {version?.conflict && <span className="ak-part-tag is-conflict">{label("conflict")}</span>}
+      {used && (!contested || version === part.effective) && <span className="ak-part-tag is-used">{label(contested ? "effective" : "inUse")}</span>}
+      {used && contested && version !== part.effective && <span className="ak-part-tag is-conflict">{label("overridden")}</span>}
+      {version?.conflict && !contested && <span className="ak-part-tag is-conflict">{label("conflict")}</span>}
       <span className="ak-part-card-actions">
         {version && <button type="button" className="link-btn" onClick={() => onOpenMod(version.mod, part)}>{label("openMod")}</button>}
         {(!used || contested) && <button type="button" className="btn btn-sm btn-primary" disabled={busy}

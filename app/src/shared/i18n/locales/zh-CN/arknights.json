@@ -76,7 +76,7 @@
     "use": "使用",
     "onlyThis": "只用这个",
     "openMod": "打开 Mod",
-    "conflictHint": "这个部位同时启用了 {{count}} 个 Mod。点「只用这个」保留一个，其余的只让出这个部位。",
+    "conflictHint": "这个部位同时启用了 {{count}} 个 Mod，游戏里显示的是标着「生效中」的那个。点「只用这个」保留一个，其余的只让出这个部位。",
     "noneHint": "这个部位还没有 Mod，下面是游戏原版。",
     "conflictNotice": "{{count}} 个部位同时启用了多个 Mod",
     "review": "查看",
@@ -96,7 +96,9 @@
     "pictures": "本章 {{count}} 张",
     "storyEmpty": "这个剧情没有可以按部位管理的内容",
     "backgroundAlbum": "背景图集 {{name}} · {{part}}",
-    "chapterTitles": "章节标题图 · {{part}}"
+    "chapterTitles": "章节标题图 · {{part}}",
+    "effective": "生效中",
+    "overridden": "已启用，未生效"
   },
   "storyRelations": {
     "operators": "关联干员",

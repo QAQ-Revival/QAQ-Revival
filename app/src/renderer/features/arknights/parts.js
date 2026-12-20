@@ -14,6 +14,14 @@ const bare = skin => /^char_\d+_[a-z0-9]+$/.test(skin);
 const normalized = value => value.toLowerCase().replace(/[@#]/g, "_");
 export const modTitle = mod => mod.displayName || mod.importDisplayName || mod.name || mod.modName;
 
+// Enabled Mods are laid over the game in the order of their folders, operator
+// then Mod name, so of several on one part the last is the one the game shows.
+function settle(entry) {
+  entry.active = entry.versions.filter(version => version.enabled);
+  entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
+  entry.effective = [...entry.active].sort((a, b) => a.id.localeCompare(b.id, "zh-CN")).at(-1) || null;
+}
+
 function family(bundle) {
   if (bundle.startsWith("audio/")) return "voice";
   if (bundle.startsWith("avg/characters/")) return "story";
@@ -83,8 +91,7 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
     entry.title = named.name || bundleTitle(entry);
     entry.owner = ROLES.includes(entry.kind) ? named.group : t("arknights.parts.sections." + entry.kind);
     entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
-    entry.active = entry.versions.filter(version => version.enabled);
-    entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
+    settle(entry);
     if (!outfits.has(outfit)) outfits.set(outfit, { id: outfit, title: entry.owner, skin: entry.skin, kind: entry.kind, parts: [] });
     outfits.get(outfit).parts.push(entry);
   }
@@ -160,8 +167,7 @@ export function storyParts({ story, index, conflicts = {}, operators = new Map()
     entry.owner = t("arknights.parts.sections." + entry.kind);
     if (entry.pictures) entry.note = t("arknights.parts.pictures", { count: entry.pictures });
     entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
-    entry.active = entry.versions.filter(version => version.enabled);
-    entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
+    settle(entry);
     sections[STORY_KINDS.indexOf(entry.kind)].parts.push(entry);
   }
   const list = sections.filter(section => section.parts.length);
@@ -182,7 +188,7 @@ export function storyPicture(index, story, entry) {
 
 // What a list row says under the part's name.
 export function partSummary(entry) {
-  const state = entry.active.length ? entry.active.map(version => modTitle(version.mod)).join(" · ") :
+  const state = entry.effective ? modTitle(entry.effective.mod) :
     t(entry.versions.length ? "arknights.parts.original" : "arknights.parts.none");
   return entry.note ? state + " · " + entry.note : state;
 }

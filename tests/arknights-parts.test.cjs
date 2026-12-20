@@ -34,6 +34,8 @@ test('an operator lists every part the game has, outfit by outfit, with the Mods
   const [artwork, model2, snowArt, , story] = result.parts;
   assert.deepEqual(artwork.versions.map(version => [version.id, version.enabled]), [['澄闪/A art', true], ['澄闪/B art', true]]);
   assert.equal(artwork.conflict, true);
+  assert.equal(artwork.effective.id, '澄闪/B art', 'the Mod laid on last is the one the game shows');
+  assert.equal(partSummary(artwork), 'B art');
   assert.equal(result.conflicts, 1);
   assert.equal(artwork.items.length, 2);
   assert.equal(partSummary(model2), '游戏原版');
@@ -66,7 +68,7 @@ test('a story lists its albums, backgrounds and portraits from the catalogue, wi
   const [pictures] = result.parts;
   assert.equal(pictures.pictures, 2);
   assert.equal(pictures.conflict, true);
-  assert.equal(partSummary(pictures), 'Blue · Red · 本章 2 张');
+  assert.equal(partSummary(pictures), 'Red · 本章 2 张');
   assert.deepEqual(result.whole.map(item => item.modName), ['Whole']);
   assert.equal(result.parts.at(-1).versions.length, 0);
   const prefer = storyPicture(index, story, pictures);

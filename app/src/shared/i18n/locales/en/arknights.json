@@ -76,7 +76,7 @@
     "use": "Use",
     "onlyThis": "Use only this",
     "openMod": "Open Mod",
-    "conflictHint": "{{count}} Mods are enabled for this part. Choose “Use only this” to keep one; the others give up only this part.",
+    "conflictHint": "{{count}} Mods are enabled for this part and the game shows the one marked “In effect”. Choose “Use only this” to keep one; the others give up only this part.",
     "noneHint": "No Mod replaces this part yet. The game's original is shown below.",
     "conflictNotice": "{{count}} parts have more than one Mod enabled",
     "review": "Review",
@@ -96,7 +96,9 @@
     "pictures": "{{count}} in this chapter",
     "storyEmpty": "Nothing in this story can be managed by part",
     "backgroundAlbum": "Background album {{name}} · {{part}}",
-    "chapterTitles": "Chapter title pictures · {{part}}"
+    "chapterTitles": "Chapter title pictures · {{part}}",
+    "effective": "In effect",
+    "overridden": "Enabled, overridden"
   },
   "storyRelations": {
     "operators": "Related operators",
