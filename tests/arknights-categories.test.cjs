@@ -467,3 +467,27 @@ test('the story list can include the stories no Mod touches, with what the game 
   assert.deepEqual(storyListing(all, '', 'all', 'game').sections, [['main', 2], ['activity', 1]]);
   assert.deepEqual(storyDetail(all[1], [], '', 'all', 'game').cards, []);
 });
+
+test('name cards, the interface and sounds are listed one by one, by kind, with the game\'s names, whether or not a Mod holds them', async () => {
+  const { categoryItems, itemListing, itemGroup, itemKey, listedKinds } = await import('../app/src/renderer/features/characters/model/arknightsItems.js');
+  const card = 'arts/ui/namecardskin/[uc]nc_rhodes_light.ab', other = 'arts/ui/namecardskin/[uc]nc_sports_1.ab';
+  const theme = 'arts/ui/hometheme/[uc]tm_rhodes_day.ab', ui = 'ui/[uc]shop.ab', music = 'audio/sound_beta_2/music/beta1/m_sys_void.ab', sound = 'audio/sound_beta_2/avg_se_door.ab';
+  const names = { namecards: { nc_rhodes_light: '决意' }, themes: { tm_rhodes_day: '日间' }, music: { 'audio/sound_beta_2/music/beta1/m_sys_void': '生命流' } };
+  const mod = (modName, key, category, enabled = true) => ({ characterName: '其他', modName, enabled, subjects: [{ key, category }], bundles: [{ key, bundle: key, enabled }] });
+  const mods = [mod('Card A', card, 'namecards'), mod('Card B', card, 'namecards', false), mod('Shop', ui, 'interface'), mod('Door', sound, 'audio')];
+  const listings = { namecards: [card, other], themes: [theme], music: [music], sounds: [sound] };
+  assert.deepEqual(listedKinds('interface'), ['themes', 'homeBackgrounds']);
+  const cards = categoryItems({ category: 'namecards', listings, mods, names });
+  assert.deepEqual(cards.map(item => [item.title, item.mods.length, item.enabled, item.state]), [['决意', 2, 1, 'partial'], ['nc_sports_1', 0, 0, 'none']]);
+  assert.deepEqual(itemListing(cards, '', 'all', 'all').items.map(item => item.title), ['决意'], 'by default what a Mod holds');
+  assert.equal(itemListing(cards, '', 'all', 'game').items.length, 2, 'and everything the game has when asked');
+  assert.equal(itemListing(cards, 'card b', 'all', 'game').items[0].title, '决意', 'found by its Mods too');
+  const face = categoryItems({ category: 'interface', listings, mods, names });
+  assert.deepEqual(face.map(item => [item.section, item.title]), [['themes', '日间'], ['ui', 'shop']]);
+  const audio = itemListing(categoryItems({ category: 'audio', listings, mods, names }), '', 'all', 'game');
+  assert.deepEqual(audio.items.map(item => [item.section, item.title]), [['music', '生命流'], ['storySounds', 'avg_se_door']]);
+  assert.deepEqual(audio.itemSections, [['music', 1], ['storySounds', 1]]);
+  const page = itemGroup(cards[0]);
+  assert.equal(itemKey(page.id), card);
+  assert.deepEqual(page.mods.map(item => item.subjects.map(subject => subject.key)), [[card], [card]]);
+});

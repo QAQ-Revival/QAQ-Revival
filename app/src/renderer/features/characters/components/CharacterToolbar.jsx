@@ -54,8 +54,8 @@ export function CharacterToolbar({
             count: visibleCharacters.length,
             mods: categories.loading && initialModTotal != null ? initialModTotal :
               totalVisibleMods + [...(categories.packages?.values() || [])].filter(mod => !operatorNames.has(mod.characterName)).length,
-          }) : browsing ? t("arknights.stories.summary", {
-            count: categories.stories.length + (categories.resources?.length || 0),
+          }) : browsing ? t(categories.items?.length && !categories.stories.length && !categories.resources?.length ? "arknights.categories.itemSummary" : "arknights.stories.summary", {
+            count: categories.stories.length + (categories.resources?.length || 0) + (categories.items?.length || 0),
             mods: categories.modCount,
           }) : t("characters.list.summary", {
             visibleCharactersCount: visibleCharacters.length,

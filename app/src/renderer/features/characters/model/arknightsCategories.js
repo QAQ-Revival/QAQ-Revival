@@ -178,7 +178,7 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
   const order = category === "all" ? categories : ["operators", "npcs", "albums", "backgrounds", "collections"];
   const sections = [...byGroup].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   const filtered = cards.filter(card => (section === "all" || card.group === section) &&
-    (status === "all" || (status === "overlap" ? card.overlap : card.state === status)));
+    (status === "all" || status === "game" || (status === "overlap" ? card.overlap : card.state === status)));
   filtered.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || titleOrder.compare(a.title, b.title) || pathOrder.compare(a.id, b.id));
   const subjects = [...new Set(filtered.flatMap(card => card.resources))];
   subjects.sort((a, b) => b.enabled - a.enabled || pathOrder.compare(a.key, b.key));

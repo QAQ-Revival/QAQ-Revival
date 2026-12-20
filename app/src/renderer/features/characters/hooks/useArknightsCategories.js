@@ -4,6 +4,8 @@ import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
 import { createCategorySelection, subjectTarget, withCategories } from "../model/arknightsCategories.js";
 import { bareStory, buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
 import { resourceGroups, resourceListing, resourceDetail } from "../model/arknightsResources.js";
+import { categoryItems, itemCategory, itemGroup, itemKey, itemListing, itemSection, listedKinds } from "../model/arknightsItems.js";
+import { LISTED } from "../../arknights/listed.js";
 
 // Keep one index across the grid and rail. Opening a Mod must not queue a
 // second library scan ahead of the appearance and conflict reads for that Mod.
@@ -17,6 +19,26 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   const loaded = !!mods;
   const storyVersion = index.storyVersion;
   const catalogueReady = catalogue.scope === scope && catalogue.storyVersion === storyVersion;
+  // The game's own files of the kinds a category lists one by one (every name card, theme, piece of
+  // music…), read once per library when a page first needs them.
+  const [listings, setListings] = React.useState({});
+  // They depend on the game: a game set or updated later is read anew.
+  const listingKey = scope && storyVersion !== undefined ? scope + "|" + storyVersion : "";
+  const listingScope = listings.scope === listingKey ? listings : { scope: listingKey, data: {} };
+  const wantedKinds = !scope || selection.category === "operators" || selection.category === "story" ? [] :
+    itemKey(selection.resourceId) ? [LISTED_FOR(itemKey(selection.resourceId), selection.category)].filter(Boolean) : listedKinds(selection.category);
+  const missingKinds = wantedKinds.filter(kind => !listingScope.data[kind]).join(",");
+  React.useEffect(() => {
+    if (!listingKey || !missingKinds) return;
+    let current = true;
+    Promise.all(missingKinds.split(",").map(kind => window.api.refreshCharacters({ arknightsSubjects: true, gameBundles: LISTED[kind].prefix })
+      .then(result => [kind, result?.success ? result.bundles.filter(key => LISTED[kind].match.test(key)) : []])
+      .catch(() => [kind, []]))).then(entries => {
+      if (!current) return;
+      setListings(previous => ({ scope: listingKey, data: { ...(previous.scope === listingKey ? previous.data : {}), ...Object.fromEntries(entries) } }));
+    });
+    return () => { current = false; };
+  }, [listingKey, missingKinds]);
   React.useEffect(() => {
     // A warm inventory already includes the catalogue. On the first run
     // the worker has started in parallel and may still be parsing scripts.
@@ -115,20 +137,17 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   return {
     ...selection, browsing, all: selection.category === "all", mods, loading: browsing && !mods && !error, error,
     storyIndex,
+    listings: listingScope.data,
+    listingsReady: wantedKinds.every(kind => listingScope.data[kind]),
     conflicts: index.scope === scope ? index.conflicts : undefined,
     detail: !!(selection.storyId || selection.resourceId),
-    select: next => {
-      // The list of name cards takes the place of an operator's page that is open, as a card opened from a list does.
-      if (next === "namecards") setSelectedCharacter?.(null);
-      setSelection(current => {
+    select: next => setSelection(current => {
       const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
       // A category with no Mod of its own opens on everything the game has for it.
       const own = subject => subject.category === next || (next === "story" && subject.category === "cg");
-      if (["story", "interface", "audio"].includes(next) && mods && !mods.some(mod => mod.subjects.some(own))) selection.status = "game";
-      // Name cards are one list, of every card the game has. It opens at once, without a card to click first.
-      return next === "namecards" ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
-      });
-    },
+      if (["story", "namecards", "interface", "audio"].includes(next) && mods && !mods.some(mod => mod.subjects.some(own))) selection.status = "game";
+      return selection;
+    }),
     back: () => setSelection(current => current.parent || createCategorySelection("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),
     filter: patch => setSelection(current => ({
@@ -155,17 +174,39 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   };
 }
 
+// The listed kind (LISTED id) a thing of the game belongs to, for its page by part.
+function LISTED_FOR(key, category) {
+  const section = itemSection(key, itemCategory(category) ? category : key.includes("/namecardskin/") ? "namecards" : key.startsWith("audio/") ? "audio" : "interface");
+  return ({ namecards: "namecards", themes: "themes", homeBackgrounds: "homeBackgrounds", music: "music" })[section] ||
+    (LISTED.sounds.sections.includes(section) ? "sounds" : "");
+}
+export { LISTED_FOR as listedKindOf };
+
 export function useSubjectFilter(view, characters, query, rail = false) {
-  const { browsing, mods, category, storyIndex, section, status, conflicts, storyId, resourceId } = view || {};
+  const { browsing, mods, category, storyIndex, section, status, conflicts, storyId, resourceId, listings } = view || {};
   const showStories = category === "all" || category === "story";
   const other = React.useMemo(() => browsing && mods && category !== "story"
     ? resourceGroups(mods, characters, conflicts, storyIndex?.names) : [], [browsing, mods, category, characters, conflicts, storyIndex?.names]);
   const everything = status === "game";
   const groups = React.useMemo(() => showStories && storyIndex?.ready
     ? buildStoryGroups(storyIndex, characters, conflicts, everything) : [], [showStories, storyIndex, characters, conflicts, everything]);
+  // Every thing of a category listed one by one, the ones no Mod holds included.
+  const items = React.useMemo(() => browsing && mods && (category === "all" || itemCategory(category))
+    ? categoryItems({ category, listings, mods, names: storyIndex?.names }) : [], [browsing, mods, category, listings, storyIndex?.names]);
   const result = React.useMemo(() => {
-    const empty = { subjects: [], cards: [], sections: [], stories: [], modCount: 0 };
+    const empty = { subjects: [], cards: [], sections: [], stories: [], items: [], itemSections: [], modCount: 0 };
     if (!browsing || !mods) return empty;
+    const opened = itemKey(resourceId);
+    if (opened && !rail) {
+      const entry = items.find(item => item.key === opened) ||
+        categoryItems({ category, listings: {}, mods, names: storyIndex?.names }).find(item => item.key === opened) ||
+        { id: resourceId, key: opened, kind: category, title: opened.split("/").at(-1).replace(/\.ab$/, ""), mods: [], bare: true };
+      return { ...resourceDetail(itemGroup(entry), characters, query, status, conflicts, storyIndex?.names), item: entry };
+    }
+    if (itemCategory(category)) {
+      const list = itemListing(items, query, rail ? "all" : section, rail && status !== "game" ? "all" : status);
+      return { ...empty, ...list, sections: list.itemSections, modCount: list.packages.size, loading: !view.listingsReady && !list.items.length };
+    }
     if (!showStories && resourceId && !rail) {
       const group = other.find(group => group.id === resourceId);
       return group ? resourceDetail(group, characters, query, status, conflicts, storyIndex?.names) : empty;
@@ -177,11 +218,14 @@ export function useSubjectFilter(view, characters, query, rail = false) {
     if (story && !rail) return storyDetail(story, characters, query, section, status, conflicts);
     const list = storyListing(groups, query, rail && storyId ? "all" : section, rail && storyId ? "all" : status);
     if (category === "story") return { ...empty, ...list, loading: pending, missingStory: !rail && storyId && !pending };
-    const rest = resourceListing(other, category, query, status);
+    // The list of everything shows each category's things; the groups of the others stay groups.
+    const rest = resourceListing(other.filter(group => !["namecards", "themes", "homeBackgrounds", "portraitsUI", "ui", "music", "sounds", "voice"].includes(group.id)), category, query, status);
+    const things = category === "all" ? itemListing(items, query, "all", status) : { items: [], packages: new Map() };
+    for (const [id, mod] of things.packages) rest.packages.set(id, mod);
     const packages = list.packages;
     if (pending && !query) for (const mod of mods) packages.set(mod.characterName + "/" + mod.modName, mod);
     for (const [id, mod] of rest.packages) packages.set(id, mod);
-    return { ...empty, ...rest, stories: list.stories, packages, loadingStories: pending };
-  }, [browsing, mods, category, characters, query, section, status, conflicts, showStories, storyId, storyIndex, groups, rail, other, resourceId]);
+    return { ...empty, ...rest, items: things.items, stories: list.stories, packages, loadingStories: pending };
+  }, [browsing, mods, category, characters, query, section, status, conflicts, showStories, storyId, storyIndex, groups, rail, other, resourceId, items, view?.listingsReady]);
   return view && { ...view, ...result };
 }

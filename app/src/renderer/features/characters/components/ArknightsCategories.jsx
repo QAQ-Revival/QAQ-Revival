@@ -3,6 +3,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { imageStories } from "../../../../shared/arknights-art.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { categories } from "../model/arknightsCategories.js";
+import { itemCategory, itemSectionName } from "../model/arknightsItems.js";
 import { CategoryGrid } from "./CategoryGrid.jsx";
 
 const categoryName = id => t(`arknights.categories.${id}`);
@@ -30,7 +31,7 @@ export function ArknightsCategories({ view, rail = false }) {
 }
 
 export function ArknightsFilters({ view, statusOnly }) {
-  const label = view.category === "story" ? storyName : categoryName;
+  const label = view.category === "story" ? storyName : itemCategory(view.category) ? itemSectionName : categoryName;
   return (
     <div className="ak-library-filters">
       {!statusOnly && (view.sections.length > 1 || view.section !== "all") && (
@@ -141,6 +142,76 @@ function GameCover({ bundle, storyId, albums, rail }) {
   </span>;
 }
 
+// The picture of one thing of the game: the version the game shows now, drawn as a part is in its
+// own page; a sound has none. The preview code is loaded when the first one is needed.
+function ItemCover({ item, rail }) {
+  const ref = React.useRef(null);
+  const [url, setUrl] = React.useState(null);
+  const audio = item.kind === "audio";
+  const owner = item.mods.find(mod => mod.enabled) || null;
+  const source = owner ? { kind: "mod", characterName: owner.characterName, modName: owner.modName } : { kind: "bundle", bundle: item.key };
+  const sourceKey = JSON.stringify(source);
+  React.useEffect(() => {
+    const node = ref.current;
+    if (audio || !node) return;
+    observer ||= new IntersectionObserver(entries => {
+      for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: "160px 0px" });
+    let visible = false, revision = 0;
+    observed.set(node, next => {
+      if (visible === next) return;
+      visible = next;
+      const current = ++revision;
+      if (!visible) return setUrl(null);
+      import("../../arknights/preview/partStill.js").then(module => module.partStill(JSON.parse(sourceKey), item.key))
+        .then(value => { if (revision === current) setUrl(value); }).catch(() => {});
+    });
+    observer.observe(node);
+    return () => {
+      revision++;
+      observer.unobserve(node);
+      observed.delete(node);
+    };
+  }, [item.key, sourceKey, audio]);
+  return <span ref={ref} className={rail ? "character-rail-avatar" : "ak-library-cover"}>
+    {url ? <img alt="" src={url} decoding="async" onError={() => setUrl(null)} /> : <Icon name={audio ? "play" : "image"} size={rail ? 16 : 28} />}
+  </span>;
+}
+
+// The things of a category one by one: name cards as tiles, as operators are, the rest as rows of
+// cards, as stories are; each opens its own page.
+function ItemList({ view, rail, id, rows }) {
+  const overview = view.all && !rail;
+  const title = overview ? categoryName(id) : itemSectionName(id);
+  const tiles = !rail && (id === "namecards" || (overview && id === "namecards"));
+  return <section className="ak-library-section" data-kind={id}>
+    <CategoryGrid className={tiles ? "ak-library-grid ak-item-tiles" : "ak-library-grid ak-story-grid"} count={rows.length} title={title}
+      onViewAll={overview ? () => view.select(id) : null}>
+      {limit => rows.slice(0, limit).map(item => {
+        const status = item.bare ? categoryName("noMods") : t("arknights.categories.enabled", { active: item.enabled, total: item.mods.length });
+        const props = { type: "button", title: item.title + " · " + status, "data-item": item.key,
+          onClick: () => view.openResource({ id: item.id, kind: item.kind }) };
+        const conflict = item.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>;
+        if (rail) return <button key={item.id} {...props} className={`character-rail-item${item.enabled ? " is-lit" : ""}`}
+          aria-current={view.resourceId === item.id || undefined}>
+          <ItemCover item={item} rail />
+          <span className="character-rail-name">{item.title}</span>
+          {conflict}
+          {!item.bare && <span className="character-rail-count">{item.enabled}/{item.mods.length}</span>}
+        </button>;
+        return <button key={item.id} {...props} className={tiles ? "ak-part-tile ak-item-tile" : "ak-story-card"}>
+          <ItemCover item={item} />
+          <span className="ak-story-label">
+            <strong>{item.title}</strong>
+            {!tiles && <span>{itemSectionName(item.section)}</span>}
+            <span className={item.enabled ? "is-enabled" : ""}>{status} {conflict}</span>
+          </span>
+        </button>;
+      })}
+    </CategoryGrid>
+  </section>;
+}
+
 function GroupList({ view, rail, id, rows }) {
   const category = categories.includes(id);
   const title = id !== view.category && (category ? categoryName(id) : storyName(id));
@@ -191,8 +262,15 @@ export function ArknightsSubjects({ view, query, rail = false }) {
     const rows = view.resources?.filter(group => group.kind === id);
     if (rows?.length) groups.set(id, rows);
   }
+  // Things listed one by one: by kind in their category, by category in the list of everything.
+  const items = new Map();
+  for (const item of view.items || []) {
+    const id = view.all ? item.kind : item.section;
+    if (!items.has(id)) items.set(id, []);
+    items.get(id).push(item);
+  }
   const filtered = !!query || view.section !== "all" || view.status !== "all";
-  const empty = !groups.size && !view.loadingStories;
+  const empty = !groups.size && !items.size && !view.loadingStories;
   if (view.all && !view.error && !view.loading && empty && view.hasOperators) return null;
   if (view.error || view.loading || empty) {
     const message = view.error || (view.loading ? t("common.status.loading")
@@ -202,5 +280,6 @@ export function ArknightsSubjects({ view, query, rail = false }) {
   return <div className={rail ? "ak-library-rail" : "ak-library"} data-library={view.category}>
     {view.loadingStories && <div className="ak-story-loading" role="status">{storyName("loading")}</div>}
     {[...groups].map(([id, rows]) => <GroupList key={id} view={view} rail={rail} id={id} rows={rows} />)}
+    {[...items].map(([id, rows]) => <ItemList key={"item:" + id} view={view} rail={rail} id={id} rows={rows} />)}
   </div>;
 }

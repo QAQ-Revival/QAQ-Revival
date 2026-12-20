@@ -160,6 +160,7 @@
     "label": "分类",
     "all": "全部",
     "allSummary": "{{count}} 位干员 · {{mods}} 个 Mod",
+    "itemSummary": "{{count}} 项 · {{mods}} 个 Mod",
     "allOperators": "全部干员",
     "operators": "干员",
     "story": "剧情",

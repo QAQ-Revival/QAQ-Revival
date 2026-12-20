@@ -160,6 +160,7 @@
     "label": "Categories",
     "all": "All",
     "allSummary": "{{count}} operators · {{mods}} Mods",
+    "itemSummary": "{{count}} items · {{mods}} Mods",
     "allOperators": "All operators",
     "operators": "Operators",
     "story": "Stories",

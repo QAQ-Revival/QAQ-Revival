@@ -1065,3 +1065,14 @@
   flex: none;
   gap: 8px;
 }
+/* Name cards as tiles, as operators are: the card's picture above its name. */
+.ak-item-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 188px), 1fr));
+}
+.ak-item-tile .ak-library-cover {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+}
+.ak-item-tile .ak-library-cover img {
+  object-fit: cover;
+}

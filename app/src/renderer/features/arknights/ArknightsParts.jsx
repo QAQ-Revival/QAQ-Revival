@@ -315,25 +315,27 @@ export function ArknightsStoryParts({ view, titlebar, gallery, mode, focus, onFo
 
 // A kind the game can list in full, by part: every object of it the game has, each with its Mods
 // beside the game's own.
-export function ArknightsBundleParts({ view, id, titlebar, gallery, mode, focus, onFocus }) {
+export function ArknightsBundleParts({ view, id, only, titlebar, gallery, mode, focus, onFocus }) {
   const { prefix, match, audio, sections, sectionOf } = LISTED[id];
-  const [listing, setListing] = React.useState(null);
+  const [listing, setListing] = React.useState(only ? [only] : null);
   React.useEffect(() => {
+    // The page of one thing lists that thing.
+    if (only) return setListing([only]);
     let current = true;
     setListing(null);
     window.api.refreshCharacters({ arknightsSubjects: true, gameBundles: prefix })
       .then(result => { if (current) setListing(result?.success ? result.bundles.filter(key => match.test(key)) : []); })
       .catch(() => { if (current) setListing([]); });
     return () => { current = false; };
-  }, [id]);
-  const title = t("arknights.categories.groups." + id);
-  const mods = view.resource?.mods;
+  }, [id, only]);
+  const title = only ? view.item?.title || t("arknights.categories.groups." + id) : t("arknights.categories.groups." + id);
+  const mods = only ? view.resource?.mods || view.item?.mods : view.resource?.mods;
   const names = view.storyIndex?.names;
   const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title, sections, sectionOf, names }),
     [listing, mods, view.conflicts, id, title, names]);
   const scope = React.useMemo(() => ({ original: part => ({ kind: "bundle", bundle: part.key }), preview: part => ({ partKey: part.key }), audio }), [audio]);
   if (mode === "game" && !audio) return <PartsGallery model={model} scope={scope} titlebar={titlebar} loading={!listing} empty={label("categoryEmpty")} onOpen={onFocus} />;
-  return <PartsWorkspace model={model} scope={scope} resetKey={id} focus={focus} titlebar={titlebar} gallery={gallery}
+  return <PartsWorkspace model={model} scope={scope} resetKey={only || id} focus={focus} titlebar={titlebar} gallery={gallery}
     loading={!listing} note={listing && !listing.length ? title : ""} empty={label("categoryEmpty")} storyIndex={view.storyIndex}
     onChanged={() => view.refresh()} onOpenMod={(mod, part) => view.open(mod, part?.key || mod.subjects?.[0]?.key)} />;
 }
