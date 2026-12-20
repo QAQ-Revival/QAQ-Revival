@@ -19,12 +19,16 @@ function digest(file) {
   digestCache.set(file, { signature, hash });
   return hash;
 }
-function inspectEntries(entries) {
+function inspectEntries(entries, reuse) {
   const keys = new Map();
   const conflicts = [];
   const checkedRoots = new Set();
+  const reports = new Map(), reused = new Set();
   const planned = entries.map(entry => {
-    const report = files.assertLoadable(entry.path, checkedRoots);
+    const cached = reuse?.get(entry.path);
+    if (cached) reused.add(entry.path);
+    const report = cached || files.assertLoadable(entry.path, checkedRoots, entry.bundleKeys);
+    reports.set(entry.path, { resources: report.resources, manifests: report.manifests, identities: report.identities });
     for (const identity of report.identities) {
       const previous = keys.get(identity.key) || [];
       for (const other of previous) {
@@ -32,7 +36,7 @@ function inspectEntries(entries) {
         if (other.name !== entry.name && digest(identity.path) !== digest(other.path)) {
           const sources = [[other.name, other.bundle || "", digest(other.path)], [entry.name, identity.bundle || "", digest(identity.path)]].sort((a, b) => a[0].localeCompare(b[0]));
           const id = crypto.createHash("sha256").update(JSON.stringify([identity.key, sources])).digest("hex");
-          conflicts.push({ id, hash: identity.key, mods: [other.name, entry.name], files: [{ path: other.path, modPath: other.modPath, sha256: digest(other.path) }, { path: identity.path, modPath: entry.path, sha256: digest(identity.path) }] });
+          conflicts.push({ id, hash: identity.key, bundle: identity.bundle || other.bundle, mods: [other.name, entry.name], files: [{ path: other.path, modPath: other.modPath, sha256: digest(other.path) }, { path: identity.path, modPath: entry.path, sha256: digest(identity.path) }] });
         }
       }
       previous.push({ ...identity, name: entry.name, modPath: entry.path });
@@ -40,20 +44,23 @@ function inspectEntries(entries) {
     }
     return { ...entry, resources: report.resources, manifests: report.manifests };
   });
-  return { planned, conflicts };
+  return { planned, conflicts, reports, reused };
 }
 function findConflicts(entries) { return inspectEntries(entries).conflicts; }
 function validatePlan({ planned, conflicts }, approvedConflictIds) {
   const approved = new Set(approvedConflictIds);
-  const blocked = conflicts.find(conflict => !approved.has(conflict.id));
-  if (blocked) throw Error(i18n.t("arknights.errors.conflict", { name: blocked.hash, mods: blocked.mods.join(" / ") }));
+  const pending = conflicts.filter(conflict => !approved.has(conflict.id));
+  const blocked = pending[0];
+  if (blocked) throw Object.assign(Error(i18n.t("arknights.errors.conflict", { name: blocked.hash, mods: blocked.mods.join(" / ") })), {
+    conflicts: pending.map(({ id, hash, bundle, mods }) => ({ id, hash, bundle, mods }))
+  });
   return planned;
 }
 function planDeployment(entries, { approvedConflictIds = [] } = {}) {
   return prepareDeployment(entries, { approvedConflictIds }).planned;
 }
-function prepareDeployment(entries, { approvedConflictIds = [] } = {}) {
-  const inspected = inspectEntries(entries);
+function prepareDeployment(entries, { approvedConflictIds = [], reuse } = {}) {
+  const inspected = inspectEntries(entries, reuse);
   validatePlan(inspected, approvedConflictIds);
   return inspected;
 }
@@ -76,7 +83,7 @@ function present(root, entry) {
   }
   return true;
 }
-function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync }) {
+function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync, selectionChanges }) {
   files.assertOutsideGame(destination, gamePath);
   files.assertOutsideGame(library, gamePath);
   if (files.inside(destination, library) || files.inside(library, destination)) throw Error(i18n.t("arknights.errors.overlap"));
@@ -132,6 +139,7 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   const replaced = [...mods].filter(([id, { entry, own }]) => {
     if (force || entry.path === changedModPath) return true;
     if (!unchanged && JSON.stringify(own) !== JSON.stringify(oldMods.get(id))) return true;
+    if (inspected.reused?.has(entry.path)) return false;
     return !present(path.join(destination, id), entry);
   });
   if (unchanged && !replaced.length) return old;
@@ -141,7 +149,21 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   };
   const stage = path.join(parent, `DISABLE_QAQR_stage_${crypto.randomUUID()}`);
   try {
+    // A selection edit in a collection must not touch the other ABs of that same Mod.
+    // Stage additions first, then invalidate the marker before removing any old file.
+    const edits = new Map();
+    for (const [id, { entry }] of replaced) {
+      const previous = oldMods.get(id);
+      if (!force && previous && selectionChanges?.has(entry.path)) {
+        const retained = [...entry.resources, ...entry.manifests].filter(file => {
+          const key = path.join(id, file.relative);
+          return JSON.stringify(previous[key]) === JSON.stringify(sources[key]);
+        });
+        if (present(path.join(destination, id), { resources: retained, manifests: [] })) edits.set(id, new Set(retained));
+      }
+    }
     for (const [id, { entry }] of replaced) for (const file of [...entry.resources, ...entry.manifests]) {
+      if (edits.get(id)?.has(file)) continue;
       const target = path.join(stage, id, file.relative);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       if (file.content) fs.writeFileSync(target, file.content);
@@ -159,8 +181,29 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
     // Until the new marker is written, the old one lists only the Mods left as they were, so a
     // deployment that stops halfway brings the others in again.
     if (leaving.size) write(destination, { ...old, owner: OWNER, sources: Object.fromEntries(Object.entries(oldSources).filter(([relative]) => !leaving.has(folder(relative)))) });
-    for (const name of leaving) remove(path.join(destination, name));
-    for (const [id] of replaced) files.renameDirectory(path.join(stage, id), path.join(destination, id), rename);
+    for (const name of leaving) if (!edits.has(name)) remove(path.join(destination, name));
+    for (const [id, { entry, own }] of replaced) {
+      if (!edits.has(id)) {
+        files.renameDirectory(path.join(stage, id), path.join(destination, id), rename);
+        continue;
+      }
+      const root = path.join(destination, id);
+      const checked = new Set();
+      for (const relative of Object.keys(oldMods.get(id))) {
+        if (Object.hasOwn(own, relative)) continue;
+        const file = path.join(destination, relative);
+        if (!files.inside(file, root)) throw Error(i18n.t("arknights.errors.invalidPath"));
+        files.assertNoLinks(file, checked);
+        fs.rmSync(file, { force: true });
+      }
+      for (const file of [...entry.resources, ...entry.manifests]) {
+        if (edits.get(id).has(file)) continue;
+        const target = path.join(root, file.relative);
+        files.assertNoLinks(target, checked);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        files.renameDirectory(path.join(stage, id, file.relative), target, rename);
+      }
+    }
     const summary = { owner: OWNER, modCount: planned.length, fileCount: count, updatedAt: new Date().toISOString(), sources, approvedResourcePairs, modOrder };
     write(destination, summary);
     return summary;

@@ -141,14 +141,9 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return stored;
     });
     const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
-    // What of the game on screen is replaced by enabled Mods, by bundle.
+    // Only the visible game's active bindings, down to outfit and role where known.
     if (source?.kind === "game") {
-      const replacements = {};
-      const wanted = new Set(index.bundles.map(bundle => bundle.toLowerCase()));
-      for (const mod of enabledBundles()) for (const bundle of mod.bundles) {
-        if (wanted.has(bundle)) (replacements[bundle] ||= []).push({ characterName: mod.characterName, modName: mod.modName });
-      }
-      result.replacements = replacements;
+      result.replacements = require("./bundle-selection.cjs").replacements(index, enabledBundles);
     }
     return result;
   }

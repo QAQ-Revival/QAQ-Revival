@@ -109,6 +109,14 @@ function normalizePresetMods(mods, gameId2 = gamesSettings.getActiveGameScopeId(
   return mods.map(mod => normalizePresetModEntry(mod, gameId2)).filter(Boolean);
 }
 function snapshotEnabledPresetMods(gameId2 = gamesSettings.getActiveGameScopeId()) {
+  if (gameId2 === "arknights") {
+    const { getSelection } = require("../games/arknights/bundle-selection.cjs");
+    return require("../games/arknights/service.cjs").enabledEntries().map(entry => {
+      const [characterName, modName] = entry.name.split("/");
+      // Explicit null records the whole Mod. Old presets have no selection field.
+      return { characterName, modName, enabled: true, bundleKeys: getSelection(entry.path) };
+    });
+  }
   const presetMods = [];
   if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
     const paths = gamesNevernessLoader.ensureNevernessDx12GamePaths();
@@ -154,6 +162,44 @@ function presetLoaders(gameId2) {
   const loaders = modLoaders.snapshotPresetLoaders(gameId2);
   return Object.keys(loaders).length ? { loaders } : {};
 }
+async function applyArknightsPreset(mods) {
+  const gameId = "arknights";
+  const modsPath = gamesSettings.getModsPath(gameId);
+  if (!modsPath || !fs.existsSync(modsPath)) {
+    return { success: false, error: i18n.t("backend.presets.service.modsDirectoryMissing") };
+  }
+  const { DISABLED } = require("../games/arknights/files.cjs");
+  const selection = require("../games/arknights/bundle-selection.cjs");
+  const { isDeepStrictEqual } = require("node:util");
+  const wanted = new Map(mods.map(mod => [`${mod.characterName}/${mod.modName}`, mod]));
+  const results = { enabled: 0, disabled: 0, missing: 0, errors: [] };
+  const requests = [];
+  const listings = new Map();
+  for (const { displayName: characterName, characterRootPath } of charactersDirectories.listCharacterDirectories(modsPath, gameId, listings)) {
+    for (const dir of listings.get(characterRootPath) || fs.readdirSync(characterRootPath, { withFileTypes: true })) {
+      if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
+      const modName = dir.name.replace(DISABLED, "");
+      const key = `${characterName}/${modName}`;
+      const target = wanted.get(key);
+      wanted.delete(key);
+      const enabled = dir.name === modName;
+      // Disabling or replaying a parent-only preset keeps its remembered subset.
+      const bundleKeys = target && Object.hasOwn(target, "bundleKeys") ? selection.normalize(target.bundleKeys) : undefined;
+      if (enabled === !!target) {
+        if (bundleKeys === undefined || isDeepStrictEqual(selection.getSelection(path.join(characterRootPath, dir.name)), bundleKeys)) continue;
+      } else if (target) results.enabled++;
+      else results.disabled++;
+      requests.push({ characterName, modName, enable: !!target, autoReload: false, ...(bundleKeys === undefined ? {} : { bundleKeys }) });
+    }
+  }
+  results.missing = wanted.size;
+  // Check the final selection together, even when no folders need renaming.
+  // The loader owns deployment, conflict approvals and rollback of the entire batch.
+  const applied = await require("../games/arknights/service.cjs").applyPresetToggles(requests);
+  if (!applied.success) return applied;
+  modsConflicts.clearConflictCache();
+  return { success: true, results };
+}
 async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveGameScopeId()) {
   // Also covers activation by name in the overlay. Reject before persist preparation, any rename or companion state.
   const problem = loaderProblem(preset, gameId2);
@@ -161,16 +207,12 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
   const owner = primaryFor(gameId2)?.id;
   const changed = () => owner && primaryFor(gameId2)?.id !== owner;
   const interrupted = () => ({ success: false, error: i18n.t("mods.presets.changedLoader") });
-  const enableSet = new Set(normalizePresetMods(preset.mods, gameId2).filter(mod => mod.enabled !== false && !charactersHidden.isCharacterHidden(mod.characterName, gameId2)).map(mod => `${mod.characterName}/${mod.modName}`));
+  const enabledMods = normalizePresetMods(preset.mods, gameId2).filter(mod => mod.enabled !== false && !charactersHidden.isCharacterHidden(mod.characterName, gameId2));
   if (gameId2 === "arknights") {
-    const entries = [...enableSet].map(key => {
-      const [characterName, modName] = key.split("/");
-      const found = charactersDirectories.resolveExistingStandardModDirectory(characterName, modName, gameId2);
-      return found ? { name: key, path: found.modPath } : null;
-    }).filter(Boolean);
-    try { require("../games/arknights/deployment.cjs").planDeployment(entries); }
+    try { return await applyArknightsPreset(enabledMods); }
     catch (error) { return { success: false, error: error.message }; }
   }
+  const enableSet = new Set(enabledMods.map(mod => `${mod.characterName}/${mod.modName}`));
   const results = {
     enabled: 0,
     disabled: 0,
@@ -295,7 +337,10 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
   };
 }
 function notifyPresetApplicationChanged(gameId2 = gamesSettings.getActiveGameScopeId()) {
-  require("../desktop/notifications.cjs").notifyAllModWindowsChanged("__all__", { gameId: gameId2, reason: "preset-applied" });
+  require("../desktop/notifications.cjs").notifyAllModWindowsChanged("__all__", {
+    gameId: gameId2, reason: "preset-applied",
+    ...(gameId2 === "arknights" ? { resourcesChanged: false } : {})
+  });
   charactersDirectories.CHARACTER_DIRECTORY_STATS_CACHE.clear();
   electron.BrowserWindow.getAllWindows().forEach(w => {
     if (!w.isDestroyed()) {

@@ -76,6 +76,7 @@ module.exports = [
   main("arknightsPrepareLoader", "arknights:prepare-loader"),
   main("arknightsCheckBindings", "arknights:check-bindings"),
   main("arknightsReloadMod", "arknights:reload-mod", pass),
+  main("arknightsSetBundles", "arknights:set-bundles", pass),
   main("arknightsCursorStatus", "arknights:cursor-status"),
   main("arknightsSetSystemCursor", "arknights:set-system-cursor", pass),
   main("arknightsWindowStatus", "arknights:window-status"),

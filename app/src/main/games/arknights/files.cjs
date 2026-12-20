@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const i18n = require("../../../shared/i18n/core.cjs");
+const selection = require("./bundle-selection.cjs");
 
 const BUNDLES = new Set([".ab", ".bundle", ".unity3d"]);
 const RESOURCES = new Set([".png", ".skel", ".atlas", ".wav", ".txt", ".json", ".ini"]);
@@ -103,7 +104,7 @@ function stored(root) {
 }
 // Passing managed explicitly (including null) makes the scan independent
 // of the live database. Audits and staged imports use this path.
-function readBindings(root, { directoryEntries, managed = stored(root), capture = false, strict = false, virtualOnly = false } = {}) {
+function readBindings(root, { directoryEntries, managed = stored(root), capture = false, strict = false, virtualOnly = false, documents } = {}) {
   const bindings = new Map(), manifests = [];
   const saved = savedDocuments(managed);
   // A manifest can bind thousands of files in the same directory. Verify each
@@ -151,15 +152,19 @@ function readBindings(root, { directoryEntries, managed = stored(root), capture 
     if (data?.schemaVersion !== 1 || !Array.isArray(data.resources) || data.resources.length > 20000 ||
         (data.bundleAssets !== undefined && (!data.bundleAssets || typeof data.bundleAssets !== "object" || Array.isArray(data.bundleAssets)))) invalid();
     const directory = path.dirname(file);
+    const paths = documents && new Map();
     for (const item of data.resources) {
       const resource = path.join(directory, relativePath(item?.file));
       const bundle = relativePath(item.bundle).toLowerCase(), target = relativePath(item.target);
       const key = resource.toLowerCase();
       if (!inside(resource, directory) || bindings.has(key) || !bundle.endsWith(".ab") || target.includes("/") || !checkedStat(resource)?.isFile()) invalid();
       if (item.appearanceAliases != null && (!Array.isArray(item.appearanceAliases) || item.appearanceAliases.length > 32 || item.appearanceAliases.some(alias => typeof alias !== "string" || !alias || alias.length > 512 || /[\x00-\x1f]/.test(alias)))) invalid();
-      bindings.set(key, { bundle, target, ...(item.appearanceAliases ? { appearanceAliases: item.appearanceAliases } : {}) });
+      const logical = selection.logicalKey(bundle);
+      bindings.set(key, { bundle: logical, target, ...(item.appearanceAliases ? { appearanceAliases: item.appearanceAliases } : {}) });
+      paths?.set(item, key);
     }
     const result = { path: file, relative, size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs };
+    documents?.set(result, { data, paths });
     if (!entry || capture) result.content = content;
     if (capture) result.physical = !!entry;
     manifests.push(result);
@@ -228,14 +233,46 @@ function storeBindings(root, { ownerRoot = root } = {}) {
     return plan.physical.map(file => ({ relative: file.relative.split(path.sep).join("/"), content: file.content }));
   });
 }
-function inspect(root, checkedRoots) {
+// Group first, then project every nested document onto the exact files being copied.
+// Unchanged documents keep their original bytes and signature for incremental deployment.
+function projectManifest(file, { data, paths }, selected, bindings) {
+  const resources = [], bundles = new Set();
+  let changed = false;
+  for (const item of data.resources) {
+    const key = paths.get(item);
+    if (!selected.has(key)) continue;
+    const { bundle } = bindings.get(key);
+    resources.push(bundle === item.bundle ? item : { ...item, bundle });
+    bundles.add(bundle);
+    changed ||= bundle !== item.bundle;
+  }
+  if (!resources.length) return [];
+  const assets = new Map();
+  for (const [name, hints] of Object.entries(data.bundleAssets || {})) {
+    const bundle = selection.logicalKey(name);
+    if (!bundles.has(bundle) || !Array.isArray(hints)) { changed = true; continue; }
+    changed ||= bundle !== name;
+    if (!assets.has(bundle)) assets.set(bundle, new Set());
+    for (const asset of hints) assets.get(bundle).add(asset);
+  }
+  if (!changed && resources.length === data.resources.length) return [file];
+  const content = JSON.stringify({ ...data, resources, ...(data.bundleAssets ? {
+    bundleAssets: Object.fromEntries([...assets].map(([name, hints]) => [name, [...hints]]))
+  } : {}) });
+  return [{ ...file, content, size: Buffer.byteLength(content), mtimeMs: crypto.createHash("sha256").update(content).digest("hex"), ctimeMs: 0 }];
+}
+function inspect(root, checkedRoots, projection) {
   // One listing of each directory serves both passes: a library of thousands of Mods is
   // inspected on every launch, and a second look at every file doubled that time.
   const directoryEntries = new Map();
   const files = walk(root, { directoryEntries, checkedRoots });
-  const { bindings, manifests } = readBindings(root, { directoryEntries });
   const bundles = files.filter(file => BUNDLES.has(file.ext));
-  const resources = files.filter(file => RESOURCES.has(file.ext));
+  let resources = files.filter(file => (projection ? selection.LOADABLE : RESOURCES).has(file.ext));
+  const documents = projection && new Map();
+  const { bindings, manifests: originals } = readBindings(root, { directoryEntries, documents });
+  if (projection?.keys) resources = selection.selectFiles(resources, bindings, projection.keys);
+  const selected = projection && new Set(resources.map(file => file.path.toLowerCase()));
+  const manifests = projection ? originals.flatMap(file => projectManifest(file, documents.get(file), selected, bindings)) : originals;
   const collisions = [];
   const seen = new Map();
   const audioKeys = new Map();
@@ -247,7 +284,7 @@ function inspect(root, checkedRoots) {
     if (character && group) audioKeys.set(path.dirname(ini.path), `${group}/${character}`.toLowerCase());
   }
   for (const file of resources) {
-    if ([".ini", ".txt", ".json"].includes(file.ext) && !/^(?:sp_dyn_|dyn_|entry_|front_|back_|build_)/i.test(file.name)) continue;
+    if (!projection && [".ini", ".txt", ".json"].includes(file.ext) && !/^(?:sp_dyn_|dyn_|entry_|front_|back_|build_)/i.test(file.name)) continue;
     const scope = file.ext === ".wav" ? [...audioKeys].filter(([dir]) => inside(file.path, dir)).sort((a, b) => b[0].length - a[0].length)[0]?.[1] : "";
     const binding = bindings.get(file.path.toLowerCase());
     const key = (scope ? `audio:${scope}/` : "") + resourceKey(binding?.target || file.name);
@@ -255,7 +292,7 @@ function inspect(root, checkedRoots) {
     const identity = `${bundle}::${key}`;
     if (seen.has(identity)) collisions.push({ key: identity, files: [seen.get(identity), file.relative] });
     else seen.set(identity, file.relative);
-    identities.push({ key, bundle, path: file.path });
+    identities.push({ key, bundle, path: file.path, target: binding?.target || file.name, appearanceAliases: binding?.appearanceAliases });
   }
   return { files, resources, bundles, collisions, identities, manifests, keys: [...seen.keys()], kind: bundles.length ? "bundle" : resources.length ? "m4a" : "unknown" };
 }
@@ -303,8 +340,8 @@ function sourceSnapshot(root, options = {}, forWorker = true) {
 function fingerprint(root, options) {
   return sourceSnapshot(root, options, false).fingerprint;
 }
-function assertLoadable(root, checkedRoots) {
-  const result = inspect(root, checkedRoots);
+function assertLoadable(root, checkedRoots, bundleKeys = selection.getSelection(root)) {
+  const result = inspect(root, checkedRoots, { keys: selection.normalize(bundleKeys) });
   if (result.bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
   if (!result.resources.length) throw Error(i18n.t("arknights.errors.noResources"));
   if (result.collisions.length) throw Error(i18n.t("arknights.errors.collision", { name: result.collisions[0].key }));
