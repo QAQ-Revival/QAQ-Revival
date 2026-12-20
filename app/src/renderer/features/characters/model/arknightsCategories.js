@@ -26,7 +26,7 @@ export function isOperator(character) {
 export function createCategorySelection(category) {
   let top = 0;
   return {
-    category, section: "all", status: "all", query: "",
+    category, section: "all", status: "game", sort: "common", query: "",
     trackGridScroll(grid, ready, filtersChanged, showScrollTop) {
       if (filtersChanged) top = 0;
       grid.scrollTop = ready ? top : 0;

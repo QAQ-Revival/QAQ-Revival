@@ -138,7 +138,7 @@ async function listMods(characterName, { overlay = false } = {}) {
           hotkeyAliases,
           sourceUrl: modsSourceLinks.readSourceUrl(modMeta),
           ...loaderFields,
-          ...(resourceScopes ? { arknightsScope: resourceScopes[index] } : {}),
+          ...(resourceScopes ? { arknightsScope: resourceScopes[index], customDisplayName: !!modMeta.displayName } : {}),
           appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
             characterName,
             modName: displayName,

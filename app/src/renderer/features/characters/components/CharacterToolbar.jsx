@@ -123,7 +123,7 @@ export function CharacterToolbar({
             </button>
           )}
         </div>
-        {browsing && !all && <ArknightsFilters view={categories} />}
+        {browsing && <ArknightsFilters view={categories} />}
         {isNeverness && (
           <div
             className={`character-sort-group ${nevernessMode === "dx12" ? "is-pak" : ""}`}
@@ -171,7 +171,7 @@ export function CharacterToolbar({
             )}
           </div>
         )}
-        {(!browsing || all) && <div className="character-sort-group">
+        {!browsing && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.display")}>
             <button
               type="button"

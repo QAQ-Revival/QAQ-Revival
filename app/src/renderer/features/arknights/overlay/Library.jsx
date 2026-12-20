@@ -3,10 +3,9 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { horizontalStrip } from "../../../lib/horizontalStrip.js";
 import { normalizeSearchValue } from "../../characters/model/characterHelpers.js";
-import { categories, isOperator, subjectName } from "../../characters/model/arknightsCategories.js";
+import { categories, isOperator } from "../../characters/model/arknightsCategories.js";
 import { buildStoryGroups, storyListing } from "../../characters/model/arknightsStories.js";
-import { categoryItems, itemListing, itemSectionName } from "../../characters/model/arknightsItems.js";
-import { resourceGroups } from "../../characters/model/arknightsResources.js";
+import { categoryItems, itemListing, itemSectionName, orderSubjects, rememberSubject } from "../../characters/model/arknightsItems.js";
 import { GameCover, ItemCover, SubjectCover } from "../../characters/components/ArknightsCategories.jsx";
 import operators from "./operators.json";
 
@@ -35,27 +34,10 @@ export function buildDirectory(characters, favorites, view) {
       favorite: favorites.has(character.name), search: normalizeSearchValue([title, character.name, en, ...character.searchTerms].join(" ")) };
   });
   roster.sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.modCount - a.modCount || (b.rarity || 0) - (a.rarity || 0));
-  const stories = view.storyIndex?.ready ? buildStoryGroups(view.storyIndex, characters, view.conflicts, true) : [];
-  const items = categoryItems({ category: "all", listings: view.listings, mods: view.mods || [], names: view.storyIndex?.names });
-  const other = resourceGroups((view.mods || []).filter(mod => mod.subjects.some(s => s.category === "other")),
-    characters, view.conflicts, view.storyIndex?.names).filter(group => group.kind === "other");
-  // The PC catalogue has both individual game files and indivisible packages.
-  const others = other.flatMap(group => {
-    const files = new Map();
-    for (const mod of group.mods) for (const subject of mod.subjects) {
-      if (!subject.key) continue;
-      const key = subject.key;
-      if (!files.has(key)) files.set(key, { key, id: key, title: subjectName(key, "other", new Map(), {}, view.storyIndex?.names),
-        section: group.id, kind: "other", mods: [], enabled: 0 });
-      const file = files.get(key);
-      file.mods.push(mod);
-      if (mod.enabled) file.enabled++;
-    }
-    return [...files.values()].map(file => ({ ...file, overlap: file.enabled > 1,
-      search: normalizeSearchValue([file.title, file.key, ...file.mods.map(m => m.modName)].join(" ")) }));
-  });
-  const result = { operators: roster, story: stories, other: others };
-  for (const kind of ["namecards", "interface", "audio"]) result[kind] = items.filter(item => item.kind === kind);
+  const stories = view.storyIndex?.ready ? orderSubjects(buildStoryGroups(view.storyIndex, characters, view.conflicts, true)) : [];
+  const items = orderSubjects(categoryItems({ category: "all", listings: view.listings, mods: view.mods || [], names: view.storyIndex?.names, refs: view.storyIndex?.refs }));
+  const result = { operators: roster, story: stories };
+  for (const kind of ["namecards", "interface", "audio", "other"]) result[kind] = items.filter(item => item.kind === kind);
   return result;
 }
 
@@ -138,7 +120,7 @@ function Rows({ items, render }) {
 }
 
 export function FileCover({ item, view }) {
-  if (item.kind === "other" || item.key.startsWith("?")) {
+  if (item.key.startsWith("?")) {
     const mod = item.mods.find(m => m.enabled) || item.mods[0];
     return mod && <SubjectCover card={{ id: idOf(mod), mod, key: item.key, resources: mod.subjects }} />;
   }
@@ -151,7 +133,7 @@ export function Categories() {
   const operator = category === "operators", story = category === "story";
   const [menu, setMenu] = React.useState("");
   const [query, setQuery] = React.useState(null);
-  const [filter, setFilter] = React.useState("with");
+  const [filter, setFilter] = React.useState("all");
   const [section, setSection] = React.useState("all");
   const list = data[category];
   const count = list.filter(entry => operator ? entry.modCount : entry.mods.length).length;
@@ -170,7 +152,7 @@ export function Categories() {
     if (key === category) return;
     view.select(key);
     setQuery(null);
-    setFilter("with");
+    setFilter("all");
     setSection("all");
   };
   const summary = key => {
@@ -179,7 +161,7 @@ export function Categories() {
     return label(key === "operators" ? "operatorCount" : key === "story" ? "storyCount" : "itemCount", { count: entries.length, mods });
   };
   const row = entry => <button key={entry.id} className="amr-row amr-paper" data-entry={entry.id}
-    onClick={() => push({ type: story ? "story" : "subject", id: entry.id, category })}>
+    onClick={() => { rememberSubject(entry.id); push({ type: story ? "story" : "subject", id: entry.id, category }); }}>
     {story ? entry.bare ? <GameCover bundle={entry.coverKey} storyId={entry.id} albums={view.storyIndex.albums} /> :
       <SubjectCover card={entry.cover} storyId={entry.id} /> : <FileCover item={entry} view={view} />}
     <span className="amr-copy"><strong>{entry.title}</strong>

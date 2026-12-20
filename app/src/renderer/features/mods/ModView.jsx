@@ -21,6 +21,7 @@ import { ModContextMenu } from "./components/ModContextMenu.jsx";
 import { ArknightsLibraryNotice, ArknightsToolsDialog } from "../arknights/ArknightsTools.jsx";
 import { ArknightsResourceEntries, OPERATOR_VIEWS, readOperatorView, saveOperatorView } from "../arknights/ArknightsResourceEntries.jsx";
 import { ArknightsStoryContext, useStoryImpact } from "../arknights/ArknightsStoryRelations.jsx";
+import { withResourceNames } from "../arknights/listed.js";
 import { affectedStories, portraitsElsewhere } from "../arknights/storyRelations.js";
 import { allContent, contentMenu, groupContent, matchesContent, previewOnly, conversionHint } from "../arknights/modLibrary.js";
 import { RenameModDialog } from "./components/RenameModDialog.jsx";
@@ -62,7 +63,10 @@ function ModView({
   const appearanceSectionStorageKey = getAppearanceSectionStorageKey(activeGameId, characterName);
   const initialViewState = React.useMemo(() => readModViewState(modViewStateStorageKey), [modViewStateStorageKey]);
   const initialViewPreferences = React.useMemo(() => readModViewPreferences(modViewPreferenceStorageKey), [modViewPreferenceStorageKey]);
-  const [mods, setMods] = React.useState([]);
+  const [loadedMods, setMods] = React.useState([]);
+  const gameNames = activeGameId === "arknights" && arknightsStories?.names;
+  const mods = React.useMemo(() => gameNames ? loadedMods.map(mod => withResourceNames(mod, gameNames)) : loadedMods,
+    [loadedMods, gameNames]);
   const [modsLoadError, setModsLoadError] = React.useState("");
   const [modsLoading, setModsLoading] = React.useState(true);
   const modsLoadedRef = React.useRef(false);

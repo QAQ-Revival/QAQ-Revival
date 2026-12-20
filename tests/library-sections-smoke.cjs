@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-module.exports = async ({ evaluate, waitFor, captureUI, passed, handlers, selectNativeAction }) => {
+module.exports = async ({ electron, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction }) => {
   const button = id => `document.querySelector('[data-library-category="${id}"]')`;
   const tab = id => evaluate(`${button(id)}.click()`);
   await waitFor(`${button("all")}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.library-section').length >= 4`, 'open grouped library');
@@ -9,13 +9,13 @@ module.exports = async ({ evaluate, waitFor, captureUI, passed, handlers, select
   assert.deepEqual(all, ['characters', 'interface', 'shared', 'utilities']);
   assert.equal(await evaluate(`[...document.querySelectorAll('[data-resource-category="characters"] .character-grid-truncated-text')].some(el => /^(UI|公用|功能)$/.test(el.textContent))`), false);
   const shared = '[data-resource-category="shared"]';
-  const twoRows = selector => `(() => {
+  const threeRows = selector => `(() => {
     const grid = document.querySelector('${selector}');
-    return !!grid && grid.children.length === getComputedStyle(grid).gridTemplateColumns.split(' ').length * 2 &&
-      new Set([...grid.children].map(item => item.offsetTop)).size === 2;
+    return !!grid && grid.children.length === getComputedStyle(grid).gridTemplateColumns.split(' ').length * 3 &&
+      new Set([...grid.children].map(item => item.offsetTop)).size === 3;
   })()`;
-  const limited = twoRows('[data-resource-category="characters"] .character-grid');
-  await waitFor(limited, 'two rows in a long category');
+  const limited = threeRows('[data-resource-category="characters"] .character-grid');
+  await waitFor(limited, 'three rows in a long category');
   assert.equal(await evaluate(`document.querySelector('${shared} h2 span').textContent`), '2');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('${shared} .card-stats-badge')].map(el => el.textContent).sort()`), ['0/20', '1/21']);
   await captureUI('categories-all.png');
@@ -32,7 +32,7 @@ module.exports = async ({ evaluate, waitFor, captureUI, passed, handlers, select
   await waitFor(limited, 'overview is limited again');
   await evaluate(`document.querySelector('.library-heading .category-view-all').click()`);
   await waitFor(`!document.querySelector('.library-section') && document.querySelectorAll('.character-card:not(.add-card)').length >= 42`, 'full character list');
-  passed('All limits each responsive grid to two rows and opens full categories with original counts');
+  passed('All limits each responsive grid to three rows and opens full categories with original counts');
   await tab('interface');
   await waitFor(`!!document.querySelector('.character-card[aria-label^="UI，"] .character-more-btn') && !!document.querySelector('.add-card')`, 'interface only');
   await captureUI('categories-ui.png');
@@ -69,4 +69,40 @@ module.exports = async ({ evaluate, waitFor, captureUI, passed, handlers, select
   await tab('utilities');
   await waitFor(`document.querySelectorAll('${tiles}').length === 1 && !!document.querySelector('[aria-label^="ModularPalette，"]')`, 'independent folder assignment');
   passed('Endfield dependency folders share the character grid, menus, rail and detail view and can change category independently');
+
+  // Keep the full catalogue path through IPC, the inventory worker, category
+  // grid and detail rail. Use synthetic resources, never the user's library.
+  const refresh = handlers.get('character:refresh');
+  const token = 'token_10030_mlyss_wtrman', key = 'skinpack/' + token + '.ab';
+  const second = 'skinpack/token_10034_ray_sndbst.ab';
+  const files = [key, second, ...Array.from({ length: 900 }, (_, i) => 'scenes/obt/main/map' + i + '.ab')];
+  const catalogue = { names: { tokens: { [token]: '流形', token_10034_ray_sndbst: '沙地兽' } }, refs: {}, stories: {}, albums: {} };
+  const resources = { success: true, storyVersion: 'catalogue', catalogue, conflicts: {}, mods: [
+    { modName: '召唤物 · ' + token, characterName: '其他', enabled: false, subjects: [{ key, category: 'other' }],
+      bundles: [{ key, bundle: key, kind: 'bundle', enabled: false }] }
+  ] };
+  electron.ipcMain.removeHandler('character:refresh');
+  electron.ipcMain.handle('character:refresh', (event, options) => {
+    if (!options?.arknightsSubjects || options.cover) return refresh(event, options);
+    if (typeof options.gameBundles === 'string') return { success: true, bundles: files };
+    return options.storyTitles ? { success: true, ...catalogue } : resources;
+  });
+  await handlers.get('game:switch')({}, 'arknights');
+  await waitFor(`!!document.querySelector('[data-arknights-category="other"]')`, 'Arknights inventory');
+  await evaluate(`document.querySelector('[data-arknights-category="other"]').click()`);
+  await waitFor(`document.querySelector('[data-item="${second}"]')?.textContent.includes('沙地兽')`, 'unmodified summon listed by game name');
+  assert.equal(await evaluate(`document.querySelector('[data-ak-filter="status-game"]')?.getAttribute('aria-pressed')`), 'true');
+  assert.equal(await evaluate(`document.querySelector('[data-item] strong').textContent`), '流形');
+  await waitFor(`!!document.querySelector('.ak-grid-page [data-item]')`, 'visible page mounted');
+  assert.ok(await evaluate(`document.querySelectorAll('[data-item]').length < 140 && document.querySelectorAll('.ak-grid-page').length > 5`));
+  await captureUI('summons.png');
+  await evaluate(`document.querySelector('[data-ak-filter="status-all"]').click()`);
+  await waitFor(`document.querySelectorAll('[data-item]').length === 1`, 'filter to installed Mods');
+  await evaluate(`document.querySelector('[data-item="${key}"]').click()`);
+  await waitFor(`document.querySelector('.mod-view-title')?.textContent === '流形' && !!document.querySelector('[data-ak-view="whole"]')`, 'single summon detail');
+  await evaluate(`document.querySelector('[data-ak-view="whole"]').click()`);
+  await waitFor(`document.querySelector('[data-subject-mod] strong')?.textContent.includes('召唤物 · 流形')`, 'resolved package label');
+  await evaluate(`document.querySelector('.character-rail-back').click()`);
+  await waitFor(`!!document.querySelector('[data-ak-filter="status-game"]')`, 'back to the resource grid');
+  passed('Summons open as named items, include unmodified game resources and keep long sections virtualized');
 };

@@ -99,7 +99,7 @@ export function resourceParts(bundles, sections, conflicts = []) {
     const form = { char_002_amiya: "caster", char_1001_amiya2: "warrior", char_1037_amiya3: "medic" }[skin];
     const group = !skin ? "" : outfit?.nameZh || outfit?.name || (form ? t(`arknights.preview.forms.${form}`) :
       /^char_\d+_[a-z0-9]+$/.test(skin) ? t("arknights.preview.labels.original") : skin);
-    const name = partName(bundle);
+    const name = partName(bundle) || bundle.resourceName || "";
     const conflict = bundle.enabled && conflicts.some(item => (!item.bundle || item.bundle === path) && bundle.targets?.includes(item.hash));
     return { ...bundle, group, name, conflict };
   }).sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }) ||

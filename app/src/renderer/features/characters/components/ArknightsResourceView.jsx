@@ -160,6 +160,8 @@ export default function ArknightsResourceView({ categories, characters = noChara
   }, [view.trackGridScroll, view.loading, byPart]);
   const titlebar = <div className="mod-view-titlebar">
     <h1 className="mod-view-title" title={title}>{title}</h1>
+    {view.storyIndex?.names?.members?.[only]?.length > 1 &&
+      <span className="mod-view-count" title={view.storyIndex.names.members[only].join("、")}>{t("arknights.categories.sharedMembers")}</span>}
     <span className="mod-view-count">{t("arknights.categories.summary", { mods: view.modCount, subjects: only ? 1 : view.subjects.length })}</span>
     {views.length > 1 && <div className="mod-view-titlebar-actions">
       <div className="segmented ak-view-switch" role="group" aria-label={t("arknights.views.label")}>

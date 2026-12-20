@@ -291,10 +291,12 @@ function CharacterView({
   });
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
   const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
+  const characterSort = categories?.all ? categories.sort : sortMethod;
+  const showEmpty = categories?.all ? categories.status === "game" : showAllCharacters;
   const visibleCharacters = React.useMemo(() => {
     const counted = withLoaderCounts(libraryCharacters, activeLoader, loaderFilter.loaders);
     const modeFiltered =
-      showAllCharacters && !activeLoader
+      showEmpty && !activeLoader
         ? counted
         : counted.filter((char) => Number(char?.modCount || 0) > 0);
     const filtered = normalizedSearchQuery
@@ -307,6 +309,7 @@ function CharacterView({
       characters.map((char, index) => [char.name, index]),
     );
     const sortPinnedFirst = (left, right) => {
+      if (arknightsCategories && !!left.modCount !== !!right.modCount) return right.modCount ? 1 : -1;
       const leftPinned = pinnedCharacters.has(left.name);
       const rightPinned = pinnedCharacters.has(right.name);
       if (leftPinned !== rightPinned) {
@@ -314,7 +317,7 @@ function CharacterView({
       }
       return 0;
     };
-    if (sortMethod === "common") {
+    if (characterSort === "common") {
       return [...filtered].sort((left, right) => {
         const pinnedDiff = sortPinnedFirst(left, right);
         if (pinnedDiff !== 0) return pinnedDiff;
@@ -334,14 +337,14 @@ function CharacterView({
         );
       });
     }
-    if (sortMethod === "name") {
+    if (characterSort === "name") {
       return [...filtered].sort((left, right) => {
         const pinnedDiff = sortPinnedFirst(left, right);
         if (pinnedDiff !== 0) return pinnedDiff;
         return left.name.localeCompare(right.name, "zh");
       });
     }
-    if (sortMethod === "modCount") {
+    if (characterSort === "modCount") {
       return [...filtered].sort((left, right) => {
         const pinnedDiff = sortPinnedFirst(left, right);
         if (pinnedDiff !== 0) return pinnedDiff;
@@ -362,8 +365,9 @@ function CharacterView({
     normalizedSearchQuery,
     pinnedCharacters,
     searchableCharacterIndex,
-    showAllCharacters,
-    sortMethod,
+    showEmpty,
+    characterSort,
+    !!arknightsCategories,
   ]);
   const totalVisibleMods = React.useMemo(
     () =>

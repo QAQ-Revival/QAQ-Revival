@@ -59,8 +59,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   await waitFor(`!!document.querySelector('.library-heading .category-view-all') && Number(document.querySelector('.library-heading span').textContent) >= 600`, 'large operator overview');
   await waitFor(`(() => {
     const grid = document.querySelector('.character-grid');
-    return grid.children.length === 2 * getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-  })()`, 'operator overview only mounts two rows');
+    return grid.children.length === 3 * getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  })()`, 'operator overview only mounts three rows');
   await evaluate(`document.querySelector('.library-heading .category-view-all').click()`);
   await waitFor(`!!document.querySelector('.character-card[aria-label^="Perf000，"]')`, 'large character list');
   assert.equal(await evaluate(`new Promise(resolve => { const image = new Image(); image.onload = () => resolve(image.naturalWidth); image.onerror = () => resolve(0); image.src = ${JSON.stringify(row.coverUrl)}; })`), 1);

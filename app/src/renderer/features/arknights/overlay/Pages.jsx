@@ -7,6 +7,7 @@ import { itemGroup, itemSectionName } from "../../characters/model/arknightsItem
 import { ArknightsInlinePreview, usePreview } from "../ArknightsModPreview.jsx";
 import { PartCard, PartThumb } from "../ArknightsParts.jsx";
 import { bundleName } from "../ArknightsBundles.jsx";
+import { withResourceNames } from "../listed.js";
 import { BundleQuestion, useStoryImpact } from "../ArknightsStoryRelations.jsx";
 import { portraitsElsewhere, storyRelations } from "../storyRelations.js";
 import { contentGroups, resourceParts } from "../modLibrary.js";
@@ -183,7 +184,7 @@ function Current({ model, scope, title, show }) {
 }
 
 function useOperator(name) {
-  const { readOperator } = useLibrary();
+  const { readOperator, view } = useLibrary();
   const [result, setResult] = React.useState(null);
   React.useEffect(() => {
     if (!name) return;
@@ -191,7 +192,8 @@ function useOperator(name) {
     readOperator(name).then(value => { if (live) setResult(value); });
     return () => { live = false; };
   }, [name, readOperator]);
-  return result;
+  const names = view.storyIndex?.names;
+  return React.useMemo(() => result && names ? { ...result, mods: result.mods.map(mod => withResourceNames(mod, names)) } : result, [result, names]);
 }
 
 export function OperatorPage({ route }) {
@@ -328,14 +330,17 @@ export function SubjectPage({ route }) {
   const item = data[route.category].find(i => i.id === route.id);
   if (!item) return <Missing />;
   const { mods } = itemGroup(item);
-  const model = bundleParts({ bundles: [item.key], mods, title: item.title, kind: item.kind, conflicts: view.conflicts });
+  const model = bundleParts({ bundles: [item.key], mods, title: item.title, kind: item.kind, conflicts: view.conflicts, names: view.storyIndex?.names });
   const lead = model.parts[0].effective;
   const source = lead || item.key.startsWith("?") ? modSource(lead?.mod || mods[0]) : { kind: "bundle", bundle: item.key };
   return <>
     <Header title={item.title} sub={categoryName(item.kind)} />
     <div className="amr-scroll">
       <div className="amr-row amr-paper"><FileCover item={item} view={view} /><span className="amr-copy">
-        <strong>{item.key.split("/").at(-1)}</strong><small>{itemSectionName(item.section)}</small></span></div>
+        <strong title={item.key}>{item.title}</strong><small>{itemSectionName(item.section)}</small></span></div>
+      {view.storyIndex?.names?.members?.[item.key]?.length > 1 && <details className="amr-paper amr-row">
+        <summary>{t("arknights.categories.sharedMembers")}</summary>{view.storyIndex.names.members[item.key].join("、")}
+      </details>}
       <h2>{gameLabel()}</h2>
       <div className="amr-paper amr-player">
         <ArknightsInlinePreview key={JSON.stringify(source)} source={source} title={item.title}

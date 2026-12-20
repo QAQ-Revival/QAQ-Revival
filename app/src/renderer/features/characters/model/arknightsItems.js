@@ -1,5 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
-import { LISTED, listedName } from "../../arknights/listed.js";
+import { LISTED, listedName, fileCategory, OTHER_SECTIONS, otherSection } from "../../arknights/listed.js";
 import { normalizeSearchValue } from "./characterHelpers.js";
 
 // The categories whose things are listed one by one, as a story or an operator is: every name card,
@@ -8,6 +8,7 @@ import { normalizeSearchValue } from "./characterHelpers.js";
 export const ITEM_SECTIONS = {
   namecards: ["namecards"],
   interface: ["themes", "homeBackgrounds", "portraitsUI", "ui"],
+  other: OTHER_SECTIONS,
   audio: ["music", "storySounds", "operatorSounds", "enemySounds", "activitySounds", "generalSounds", "voice"],
 };
 // The game's own list each kind is taken from; the kinds without one are what Mods hold.
@@ -31,6 +32,7 @@ export function itemSectionName(section) {
 
 // Which kind a file belongs to, by where the game keeps it.
 export function itemSection(key, category) {
+  if (category === "other") return otherSection(key);
   if (category === "namecards" || key.includes("/namecardskin/")) return "namecards";
   if (category === "interface") {
     if (key.startsWith("arts/ui/hometheme/")) return "themes";
@@ -46,7 +48,7 @@ export function itemSection(key, category) {
 }
 
 // The listed kind a section's things open by part with, if the game lists them all.
-export const itemListedKind = section => SOURCE[section] || "";
+export const itemListedKind = section => SOURCE[section] || (OTHER_SECTIONS.includes(section) ? "other" : "");
 
 const stem = key => key.split("/").at(-1).replace(/\.ab$/i, "").replace(/^\[[a-z]+\]/i, "");
 
@@ -60,31 +62,32 @@ function gives(mod, key) {
 // `listings`: the game's files of each listed kind (LISTED ids), `mods` the library as the overview
 // has it, `names` the game's names. Returns every thing of the category, the ones no Mod holds
 // included; the caller filters by status.
-export function categoryItems({ category, listings = {}, mods = [], names }) {
+export function categoryItems({ category, listings = {}, mods = [], names, refs }) {
   const categories = category === "all" ? Object.keys(ITEM_SECTIONS) : itemCategory(category) ? [category] : [];
   const items = new Map();
-  const item = (key, kind) => {
+  const item = (key, kind, fallback) => {
     const id = key.toLowerCase();
     if (!items.has(id)) {
       const section = itemSection(id, kind);
-      const title = listedName(names, id) || stem(id);
-      items.set(id, { id: itemId(id), key: id, kind, section, title, mods: [], search: [title, stem(id), id] });
+      const title = listedName(names, id) || fallback || stem(id);
+      items.set(id, { id: itemId(id), key: id, kind, section, title, mods: [], search: [title, stem(id), id, names?.members?.[id]?.join(" ")] });
     }
     return items.get(id);
   };
-  for (const kind of categories) {
-    for (const section of ITEM_SECTIONS[kind]) {
-      const source = SOURCE[section];
-      if (!source) continue;
-      for (const key of listings[source] || []) if (itemSection(key.toLowerCase(), kind) === section) item(key, kind);
-    }
-  }
   for (const mod of mods) {
     for (const subject of mod.subjects || []) {
-      if (!subject.key || subject.key.startsWith("?") || !categories.includes(subject.category)) continue;
-      const entry = item(subject.key, subject.category);
+      const key = subject.key || "?" + mod.characterName + "/" + mod.modName;
+      const kind = fileCategory(key, subject.category, refs);
+      if (!categories.includes(kind)) continue;
+      const entry = item(key, kind, !subject.key && (mod.displayName || mod.modName));
       if (!entry.mods.includes(mod)) entry.mods.push(mod);
     }
+  }
+  // One read of the game's manifest also covers future folders and resources
+  // for which there is no Mod yet. Keep each physical bundle in one section.
+  if (!listings.prepared) for (const keys of Object.values(listings)) for (const key of keys) {
+    const kind = fileCategory(key, undefined, refs);
+    if (categories.includes(kind)) item(key, kind);
   }
   for (const entry of items.values()) {
     entry.enabled = entry.mods.filter(mod => gives(mod, entry.key)).length;
@@ -96,8 +99,10 @@ export function categoryItems({ category, listings = {}, mods = [], names }) {
   const order = new Intl.Collator("zh", { numeric: true });
   const rank = entry => ITEM_SECTIONS[entry.kind].indexOf(entry.section);
   // What has a Mod first within its kind, then by name.
-  return [...items.values()].sort((a, b) => categories.indexOf(a.kind) - categories.indexOf(b.kind) || rank(a) - rank(b) ||
+  const rows = [...items.values()].sort((a, b) => categories.indexOf(a.kind) - categories.indexOf(b.kind) || rank(a) - rank(b) ||
     Number(b.bare === false) - Number(a.bare === false) || order.compare(a.title, b.title));
+  for (const entry of listings.prepared || []) if (categories.includes(entry.kind) && !items.has(entry.key)) rows.push(entry);
+  return rows;
 }
 
 function matchesStatus(entry, status) {
@@ -124,6 +129,35 @@ export function itemListing(items, query, section = "all", status = "all") {
 export function itemGroup(entry) {
   return {
     id: entry.id, kind: entry.kind, title: entry.title, item: entry,
-    mods: entry.mods.map(mod => ({ ...mod, subjects: mod.subjects.filter(subject => (subject.key || "").toLowerCase() === entry.key) })),
+    mods: entry.mods.map(mod => ({ ...mod, subjects: mod.subjects
+      .filter(subject => (subject.key || "?" + mod.characterName + "/" + mod.modName).toLowerCase() === entry.key)
+      .map(subject => ({ ...subject, category: entry.kind })) })),
   };
+}
+
+const USAGE_KEY = "qaqr.arknights.recentSubjects";
+function recentSubjects() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(USAGE_KEY));
+    if (Array.isArray(ids)) return ids;
+  } catch { /* Storage can be unavailable. */ }
+  return [];
+}
+
+export function rememberSubject(id) {
+  if (!id) return;
+  try {
+    localStorage.setItem(USAGE_KEY, JSON.stringify([id, ...recentSubjects().filter(key => key !== id)].slice(0, 200)));
+  } catch { /* Browsing still works without saved history. */ }
+}
+
+// Like the operator grid, "common" uses the last visit, with the existing
+// catalogue order as a stable tie breaker. Installed items always come first.
+export function orderSubjects(rows, sort = "common", recent = recentSubjects()) {
+  const rank = new Map(recent.map((id, i) => [id, recent.length - i]));
+  const order = new Intl.Collator("zh", { numeric: true });
+  const count = row => row.mods.length;
+  return rows.sort((a, b) => Number(!count(a)) - Number(!count(b)) ||
+    (sort === "name" ? order.compare(a.title, b.title) :
+      sort === "modCount" ? count(b) - count(a) : (rank.get(b.id) || 0) - (rank.get(a.id) || 0)));
 }

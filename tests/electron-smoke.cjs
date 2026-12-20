@@ -591,7 +591,7 @@ async function main() {
     return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
-    await require('./library-sections-smoke.cjs')({ evaluate, waitFor, captureUI, passed, handlers, selectNativeAction: action => { nextNativeMenuAction = action; } });
+    await require('./library-sections-smoke.cjs')({ electron, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction: action => { nextNativeMenuAction = action; } });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }

@@ -63,13 +63,14 @@ function gameBundle(gamePath, bundle) {
 // what the game has whether or not a Mod replaces it.
 function gameBundles(gamePath, prefix) {
   const found = new Set();
-  if (!gamePath || typeof prefix !== "string" || !/^[a-z0-9_]+(?:\/[a-z0-9_]+)*\/$/.test(prefix)) return [];
+  // The empty prefix requests the full catalogue of logical ABs. No disk walk.
+  if (!gamePath || typeof prefix !== "string" || (prefix && !/^[a-z0-9_]+(?:\/[a-z0-9_]+)*\/$/.test(prefix))) return [];
   for (const root of roots(gamePath)) {
     const list = listing(root);
     if (!list) continue;
     for (const key of list.names.keys()) if (key.startsWith(prefix)) found.add(key);
   }
-  return [...found].sort(new Intl.Collator("en", { numeric: true }).compare);
+  return prefix ? [...found].sort(new Intl.Collator("en", { numeric: true }).compare) : [...found];
 }
 
 module.exports = { gameBundle, gameBundles };

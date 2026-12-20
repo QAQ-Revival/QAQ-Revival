@@ -491,3 +491,42 @@ test('name cards, the interface and sounds are listed one by one, by kind, with 
   assert.equal(itemKey(page.id), card);
   assert.deepEqual(page.mods.map(item => item.subjects.map(subject => subject.key)), [[card], [card]]);
 });
+
+test('the complete inventory groups summons by resource even under operators, retains other bindings and finds pack members', async () => {
+  const { categoryItems, itemListing, itemGroup, orderSubjects } = await import('../app/src/renderer/features/characters/model/arknightsItems.js');
+  const { withResourceNames, listedName } = await import('../app/src/renderer/features/arknights/listed.js');
+  const { createCategorySelection } = await model;
+  const id = 'token_10030_mlyss_wtrman', key = 'skinpack/' + id + '.ab';
+  const beast = 'skinpack/token_10034_ray_sndbst.ab', enemy = 'battle/enm_pfb_0.ab';
+  const device = 'chararts/trap_024_npcsld.ab', extra = 'future/another-kind.ab';
+  const names = { tokens: { [id]: '流形', token_10034_ray_sndbst: '沙地兽', trap_024_npcsld: '装置' },
+    bundles: { [enemy]: '敌人合包' }, members: { [enemy]: ['源石虫', '士兵'] } };
+  const files = [key, beast, enemy, device, extra, 'scenes/obt/main/level_1/level_1.ab', 'building/diy/materials/chair.ab',
+    'arts/maps/common/trap/token_10061_nasti_nstbld/mt_token_10061_nasti_nstbld_1_01.ab', 'spritepack/skill.ab'];
+  const prepared = categoryItems({ category: 'all', names, listings: { files } });
+  const mod = { characterName: '其他', modName: '召唤物 · ' + id, enabled: true,
+    subjects: [{ category: 'other', key }, { category: 'other', key: device }],
+    bundles: [{ key, enabled: true }, { key: device, enabled: false }] };
+  const named = withResourceNames(mod, names);
+  assert.equal(named.displayName, '召唤物 · 流形');
+  assert.equal(named.modName, mod.modName);
+  assert.equal(named.bundles[1].resourceName, '装置');
+  assert.equal(withResourceNames({ ...mod, displayName: '自定名称' }, names).displayName, '自定名称');
+  const mods = [named, { ...mod, characterName: '缪尔赛思', modName: '另一版', enabled: false, subjects: [{ category: 'operators', key }] }];
+  const items = categoryItems({ category: 'other', listings: { prepared }, names, mods });
+  assert.deepEqual(new Set(items.map(item => item.key)), new Set(files));
+  const status = createCategorySelection('other').status;
+  assert.equal(itemListing(items, '', 'all', status).items.length, files.length);
+  const summons = itemListing(items, '', 'summons', status).items;
+  assert.deepEqual(summons.map(item => [item.title, item.mods.length, item.enabled]), [['流形', 2, 1], ['沙地兽', 0, 0]]);
+  assert.equal(itemListing(items, '士兵', 'all', status).items[0].key, enemy);
+  assert.equal(itemListing(items, 'another-kind', 'all', status).items[0].section, 'misc');
+  assert.equal(itemListing(items, '沙地兽', 'all', 'all').items.length, 0);
+  const detail = itemGroup(summons[0]);
+  assert.deepEqual(detail.mods.map(mod => mod.subjects.map(s => s.key)), [[key], [key]]);
+  assert.equal(detail.mods[0].bundles.length, 2);
+  assert.equal(listedName(names, key), '流形');
+  const recent = orderSubjects(items, 'common', ['item:' + extra, 'item:' + device]);
+  assert.deepEqual(recent.slice(0, 3).map(item => item.key), [device, key, extra]);
+  assert.equal(orderSubjects(items, 'modCount')[0].key, key);
+});

@@ -64,7 +64,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-inline-start: auto;
+  align-items: center;
+}
+.ak-grid-page {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: inherit;
+  flex: none;
+}
+.ak-library-rail .ak-grid-page {
+  display: flex;
+  flex-direction: column;
 }
 .ak-library-filters .select {
   width: auto;
