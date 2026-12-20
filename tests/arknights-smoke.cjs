@@ -220,6 +220,9 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   try {
     await overlay.loadFile(path.join(process.resourcesPath, 'app/out/renderer/overlay/index.html'));
     await overlayWait(`!!document.querySelector('.char-chip[data-name="罗德岛隐秘队"]')`);
+    assert.equal(await runOverlay(`!!document.querySelector('.char-chip.active')`), false, 'hidden overlay did not select a large folder');
+    overlay.webContents.send('overlay-window-shown');
+    await overlayWait(`!!document.querySelector('.char-chip.active')`);
     await runOverlay(`document.querySelector('.char-chip[data-name="罗德岛隐秘队"]').click()`);
     await overlayWait(`document.querySelectorAll('#appearanceSections [role="tab"]').length > 1`);
     assert.equal(await runOverlay(`document.querySelector('#exclusiveBtn').classList.contains('active')`), false);

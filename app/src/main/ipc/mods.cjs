@@ -55,7 +55,7 @@ function notifyPreviewChanged(characterName, modName, gameId, file, imageId, gal
   desktopNotifications.notifyAllModWindowsChanged(characterName, { gameId, modName, ...result, reason: "mod-preview-changed", resourcesChanged: false, galleryChanged });
   return result;
 }
-async function listMods(characterName, overview = false) {
+async function listMods(characterName, { overview = false, overlay = false } = {}) {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
@@ -73,6 +73,11 @@ async function listMods(characterName, overview = false) {
       });
       const addedAtAccessor = gamesSettings.createModAddedAtAccessor();
       const modDirectories = files.filter(dirent => dirent.isDirectory());
+      // Never put thousands of embedded PNGs in one IPC reply. Covers in
+      // these lists are requested only for rows near the viewport.
+      const largeGroup = gameId2 === "arknights" &&
+        modDirectories.length > require("../games/arknights/thumbnails.cjs").EAGER_LIMIT;
+      const deferCovers = largeGroup && !overlay;
       const definitions = charactersSkins.getMergedAppearanceSectionDefinitions(characterName, gameId2);
       const loaderFields = modLoaders.primaryFields(gameId2);
       const resourceScopes = gameId2 === "arknights" ? await require("../games/arknights/appearance.cjs").inspectAppearances(modDirectories.map(dirent => path.join(charPath, dirent.name)), definitions) : null;
@@ -102,10 +107,14 @@ async function listMods(characterName, overview = false) {
           }
         } catch (_2) {}
         let previewUrl = null;
-        try {
-          const previewImagePath = charactersImages.findModPreviewImageFile(modPath);
-          if (previewImagePath) previewUrl = charactersImages.getLocalImageUrl(previewImagePath);
-        } catch (_2) {}
+        if (largeGroup && overlay) {
+          previewUrl = modPreviews.cardUrl(modPath);
+        } else if (!deferCovers) {
+          try {
+            const previewImagePath = charactersImages.findModPreviewImageFile(modPath);
+            if (previewImagePath) previewUrl = charactersImages.getLocalImageUrl(previewImagePath);
+          } catch (_2) {}
+        }
         return {
           name: displayName,
           displayName: modMeta.displayName || (gameId2 === "arknights" && modMeta.importDisplayName) || displayName,
@@ -113,6 +122,7 @@ async function listMods(characterName, overview = false) {
           enabled: !isDisabled,
           path: modPath,
           previewUrl,
+          ...(deferCovers ? { deferredCover: true } : {}),
           addedAt,
           addedAtMs,
           tags,
@@ -343,7 +353,7 @@ function registerIpc() {
   electron.ipcMain.handle("get-mods", (_, name) => {
     if (name?.overview === true) {
       if (name.gameId !== gamesSettings.getActiveGameScopeId() || typeof name.characterName !== "string" || name.gameId === "arknights") return { success: false };
-      return listMods(name.characterName, true);
+      return listMods(name.characterName, { overview: true });
     }
     return listMods(name);
   });

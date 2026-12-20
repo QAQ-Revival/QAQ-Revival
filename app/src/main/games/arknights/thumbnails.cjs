@@ -12,6 +12,7 @@ const MARK = "arknightsPreview";
 const KEPT = "kept:" + VERSION;
 const ORDER = ["dynamic", "front", "build", "other", "back"];
 const LONG_SIDE = 960;
+const EAGER_LIMIT = 32;
 
 function pickModel(items) {
   const models = items.filter(item => item.kind === "spine" && ORDER.includes(item.role));
@@ -42,6 +43,7 @@ function sameFile(a, b) {
 function createThumbnails({ store, gallery, preview, listMods, busy, notify, jobs, rendererPage }) {
   const queue = [];
   let running = null;
+  let current = null;
   let window = null;
   // Only cheap database checks during library enumeration. Files are opened one Mod at a time.
   function pending(modPath, imported = false) {
@@ -151,8 +153,10 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
           }
           const mod = queue.shift();
           job.progress({ phase: "downloads.jobs.phases.thumbnail", done, total: done + queue.length + 1 });
+          current = mod;
           try { await refresh(mod); }
           catch (error) { job.log(`${mod.characterName}/${mod.modName}: ${error.message}`); }
+          finally { current = null; }
           done++;
         }
       } finally {
@@ -170,7 +174,10 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
   }
   // The operator the user is looking at goes first, so its cards do not wait for the whole library.
   function prioritize(characterName) {
-    const mods = listMods(characterName).filter(mod => pending(mod.path));
+    const candidates = listMods(characterName);
+    // Large groups request individual cards from the viewport instead.
+    if (candidates.length > EAGER_LIMIT) return Promise.resolve();
+    const mods = candidates.filter(mod => pending(mod.path));
     for (const mod of mods.reverse()) {
       const at = queue.findIndex(entry => entry.path === mod.path);
       queue.unshift(at >= 0 ? queue.splice(at, 1)[0] : mod);
@@ -186,7 +193,19 @@ function createThumbnails({ store, gallery, preview, listMods, busy, notify, job
     }
     if (queue.length) return drain("import");
   }
-  return { sweep, add, prioritize, replaceable };
+  // Visible cards may share a cover across many stories. Limit speculative
+  // work after fast scrolling, without throwing away explicit imports.
+  function visible(mod) {
+    if (mod.path === current?.path || !pending(mod.path)) return running;
+    const index = queue.findIndex(item => item.path === mod.path);
+    queue.unshift(index < 0 ? { ...mod, visible: true } : queue.splice(index, 1)[0]);
+    let seen = 0;
+    for (let i = 0; i < queue.length; i++) {
+      if (queue[i].visible && ++seen > 64) queue.splice(i--, 1);
+    }
+    return drain("visible");
+  }
+  return { sweep, add, prioritize, visible, replaceable };
 }
 
-module.exports = { VERSION, MARK, pickModel, createThumbnails };
+module.exports = { VERSION, MARK, EAGER_LIMIT, pickModel, createThumbnails };

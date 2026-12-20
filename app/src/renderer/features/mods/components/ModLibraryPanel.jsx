@@ -36,8 +36,9 @@ function ModContentTypes({ mod, sections }) {
 }
 
 // As tall as the row and as wide as the picture; a Mod without one leaves the space to its name.
-function ModThumb({ mod }) {
+function ModThumb({ mod, characterName }) {
   const [failedUrl, setFailedUrl] = React.useState(null);
+  if (mod.deferredCover) return <DeferredCover mod={mod} characterName={characterName} />;
   if (!mod.previewUrl || failedUrl === mod.previewUrl) return null;
   return (
     <img
@@ -49,6 +50,49 @@ function ModThumb({ mod }) {
       onError={() => setFailedUrl(mod.previewUrl)}
     />
   );
+}
+
+let coverObserver;
+const coverRows = new WeakMap();
+function DeferredCover({ mod, characterName, gallery }) {
+  const ref = React.useRef(null);
+  const [image, setImage] = React.useState(null);
+  React.useEffect(() => {
+    const node = ref.current;
+    let revision = 0;
+    const update = ({ detail }) => {
+      if (detail.characterName === characterName && detail.modName === mod.name) {
+        revision++;
+        setImage(detail.previewUrl);
+      }
+    };
+    coverObserver ||= new IntersectionObserver(entries => {
+      for (const entry of entries) coverRows.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: "160px 0px" });
+    coverRows.set(node, visible => {
+      const request = ++revision;
+      if (!visible) {
+        window.removeEventListener("arknights-cover-changed", update);
+        setImage(null);
+        return;
+      }
+      window.addEventListener("arknights-cover-changed", update);
+      window.api.arknightsPreviewPrioritize({ characterName, modName: mod.name }).then(result => {
+        if (request === revision) setImage(result?.url || null);
+      }).catch(() => {});
+    });
+    coverObserver.observe(node);
+    return () => {
+      revision++;
+      window.removeEventListener("arknights-cover-changed", update);
+      coverObserver.unobserve(node);
+      coverRows.delete(node);
+    };
+  }, [characterName, mod.name]);
+  return <span ref={ref} className={gallery ? "deferred-gallery-cover" : "deferred-row-cover"}>
+    {image ? <img className={gallery ? undefined : "mod-row-thumb"} src={image} draggable={false} alt="" /> :
+      gallery && <div className="mod-gallery-card-placeholder"><Icon name="image" size={24} /></div>}
+  </span>;
 }
 
 function ImportDropZone({
@@ -671,7 +715,7 @@ export function ModLibraryPanel({
                   key={mod.path}
                 >
                   <div className="mod-gallery-card-image">
-                    {mod.previewUrl ? (
+                    {mod.deferredCover ? <DeferredCover mod={mod} characterName={characterName} gallery /> : mod.previewUrl ? (
                       <img
                         src={mod.previewUrl}
                         alt={mod.name}
@@ -938,7 +982,7 @@ export function ModLibraryPanel({
                     <Icon name="bookmark" size={14} />
                   </button>
                 )}
-                <ModThumb mod={mod} />
+                <ModThumb mod={mod} characterName={characterName} />
                 {!batchMode && (
                   <button
                     type="button"

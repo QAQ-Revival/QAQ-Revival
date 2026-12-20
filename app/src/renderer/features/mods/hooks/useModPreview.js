@@ -19,7 +19,7 @@ export function useModPreview({ activeGameId, characterName, selectedMod, select
     setState(next);
   }
   function updateIcon(name, previewUrl) {
-    setMods(mods => mods.some(mod => mod.name === name && mod.previewUrl !== previewUrl)
+    setMods(mods => mods.some(mod => mod.name === name && !mod.deferredCover && mod.previewUrl !== previewUrl)
       ? mods.map(mod => mod.name === name ? { ...mod, previewUrl } : mod)
       : mods);
   }

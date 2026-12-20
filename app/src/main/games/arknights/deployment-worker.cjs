@@ -16,5 +16,8 @@ const marker = deploy({
     return evaluate(cached, { ...current, resourceFingerprint }).unchanged;
   }
 });
-const { owner, modCount, fileCount, updatedAt } = marker;
-parentPort.postMessage({ fingerprint: fingerprint || markerFingerprint(marker), summary: { owner, modCount, fileCount, updatedAt } });
+if (!marker) parentPort.postMessage({ fingerprint: null });
+else {
+  const { owner, modCount, fileCount, updatedAt } = marker;
+  parentPort.postMessage({ fingerprint: fingerprint || markerFingerprint(marker), summary: { owner, modCount, fileCount, updatedAt } });
+}

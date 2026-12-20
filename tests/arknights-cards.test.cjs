@@ -41,6 +41,33 @@ function fixture(t) {
   return { root, library, mod, key: store.owner(mod.path), output, cards, worker, calls, notifications };
 }
 
+test('large overlay lists refer only to registered images and respect changed selections', async t => {
+  const f = fixture(t);
+  const { createCharacterImageCache } = require('../app/src/main/characters/image-cache.cjs');
+  const cache = createCharacterImageCache({ cacheDir: f.root });
+  const bytes = Buffer.from('synthetic thumbnail');
+  gallery.customImage(f.mod.path, bytes, '.png');
+  const url = gallery.cardUrl(f.mod.path);
+  assert.match(url, /^qaq-character-cover:\/\/mod\/[a-f0-9]{64}$/);
+  const response = await cache.handle({ method: 'GET', url });
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.equal((await cache.handle({ method: 'GET', url: 'qaq-character-cover://mod/' + '0'.repeat(64) })).status, 404);
+  store.set(f.key, 'selection', null);
+  assert.equal((await cache.handle({ method: 'GET', url })).status, 404);
+});
+
+test('large groups load only requested cards and coalesce shared covers', async t => {
+  const f = fixture(t);
+  const mods = Array.from({length: 2000}, (_, i) => ({ ...f.mod, path: f.mod.path + i }));
+  const cards = f.cards(f.worker({ items: [], cardItems: [] }), mods);
+  await cards.prioritize('Demo');
+  assert.deepEqual(f.calls, []);
+  await Promise.all([cards.visible(f.mod), cards.visible(f.mod), cards.visible(f.mod)]);
+  assert.deepEqual(f.calls, ['index']);
+  await cards.visible(f.mod);
+  assert.deepEqual(f.calls, ['index']);
+});
+
 test('the shared index caches bundle identities and ranked IDs, and a card extracts only the first usable candidate', async t => {
   const f = fixture(t);
   const [a, b, c] = ['a', 'b', 'c'].map(letter => letter.repeat(16));

@@ -1513,6 +1513,10 @@ async function loadCharacters({ reloadSelectedMods = true } = {}) {
       characters = Array.isArray(result.characters) ? result.characters : [];
       charactersGameId = result.gameId;
       renderCharChips();
+      // The hidden window is also initialised at startup. Its first Arknights
+      // entry can be an NPC folder containing thousands of separate packages.
+      // Opening the overlay always refreshes this list before selecting a row.
+      if (charactersGameId === "arknights" && !overlayIsOpen) return;
       if (characters.length === 0) {
         clearOverlaySelectionState();
         return;
@@ -2293,6 +2297,17 @@ window.overlayApi.onCoversChanged(() => {
 
 // Reload mod list when main window toggles a mod for the current character
 window.overlayApi.onModsChanged(async (data) => {
+  if (!overlayIsOpen && (data.gameId || charactersGameId) === "arknights") return;
+  if (data.reason === "mod-preview-changed") {
+    if (data.characterName === selectedChar) {
+      const item = currentMods.find(mod => mod.name === data.modName);
+      if (item) {
+        item.previewUrl = data.previewUrl;
+        renderMods();
+      }
+    }
+    return;
+  }
   if (data.characterName === "__all__" || data.fullRefresh) {
     await loadCharacters({
       reloadSelectedMods: false,

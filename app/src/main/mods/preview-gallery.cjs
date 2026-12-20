@@ -31,6 +31,29 @@ function customUrl(root) {
   const bytes = store.get(owner, "image");
   return bytes && dataUrl(mime, bytes);
 }
+// Large overlay lists only carry opaque URLs. The protocol handler can read
+// one previously listed image, never an arbitrary path from the renderer.
+const cards = new Map();
+function cardUrl(root) {
+  const owner = store.owner(root);
+  if (store.get(owner, "selection") !== CUSTOM) {
+    const file = findPreviewImageFile(root);
+    return file ? require("node:url").pathToFileURL(file).href : null;
+  }
+  const token = store.digest(owner);
+  cards.delete(token);
+  cards.set(token, owner);
+  if (cards.size > 8192) cards.delete(cards.keys().next().value);
+  return require("../characters/image-cache.cjs").COVER_SCHEME + "://mod/" + token;
+}
+function readCard(token) {
+  const owner = cards.get(token);
+  if (!owner || store.get(owner, "selection") !== CUSTOM) return null;
+  const mime = store.get(owner, "mime");
+  if (!/^(png|jpeg|webp|gif|bmp)$/.test(mime)) return null;
+  const bytes = store.get(owner, "image");
+  return bytes?.length ? { bytes, mime: "image/" + mime } : null;
+}
 function customImage(root, bytes, ext, { arknightsPreview = null } = {}) {
   if (!IMAGE.test(ext) || !bytes.length) throw Error("Unsupported image");
   const key = store.owner(root);
@@ -126,4 +149,4 @@ function selectImage(root, id) {
   return file;
 }
 
-module.exports = { STATE_FILE, CUSTOM, customImage, copySelectedImage, hasLegacyChoice, imagePath, findPreviewImageFile, listImages, selectImage };
+module.exports = { STATE_FILE, CUSTOM, customImage, copySelectedImage, hasLegacyChoice, imagePath, findPreviewImageFile, listImages, selectImage, cardUrl, readCard };

@@ -72,6 +72,13 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     await new Promise(resolve => setTimeout(resolve, 120));
     return original(...args);
   });
+  for (let i = 0; i < 4; i++) {
+    for (const window of electron.BrowserWindow.getAllWindows()) {
+      window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'NPC', modName: 'card-' + i, reason: 'mod-preview-changed', resourcesChanged: false });
+    }
+    await new Promise(resolve => setTimeout(resolve, 80));
+  }
+  assert.equal(reads, 0, 'Card updates must not reload the entire character library');
   selectNativeAction('hide');
   await evaluate(`document.querySelector('.character-card[aria-label^="Perf000，"] .character-more-btn').click()`);
   await waitFor(`!document.querySelector('.character-card[aria-label^="Perf000，"]')`, 'hide responds in a large list');

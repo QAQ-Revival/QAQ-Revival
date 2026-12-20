@@ -153,6 +153,13 @@ function createCharacterImageCache({
   async function handle(request) {
     try {
       const url = new URL(request.url);
+      if (request.method === 'GET' && url.protocol === COVER_SCHEME + ':' && url.host === 'mod' && /^\/[a-f0-9]{64}$/.test(url.pathname)) {
+        const image = require('../mods/preview-gallery.cjs').readCard(url.pathname.slice(1));
+        if (!image) return new Response(null, { status: 404 });
+        return new Response(image.bytes, { headers: {
+          'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
+        } });
+      }
       if (request.method !== 'GET' || url.protocol !== COVER_SCHEME + ':' || url.host !== 'image' || url.pathname !== '/') {
         return new Response(null, {
           status: 400

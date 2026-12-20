@@ -204,17 +204,20 @@ async function checkBindings() {
     const saved = JSON.parse(fs.readFileSync(path.join(p.root, BINDING_CHECK), "utf8"));
     if (saved?.signature === signature && Array.isArray(saved.skippedMods)) return bindingResult(saved);
   } catch { /* Not checked yet. */ }
-  if (processing) return { success: true, checked: false };
+  if (processing || !fs.existsSync(path.join(p.destination, deployment.MARKER))) return { success: true, checked: false };
   bindingCheck ||= (async () => {
-    sync();
-    const fingerprint = generatedFingerprint(p.destination);
+    const entries = enabledEntries();
+    const { fingerprint } = await inspectDeployment(p, entries, { checkOnly: true });
+    // A changed library is validated when it is next deployed. Never copy
+    // a whole library on the Electron thread just to open the manager.
+    if (!fingerprint || processing || bindingSignature(paths()) !== signature) return null;
     let cacheDirectory;
     try {
       const cached = JSON.parse(fs.readFileSync(path.join(p.bundleRoot, BUILD_STATE), "utf8"));
       if (bundleCache.evaluate(cached, { generation: buildGeneration(), gamePath: p.gamePath, resourceFingerprint: fingerprint }).reusable) cacheDirectory = p.bundleRoot;
     } catch { /* Nothing built yet. */ }
     const checked = await jobs.track({ kind: "arknights-check", title: "downloads.jobs.kinds.arknightsCheck" },
-      job => runWorker({ action: "build-bundles", dryRun: true, source: p.destination, gamePath: p.gamePath, cacheDirectory, characterIds: [...new Set(enabledEntries().flatMap(entry => entry.characterIds || []))] }, job));
+      job => runWorker({ action: "build-bundles", dryRun: true, source: p.destination, gamePath: p.gamePath, cacheDirectory, characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] }, job));
     if (generatedFingerprint(p.destination) !== fingerprint || bindingSignature(p) !== signature) return null;
     return recordBindingCheck(p, signature, Array.isArray(checked.skippedMods) ? checked.skippedMods : []);
   })().finally(() => { bindingCheck = null; });
@@ -240,17 +243,20 @@ function writeJson(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data));
   fs.renameSync(file + ".new", file);
 }
+function inspectDeployment(p, entries, options) {
+  const workerData = { ...p, dataRoot: getDataRoot(), entries, approvedConflictIds: conflictApprovals().ids, ...options };
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, "deployment-worker.cjs"), { workerData });
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.once("exit", code => { if (code) reject(Error(i18n.t("arknights.errors.workerExited", { code }))); });
+  });
+}
 async function syncForLaunch(p, entries, current, cached) {
   lastSignature = "";
   lastReports = null;
   try {
-    const workerData = { ...p, dataRoot: getDataRoot(), entries, approvedConflictIds: conflictApprovals().ids, current, cached };
-    const { fingerprint, summary } = await new Promise((resolve, reject) => {
-      const worker = new Worker(path.join(__dirname, "deployment-worker.cjs"), { workerData });
-      worker.once("message", resolve);
-      worker.once("error", reject);
-      worker.once("exit", code => { if (code) reject(Error(i18n.t("arknights.errors.workerExited", { code }))); });
-    });
+    const { fingerprint, summary } = await inspectDeployment(p, entries, { current, cached });
     const latest = paths();
     if (pendingSync || latest.library !== p.library || latest.root !== p.root || latest.gamePath !== p.gamePath) throw Error(i18n.t("arknights.errors.changed"));
     lastSync = { success: true, ...summary };
@@ -780,6 +786,13 @@ function registerIpc() {
   });
   electron.ipcMain.handle("arknights:preview-prioritize", (_, characterName) => {
     try {
+      if (characterName?.modName && settings.getActiveGameScopeId() === GAME) {
+        const { characterName: name, modName } = characterName;
+        const dir = resolveMod(name, modName);
+        const images = require("../../characters/images.cjs");
+        if (supportsCapability("preview-serve-v1")) thumbnails.visible({ path: dir, characterName: name, modName });
+        return { success: true, url: images.getLocalImageUrl(images.findModPreviewImageFile(dir)) };
+      }
       if (typeof characterName === "string" && characterName && supportsCapability("preview-serve-v1")) thumbnails.prioritize(characterName);
       return { success: true };
     } catch (error) { return { success: false, error: error.message }; }
@@ -793,10 +806,6 @@ function registerIpc() {
       return { success: true, token: modPreview.remember(picked.filePaths[0]), name: path.basename(picked.filePaths[0]) };
     } catch (error) { return { success: false, error: error.message }; }
   });
-  // Revisit old cards in the background, including Mods with only pictures or story portraits.
-  electron.app.whenReady().then(() => setTimeout(() => {
-    try { if (supportsCapability("preview-serve-v1")) thumbnails.sweep(); } catch { /* The next start tries again. */ }
-  }, 20000));
   for (const [channel, action] of Object.entries({
     "arknights:status": status,
     "arknights:sync": () => sync({ force: true }),
@@ -817,4 +826,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, setBundles, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep() };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, setBundles, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };

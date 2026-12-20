@@ -425,6 +425,7 @@ function CharacterView({
     let refreshTimer = null;
     const cleanup = window.api.onModsChanged?.((data = {}) => {
       if (data.gameId && data.gameId !== activeGame?.id) return;
+      if (data.reason === "mod-preview-changed") return;
       if (refreshTimer) clearTimeout(refreshTimer);
       const delay =
         data?.fullRefresh || data?.reason === "preset-applied" ? 120 : 40;

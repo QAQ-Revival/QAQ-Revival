@@ -77,7 +77,7 @@ export function renderModCards(
         return `
                 <div class="mod-item ${m.enabled ? "enabled" : ""} ${selectedModName === m.name ? "selected" : ""}" data-mod="${escapeHtml(m.name)}" data-enabled="${m.enabled}">
                     <div class="mod-preview">
-                        ${!compatibilityMode && m.previewUrl ? `<img src="${m.previewUrl}" alt="">` : icon("box", 18)}
+                        ${!compatibilityMode && m.previewUrl ? `<img src="${m.previewUrl}" loading="lazy" alt="">` : icon("box", 18)}
                     </div>
                     <div class="mod-info" data-action="detail">
                         <button type="button" class="mod-name" title="${escapeHtml(m.name)}">${renderTypes(m)}${escapeHtml(m.name)}${

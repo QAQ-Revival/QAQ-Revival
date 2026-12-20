@@ -83,7 +83,7 @@ function present(root, entry) {
   }
   return true;
 }
-function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync, selectionChanges }) {
+function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync, selectionChanges, checkOnly = false }) {
   files.assertOutsideGame(destination, gamePath);
   files.assertOutsideGame(library, gamePath);
   if (files.inside(destination, library) || files.inside(library, destination)) throw Error(i18n.t("arknights.errors.overlap"));
@@ -104,7 +104,7 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   // Earlier versions replaced the whole deployment and kept the one before it.
   const previous = path.join(parent, "DISABLE_QAQR_previous");
   let old = fs.existsSync(destination) ? readOwned(destination) : null;
-  if (fs.existsSync(previous)) {
+  if (!checkOnly && fs.existsSync(previous)) {
     const backup = readOwned(previous);
     if (old) remove(previous);
     else { files.renameDirectory(previous, destination); old = backup; }
@@ -123,6 +123,9 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   }
   const modOrder = [...mods.keys()];
   const unchanged = !force && !changedModPath && JSON.stringify([sources, modOrder, approvedResourcePairs]) === JSON.stringify([oldSources, old.modOrder, old.approvedResourcePairs]);
+  // A startup binding check may inspect a current deployment. Only a
+  // deliberate sync or launch may create, repair or replace the files.
+  if (checkOnly) return unchanged ? old : null;
   // The game uses PC-Bundles alone. Only a worker that will consume Resources
   // needs missing deployed files repaired, including after a failed validation.
   if (unchanged && canReuseBuild?.(markerFingerprint(old))) return old;

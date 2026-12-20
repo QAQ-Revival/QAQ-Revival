@@ -517,6 +517,20 @@
   object-position: top center;
   transition: filter var(--dur) var(--ease);
 }
+.deferred-row-cover {
+  display: flex;
+  flex: none;
+  min-width: 1px;
+  max-width: min(180px, 30%);
+  min-height: 1px;
+}
+.deferred-row-cover .mod-row-thumb {
+  max-width: 100%;
+}
+.deferred-gallery-cover {
+  display: block;
+  height: 100%;
+}
 
 /* Off stays readable: only the image steps back, the name keeps its contrast. */
 .mod-row:not(.is-lit) .mod-row-thumb {

@@ -48,6 +48,12 @@ function readSubjectCover(modsPath, id) {
   const dir = subjectLibrary === modsPath && subjectFolders.get(id)?.directory;
   if (!dir) return null;
   require("../games/arknights/files.cjs").assertNoLinks(dir);
+  // Only viewport requests reach this point. Reuse the validated index
+  // instead of enumerating the NPC folder or sweeping the whole library.
+  const slash = id.indexOf("/");
+  require("../games/arknights/service.cjs").requestCardPreview?.({
+    path: dir, characterName: id.slice(0, slash), modName: id.slice(slash + 1)
+  });
   return charactersImages.getLocalImageUrl(charactersImages.findModPreviewImageFile(dir));
 }
 

@@ -14,6 +14,19 @@ function fixture(t) {
   fs.writeFileSync(path.join(mod, 'illust_char_4215_buddy_mh#2.png'), 'image');
   return { dir, library, mod, destination: path.join(dir, 'runtime', 'M4A-Mods'), entries: [{ name: 'operator/mod', path: mod }] };
 }
+test('a startup check never creates or replaces a deployment, even with pending changes', t => {
+  const f = fixture(t);
+  const check = () => deploy({ ...f, checkOnly: true, copy: () => assert.fail('unexpected copy') });
+  assert.equal(check(), null);
+  assert(!fs.existsSync(f.destination));
+  const first = deploy(f);
+  assert.deepEqual(check(), first);
+  const before = fingerprint(f.destination);
+  fs.appendFileSync(path.join(f.mod, 'illust_char_4215_buddy_mh#2.png'), 'updated');
+  assert.equal(check(), null);
+  assert.equal(fingerprint(f.destination), before);
+});
+
 test('M4A deployment excludes metadata and nested disabled resources, removes disabled Mods and rolls back copy failures', t => {
   const f = fixture(t);
   fs.writeFileSync(path.join(f.mod, 'preview.png'), 'preview');

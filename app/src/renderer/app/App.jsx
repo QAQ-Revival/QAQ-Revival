@@ -865,6 +865,7 @@ function App() {
   );
   React.useEffect(() => {
     const cleanup = window.api.onModsChanged?.((data = {}) => {
+      if (data.reason === "mod-preview-changed") return;
       setCharacterViewCache((prev) => {
         const currentCache = prev[characterCacheKey];
         if (!currentCache) return prev;

@@ -413,7 +413,7 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("overlay-get-mods", (_, characterName) => require("../ipc/mods.cjs").listMods(characterName));
+  electron.ipcMain.handle("overlay-get-mods", (_, characterName) => require("../ipc/mods.cjs").listMods(characterName, { overlay: true }));
   electron.ipcMain.handle("overlay-set-mod-marked", async (_, {
     characterName,
     modName,
