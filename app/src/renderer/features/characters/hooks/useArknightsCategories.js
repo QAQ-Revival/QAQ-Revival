@@ -117,14 +117,18 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     storyIndex,
     conflicts: index.scope === scope ? index.conflicts : undefined,
     detail: !!(selection.storyId || selection.resourceId),
-    select: next => setSelection(current => {
+    select: next => {
+      // The list of name cards takes the place of an operator's page that is open, as a card opened from a list does.
+      if (next === "namecards") setSelectedCharacter?.(null);
+      setSelection(current => {
       const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
       // A category with no Mod of its own opens on everything the game has for it.
       const own = subject => subject.category === next || (next === "story" && subject.category === "cg");
       if (["story", "interface", "audio"].includes(next) && mods && !mods.some(mod => mod.subjects.some(own))) selection.status = "game";
       // Name cards are one list, of every card the game has. It opens at once, without a card to click first.
       return next === "namecards" ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
-    }),
+      });
+    },
     back: () => setSelection(current => current.parent || createCategorySelection("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),
     filter: patch => setSelection(current => ({
