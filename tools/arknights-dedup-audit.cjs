@@ -182,6 +182,7 @@ function readPreferences(db) {
       "arknights-bundles",
       "arknights-source",
       "arknights-import-owned",
+      "arknights-split",
       "selection",
       "metadata",
       "mime",

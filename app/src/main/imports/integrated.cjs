@@ -337,8 +337,12 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
   if (moveResult.modCount <= 0 || moveResult.movedFiles <= 0) {
     throw new Error(i18n.t("backend.imports.integrated.integratedContentEmpty"));
   }
-  for (const modDir of moveResult.primaryModDirs) {
-    if (gameId2 === "arknights") require("../games/arknights/service.cjs").prepareImportedMod(modDir);
+  if (gameId2 === "arknights") {
+    const installed = [];
+    for (const modDir of moveResult.primaryModDirs) require("../games/arknights/service.cjs").prepareImportedMod(modDir, installed);
+    moveResult.modCount += installed.length - moveResult.primaryModDirs.length;
+    moveResult.primaryModDirs = installed;
+    moveResult.installedModDirs = installed;
   }
   modsConflicts.clearConflictCache();
   desktopNotifications.notifyAllModWindowsChanged("__all__", { gameId: gameId2 });

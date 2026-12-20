@@ -357,4 +357,4 @@ function renameDirectory(from, to, rename = fs.renameSync) {
   }
 }
 
-module.exports = { sourceSnapshot, checkWorkerBindings, BINDING_FIELD, bindingDocuments, planBindings, storeBindings, BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, assertLoadable, renameDirectory };
+module.exports = { sourceSnapshot, checkWorkerBindings, BINDING_FIELD, bindingDocuments, planBindings, storeBindings, projectManifest, BUNDLES, RESOURCES, DISABLED, RESOURCE_MANIFEST, ignored, inside, assertNoLinks, assertOutsideGame, walk, resourceKey, readBindings, inspect, fingerprint, assertLoadable, renameDirectory };

@@ -332,6 +332,7 @@
     "tooLarge": "资源过多或过大，请按单个角色 Mod 处理。",
     "convertFirst": "此 Mod 含 Unity 资源包，请先通过右键菜单生成 PC 副本，再启用。",
     "noResources": "未找到支持的 M4A 或 Unity Mod 资源。",
+    "splitUnbound": "混合包中有资源尚未绑定到游戏 AB，已保留原包。请先诊断并转为 PC 资源。",
     "collision": "Mod 内含多个同名资源：{{name}}。请先处理冲突。",
     "conflict": "资源 {{name}} 被多个 Mod 使用：{{mods}}。请先禁用冲突的 Mod。",
     "invalidPath": "路径无效。",

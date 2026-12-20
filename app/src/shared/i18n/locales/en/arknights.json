@@ -331,6 +331,7 @@
     "tooLarge": "Too many or oversized resources. Process one operator Mod at a time.",
     "convertFirst": "This Mod contains Unity bundles. Create a PC copy from its context menu before enabling it.",
     "noResources": "No supported M4A or Unity Mod resources found.",
+    "splitUnbound": "Some resources in this package have no game bundle binding. The original was kept. Analyze and convert it to PC first.",
     "collision": "Duplicate resource inside this Mod: {{name}}. Resolve the conflict first.",
     "conflict": "Resource {{name}} is used by multiple Mods: {{mods}}. Disable the conflicting Mod first.",
     "invalidPath": "Invalid path.",

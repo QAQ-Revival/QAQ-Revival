@@ -239,7 +239,8 @@ async function installFromLocalPath({
       gameId: gameId2,
       source: modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).sectionId || modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).skinId ? "explicit-install" : "name-match"
     });
-    if (gameId2 === "arknights") targetPath = require("../games/arknights/service.cjs").prepareImportedMod(targetPath);
+    const parts = [];
+    if (gameId2 === "arknights") targetPath = require("../games/arknights/service.cjs").prepareImportedMod(targetPath, parts);
     modsConflicts.clearConflictCache(canonicalCharacterName, gameId2);
     desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, {
       gameId: gameId2,
@@ -249,6 +250,8 @@ async function installFromLocalPath({
     return {
       success: true,
       modMode: gameId2 === "arknights" ? "m4a" : "d3d",
+      ...(parts.length > 1 ? { installedModDirs: parts, multipleMods: true, modCount: parts.length,
+        installedMods: parts.map(dir => path.basename(dir).replace(/^DISABLED_/i, "")) } : {}),
       characterName: canonicalCharacterName,
       modName: path.basename(targetPath).replace(/^DISABLED_/, ""),
       targetPath,

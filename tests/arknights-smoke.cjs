@@ -20,6 +20,27 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const characters = await call('get-characters');
   assert(characters.characters.some(item => item.name === '罗德岛隐秘队'), JSON.stringify(characters).slice(0, 2000));
   assert(characters.characters.length > 400);
+  const combined = path.join(root, "mlyss-collection");
+  fs.mkdirSync(combined);
+  const bundles = ["chararts/char_249_mlyss.ab", "arts/dynchars/char_249_mlyss_2.ab"];
+  const mapped = ["illust_char_249_mlyss_1.png", "build_char_249_mlyss.png", "dyn_illust_char_249_mlyss.png"].map((file, i) => {
+    fs.writeFileSync(path.join(combined, file), png);
+    return { file, target: file, bundle: bundles[Number(i === 2)] };
+  });
+  fs.writeFileSync(path.join(combined, ".qaqr-resources.json"), JSON.stringify({ schemaVersion: 1, resources: mapped }));
+  const split = await call("add-mod", { characterName: "缪尔赛思", filePath: combined, modInfo: { name: "原皮 · 动态立绘＋小人" } });
+  assert.equal(split.modCount, 2, JSON.stringify(split));
+  const pieces = (await call("get-mods", "缪尔赛思")).mods;
+  assert.deepEqual(pieces.map(item => item.name).sort(), ["原皮 · 动态立绘", "原皮 · 立绘＋小人"].sort());
+  for (const item of pieces) {
+    assert.equal(item.enabled, false);
+    assert.deepEqual([...new Set(item.arknightsScope.bundles.map(part => part.bundle))], [bundles[Number(item.name.endsWith("动态立绘"))]]);
+  }
+  assert.equal((await call("toggle-mod", { characterName: "缪尔赛思", modName: "原皮 · 立绘＋小人", enable: true })).success, true);
+  assert.equal((await call("arknights:status")).sync.fileCount, 2);
+  assert.deepEqual((await call("get-mods", "缪尔赛思")).mods.filter(m => m.enabled).map(m => m.name), ["原皮 · 立绘＋小人"]);
+  assert.equal((await call("toggle-mod", { characterName: "缪尔赛思", modName: "原皮 · 立绘＋小人", enable: false })).success, true);
+  passed("Static art and chibis share one PC bundle while the dynamic illustration has an independent Mod entry");
   const imported = await call('add-mod', { characterName: '艾露猫', filePath: source, modInfo: { name: 'PC sample' } });
   assert.equal(imported.success, true, JSON.stringify(imported));
   let mods = await call('get-mods', '艾露猫');

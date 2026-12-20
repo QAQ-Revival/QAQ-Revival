@@ -134,8 +134,11 @@ function fixture(t) {
 test('a bound import starts disabled and lists logical keys, while raw ABs and unbound files have no split switch', async t => {
   const f = fixture(t);
   const bound = f.add('PC', { sub: [['portrait.png', 'Avg/Characters/Demo.123ABC.ab'], ['other.png', cg]] });
-  const disabled = f.service.prepareImportedMod(bound);
-  assert.deepEqual(selection.available(disabled).bundles.map(item => [item.bundle, item.enabled]), [[story, false], [cg, false]]);
+  const parts = [];
+  const disabled = f.service.prepareImportedMod(bound, parts);
+  assert.equal(parts[0], disabled);
+  assert.equal(parts.length, 2);
+  assert.deepEqual(parts.map(dir => selection.available(dir).bundles.map(item => [item.bundle, item.enabled])), [[[story, false]], [[cg, false]]]);
   const raw = f.dir('Raw', true);
   const loose = f.dir('Loose', true);
   for (const dir of [raw, loose]) fs.mkdirSync(dir, { recursive: true });

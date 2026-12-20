@@ -541,7 +541,7 @@ function registerIpc() {
         });
         if (gameId2 === "arknights" && !item.installAsMultipleMods && !item.installAsIntegratedPackage && !item.expectedIntegratedPackage) {
           const result = await importsLocal.importModFromLocalPath({ characterName, filePath: item.tempPath || filePath, modInfo: { ...item, name: modName }, gameIdOverride: gameId2 });
-          if (result.success) sourceDirs = [result.targetPath];
+          if (result.success) sourceDirs = result.installedModDirs || [result.targetPath];
           results.push({ modName, characterName, ...result });
           completeBatchItem(idx, { modName, success: !!result.success });
           continue;
@@ -637,10 +637,11 @@ function registerIpc() {
             });
             continue;
           }
-          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName, route.loader);
-          for (const entry of installed) {
+          const incoming = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName, route.loader);
+          const installed = [];
+          for (const entry of incoming) {
             if (!entry.framework || (entry.framework === route.id && !route.companion)) noteCollectionMember(item, entry.sourcePath, characterName, route);
-            if (entry.framework) continue;
+            if (entry.framework) { installed.push(entry); continue; }
             const appearance2 = modsAppearance.assignInstalledModAppearance({
               characterName,
               modName: entry.modName,
@@ -650,9 +651,13 @@ function registerIpc() {
               source: modsAppearance.extractRequestedAppearanceTarget(item).sectionId || modsAppearance.extractRequestedAppearanceTarget(item).skinId ? "explicit-batch" : "name-match"
             });
             entry.appearanceSectionId = appearance2.sectionId;
-            if (gameId2 === "arknights") entry.targetPath = require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath);
+            const parts = [];
+            if (gameId2 === "arknights") require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts);
+            if (parts.length) {
+              for (const targetPath of parts) installed.push({ ...entry, targetPath, modName: path.basename(targetPath).replace(/^DISABLED_/i, "") });
+            } else installed.push(entry);
             modsConflicts.clearConflictCache(characterName, gameId2);
-            installedPaths.push(entry.targetPath);
+            installedPaths.push(...(parts.length ? parts : [entry.targetPath]));
           }
           sourceDirs = installed.map(entry => entry.targetPath);
           results.push({

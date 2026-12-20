@@ -131,7 +131,7 @@ function assertCanEnable(modPath, { characterName = "", confirmedConflictIds = [
   characterName = directories.resolveCharacterEntry(characterName, GAME)?.displayName || characterName;
   deployment.planDeployment(enabledEntries({ path: modPath, name: (characterName ? characterName + "/" : "") + path.basename(modPath).replace(files.DISABLED, "") }), { approvedConflictIds: conflictApprovals(confirmedConflictIds).ids });
 }
-function prepareImportedMod(modPath) {
+function prepareImportedMod(modPath, installed = []) {
   const p = paths();
   validateLibrary(p.library);
   if (!files.inside(modPath, p.library)) throw Error(i18n.t("arknights.errors.invalidPath"));
@@ -140,8 +140,9 @@ function prepareImportedMod(modPath) {
   // Import into the normal QAQR library; only explicit enabling deploys resources.
   const destination = path.join(path.dirname(modPath), `DISABLED_${path.basename(modPath).replace(files.DISABLED, "")}`);
   if (destination !== modPath) files.renameDirectory(modPath, destination);
-  scheduleCard(destination);
-  return destination;
+  const parts = require("./split.cjs").splitImported(destination);
+  for (const item of parts) { installed.push(item); scheduleCard(item); }
+  return parts[0];
 }
 function status() {
   const p = paths();
@@ -734,10 +735,13 @@ async function createCopy({ token, selectedIds }) {
       store.move(stage, target);
       require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
     });
+    const installedModDirs = require("./split.cjs").splitImported(target);
     reports.delete(token);
-    scheduleCard(target);
+    for (const item of installedModDirs) scheduleCard(item);
+    target = installedModDirs[0];
     require("../../desktop/notifications.cjs").notifyCharacterListChanged(report.characterName, { gameId: GAME, reason: "arknights-copy" });
-    return { success: true, modName: path.basename(target).replace(/^DISABLED_/, ""), path: target, count: result.written, scope, warnings: result.warnings };
+    return { success: true, modName: path.basename(target).replace(/^DISABLED_/, ""), path: target, installedModDirs,
+      count: result.written, scope, warnings: result.warnings };
   } finally {
     if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true });
   }
