@@ -30,8 +30,11 @@ function family(bundle) {
 }
 
 function describe(key) {
-  const [bundle, role, skin] = key.split("::");
-  return role ? { key, bundle, kind: role, skin } : { key, bundle, kind: family(bundle), skin: "" };
+  const [bundle, role, outfit] = key.split("::");
+  if (!role) return { key, bundle, kind: family(bundle), skin: "" };
+  // The default look's artwork is one part per elite stage, named in its key.
+  const staged = role === "illustration" && /^(char_\d+_[a-z0-9]+)_(1\+?|2)$/.exec(outfit);
+  return staged ? { key, bundle, kind: role, skin: staged[1], stage: staged[2] } : { key, bundle, kind: role, skin: outfit };
 }
 
 // Whole bundles are named after what they show. The number at the end of a
@@ -86,7 +89,7 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
 
   const outfits = new Map();
   for (const entry of parts.values()) {
-    const [named] = resourceParts([{ key: entry.key, bundle: entry.bundle, kind: entry.kind, skin: entry.skin }], sections);
+    const [named] = resourceParts([{ key: entry.key, bundle: entry.bundle, kind: entry.kind, skin: entry.skin, stage: entry.stage }], sections);
     const outfit = ROLES.includes(entry.kind) ? "outfit:" + entry.skin : entry.kind;
     entry.title = named.name || bundleTitle(entry);
     entry.owner = ROLES.includes(entry.kind) ? named.group : t("arknights.parts.sections." + entry.kind);

@@ -80,6 +80,15 @@ export function conversionHint(mod) {
   return t(contentGroups(mod).includes("voice") ? "arknights.library.voicePreview" : "arknights.library.convert");
 }
 
+// What a part of an outfit is called: its role, and for the default look's artwork which elite
+// stage it is the picture of.
+const STAGES = { "1": "stageDefault", "1+": "stageElite1", "2": "stageElite2" };
+export function partName(part) {
+  if (!["illustration", "dynamic", "battle", "base"].includes(part.kind)) return "";
+  const name = t(`arknights.library.parts.${part.kind}`);
+  return STAGES[part.stage] ? t(`arknights.preview.labels.${STAGES[part.stage]}`) + " · " + name : name;
+}
+
 export function resourceParts(bundles, sections, conflicts = []) {
   const normalized = value => value.toLowerCase().replace(/[@#]/g, "_");
   const roles = ["illustration", "dynamic", "battle", "base"];
@@ -90,7 +99,7 @@ export function resourceParts(bundles, sections, conflicts = []) {
     const form = { char_002_amiya: "caster", char_1001_amiya2: "warrior", char_1037_amiya3: "medic" }[skin];
     const group = !skin ? "" : outfit?.nameZh || outfit?.name || (form ? t(`arknights.preview.forms.${form}`) :
       /^char_\d+_[a-z0-9]+$/.test(skin) ? t("arknights.preview.labels.original") : skin);
-    const name = roles.includes(bundle.kind) ? t(`arknights.library.parts.${bundle.kind}`) : "";
+    const name = partName(bundle);
     const conflict = bundle.enabled && conflicts.some(item => (!item.bundle || item.bundle === path) && bundle.targets?.includes(item.hash));
     return { ...bundle, group, name, conflict };
   }).sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }) ||

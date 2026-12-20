@@ -3,6 +3,7 @@ import { imageStories } from "../../../../shared/arknights-art.mjs";
 import { LISTED, listedIn } from "../../arknights/listed.js";
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { groupSubjects } from "./arknightsCategories.js";
+import { partName } from "../../arknights/modLibrary.js";
 import { outsideStories, storyListing } from "./arknightsStories.js";
 
 function family(category, key) {
@@ -76,7 +77,7 @@ export function resourceDetail(group, characters, query, status, conflicts) {
   const view = groupSubjects(group.mods, group.kind, characters, query, {}, "all", status, conflicts);
   for (const card of view.cards) for (const unit of card.bundles) {
     if (["illustration", "battle", "base", "dynamic"].includes(unit.kind)) {
-      unit.name = t("arknights.library.parts." + unit.kind);
+      unit.name = partName(unit);
     } else if (group.id === "namecards" && card.bundles.length === 1) unit.name = card.title;
   }
   return { ...view, resource: group };

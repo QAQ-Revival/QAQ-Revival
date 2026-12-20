@@ -52,3 +52,19 @@ test('old keys remain valid without accepting paths or arbitrary role suffixes',
     assert.equal(logicalKey(bad), '');
   }
 });
+test('the default look offers its artwork by elite stage, with the cropped copy and mask of each', () => {
+  const { mergedKey } = require('../app/src/main/games/arknights/resource-groups.cjs');
+  const base = 'chararts/' + operator + '.ab';
+  const targets = ['illust_' + operator + '_1.png', 'illust_' + operator + '_1+.png', 'illust_' + operator + '_2.png', 'illust_' + operator + '_2b.png',
+    operator + '__texture_' + operator + '_2[alpha].png', 'front_' + operator + '.skel', 'back_' + operator + '.png', 'build_' + operator + '.skel'];
+  const groups = groupResources(targets.map(target => ({ target, bundle: base })));
+  assert.deepEqual(groups.map(g => [g.key.split('::').slice(1).join('::'), g.skin, g.stage || '', g.resources.length]), [
+    ['illustration::' + operator + '_1', operator, '1', 1], ['illustration::' + operator + '_1+', operator, '1+', 1],
+    ['illustration::' + operator + '_2', operator, '2', 3], ['battle::' + operator, operator, '', 2], ['base::' + operator, operator, '', 1]]);
+  for (const g of groups) assert.equal(selectionKey(g.key.toUpperCase()), g.key);
+  const older = base + '::illustration::' + operator;
+  assert.deepEqual(groups.map(g => mergedKey(g.key)), [older, older, older, '', '']);
+  assert.equal(selectionKey(older), older, 'a choice saved before the stages had keys still reads');
+  assert.equal(selectionKey(base + '::battle::' + operator + '_2'), '', 'only artwork has stages');
+  assert.equal(mergedKey(bundle + '::illustration::' + operator + '_snow#5'), '');
+});

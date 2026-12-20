@@ -3,6 +3,9 @@
 // A choice belongs to one Mod. Old choices identify a whole logical bundle.
 // Fine choices add an outfit and a role, never a filename, caption or Unity PathID.
 const OUTFIT = /^char_\d+_[a-z0-9]+(?:_[a-z0-9]+#\d+)?$/;
+// The default look has one picture per elite stage (_1 default, _1+ elite 1, _2 elite 2). Each
+// is a choice of its own; a key without a stage is the older spelling for all of them.
+const STAGED = /^(char_\d+_[a-z0-9]+)_(1\+?|2)$/;
 const ROLES = new Set(["illustration", "battle", "base", "dynamic"]);
 function logicalKey(bundle) {
   if (typeof bundle !== "string" || /[:\x00-\x1f]/.test(bundle)) return "";
@@ -16,11 +19,18 @@ function selectionKey(value) {
   const parts = value.toLowerCase().split("::");
   const bundle = logicalKey(parts[0]);
   if (!bundle || parts.length === 1) return bundle;
-  if (parts.length !== 3 || !ROLES.has(parts[1]) || !OUTFIT.test(parts[2])) return "";
+  if (parts.length !== 3 || !ROLES.has(parts[1]) || !(OUTFIT.test(parts[2]) || (parts[1] === "illustration" && STAGED.test(parts[2])))) return "";
   return [bundle, parts[1], parts[2]].join("::");
 }
 function bundleOf(key) {
   return selectionKey(key).split("::", 1)[0];
+}
+// The key that stood for every stage of the default look's artwork before the stages had keys
+// of their own, or "" for any other key.
+function mergedKey(key) {
+  const parts = selectionKey(key).split("::");
+  const staged = parts[1] === "illustration" && STAGED.exec(parts[2] || "");
+  return staged ? [parts[0], parts[1], staged[1]].join("::") : "";
 }
 
 // The worker names bound Spine pages after their skeleton. Front and back
@@ -45,14 +55,20 @@ function identify(entry, character, isSkin) {
     kind = "illustration";
     name = stem.slice((character + "__texture_").length);
   } else return null;
-  if (kind === "illustration") name = name.replace(/_spb?$/, "").replace(/(\d)[b+]$/, "$1");
-  if (!isSkin) name = name.replace(/_[12]$/, "");
+  // The cropped copy of a picture (…_2b, …#8b) is that picture again.
+  if (kind === "illustration") name = name.replace(/_spb?$/, "").replace(/(\d\+?)b$/, "$1");
+  let stage = "";
+  const staged = !isSkin && /^(.+)_(1\+?|2)$/.exec(name);
+  if (staged) {
+    name = staged[1];
+    if (kind === "illustration") stage = staged[2];
+  }
   if (!OUTFIT.test(name) || (isSkin ? !name.startsWith(character + "_") : name !== character)) return null;
   if (entry.appearanceAliases?.length) {
     const aliases = new Set(entry.appearanceAliases.map(value => value.toLowerCase().replaceAll("@", "#")));
     if (aliases.size !== 1 || !aliases.has(name)) return null;
   }
-  return { kind, skin: name };
+  return { kind, skin: name, stage };
 }
 
 function groupResources(resources) {
@@ -83,7 +99,7 @@ function groupResources(resources) {
           groups.clear();
           break;
         }
-        const key = [bundle, unit.kind, unit.skin].join("::");
+        const key = [bundle, unit.kind, unit.stage ? unit.skin + "_" + unit.stage : unit.skin].join("::");
         if (!groups.has(key)) groups.set(key, { key, bundle, ...unit, resources: [] });
         groups.get(key).resources.push(entry);
       }
@@ -94,4 +110,4 @@ function groupResources(resources) {
   return result;
 }
 
-module.exports = { logicalKey, selectionKey, bundleOf, groupResources };
+module.exports = { logicalKey, selectionKey, bundleOf, mergedKey, groupResources };

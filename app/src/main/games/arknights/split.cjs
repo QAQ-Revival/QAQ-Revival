@@ -118,8 +118,9 @@ function planParts(root, parts, { source, keys, reserved, occupied, label = titl
     const selected = !keys || !!wanted.length;
     const partial = selected && wanted && !wanted.includes(part.bundle) ? wanted : null;
     if (partial) {
-      const groups = new Set(groupResources(part.entries).map(group => group.key));
-      if (partial.some(key => !groups.has(key))) throw Error(t("arknights.errors.changed"));
+      // A choice saved before the default look's artwork had a key per elite stage names them all.
+      const groups = groupResources(part.entries).map(group => group.key);
+      if (partial.some(key => !groups.some(group => group === key || selection.mergedKey(group) === key))) throw Error(t("arknights.errors.changed"));
     }
     for (const key of wanted || []) matched.add(key);
     const name = availableName(parent, label(source, part), reserved, occupied);

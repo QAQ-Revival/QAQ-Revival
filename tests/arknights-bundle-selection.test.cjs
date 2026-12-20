@@ -407,3 +407,24 @@ test('a part goes to one Mod while the others keep the rest of theirs, a stale p
   assert.equal(deployed('first', 'base.png'), true);
   assert.equal((await f.use({ key: art, choice: null, others: mods })).changed.length, 0);
 });
+
+test('a choice saved under the older artwork key covers every elite stage, and one stage can then be switched alone', async t => {
+  const f = fixture(t);
+  const art = 'chararts/char_377_gdglow.ab', id = 'char_377_gdglow';
+  const older = art + '::illustration::' + id, first = older + '_1', second = older + '_2', base = art + '::base::' + id;
+  const folder = f.add('stages', { sub: [['a.png', art, 'illust_' + id + '_1.png', [id]], ['b.png', art, 'illust_' + id + '_2.png', [id]], ['c.png', art, 'build_' + id + '.png', [id]]] });
+  selection.setSelection(folder, [older]);
+  assert.deepEqual(selection.available(folder).bundles.map(item => [item.key, item.enabled, item.stage || '']), [[base, false, ''], [first, true, '1'], [second, true, '2']]);
+  assert.deepEqual(selection.normalize([first, older, base]), [base, older]);
+  assert.deepEqual(selection.covering(selection.available(folder).bundles, older).map(item => item.key), [first, second]);
+  f.service.sync();
+  f.start();
+  const off = await f.change('stages', [second], false);
+  assert.equal(off.success, true, JSON.stringify(off));
+  assert.deepEqual(selection.getSelection(folder), [first]);
+  assert.equal(fs.existsSync(path.join(f.deployed('stages'), 'sub/a.png')), true);
+  assert.equal(fs.existsSync(path.join(f.deployed('stages'), 'sub/b.png')), false);
+  const taken = await f.use({ key: second, choice: { characterName: name, modName: 'stages' }, others: [] });
+  assert.equal(taken.success, true, JSON.stringify(taken));
+  assert.deepEqual(selection.getSelection(folder), [first, second]);
+});

@@ -45,7 +45,8 @@ function watched(root, listing) {
 function createLibraryCache(folder, lane) {
   let db, read, write;
   try {
-    const file = path.join(folder, lane + "-v2.sqlite");
+    // v3: the default look's artwork is listed by elite stage.
+    const file = path.join(folder, lane + "-v3.sqlite");
     files.assertNoLinks(file);
     fs.mkdirSync(folder, { recursive: true });
     db = new DatabaseSync(file);

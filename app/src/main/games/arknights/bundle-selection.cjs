@@ -3,7 +3,7 @@
 const path = require("node:path");
 const store = require("../../mods/store.cjs");
 const i18n = require("../../../shared/i18n/core.cjs");
-const { groupResources, logicalKey, selectionKey, bundleOf } = require("./resource-groups.cjs");
+const { groupResources, logicalKey, selectionKey, bundleOf, mergedKey } = require("./resource-groups.cjs");
 
 const FIELD = "arknights-bundles";
 const DISABLED = /^DISABLED?_/i;
@@ -18,10 +18,11 @@ function normalize(keys) {
     if (!key) throw Error(i18n.t("arknights.errors.invalidManifest"));
     unique.add(key);
   }
-  // Existing presets may select the entire AB. A child adds nothing beside its parent.
+  // Existing presets may select the entire AB, or every stage of the default look's artwork
+  // under its older single key. A child adds nothing beside its parent.
   return [...unique].filter(key => {
-    const parent = bundleOf(key);
-    return key === parent || !unique.has(parent);
+    const parent = bundleOf(key), merged = mergedKey(key);
+    return (key === parent || !unique.has(parent)) && !(merged && unique.has(merged));
   }).sort();
 }
 function owner(dir) {
@@ -52,9 +53,11 @@ function expand(groups, keys) {
   const requested = new Set(keys);
   const found = new Set(), active = new Set();
   for (const { key, bundle } of groups) {
+    const merged = mergedKey(key);
     if (requested.has(bundle)) found.add(bundle);
+    if (merged && requested.has(merged)) found.add(merged);
     if (requested.has(key)) found.add(key);
-    if (requested.has(key) || requested.has(bundle)) active.add(key);
+    if (requested.has(key) || requested.has(bundle) || (merged && requested.has(merged))) active.add(key);
   }
   if (found.size !== requested.size) throw Error(i18n.t("arknights.errors.changed"));
   return active;
@@ -83,8 +86,9 @@ function describeBundles(dir, resources, enabled = !DISABLED.test(path.basename(
   const selected = enabled && getSelection(dir);
   const active = selected && new Set(selected);
   const { resourceKey } = require("./files.cjs");
-  return groupResources(eligible).map(({ key, bundle, kind, skin, resources }) => ({
-    key, bundle, kind, skin, enabled: !!enabled && (!active || active.has(bundle) || active.has(key)),
+  return groupResources(eligible).map(({ key, bundle, kind, skin, stage, resources }) => ({
+    key, bundle, kind, skin, ...(stage ? { stage } : {}),
+    enabled: !!enabled && (!active || active.has(bundle) || active.has(key) || active.has(mergedKey(key))),
     targets: resources.map(item => resourceKey(item.target || item.resource))
   })).sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -167,7 +171,7 @@ function change(dir, keys, enable) {
 // could not be split holds the bundle as one group and covers each of its parts.
 function covering(bundles, part) {
   const bundle = bundleOf(part);
-  return bundles.filter(item => item.key === part || item.key === bundle || (part === bundle && item.bundle === bundle));
+  return bundles.filter(item => item.key === part || item.key === bundle || (part === bundle && item.bundle === bundle) || mergedKey(item.key) === part);
 }
 
 // One part is given to one Mod, or back to the game when no Mod is chosen.
@@ -191,4 +195,4 @@ function usePart(mods, key, chosen) {
   return plan;
 }
 
-module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, normalize, getSelection, setSelection, selectFiles, describeBundles, available, previewKey, replacements, change, covering, usePart };
+module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, mergedKey, normalize, getSelection, setSelection, selectFiles, describeBundles, available, previewKey, replacements, change, covering, usePart };

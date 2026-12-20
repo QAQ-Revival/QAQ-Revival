@@ -107,7 +107,7 @@ test("an exact independent battle group is removed without losing the different 
   assert.equal(plan.summary.remove, 1);
   assert.equal(plan.summary.ab.excess, 0);
   assert.equal(plan.summary.protectedCoversRetained, 1);
-  assert.deepEqual(plan.changes[0].retainedKeys, [ab + "::illustration::char_001_demo"]);
+  assert.deepEqual(plan.changes[0].retainedKeys, [ab + "::illustration::char_001_demo_1"]);
   assert.equal(sources(plan, "Demo/Live", battle).transfers[0].source, "Demo/DISABLED_Copy");
   assert.deepEqual(footprint(f.options.library), before);
   assert.equal(apply(f.options).moved, 3);
