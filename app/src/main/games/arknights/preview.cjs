@@ -164,8 +164,10 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const selection = require("./bundle-selection.cjs");
     result.partKeys = {};
     for (const item of index.items) {
-      // A bundle read on its own lists its pictures as the sprites it holds, and its sounds as clips.
-      if (item.bundleObject && !(gameBundle && (item.type === "Sprite" || item.kind === "audio"))) continue;
+      // The game keeps much of its artwork as sprites: an outfit's picture, the elite 2 picture, the
+      // pictures of an album. They are parts like any other; a bundle's raw textures and text are not.
+      // A bundle read on its own also lists its sounds as clips.
+      if (item.bundleObject && item.type !== "Sprite" && !(gameBundle && item.kind === "audio")) continue;
       const bundle = gameBundle || selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
       if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }

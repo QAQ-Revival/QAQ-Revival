@@ -58,7 +58,7 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
   for (const item of index?.items || []) {
     const key = index.partKeys?.[item.id];
     // Voices cannot be replaced on PC. They stay with the game's own resources.
-    if (!key || item.bundleObject || family(bundleOf(key)) === "voice") continue;
+    if (!key || (item.bundleObject && item.type !== "Sprite") || family(bundleOf(key)) === "voice") continue;
     part(key).items.push(item);
   }
   // An item the game could not put under an outfit leaves its bundle as a
