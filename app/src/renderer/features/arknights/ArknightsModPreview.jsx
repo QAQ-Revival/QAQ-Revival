@@ -3,7 +3,7 @@ import ReactDOM from "react-dom";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
-import { buildTree, initialPath, musicPair, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
+import { buildTree, initialPath, musicPair, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
 // audio files; names come from Mod authors and are shown as text only. One player,
@@ -81,7 +81,9 @@ export function usePreview(source) {
 export function TabRow({ options, value, onChange, label, className = "" }) {
   if (options.length < 2) return null;
   return <div className={`ak-preview-tabs ${className}`} role="tablist" aria-label={label}>
-      {options.map(option => <button type="button" role="tab" key={option.id} aria-selected={option.id === value} title={option.title} className={`ak-preview-tab ${option.id === value ? "is-active" : ""}`} onClick={() => onChange(option.id)}>{option.label}</button>)}
+      {options.map(option => <button type="button" role="tab" key={option.id} aria-selected={option.id === value} aria-description={option.notice} title={option.title || option.notice} className={`ak-preview-tab ${option.id === value ? "is-active" : ""}`} onClick={() => onChange(option.id)}>
+          {option.notice && <span className="ak-preview-mod-dot" title={option.notice} aria-hidden="true" />}{option.label}
+        </button>)}
     </div>;
 }
 
@@ -465,12 +467,18 @@ function useTreePath(tree, initialId) {
   const choose = (depth, id) => setPath([...resolved.rows.slice(0, depth).map(row => row.chosen.id), id]);
   return { rows, item: audio ? null : resolved.item, audio, choose };
 }
-function TreeRows({ rows, onChoose }) {
+function TreeRows({ rows, onChoose, replacements }) {
   return rows.map((row, depth) => {
-    const options = row.options.map(option => ({ id: option.id, label: option.label, title: option.item?.name }));
+    const options = row.options.map(option => {
+      const status = replacementStatus(option, replacements);
+      const notice = status ? t(status === "conflict" ? "arknights.preview.conflictTab" : "arknights.preview.moddedTab") : undefined;
+      return { id: option.id, label: option.label, title: option.item?.name, notice };
+    });
     if (options.length > 24 && depth === rows.length - 1) {
       return <div className="ak-preview-longlist" key={depth} role="listbox">
-          {row.options.map(option => <button type="button" role="option" aria-selected={option.id === row.chosen.id} key={option.id} className={`ak-preview-item ${option.id === row.chosen.id ? "is-active" : ""}`} title={option.item?.name} onClick={() => onChoose(depth, option.id)}><span className="ak-preview-item-name">{option.label}</span></button>)}
+          {options.map(option => <button type="button" role="option" aria-selected={option.id === row.chosen.id} aria-description={option.notice} key={option.id} className={`ak-preview-item ${option.id === row.chosen.id ? "is-active" : ""}`} title={option.title || option.notice} onClick={() => onChoose(depth, option.id)}>
+              <span className="ak-preview-item-name">{option.notice && <span className="ak-preview-mod-dot" title={option.notice} aria-hidden="true" />}{option.label}</span>
+            </button>)}
         </div>;
     }
     return <TabRow key={depth} className={depth ? "is-nested" : ""} options={options} value={row.chosen.id} onChange={id => onChoose(depth, id)} />;
@@ -521,7 +529,7 @@ export function ArknightsPreviewWindow({ source, title, initialId = null, onClos
         </header>
         {unreadable > 0 && <p className="ak-preview-note">{t("arknights.preview.warnings", { count: unreadable })}</p>}
         {!index ? <p className={`ak-preview-empty ${error ? "is-error" : ""}`}>{error || ""}</p> : !content.item && !content.audio ? <p className="ak-preview-empty">{t("arknights.preview.empty")}</p> : <>
-            <TreeRows rows={content.rows} onChoose={content.choose} />
+            <TreeRows rows={content.rows} onChoose={content.choose} replacements={index.replacements} />
             <Replacements mods={replaced} onChanged={refresh} onClose={onClose} />
             <div className="ak-preview-view">{content.body}</div>
           </>}

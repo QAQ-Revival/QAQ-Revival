@@ -17,6 +17,9 @@ const KEEP = 24;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 const normalize = value => String(value || "").toLowerCase().replace(/[#@]/g, "_");
+// A single-form Mod doesn't need the worker to unpack the game's profession
+// table. Its resource ids still identify Amiya's form, even without a game path.
+const AMIYA_FORMS = { char_002_amiya: "caster", char_1001_amiya2: "warrior", char_1037_amiya3: "medic" };
 
 // A preview reads one of three sources: a Mod of the library ({ kind: "mod", characterName, modName }),
 // an operator's own resources in the game ({ kind: "game", characterName }), or one bundle file the user
@@ -76,16 +79,30 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   // "动态 · 方遒卷" rather than dyn_illust_char_2023_ling_nian#12.
   function annotate(items, characterName) {
     if (!characterName) return items;
-    const skins = sections(characterName).filter(section => Array.isArray(section.aliases) && section.aliases.length);
+    const skins = new Map();
+    for (const section of sections(characterName)) {
+      for (const alias of section.aliases || []) {
+        const id = normalize(alias);
+        if (!skins.has(id)) skins.set(id, section.nameZh || section.name);
+      }
+    }
     const ids = characterIds(characterName).map(normalize);
     return items.map(item => {
-      if (!item.subject) return item;
-      const subject = normalize(item.subject);
-      const skin = skins.find(section => section.aliases.some(alias => normalize(alias) === subject));
-      if (skin) return { ...item, skin: skin.nameZh || skin.name };
+      // The clip name (CN_001 etc.) repeats in every voice pack. The bundle
+      // stem identifies both the form and any outfit-specific recording.
+      const bundle = item.bundle || item.source || "";
+      const voice = item.kind === "audio" && /(?:^|\/)voice[^/]*\//i.test(bundle);
+      const subject = normalize(item.subject || (voice ? path.posix.basename(bundle).replace(/(?:\.[a-f0-9]{6})?\.ab$/i, "") : ""));
+      if (!subject) return item;
+      const owner = subject.match(/^char_\d+_[a-z0-9]+/)?.[0];
+      const form = item.form || AMIYA_FORMS[owner];
+      if (form && !item.form) item = { ...item, form };
+      const skin = skins.get(subject);
+      if (skin) return { ...item, skin };
+      if (voice) return item;
       // The operator's own art: char_002_amiya, its elite art char_002_amiya_2 or _1+; each of its forms
       // (char_1001_amiya2) counts as the operator.
-      const own = item.form ? [...ids, subject.match(/^char_\d+_[a-z0-9]+/)?.[0]].filter(Boolean) : ids;
+      const own = form && owner ? [...ids, owner] : ids;
       return own.some(id => subject === id || (subject.startsWith(id + "_") && /^_\d\+?$/.test(subject.slice(id.length)))) ? { ...item, skin: "", base: true } : item;
     });
   }

@@ -37,7 +37,7 @@ export function musicPair(item, items) {
 }
 
 // Voice lines are numbered CN_001 in every language's bundle; the number is the line, not the language.
-export const voiceNumber = name => /^CN_(\d+)$/i.test(name) ? "#" + name.slice(3) : name;
+export const voiceNumber = name => name.replace(/^CN_(\d+)(?:\.(?:wav|ogg|mp3|m4a))?$/i, "#$1");
 
 const label = key => t(`arknights.preview.labels.${key}`);
 // Elite stages in their order; object keys would put "2" before "1+".
@@ -59,7 +59,37 @@ const LEAVES = [
 ];
 const leafKind = item => LEAVES.find(([, test]) => test(item))?.[0] || null;
 const isVoice = item => item.title || /(?:^|\/)voice[^/]*\//i.test(item.bundle || item.source || "");
-const voiceLanguage = item => (item.bundle || item.source || "").match(/(?:^|\/)(voice(?:_[a-z]+)?)\//i)?.[1].toLowerCase() || "voice";
+function voiceTabs(items, prefix) {
+  // Base and skin-specific recordings may use identical clip names and
+  // languages. Keep each source together; loose clips share their folder.
+  const packs = new Map();
+  for (const item of items) {
+    const source = (item.bundle || item.source || "").toLowerCase();
+    const key = source.endsWith(".ab") ? source : source.slice(0, source.lastIndexOf("/") + 1);
+    if (!packs.has(key)) packs.set(key, []);
+    packs.get(key).push(item);
+  }
+  const tabs = [];
+  for (const [key, lines] of packs) {
+    const { form, skin } = lines[0];
+    const folder = key.match(/(?:^|\/)(voice[^/]*)\//)?.[1] || "voice";
+    const language = key.includes("topolect") ? "topolect" : ["voice", "voice_cn", "voice_en", "voice_kr"].includes(folder) ? folder : "voice_custom";
+    const name = [form && t(`arknights.preview.forms.${form}`), t(`arknights.preview.languages.${language}`)].filter(Boolean).join(" ");
+    const title = skin ? `${name} · ${skin}` : name;
+    tabs.push(group(`${prefix}voice:${key}`, title, lines.map(item => leaf(item, item.title || voiceNumber(item.name)))));
+  }
+  // Unknown skins and custom languages have no catalogue label to distinguish
+  // them. Use the bundle name only when the short labels would actually clash.
+  const labels = new Set();
+  for (const tab of tabs) {
+    if (labels.has(tab.label)) {
+      const source = tab.children[0].item.bundle || tab.children[0].item.source;
+      tab.label += ` · ${source.split("/").at(-1).replace(/\.ab$/i, "")}`;
+    }
+    labels.add(tab.label);
+  }
+  return tabs;
+}
 // Groups of their own outside the outfits, in this order.
 const OTHERS = [
   ["story", item => item.kind === "portrait" || (item.kind === "image" && item.category === "storyPortrait")],
@@ -106,12 +136,7 @@ function othersNodes(items, prefix) {
     items = items.filter(item => !matched.includes(item));
     if (!matched.length) continue;
     if (kind === "voice") {
-      const languages = [...new Set(matched.map(voiceLanguage))];
-      for (const language of languages) {
-        const lines = matched.filter(item => voiceLanguage(item) === language);
-        const name = languages.length > 1 || language !== "voice" ? `${t("arknights.preview.tabs.voice")} · ${t(`arknights.preview.languages.${language}`)}` : t("arknights.preview.tabs.voice");
-        nodes.push(group(`${prefix}voice:${language}`, name, lines.map(item => leaf(item, item.title || voiceNumber(item.name)))));
-      }
+      nodes.push(...voiceTabs(matched, prefix));
       continue;
     }
     const entries = matched.map(item => {
@@ -124,7 +149,7 @@ function othersNodes(items, prefix) {
   }
   return nodes;
 }
-function outfitsAndOthers(items, prefix) {
+function outfitsAndOthers(items, prefix, original = label("original")) {
   const outfits = new Map();
   const rest = [];
   for (const item of items) {
@@ -136,7 +161,7 @@ function outfitsAndOthers(items, prefix) {
     } else rest.push(item);
   }
   const keys = [...outfits.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : 0));
-  return [...keys.map(key => outfitNode(`${prefix}outfit:${key}`, key === "" ? label("original") : key, outfits.get(key))), ...othersNodes(rest, prefix)];
+  return [...keys.map(key => outfitNode(`${prefix}outfit:${key}`, key || original, outfits.get(key))), ...othersNodes(rest, prefix)];
 }
 // Everything a source holds as rows of tabs: the operator's forms (Amiya) when it has more than one, its
 // outfits, then story portraits, voices by language, music, sounds and other pictures. Models and
@@ -151,7 +176,7 @@ export function buildTree(items, { raw = false } = {}) {
   if (forms.length > 1) {
     const unformed = shown.filter(item => !item.form);
     nodes = [...forms.map(form => group(`form:${form}`, t(`arknights.preview.forms.${form}`), outfitsAndOthers(shown.filter(item => item.form === form), `form:${form}/`))), ...othersNodes(unformed, "")];
-  } else nodes = outfitsAndOthers(shown, "");
+  } else nodes = outfitsAndOthers(shown, "", forms.length ? t(`arknights.preview.forms.${forms[0]}`) : undefined);
   if (raw) {
     const bundles = sections(items).filter(section => section.id.startsWith("bundle:"));
     // One tab at the end; inside, one per bundle, named by its folder when two share a file name.
@@ -192,4 +217,21 @@ export function resolvePath(tree, path) {
 // Every item in the order its tabs are laid out, for preparing them ahead.
 export function treeItems(node) {
   return node.item ? [node.item] : (node.children || []).flatMap(treeItems);
+}
+
+// A group is marked if any contained bundle is replaced. Two different
+// bundles with one Mod each are not a conflict.
+export function replacementStatus(node, replacements) {
+  if (!replacements) return null;
+  if (node.item) {
+    const count = replacements[(node.item.source || "").toLowerCase()]?.length;
+    return count > 1 ? "conflict" : count ? "modded" : null;
+  }
+  let status = null;
+  for (const child of node.children) {
+    const mark = replacementStatus(child, replacements);
+    if (mark === "conflict") return mark;
+    if (mark) status = mark;
+  }
+  return status;
 }

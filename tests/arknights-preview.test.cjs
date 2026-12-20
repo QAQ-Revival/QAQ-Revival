@@ -215,7 +215,7 @@ test('rows of tabs: outfits first, elite stages, the forms of Amiya, voices by l
     { id: '5', kind: 'audio', name: 'm_bat_demo_loop', source: 'music/m_bat_demo.ab' }
   ];
   const tree = buildTree(items);
-  assert.deepEqual(labels(tree), ['原皮', 'Summer', '语音 · 日语', '语音 · 中文', '音乐']);
+  assert.deepEqual(labels(tree), ['原皮', 'Summer', '日语', '中文', '音乐']);
   // The original outfit in one row: art by elite stage, in stage order, then chibis.
   assert.deepEqual(labels(tree.children[0]), ['立绘 · 默认', '立绘 · 精二', '战斗·正面']);
   // Two pictures of one kind are told apart by how their names end.
@@ -224,7 +224,41 @@ test('rows of tabs: outfits first, elite stages, the forms of Amiya, voices by l
   assert.equal(voiceNumber('CN_001'), '#001');
   // An operator with forms gets one more row outside the outfits.
   const amiya = buildTree([{ ...items[2], form: 'caster' }, { ...items[4], id: 'g', form: 'warrior' }]);
-  assert.deepEqual(labels(amiya), ['术师', '近卫']);
+  assert.deepEqual(labels(amiya), ['术士', '近卫']);
+});
+
+test('same-language recordings stay with their own outfit, form and replacement status', async t => {
+  const { buildTree, replacementStatus, treeItems } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-voice-tabs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const clip = (id, stem, folder = 'voice') => ({ id, kind: 'audio', name: 'CN_001', source: `audio/sound_beta_2/${folder}/${stem}.ab` });
+  const clips = [
+    clip('c', 'char_002_amiya'), clip('g', 'char_1001_amiya2'),
+    clip('s', 'char_1001_amiya2_sale#16'), clip('m', 'char_1037_amiya3')
+  ];
+  const preview = createModPreview({
+    paths: () => ({ root, gamePath: __filename }), gameVersion: () => '', supported: () => true,
+    characterIds: () => ['char_002_amiya'], sections: () => [{ nameZh: '于万千宇宙之中', aliases: ['char_1001_amiya2@sale#16'] }],
+    ask: async () => ({ items: clips, bundles: clips.map(item => item.source) }),
+    enabledBundles: () => [{ characterName: '阿米娅', modName: 'Skin voice', bundles: [clips[2].source] }]
+  });
+  const { items, replacements } = await preview.open({ kind: 'game', characterName: '阿米娅' });
+  const tree = buildTree(items);
+  const names = children => children.map(node => node.label);
+  assert.deepEqual(names(tree.children), ['术士', '近卫', '医疗']);
+  assert.deepEqual(names(tree.children.flatMap(form => form.children)), ['术士 日语', '近卫 日语', '近卫 日语 · 于万千宇宙之中', '医疗 日语']);
+  const guard = tree.children[1];
+  assert.deepEqual(guard.children.map(node => treeItems(node).map(item => item.id)), [['g'], ['s']]);
+  assert.equal(replacementStatus(guard, replacements), 'modded');
+  assert.equal(replacementStatus(guard.children[0], replacements), null);
+  assert.equal(replacementStatus(guard.children[1], replacements), 'modded');
+  replacements[clips[1].source] = [{ modName: 'Guard voice' }];
+  assert.equal(replacementStatus(guard, replacements), 'modded');
+  replacements[clips[2].source].push({ modName: 'Skin voice 2' });
+  assert.equal(replacementStatus(guard, replacements), 'conflict');
+  const normal = buildTree([clip('a', 'char_1041_angel2'), { ...clip('b', 'char_1041_angel2_iteration#6'), skin: '寻翼之歌' },
+    clip('d', 'char_1041_angel2_topolect', 'voice_cn'), clip('e', 'char_1041_angel2', 'voice_en')]);
+  assert.deepEqual(names(normal.children), ['日语', '日语 · 寻翼之歌', '方言', '英语']);
 });
 
 test('the preferred item opens directly and story portraits, CGs and backgrounds have their own tabs', async () => {
@@ -238,7 +272,7 @@ test('the preferred item opens directly and story portraits, CGs and backgrounds
     { id: 'f', kind: 'image', name: 'illust_char_001_demo.png', category: 'illustration', base: true },
     { id: 'd', kind: 'spine', name: 'dyn_illust_char_001_demo', role: 'dynamic', base: true }
   ]);
-  assert.deepEqual(tree.children.map(n => n.label), ['原皮', '剧情立绘', '剧情 CG', '背景', '语音 · 中文']);
+  assert.deepEqual(tree.children.map(n => n.label), ['原皮', '剧情立绘', '剧情 CG', '背景', '中文']);
   assert.deepEqual(tree.children[1].children.map(n => n.label), ['NPC 083 · 2', 'NPC 085']);
   assert.equal(resolvePath(tree, initialPath(tree, 'd')).item.id, 'd');
   assert.equal(resolvePath(tree, initialPath(tree, 'v')).item.id, 'v');

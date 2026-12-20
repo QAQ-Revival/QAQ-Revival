@@ -158,7 +158,8 @@
       "voice_cn": "Chinese",
       "voice_en": "English",
       "voice_kr": "Korean",
-      "voice_custom": "Other"
+      "voice_custom": "Other",
+      "topolect": "Dialect"
     },
     "forms": {
       "caster": "Caster",
@@ -201,6 +202,8 @@
     "webgl": "A WebGL 2 canvas could not be created, so animated models cannot be shown.",
     "warnings": "{{count}} bundles could not be read and are not listed.",
     "resizeHeight": "Resize the preview",
+    "moddedTab": "An enabled Mod replaces a resource here",
+    "conflictTab": "Multiple enabled Mods replace the same resource here",
     "replaced": "Enabled Mods replace this resource:",
     "replacedTwice": "{{count}} enabled Mods replace this resource at once:",
     "errors": {

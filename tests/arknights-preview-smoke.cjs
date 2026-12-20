@@ -111,13 +111,17 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
       document.querySelector('.ak-preview-replaced-mod .link-btn')?.textContent === 'PC sample' &&
       document.querySelector('.ak-preview-replaced-mod [role="switch"]')?.getAttribute('aria-checked') === 'true'`;
     await waitFor(note, 'game resource shows the enabled Mod bound to its bundle');
+    const marked = `document.querySelectorAll('.ak-preview .ak-preview-mod-dot').length === 1 &&
+      document.querySelector('.ak-preview-tab[title="A.png"] .ak-preview-mod-dot')?.closest('button').textContent === 'A.png'`;
+    assert.equal(await evaluate(marked), true, 'only the replaced tab gets a dot and its label stays unchanged');
     await captureUI('arknights-resource-replaced.png');
     await tab('.ak-preview', 'B.png');
     await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="B.png"]') && !document.querySelector('.ak-preview-replaced')`, 'unrelated resource has no replacement note');
+    assert.equal(await evaluate(marked), true, 'the dot follows the bundle, independently of the active tab');
     await tab('.ak-preview', 'A.png');
     await waitFor(note, 'returning to the bound resource restores the note');
     await click('.ak-preview-replaced-mod [role="switch"]');
-    await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="A.png"]') && !document.querySelector('.ak-preview-replaced')`, 'disabling the Mod clears the note in place');
+    await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="A.png"]') && !document.querySelector('.ak-preview-replaced, .ak-preview-mod-dot')`, 'disabling the Mod clears the note and the dot in place');
     assert.equal((await call('get-mods', characterName)).mods.find(mod => mod.name === sample.name).enabled, false);
     await close();
     fs.unlinkSync(manifest);

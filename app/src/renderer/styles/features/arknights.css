@@ -401,6 +401,15 @@
   background: var(--accent-soft);
   color: var(--fg);
 }
+.ak-preview-mod-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--success);
+}
 .ak-preview-longlist {
   display: flex;
   flex: 0 1 auto;

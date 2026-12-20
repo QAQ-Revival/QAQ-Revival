@@ -159,10 +159,11 @@
       "voice_cn": "中文",
       "voice_en": "英语",
       "voice_kr": "韩语",
-      "voice_custom": "其他"
+      "voice_custom": "其他",
+      "topolect": "方言"
     },
     "forms": {
-      "caster": "术师",
+      "caster": "术士",
       "warrior": "近卫",
       "medic": "医疗",
       "sniper": "狙击",
@@ -202,6 +203,8 @@
     "webgl": "无法创建 WebGL 2 画布，骨骼动画不能显示。",
     "warnings": "有 {{count}} 个包读取失败，未列出其内容。",
     "resizeHeight": "调整预览高度",
+    "moddedTab": "有资源被已启用的 Mod 替换",
+    "conflictTab": "有资源被多个已启用的 Mod 同时替换",
     "replaced": "这项资源正被已启用的 Mod 替换：",
     "replacedTwice": "这项资源同时被 {{count}} 个已启用的 Mod 替换，存在重复：",
     "errors": {
