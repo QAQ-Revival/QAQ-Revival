@@ -658,8 +658,10 @@ function applyTimeline(skeleton, timeline, time) {
 }
 
 function applyIk(constraint) {
-  if (constraint.mix === 0) return;
   const target = constraint.target, bones = constraint.bones;
+  // Only the first bone has its own update in the cache. Even at zero
+  // mix, ikTwo must update the child from the current animated pose.
+  if (bones.length === 1 && constraint.mix === 0) return;
   if (bones.length === 1) ikOne(bones[0], target.worldX, target.worldY, constraint.compress, constraint.stretch, constraint.data.uniform, constraint.mix);
   else ikTwo(bones[0], bones[1], target.worldX, target.worldY, constraint.bend, constraint.stretch, constraint.softness, constraint.mix);
 }

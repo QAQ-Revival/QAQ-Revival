@@ -55,6 +55,29 @@ test('an animation of zero length applies its single keys at time 0', async () =
   near(hand.worldY + hand.c * 10, 7, 'chain reaches the moved target');
 });
 
+test('switching off two-bone IK keeps the forearm and hand moving with the animated upper arm', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.bones.push({ name: 'fingers', parent: 'hand', x: 5 });
+  json.ik = [{ name: 'reach', bones: ['arm', 'hand'], target: 'target' }];
+  json.animations.turn.ik = { reach: [{ time: 0, mix: 0 }] };
+  const skeleton = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  const turn = skeleton.data.animations.find(item => item.name === 'turn');
+  const hand = skeleton.bones[2], fingers = skeleton.bones[4];
+  // The previous animation reached for a target. The next one supplies rotations directly.
+  skeleton.pose(null, 0);
+  for (const time of [0, 0.5, 1, 0.25]) {
+    skeleton.pose(turn, time);
+    const angle = (1 + time) * Math.PI / 2;
+    near(hand.worldX, 10 + 10 * Math.cos(angle), 'elbow x');
+    near(hand.worldY, 10 * Math.sin(angle), 'elbow y');
+    near(fingers.worldX, 10 + 15 * Math.cos(angle), 'hand x');
+    near(fingers.worldY, 15 * Math.sin(angle), 'hand y');
+  }
+  skeleton.pose(null, 0);
+  near(hand.worldX + hand.a * 10, 15, 'IK enabled again');
+});
+
 test('two-bone IK brings the chain end to a target within reach', async () => {
   const { SkeletonData, Skeleton, createAtlas } = await spine();
   const json = skeletonJson();
