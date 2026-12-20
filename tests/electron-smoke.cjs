@@ -66,6 +66,11 @@ if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
   fixture('UI/DISABLED_小地图/mod.ini');
   fixture('公用/公共材质/mod.ini');
   fixture('功能/辅助设置/mod.ini');
+  for (const name of ['ModularFollow', 'ModularMenuFocus', 'ModularPalette']) {
+    const folder = path.join(root, 'data/EFMR/Mods', name, name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'mod.ini'), '[TextureOverrideTest]\nhash = 12345678\n');
+  }
   for (let i = 0; i < 40; i++) {
     fixture(`演示角色${i}/DISABLED_样本/mod.ini`);
     fixture(`${i % 2 ? '公用' : '模块依赖'}/DISABLED_共享组件${i}/mod.ini`);
@@ -80,7 +85,8 @@ fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({
   independentFixerPaths: { 'wuthering-waves': path.join(root, 'missing-fixer.exe'), endfield: path.join(root, 'missing-endfield-fixer.exe') },
   games: [
     { id: 'wuthering-waves', name: '鸣潮', shortName: '鸣潮', modFolderPath: mods, modLoaderPath: loader, officialLauncherPath: path.join(root, 'missing-official', 'launcher.exe'), launchMode: 'WWMI', supportedLaunchModes: ['WWMI', 'XXMI'] },
-    { id: 'endfield', name: '明日方舟终末地', shortName: '终末地', modFolderPath: endfield, modLoaderPath: loader, officialLauncherPath: officialLauncher, launchMode: 'EFMI', supportedLaunchModes: ['EFMI', 'XXMI'] },
+    { id: 'endfield', name: '明日方舟终末地', shortName: '终末地', modFolderPath: endfield, modLoaderPath: loader, officialLauncherPath: officialLauncher, launchMode: 'EFMI', supportedLaunchModes: ['EFMI', 'XXMI'],
+      ...(process.env.QAQR_SMOKE_SCOPE === 'library-sections' ? { primaryLoader: 'efmr' } : {}) },
     ...(process.env.QAQR_SMOKE_SCOPE === 'hidden-characters' ? [{ id: 'neverness-to-everness', name: '异环', shortName: '异环',
       gamePath: path.join(root, 'nte-game', 'NTELauncher.exe'), modFolderPath: path.join(root, 'nte-mods'), nevernessDx12DisabledModsDir: path.join(root, 'nte-disabled'),
       launchMode: 'NEMI', supportedLaunchModes: ['NEMI', 'XXMI'] }] : [])
@@ -585,7 +591,7 @@ async function main() {
     return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
-    await require('./library-sections-smoke.cjs')({ evaluate, waitFor, captureUI, passed });
+    await require('./library-sections-smoke.cjs')({ evaluate, waitFor, captureUI, passed, handlers, selectNativeAction: action => { nextNativeMenuAction = action; } });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }

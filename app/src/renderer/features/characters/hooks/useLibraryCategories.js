@@ -10,7 +10,7 @@ function read(key) {
 }
 
 // Keep the chosen filter while drilling into a Mod. A new game opens on All.
-export function useLibraryCategories(gameId, open) {
+export function useLibraryCategories(gameId) {
   const key = "qaqr.library.categories." + gameId;
   const [current, setCurrent] = React.useState(null);
   const initial = React.useMemo(() => ({ key, id: "all", map: read(key) }), [key]);
@@ -28,9 +28,9 @@ export function useLibraryCategories(gameId, open) {
       setCurrent({ ...state, map, id });
     };
     return {
-      ...state, select, open, types: libraryTypes,
+      ...state, select, types: libraryTypes,
       typeOf: name => categoryOf(name, state.map),
-      sections: rows => sectionsOf(rows, state.map),
+      groupByCategory: rows => sectionsOf(rows, state.map),
       assign(name, id, reveal = false) {
         const map = { ...state.map, [name]: id };
         if (!libraryTypes.includes(id)) delete map[name];
@@ -44,5 +44,5 @@ export function useLibraryCategories(gameId, open) {
         update(map);
       },
     };
-  }, [gameId, key, state, open]);
+  }, [gameId, key, state]);
 }

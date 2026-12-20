@@ -27,6 +27,12 @@ function normalizeSearchValue(value) {
     .replace(/[\s·.。・'"“”‘’`~!@#$%^&*()_+=\-/{},.:;<>?\\|\[\]]+/g, "")
     .trim();
 }
+// Keep compound Latin names distinguishable when several folders have no cover.
+export function coverInitials(name) {
+  const words = name.match(/[A-Z][a-z]+/g);
+  return words?.length > 1 ? words.slice(0, 3).map(word => word[0]).join("") : name.charAt(0).toUpperCase();
+}
+
 function getCharacterSkinCount(character) {
   return Number(character?.skinCount ?? character?.officialSkinCount ?? 0) || 0;
 }

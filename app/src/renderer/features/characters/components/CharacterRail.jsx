@@ -2,6 +2,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import {
+  coverInitials,
   normalizeSearchValue,
   readCharacterPinnedSet,
 } from "../model/characterHelpers.js";
@@ -213,7 +214,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
                 {covers[name] ? (
                   <img src={covers[name]} alt="" draggable={false} loading="lazy" />
                 ) : (
-                  name.charAt(0).toUpperCase()
+                  coverInitials(name)
                 )}
               </span>
               <span className="character-rail-name">{name}</span>

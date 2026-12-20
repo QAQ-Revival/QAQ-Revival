@@ -4,7 +4,7 @@ import { useCharacterTools } from "./hooks/useCharacterTools.js";
 import { useSubjectFilter } from "./hooks/useArknightsCategories.js";
 import { isOperator } from "./model/arknightsCategories.js";
 import { ArknightsSubjects } from "./components/ArknightsCategories.jsx";
-import { LibrarySections, useFolderView, useResourceSections } from "./components/LibrarySections.jsx";
+import { useFolderView } from "./components/LibrarySections.jsx";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
 import { withLoaderCounts } from "../../lib/modLoaders.js";
@@ -174,9 +174,8 @@ function CharacterView({
   const folders = useFolderView(library, characters);
   const libraryCharacters = React.useMemo(() => {
     if (arknightsCategories && !pendingMoveMod) return characters.filter(isOperator);
-    if (!folders) return characters;
-    if (folders.id !== "all" && folders.id !== "characters") return [];
-    return characters.filter(row => folders.typeOf(row.name) === "characters");
+    if (!folders || folders.id === "all") return characters;
+    return characters.filter(row => folders.typeOf(row.name) === folders.id);
   }, [!!arknightsCategories, !!pendingMoveMod, characters, folders]);
   const isNeverness = activeGame?.id === "neverness-to-everness";
   const {
@@ -292,7 +291,6 @@ function CharacterView({
   });
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
   const activeLoader = pendingMoveMod ? "" : loaderFilter.filter;
-  const resourceSections = useResourceSections(folders, activeGame?.id, activeLoader, loaderFilter.loaders, showAllCharacters, searchQuery, sortMethod);
   const visibleCharacters = React.useMemo(() => {
     const counted = withLoaderCounts(libraryCharacters, activeLoader, loaderFilter.loaders);
     const modeFiltered =
@@ -1214,7 +1212,6 @@ function CharacterView({
       <CharacterToolbar
         categories={categories}
         folders={folders}
-        resourceSections={resourceSections}
         addGroup={() => {
           setNewType(folders?.id === "all" ? "auto" : folders?.id);
           setShowAddModal(true);
@@ -1839,10 +1836,10 @@ function CharacterView({
               />,
               document.body,
             )}
-          {(!categories?.browsing || (categories.all && visibleCharacters.length > 0)) &&
-            (!folders || visibleCharacters.length > 0 || !resourceSections.length) && <CharacterGrid
-            overviewTitle={categories?.all ? t("arknights.categories.operators") : folders?.id === "all" ? t("characters.categories.characters") : null}
-            onViewAll={categories?.all ? () => categories.select("operators") : folders?.id === "all" ? () => folders.select("characters") : null}
+          {(!categories?.browsing || (categories.all && visibleCharacters.length > 0)) && <CharacterGrid
+            folders={folders}
+            overviewTitle={categories?.all ? t("arknights.categories.operators") : null}
+            onViewAll={categories?.all ? () => categories.select("operators") : null}
             setShowAddModal={value => { setNewType(folders && folders.id !== "all" ? folders.id : "auto"); setShowAddModal(value); }}
             visibleCharacters={visibleCharacters}
             emptyLoader={
@@ -1873,8 +1870,6 @@ function CharacterView({
             handleRename={handleRename}
             setRenamingChar={setRenamingChar}
           />}
-          {folders && <LibrarySections view={folders} sections={resourceSections} onSelect={onSelectCharacter}
-            onMenu={openCharacterContextMenu} pinned={pinnedCharacters} rename={{ renamingChar, renameInputRef, renameValue, setRenameValue, handleRename, setRenamingChar }} />}
           {categories?.browsing && <ArknightsSubjects view={{ ...categories, hasOperators: !!visibleCharacters.length }} query={searchQuery} />}
         </React.Fragment>
       )}

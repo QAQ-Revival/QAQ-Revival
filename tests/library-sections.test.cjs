@@ -13,4 +13,8 @@ test('category membership keeps custom characters and separates exact resource n
   assert.equal(categoryOf('共享贴图', { 共享贴图: 'shared' }), 'shared');
   assert.equal(categoryOf('界面', { 界面: 'unknown' }), 'interface');
   assert.equal(categoryOf('constructor'), 'characters');
+  for (const name of ['ModularFollow', 'ModularMenuFocus', 'ModularPalette']) {
+    assert.equal(categoryOf(name), 'shared');
+    assert.equal(categoryOf(name, { [name]: 'utilities' }), 'utilities');
+  }
 });

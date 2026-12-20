@@ -805,7 +805,7 @@ function App() {
     activeGame?.dx12DisabledModsDir || "",
   ].join("|");
   const characterCacheKey = characterScopeKey;
-  const libraryCategories = useLibraryCategories(activeGame?.id, openManagerTarget);
+  const libraryCategories = useLibraryCategories(activeGame?.id);
   const arknightsCategories = useArknightsCategories(
     activeGame?.id === "arknights" && activeTab === "characters" && !pendingModMove && characterScopeKey,
     openManagerTarget,

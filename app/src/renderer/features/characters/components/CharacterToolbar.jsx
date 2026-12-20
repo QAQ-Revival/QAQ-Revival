@@ -7,7 +7,6 @@ import { LibraryTabs } from "./LibrarySections.jsx";
 export function CharacterToolbar({
   categories,
   folders,
-  resourceSections,
   addGroup,
   visibleCharacters,
   initialModTotal,
@@ -49,8 +48,8 @@ export function CharacterToolbar({
         <h1 className="page-title">{title}</h1>
         <span className="page-subtitle character-toolbar-subtitle">
           {folders && folders.id !== "characters" ? t("characters.categories.summary", {
-            count: visibleCharacters.length + resourceSections.reduce((n, section) => n + section.folders.length, 0),
-            mods: totalVisibleMods + resourceSections.reduce((n, section) => n + section.count, 0),
+            count: visibleCharacters.length,
+            mods: totalVisibleMods,
           }) : all ? t("arknights.categories.allSummary", {
             count: visibleCharacters.length,
             mods: categories.loading && initialModTotal != null ? initialModTotal :

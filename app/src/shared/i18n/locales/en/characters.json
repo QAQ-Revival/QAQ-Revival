@@ -16,11 +16,8 @@
     "showEmpty": "Include empty groups",
     "add": "Add group",
     "name": "Group name",
-    "search": "Search characters or resource Mods",
-    "summary": "{{count}} groups · {{mods}} Mods",
-    "manage": "Manage {{name}}",
-    "open": "Open {{name}}",
-    "readFailed": "Cannot load this group. Open the group to try again."
+    "search": "Search by name or pinyin",
+    "summary": "{{count}} groups · {{mods}} Mods"
   },
   "actions": {
     "add": "Add character",

@@ -16,11 +16,8 @@
     "showEmpty": "含空分组",
     "add": "新增分组",
     "name": "分组名称",
-    "search": "搜索角色、拼音或资源 Mod",
-    "summary": "{{count}} 个分组 · {{mods}} 个 Mod",
-    "manage": "管理{{name}}",
-    "open": "打开{{name}}",
-    "readFailed": "无法读取此分组，点击分组名重试"
+    "search": "搜索名称、拼音",
+    "summary": "{{count}} 个分组 · {{mods}} 个 Mod"
   },
   "actions": {
     "add": "新增角色",

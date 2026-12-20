@@ -3,10 +3,27 @@ import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { CategoryGrid } from "./CategoryGrid.jsx";
 import {
+  coverInitials,
   getCharacterSkinCount,
   dataTransferIncludesCoverImage,
 } from "../model/characterHelpers.js";
-export function CharacterGrid({
+export function CharacterGrid({ folders, visibleCharacters, ...props }) {
+  // Partition only after the same filters, pinning and ordering for every folder.
+  if (folders?.id === "all" && visibleCharacters.length) {
+    return folders.groupByCategory(visibleCharacters).map(([id, rows]) => (
+      <section key={id} className="library-section" data-resource-category={id}>
+        <FolderGrid {...props} visibleCharacters={rows} hideAdd
+          overviewTitle={t("characters.categories." + id)} onViewAll={() => folders.select(id)} />
+      </section>
+    ));
+  }
+  return <FolderGrid {...props} visibleCharacters={visibleCharacters}
+    group={!!folders && folders.id !== "characters"} />;
+}
+
+function FolderGrid({
+  group,
+  hideAdd,
   overviewTitle,
   onViewAll,
   setShowAddModal,
@@ -127,7 +144,7 @@ export function CharacterGrid({
                 />
               ) : (
                 <div className="character-grid-avatar-initial">
-                  {charName.charAt(0).toUpperCase()}
+                  {coverInitials(charName)}
                 </div>
               )}
               {isPinned && (
@@ -189,9 +206,10 @@ export function CharacterGrid({
                 ) : (
                   <span
                     title={charName}
-                    className="character-grid-truncated-text"
+                    className={`character-grid-truncated-text${charName.length > 10 ? " is-long" : ""}`}
                   >
-                    {charName}
+                    {charName.split(/(?<=[a-z])(?=[A-Z])/).map((word, i) =>
+                      <React.Fragment key={i}>{i > 0 && <wbr />}{word}</React.Fragment>)}
                   </span>
                 )}
               </div>
@@ -218,7 +236,7 @@ export function CharacterGrid({
           </div>
         );
       })}
-      {visibleCharacters.length < limit && <div
+      {!hideAdd && visibleCharacters.length < limit && <div
         className="character-card add-card form-pop-enter"
         onClick={() => setShowAddModal(true)}
         onKeyDown={(event) => {
@@ -229,11 +247,11 @@ export function CharacterGrid({
         }}
         role="button"
         tabIndex={0}
-        aria-label={t("characters.actions.addCategory")}
+        aria-label={t(group ? "characters.categories.add" : "characters.actions.addCategory")}
       >
         <Icon name="plus" size={22} className="character-grid-icon" />
         <div className="character-grid-heading">
-          {t("characters.actions.add")}
+          {t(group ? "characters.categories.add" : "characters.actions.add")}
         </div>
       </div>}
       {visibleCharacters.length === 0 && (
