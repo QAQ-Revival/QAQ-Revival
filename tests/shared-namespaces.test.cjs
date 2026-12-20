@@ -55,3 +55,45 @@ test('a namespace that nothing refers to is left out', t => {
   });
   assert.deepEqual(findSharedNamespaceFiles(c.root, c.dirs(['A', 'B'])), { files: [], users: [] });
 });
+
+test('EFMR resolves manifest parts from the entry, keeps the whole declared provider and follows shader includes', t => {
+  const manifest = 'version=1\nrequires=base-textures,entry-parts\nentry=control.ini\npart=parts/one.efpart\n';
+  const c = collection(t, {
+    'A/ef-vulkan.mod': manifest, 'A/control.efvk': '[Present]',
+    'A/parts/one.efpart': 'run = CommandList\\Wardrobe\\Show',
+    'A/control.ini': '[Present]\nrun=CommandList\\Legacy\\Run',
+    'A/parts/orphan.efpart': 'run=CommandList\\Unused\\Run',
+    'A/old.efvk': 'run=CommandList\\Unused\\Run',
+    'Panel/ef-vulkan.mod': manifest + 'entry=skin.ini\n',
+    'Panel/control.efvk': 'namespace=Wardrobe\n[CommandListShow]',
+    'Panel/parts/one.efpart': 'run=CommandList\\Keys\\Use\n[ResourceThumb]\nfilename=assets/icon.dds',
+    'Panel/skin.efvk': '[CustomShaderRead]\ncs = shaders/skin.hlsl',
+    'Panel/shaders/skin.hlsl': '#include "base.hlsli"\n',
+    'Panel/shaders/base.hlsli': 'float a;',
+    'Panel/assets/icon.dds': 'needed', 'Panel/assets/other.dds': 'other',
+    'Panel/parts/assets/icon.dds': 'wrong root',
+    'Panel/old.efvk': 'namespace=Wardrobe\n[Constants]',
+    'keys.vkini': 'namespace=Keys\n[CommandListUse]\n',
+    'keys.ini': 'namespace=Fallback\n[Constants]',
+    'unused.ini': 'namespace=Unused\n[Present]',
+    'legacy.ini': 'namespace=Legacy\n[Present]'
+  });
+  const result = findSharedNamespaceFiles(c.root, c.dirs(['A']), { loader: 'efmr' });
+  assert.deepEqual(result.users, [0]);
+  assert.deepEqual(result.files.map(name => name.split(path.sep).join('/')).sort(), [
+    'Panel/assets/icon.dds', 'Panel/control.efvk', 'Panel/ef-vulkan.mod', 'Panel/parts/one.efpart',
+    'Panel/shaders/base.hlsli', 'Panel/shaders/skin.hlsl', 'Panel/skin.efvk', 'keys.vkini'
+  ]);
+  assert.deepEqual(findSharedNamespaceFiles(c.root, c.dirs(['A']), { loader: 'efmi' }).files, ['legacy.ini']);
+});
+
+test('a broken native package falls back to VKINI without collecting unused parts or path coincidences', t => {
+  const c = collection(t, {
+    'A/ef-vulkan.mod': 'version=1\nrequires=base-textures,entry-parts\nentry=a.ini\npart=missing.efpart',
+    'A/a.efvk': '[Present]\nrun=CommandList\\Invalid\\Cmd',
+    'A/a.vkini': '[Present]\nrun=CommandList\\Active\\Cmd ; $\\Invalid\\x\n[Resource]\nfilename = Assets\\Invalid\\Other.dds',
+    'A/a.ini': '[Present]\nrun=CommandList\\Invalid\\Cmd', 'a.vkini': 'namespace=Active\n[Present]',
+    'a.ini': 'namespace=Invalid\n[Present]', 'bad.ini': 'namespace=Invalid\n[Present]'
+  });
+  assert.deepEqual(findSharedNamespaceFiles(c.root, c.dirs(['A']), { loader:'efmr' }), { files: ['a.vkini'], users: [0] });
+});

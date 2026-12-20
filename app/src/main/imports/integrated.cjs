@@ -19,6 +19,7 @@ const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const stage = require("./stage.cjs");
+const importTargets = require("./target.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
@@ -200,14 +201,21 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
   onProgress = null,
   gameId: gameId2 = gamesSettings.getActiveGameScopeId(),
   appearanceRequest = null,
+  loader = appearanceRequest?.loader ?? "",
   appearanceCharacterName = ""
 } = {}) {
+  const route = loader ? importTargets.resolve(gameId2, loader) : null;
+  if (route) {
+    if (!route.root) throw Error(i18n.t("backend.imports.integrated.modsPathMissing"));
+    targetModsDir = route.root;
+  }
   const {
     plan,
     affectedCharacters
   } = await buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2);
   // Preflight every destination before installing the first item. Old interrupted
   // replacement folders can contain the only copy of edited scripts.
+  if (route) importTargets.checkMembers(route, plan.map(item => item.sourcePath));
   const targets = new Set();
   for (const item of plan) {
     stage.checkDestination(item.targetPath);
@@ -217,7 +225,7 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
   }
   let movedFiles = 0;
   let modCount = 0;
-  const installedModDirs = [];
+  const installedModDirs = [], primaryModDirs = [];
   const totalItems = Math.max(1, plan.length);
   const requestedCharacterKey = appearanceCharacterName ? charactersCatalog.normalizeCharacterFolderKey(charactersDirectories.getCanonicalCharacterConfigKey(appearanceCharacterName, gameId2)) : "";
   if (onProgress) {
@@ -238,12 +246,10 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
         integratedPackage: true
       });
     }
-    await fs.promises.mkdir(path.dirname(item.targetPath), {
-      recursive: true
-    });
-    const adopted = await stage.copyPackage(item.sourcePath, item.targetPath, targetModsDir, { gameId: gameId2, characterName: item.characterName });
+    const adopted = await stage.copyPackage(item.sourcePath, item.targetPath, targetModsDir, { gameId: gameId2, characterName: item.characterName, loader });
     movedFiles += item.sourceIsDirectory ? systemFiles.countFilesInPath(adopted?.targetPath || item.targetPath) : 1;
-    if (adopted) {
+    if (adopted && item.countsAsMod) {
+      installedModDirs.push(adopted.targetPath);
       modCount++;
     } else if (item.countsAsMod && systemFiles.directoryHasAnyFile(item.targetPath)) {
       try {
@@ -260,6 +266,7 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
         coreLogger.logger.warn(`[IntegratedPackage] Failed to classify ${item.label}: ${error?.message || error}`);
       }
       installedModDirs.push(item.targetPath);
+      primaryModDirs.push(item.targetPath);
       modCount++;
     }
     if (onProgress) {
@@ -278,6 +285,7 @@ async function moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
     characterCount: affectedCharacters.length,
     affectedCharacters,
     installedModDirs,
+    primaryModDirs,
     totalItems
   };
 }
@@ -285,11 +293,13 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
   onProgress = null,
   gameId: gameId2 = gamesSettings.getActiveGameScopeId(),
   appearanceRequest = null,
+  loader = appearanceRequest?.loader ?? "",
   appearanceCharacterName = ""
 } = {}) {
   const sourceModsDir = findIntegratedModsDir(sourceRoot);
   if (!sourceModsDir) return null;
-  const modsPathStatus = gamesSettings.getModsPathStatus({
+  const route = loader ? importTargets.resolve(gameId2, loader) : null;
+  const modsPathStatus = route?.other ? { ok: true, modsPath: route.root } : gamesSettings.getModsPathStatus({
     requireExisting: false,
     gameId: gameId2
   });
@@ -315,18 +325,19 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
       installedModDirs: []
     };
   }
-  systemWindows.probeWritableDirectory(targetModsDir, i18n.t("backend.paths.modsDirectory"));
+  if (!route?.other) systemWindows.probeWritableDirectory(targetModsDir, i18n.t("backend.paths.modsDirectory"));
   systemFiles.assertDirectoryHasAnyFile(sourceModsDir, "Integrated Mods package");
   const moveResult = await moveIntegratedModsToCurrentMods(sourceModsDir, targetModsDir, {
     onProgress,
     gameId: gameId2,
+    loader,
     appearanceRequest,
     appearanceCharacterName
   });
   if (moveResult.modCount <= 0 || moveResult.movedFiles <= 0) {
     throw new Error(i18n.t("backend.imports.integrated.integratedContentEmpty"));
   }
-  for (const modDir of moveResult.installedModDirs) {
+  for (const modDir of moveResult.primaryModDirs) {
     if (gameId2 === "arknights") require("../games/arknights/service.cjs").prepareImportedMod(modDir);
   }
   modsConflicts.clearConflictCache();

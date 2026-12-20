@@ -25,6 +25,7 @@ const fs = require("fs");
 const archivesDisguised = require("../archives/disguised.cjs");
 const archivesNames = require("../archives/names.cjs");
 const importsIntegrated = require("./integrated.cjs");
+const { isScriptEntry } = require("./shared-namespaces.cjs");
 const installAdvice = require("../install/advice.cjs");
 const installManaged = require("../install/managed.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
@@ -283,7 +284,7 @@ function batchIsModFolder(dirPath) {
       if (c.isFile() && BATCH_IMAGE_EXTS.has(path.extname(c.name).toLowerCase())) {
         hasLeafImage = true;
       }
-      return c.isFile() && (c.name.toLowerCase().endsWith(".ini") || !!modsNevernessPaks.getNevernessPakExt(c.name));
+      return c.isFile() && (isScriptEntry(c.name) || !!modsNevernessPaks.getNevernessPakExt(c.name));
     }) || visibleDirs.length === 0 && hasLeafImage;
   } catch {
     return false;
@@ -375,7 +376,7 @@ function getMultiModPackageStats(dirPath) {
     const visibleDirs = children.filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
     const visibleFiles = children.filter(entry => entry.isFile() && !entry.name.startsWith("."));
     const rootHasModFile = visibleFiles.some(entry => {
-      return entry.name.toLowerCase().endsWith(".ini") || !!modsNevernessPaks.getNevernessPakExt(entry.name);
+      return isScriptEntry(entry.name) || !!modsNevernessPaks.getNevernessPakExt(entry.name);
     });
     if (visibleDirs.length < 2 || rootHasModFile) {
       return {

@@ -13,7 +13,6 @@ const fs = require("fs");
 const archivesDisguised = require("../archives/disguised.cjs");
 const archivesExtract = require("../archives/extract.cjs");
 const archivesNames = require("../archives/names.cjs");
-const charactersDirectories = require("../characters/directories.cjs");
 const charactersOrganization = require("../characters/organization.cjs");
 const charactersSkins = require("../characters/skins.cjs");
 const coreLogger = require("../core/logger.cjs");
@@ -26,6 +25,7 @@ const importsIntegrated = require("./integrated.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const modsSourceLinks = require("../mods/source-links.cjs");
 const stage = require("./stage.cjs");
+const targets = require("./target.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
@@ -66,15 +66,18 @@ function listMultiModChildren(sourceRoot) {
     return [];
   }
 }
-async function installMultipleModsFromRootAsync(sourceRoot, characterPath, gameId, characterName) {
+async function installMultipleModsFromRootAsync(sourceRoot, characterPath, gameId, characterName, loader = "") {
+  const target = targets.resolve(gameId, loader);
+  if (target.other) characterPath = targets.character(target, characterName).characterPath;
   const children = listMultiModChildren(sourceRoot);
   if (children.length < 2) {
     throw new Error(i18n.t("backend.imports.local.multipleModInstallRequiresAtLeastTwoNonEmptyFolders"));
   }
+  targets.checkMembers(target, children.map(child => child.sourcePath));
   const installed = [];
   for (const child of children) {
     const availableTarget = getAvailableModFolderName(characterPath, child.name);
-    const adopted = await stage.copyPackage(child.sourcePath, availableTarget.path, gamesSettings.getModsPath(gameId), { gameId, characterName });
+    const adopted = await stage.copyPackage(child.sourcePath, availableTarget.path, target.root, { gameId, characterName, loader });
     installed.push({
       modName: path.basename(availableTarget.path),
       sourcePath: child.sourcePath,
@@ -95,6 +98,7 @@ async function installFromLocalPath({
   characterName,
   filePath,
   modInfo = {},
+  loader = modInfo.loader ?? "",
   gameIdOverride = null,
   allowDuplicateRename = false,
   installAsIntegratedPackage = false,
@@ -104,6 +108,7 @@ async function installFromLocalPath({
   let targetPath = null, work;
   try {
     const gameId2 = gameIdOverride || gamesSettings.getActiveGameScopeId();
+    const target = targets.resolve(gameId2, loader);
     const appearanceRequest = {
       ...modInfo,
       ...(appearanceSectionId ? {
@@ -125,7 +130,7 @@ async function installFromLocalPath({
       gamesNevernessLoader.setNevernessModMode("nemi");
     }
     charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
-    const installTarget = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2);
+    const installTarget = targets.character(target, characterName);
     const canonicalCharacterName = installTarget.characterName || characterName;
     const charPath = installTarget.characterPath;
     if (!charPath) {
@@ -135,10 +140,10 @@ async function installFromLocalPath({
     }
     const cleanModName = charactersSkins.assertSafeAppearancePathSegment(String(modInfo.name || archivesNames.getModArchiveName(filePath)).trim().replace(gameId2 === "arknights" ? /^DISABLED?_/i : /^DISABLED_/i, ""), i18n.t("backend.validation.modName"));
     const availableTarget = getAvailableModFolderName(charPath, cleanModName);
-    work = stage.create(gamesSettings.getModsPath(gameId2));
+    work = stage.create(target.other ? target.root : gamesSettings.getModsPath(gameId2));
     targetPath = work.payload;
     const disabledPath = path.join(charPath, `DISABLED_${cleanModName}`);
-    if (!allowDuplicateRename && (fs.existsSync(path.join(charPath, cleanModName)) || fs.existsSync(disabledPath))) {
+    if ((!loader || !installAsIntegratedPackage) && !allowDuplicateRename && (fs.existsSync(path.join(charPath, cleanModName)) || fs.existsSync(disabledPath))) {
       return {
         error: i18n.t("backend.imports.local.modWithThisNameAlreadyExists")
       };
@@ -188,6 +193,7 @@ async function installFromLocalPath({
     if (installAsIntegratedPackage) {
       const integratedResult = await importsIntegrated.installIntegratedModsPackageIfPresent(targetPath, {
         gameId: gameId2,
+        loader,
         appearanceRequest,
         appearanceCharacterName: canonicalCharacterName
       });
@@ -195,10 +201,10 @@ async function installFromLocalPath({
         targetPath = null;
         try {
           const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
-          if (integratedResult.installedModDirs?.length && env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
-            await persistService.prepare(gameId2, { dirs: integratedResult.installedModDirs });
+          if (integratedResult.primaryModDirs?.length && env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
+            await persistService.prepare(gameId2, { dirs: integratedResult.primaryModDirs });
           }
-          if (gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();
+          if (integratedResult.primaryModDirs?.length && gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();
         } catch (e) {
           coreLogger.logger.warn("Failed to refresh persist bridge after adding integrated package:", e?.message || e);
         }
@@ -207,9 +213,10 @@ async function installFromLocalPath({
           gameId: gameId2
         };
       }
+      if (loader) throw Error(i18n.t("backend.imports.batch.integratedStructureMissing"));
     }
     systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
-    const adopted = stage.publish(targetPath, availableTarget.path, { gameId: gameId2, characterName: canonicalCharacterName });
+    const adopted = stage.publish(targetPath, availableTarget.path, { gameId: gameId2, characterName: canonicalCharacterName, loader });
     if (adopted) {
       desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, { gameId: gameId2, modName: adopted.modName, reason: "mod-import" });
       return { success: true, ...adopted, characterName: canonicalCharacterName, renamedDueToDuplicate: adopted.modName !== availableTarget.name, duplicateOf: null };

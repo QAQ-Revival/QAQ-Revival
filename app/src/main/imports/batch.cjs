@@ -24,6 +24,7 @@ const installManaged = require("../install/managed.cjs");
 const installPaths = require("../install/paths.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const stage = require("./stage.cjs");
+const targets = require("./target.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsSourceLinks = require("../mods/source-links.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
@@ -31,6 +32,7 @@ const overlayKeypress = require("../overlay/keypress.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
 const systemFiles = require("../system/files.cjs");
+const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
 const preparedFolders = new Set();
 function registerIpc() {
@@ -433,34 +435,54 @@ function registerIpc() {
       completedProgress += itemWeight;
       sendBatchProgress(completedProgress, payload);
     }
-    // Folders split out of one collection, by the collection's root folder.
+    // A folder plan may arrive as several ordinary items. Reject the
+    // affected target as a group before the first member is published.
+    const groupKey = (root, loader) => JSON.stringify([path.resolve(root).toLowerCase(), loader]);
+    const rejected = new Map();
+    for (const item of batchItems) {
+      if (typeof item.importPlanRoot !== "string" || !item.importPlanRoot || item.tempPath || typeof item.filePath !== "string" || systemPaths.isSameResolvedPath(item.importPlanRoot, item.filePath)) continue;
+      try {
+        const route = targets.resolve(gameId2, item.loader);
+        importsSharedNamespaces.assertSeparateEntry(item.importPlanRoot, item.filePath, route.id);
+        if (route.companion && !item.installAsMultipleMods && !item.installAsIntegratedPackage && !item.expectedIntegratedPackage) {
+          targets.checkMembers(route, [item.filePath]);
+        }
+      } catch (error) {
+        rejected.set(groupKey(item.importPlanRoot, item.loader), error);
+      }
+    }
+    // One controller per collection and destination, even across characters.
     const collections = new Map();
-    function noteCollectionMember(item, dir, characterName) {
+    function noteCollectionMember(item, dir, characterName, route) {
       const root = typeof item.importPlanRoot === "string" && item.importPlanRoot && !item.tempPath ? path.resolve(item.importPlanRoot) : "";
       const relative = root && path.relative(root, path.resolve(dir));
       if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return;
-      if (!collections.has(root)) collections.set(root, []);
-      collections.get(root).push({ dir, characterName, item });
+      const loader = route.id;
+      const key = groupKey(root, loader);
+      if (!collections.has(key)) collections.set(key, { root, loader, members: [] });
+      collections.get(key).members.push({ dir, characterName, item });
     }
     // Install the namespace INIs the split Mods still refer to once, as one more Mod beside them.
     async function installSharedNamespaces() {
-      for (const [root, members] of collections) {
+      for (const { root, loader, members } of collections.values()) {
         let work, characterName = members[0].characterName;
         try {
-          const shared = importsSharedNamespaces.findSharedNamespaceFiles(root, members.map(member => member.dir));
+          const route = targets.resolve(gameId2, loader);
+          const shared = importsSharedNamespaces.findSharedNamespaceFiles(root, members.map(member => member.dir), { loader });
           if (!shared.files.length) continue;
           const owner = members[shared.users[0] ?? 0];
           characterName = owner.characterName;
-          const charPath = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2).characterPath;
+          const charPath = targets.character(route, characterName).characterPath;
           if (!charPath) throw Error(i18n.t("backend.imports.batch.modsDirectoryUnresolved"));
           const target = importsLocal.getAvailableModFolderName(charPath, path.basename(root));
-          work = stage.create(gamesSettings.getModsPath(gameId2));
+          work = stage.create(route.root);
           for (const file of shared.files) {
             const destination = path.join(work.payload, file);
             await fs.promises.mkdir(path.dirname(destination), { recursive: true });
             await fs.promises.copyFile(path.join(root, file), destination);
           }
-          const adopted = stage.publish(work.payload, target.path, { gameId: gameId2, characterName });
+          const adopted = stage.publish(work.payload, target.path, { gameId: gameId2, characterName, loader });
+          modsSourceLinks.recordSourceUrl(owner.item.filePath, [adopted?.targetPath || target.path]);
           let appearanceSectionId = null;
           if (!adopted) {
             appearanceSectionId = modsAppearance.assignInstalledModAppearance({
@@ -480,6 +502,8 @@ function registerIpc() {
             modMode: adopted?.modMode || "d3d",
             appearanceSectionId,
             sharedNamespace: true,
+            targetPath: adopted?.targetPath || target.path,
+            ...(adopted ? { framework: adopted.framework } : {}),
             success: true
           });
         } catch (e) {
@@ -504,6 +528,9 @@ function registerIpc() {
       let modName = String(item.modName || (item.expectedIntegratedPackage ? "整合包" : "")).replace(/^DISABLED_/i, "").trim();
       let targetPath = null, work, sourceDirs = [];
       try {
+        const route = targets.resolve(gameId2, item.loader);
+        const failure = typeof item.importPlanRoot === "string" && item.importPlanRoot && rejected.get(groupKey(item.importPlanRoot, item.loader));
+        if (failure) throw failure;
         const installTarget = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2, {
           ensure: false
         });
@@ -549,7 +576,7 @@ function registerIpc() {
         }
         const preparedPath = item.tempPath && fs.existsSync(item.tempPath) ? item.tempPath : null;
         const shouldInstallIntegrated = !!(item.installAsIntegratedPackage || item.expectedIntegratedPackage);
-        const integratedSourcePath = shouldInstallIntegrated ? preparedPath || (item.expectedIntegratedPackage && filePath && fs.existsSync(filePath) ? filePath : null) : null;
+        const integratedSourcePath = shouldInstallIntegrated ? preparedPath || (filePath && fs.existsSync(filePath) ? filePath : null) : null;
         if (integratedSourcePath) {
           const integratedResult = await importsIntegrated.installIntegratedModsPackageIfPresent(integratedSourcePath, {
             gameId: gameId2,
@@ -564,7 +591,7 @@ function registerIpc() {
             }
           });
           if (integratedResult?.success) {
-            installedPaths.push(...(integratedResult.installedModDirs || []));
+            installedPaths.push(...(integratedResult.primaryModDirs || []));
             sourceDirs = integratedResult.installedModDirs || [];
             results.push({
               ...integratedResult,
@@ -596,7 +623,7 @@ function registerIpc() {
         }
         if (item.installAsMultipleMods) {
           const multipleSourcePath = preparedPath || (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isDirectory() ? filePath : null);
-          const multipleCharPath = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2).characterPath;
+          const multipleCharPath = targets.character(route, characterName).characterPath;
           if (!multipleSourcePath || !multipleCharPath) {
             results.push({
               modName,
@@ -610,8 +637,9 @@ function registerIpc() {
             });
             continue;
           }
-          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName);
+          const installed = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName, route.loader);
           for (const entry of installed) {
+            if (!entry.framework || (entry.framework === route.id && !route.companion)) noteCollectionMember(item, entry.sourcePath, characterName, route);
             if (entry.framework) continue;
             const appearance2 = modsAppearance.assignInstalledModAppearance({
               characterName,
@@ -648,7 +676,7 @@ function registerIpc() {
           }, installed.length);
           continue;
         }
-        const charPath = charactersDirectories.resolveCanonicalCharacterInstallTarget(characterName, gameId2).characterPath;
+        const charPath = targets.character(route, characterName).characterPath;
         if (!charPath) {
           results.push({
             modName,
@@ -663,6 +691,10 @@ function registerIpc() {
           continue;
         }
         targetPath = path.join(charPath, modName);
+        if (route.other) {
+          targetPath = importsLocal.getAvailableModFolderName(charPath, modName).path;
+          modName = path.basename(targetPath);
+        }
         const disabledTargetPath = path.join(charPath, `DISABLED_${modName}`);
         if (fs.existsSync(targetPath) || fs.existsSync(disabledTargetPath)) {
           results.push({
@@ -678,7 +710,7 @@ function registerIpc() {
           continue;
         }
         const destination = targetPath;
-        work = stage.create(gamesSettings.getModsPath(gameId2));
+        work = stage.create(route.other ? route.root : gamesSettings.getModsPath(gameId2));
         targetPath = work.payload;
         const tempPath = item.tempPath || null;
         if (tempPath && fs.existsSync(tempPath)) {
@@ -725,10 +757,10 @@ function registerIpc() {
           }
         }
         systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
-        const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName, loader: typeof item.loader === "string" ? item.loader : "" });
+        const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName, loader: route.loader });
         if (adopted) {
           sourceDirs = [adopted.targetPath];
-          noteCollectionMember(item, filePath, characterName);
+          if (adopted.framework === route.id && !route.companion) noteCollectionMember(item, filePath, characterName, route);
           results.push({ characterName, ...adopted, success: true });
           completeBatchItem(idx, { modName: adopted.modName, success: true });
           continue;
@@ -745,7 +777,7 @@ function registerIpc() {
         });
         installedPaths.push(targetPath);
         sourceDirs = [targetPath];
-        noteCollectionMember(item, filePath, characterName);
+        noteCollectionMember(item, filePath, characterName, route);
         results.push({
           modName,
           characterName,
@@ -788,7 +820,7 @@ function registerIpc() {
       if (installedPaths.length && env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {
         await persistService.prepare(gameId2, { dirs: installedPaths });
       }
-      if (gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();
+      if (installedPaths.length && gameId2 === gamesSettings.getActiveGameScopeId()) await overlayKeypress.ensureKeypressBridgeForActiveGame();
     } catch (_) {}
     const successfulResults = results.filter(item => item?.success);
     if (successfulResults.length > 0) {

@@ -3,12 +3,14 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const store = require("../mods/store.cjs");
+const { isPathInsideDirectory } = require("../system/paths.cjs");
 const { sidecar } = require("../persist/migration.cjs");
 const i18n = require("../../shared/i18n/core.cjs");
 
 // Keep extraction on the destination volume, one level above the Mods library.
 // Only publish a completed package. Never clean up a path supplied by the caller.
 function create(mods) {
+  fs.mkdirSync(path.dirname(mods), { recursive: true });
   const root = fs.mkdtempSync(path.join(path.dirname(mods), ".qaqr-import-"));
   const payload = path.join(root, "package");
   return { payload, close: () => fs.rmSync(root, { recursive: true, force: true }) };
@@ -20,6 +22,10 @@ function checkDestination(target) {
   }
 }
 function publish(payload, destination, { gameId, characterName, loader = "" } = {}) {
+  const target = loader ? require("./target.cjs").resolve(gameId, loader) : null;
+  if (target && (!target.root || !isPathInsideDirectory(destination, target.root))) {
+    throw Error(i18n.t("backend.imports.batch.modsDirectoryUnresolved"));
+  }
   checkDestination(destination);
   const st = fs.lstatSync(payload);
   if (st.isSymbolicLink()) throw Error("Linked Mod package");
@@ -34,9 +40,9 @@ function publish(payload, destination, { gameId, characterName, loader = "" } = 
       }
     }
     scan(payload);
-    // Every import path reaches this point with a private, link-free copy.
-    // Give the other loaders first choice before processing primary-loader metadata.
-    if (gameId && characterName) {
+    // An explicitly selected primary is already routed to its real folder.
+    // The parked service would strip DISABLED_ and choose another name.
+    if (gameId && characterName && (!target || target.companion)) {
       const name = path.basename(destination);
       const adopted = require("../mods/loaders.cjs").adoptImported(gameId, characterName, payload, name, loader);
       if (adopted) return {
@@ -47,6 +53,7 @@ function publish(payload, destination, { gameId, characterName, loader = "" } = 
       };
     }
   }
+  if (target?.companion) require("./target.cjs").reject(target, payload);
   if (files.length) {
     const owner = store.owner(destination);
     store.transaction(() => {
@@ -68,7 +75,11 @@ function publish(payload, destination, { gameId, characterName, loader = "" } = 
     // script is ever replaced with the contents of a backup.
     for (const file of files) fs.unlinkSync(file);
   }
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.renameSync(payload, destination);
+  if (target?.other) return {
+    modMode: loader, framework: loader, modName: path.basename(destination).replace(/^DISABLED_/i, ""), targetPath: destination
+  };
 }
 async function copyPackage(source, target, mods, options) {
   const stage = create(mods);

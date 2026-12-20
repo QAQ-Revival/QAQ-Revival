@@ -42,6 +42,7 @@ export function useModImport({
       const preferredName = index === 0 ? options.preferredModName : "";
       return {
         ...item,
+        loader: options.loader || item.loader || "",
         selected: item.selected !== false,
         ...(preferredName
           ? {
@@ -213,6 +214,7 @@ export function useModImport({
           type: sourceItem.type,
           importMode: sourceItem.importMode || "",
           importPlanRoot: sourceItem.importPlanRoot || "",
+          loader: sourceItem.loader || "",
           importDisplayPath: getBatchImportDisplayPath(sourceItem),
           realName: r.realName,
           modName: managedInstall
@@ -369,6 +371,7 @@ export function useModImport({
             multiModCount: item.multiModCount || 0,
             multiModNames: item.multiModNames || [],
             importPlanRoot: item.importPlanRoot || "",
+            loader: item.loader || "",
           })),
         });
       const modResults = modResult?.results || [];
@@ -424,6 +427,7 @@ export function useModImport({
       if (scanItems.length) {
         openDirectImportReview(scanItems, {
           preferredModName: newModName,
+          loader: newModFile.loader,
         });
         setNewModFile(null);
         setNewModName("");
@@ -432,6 +436,7 @@ export function useModImport({
     } catch (_) {}
     const result = await window.api.addMod(characterName, newModFile.path, {
       name: newModName,
+      loader: newModFile.loader || "",
       appearanceSectionId: getExplicitImportAppearanceSectionId(
         activeAppearanceSectionIdRef.current || BASE_SECTION_ID,
       ),
