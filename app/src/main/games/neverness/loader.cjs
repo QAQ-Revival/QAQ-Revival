@@ -82,13 +82,14 @@ function findFileByNameRecursive(dirPath, fileName) {
   return null;
 }
 function findNevernessDx12Resource(...segments) {
-  const exactCandidates = charactersCatalog.getBundledResourceCandidates("dx12", "异环", ...segments);
-  for (const candidate of exactCandidates) {
+  const resourceRoots = charactersCatalog.getBundledResourceCandidates("dx12", NEVERNESS_GAME_ID);
+  for (const resourceRoot of resourceRoots) {
+    const candidate = path.join(resourceRoot, ...segments);
     if (fs.existsSync(candidate)) return candidate;
   }
   const fileName = segments[segments.length - 1];
   if (fileName && path.extname(fileName)) {
-    for (const resourceRoot of charactersCatalog.getBundledResourceCandidates("dx12", "异环")) {
+    for (const resourceRoot of resourceRoots) {
       const found = findFileByNameRecursive(resourceRoot, fileName);
       if (found) return found;
     }
