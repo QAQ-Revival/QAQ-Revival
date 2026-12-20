@@ -46,6 +46,52 @@
     "convert": "Preview the original bundle here. Analyze and convert it to PC resources before enabling.",
     "drop": "Imports are classified by their contents"
   },
+  "views": {
+    "label": "View",
+    "parts": "By part",
+    "whole": "By Mod",
+    "game": "Game resources",
+    "hints": {
+      "parts": "List every part the game has for this operator and choose a version for each",
+      "whole": "Browse and switch whole Mods",
+      "game": "Browse the game's own art, models, animated art and voices"
+    }
+  },
+  "parts": {
+    "portrait": "Story portrait {{number}}",
+    "renewed": "Renewed",
+    "sections": {
+      "story": "Story portraits",
+      "cg": "Story CG",
+      "other": "Other resources"
+    },
+    "original": "Game original",
+    "gameVersion": "Game original",
+    "none": "No Mods yet",
+    "versions": "{{count}} versions",
+    "conflict": "Conflict",
+    "inUse": "In use",
+    "use": "Use",
+    "onlyThis": "Use only this",
+    "openMod": "Open Mod",
+    "conflictHint": "{{count}} Mods are enabled for this part. Choose “Use only this” to keep one; the others give up only this part.",
+    "noneHint": "No Mod replaces this part yet. The game's original is shown below.",
+    "conflictNotice": "{{count}} parts have more than one Mod enabled",
+    "review": "Review",
+    "filter": "Filter parts",
+    "filters": {
+      "all": "All",
+      "modded": "With Mods",
+      "conflict": "Conflicts"
+    },
+    "noGame": "The game's resources cannot be read. Only parts found in Mods are listed.",
+    "empty": "Nothing of this operator can be managed by part yet",
+    "sectionCount": "{{count}} parts, {{modded}} using a Mod",
+    "wholeMods": "Whole Mods",
+    "wholeHint": "These Mods cannot be split into parts. Open one to switch it as a whole.",
+    "unreadable": "The game's original of this part cannot be read",
+    "nothing": "This Mod has nothing to preview for this part"
+  },
   "storyRelations": {
     "operators": "Related operators",
     "title": "Related stories ({{count}})",
@@ -360,6 +406,7 @@
     "modMissing": "The Mod is missing or has moved. Refresh the list.",
     "changed": "The Mod, game settings or analysis has changed. Analyze again before creating a copy.",
     "busy": "Another Arknights operation is running. Try again shortly.",
+    "partChanged": "This part was just switched elsewhere. Choose again.",
     "launchMode": "Arknights PC uses the source-built QAQR Arknights Loader.",
     "approvalSave": "Could not save the conflict confirmation. The previous enabled state was restored.",
     "workerDependencyMissing": "The offline analyzer is missing {{name}}. Redeploy the complete Arknights tools.",

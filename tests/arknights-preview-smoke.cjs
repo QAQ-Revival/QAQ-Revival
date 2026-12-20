@@ -129,7 +129,7 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     const manifest = path.join(sample.path, '.qaqr-resources.json');
     fs.writeFileSync(manifest, JSON.stringify({ schemaVersion: 1, resources: [{ file, target: file, bundle: bundles[0] }] }));
     assert.equal((await call('toggle-mod', { characterName, modName: sample.name, enable: true })).success, true);
-    await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].find(b => b.textContent.includes('游戏内资源')).click()`);
+    await click('[data-ak-view="game"]');
     const note = `document.querySelector('.ak-preview-replaced[role="note"]')?.textContent.includes('已启用的 Mod 替换') &&
       document.querySelector('.ak-preview-replaced-mod .link-btn')?.textContent === 'PC sample' &&
       document.querySelector('.ak-preview-replaced-mod [role="switch"]')?.getAttribute('aria-checked') === 'true'`;
@@ -146,7 +146,8 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     await click('.ak-preview-replaced-mod [role="switch"]');
     await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="A.png"]') && !document.querySelector('.ak-preview-replaced, .ak-preview-mod-dot')`, 'disabling the Mod clears the note and the dot in place');
     assert.equal((await call('get-mods', characterName)).mods.find(mod => mod.name === sample.name).enabled, false);
-    await close();
+    await click('[data-ak-view="whole"]');
+    await waitFor(`!document.querySelector('.ak-preview')`, 'the list of Mods replaces the game resources');
     fs.unlinkSync(manifest);
     passed('Game resource replacements follow the selected bundle and refresh when the named Mod is disabled');
   }
@@ -214,7 +215,8 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
         const rail = document.querySelector('.character-rail').getBoundingClientRect();
         const panel = document.querySelector('.mod-library-panel').getBoundingClientRect();
         const entries = document.querySelectorAll('.ak-resource-entry');
-        return Math.abs(panel.left - rail.right) < 1 && entries.length === 2 && [...entries].every(button => button.getBoundingClientRect().right <= panel.right + 1);
+        return Math.abs(panel.left - rail.right) < 1 && entries.length === 1 && !!document.querySelector('.ak-view-switch') &&
+          [...entries].every(button => button.getBoundingClientRect().right <= panel.right + 1);
       })()`), true);
       await captureUI('arknights-collapsed-150.png');
       await click('.ak-preview-expand');

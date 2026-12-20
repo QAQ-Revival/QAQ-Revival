@@ -128,7 +128,8 @@ function fixture(t) {
     runtime.running = true;
   }
   const change = (modName, keys, enable, extra) => handlers.get('arknights:set-bundles')({}, { characterName: name, modName, keys, enable, ...extra });
-  return { dir, add, change, start, service, root, library, destination, bundleRoot, deployed, patches, runtime, controls, config, notices, routes };
+  const use = args => handlers.get('arknights:use-part')({}, args);
+  return { dir, add, change, use, start, service, root, library, destination, bundleRoot, deployed, patches, runtime, controls, config, notices, routes };
 }
 
 test('a bound import starts disabled and lists logical keys, while raw ABs and unbound files have no split switch', async t => {
@@ -375,4 +376,34 @@ test('a disabled skin object causes no conflict, a competing one needs consent a
   const stale = skin + '::battle::' + outfit;
   assert.equal((await f.change('partial', [stale], true)).success, false);
   assert.deepEqual(selection.getSelection(folder), [base]);
+});
+
+test('a part goes to one Mod while the others keep the rest of theirs, a stale page is refused and the game can take it back', async t => {
+  const f = fixture(t);
+  const outfit = 'char_377_gdglow_summer#1';
+  const art = skin + '::illustration::' + outfit, base = skin + '::base::' + outfit;
+  const both = () => ({ sub: [['art.png', skin, 'illust_' + outfit + '.png', [outfit]], ['base.png', skin, 'build_' + outfit + '.png', [outfit]]] });
+  f.add('first', both());
+  f.add('second', both(), { disabled: true });
+  f.service.sync();
+  f.start();
+  const mods = ['first', 'second'].map(modName => ({ characterName: name, modName }));
+  const deployed = (mod, file) => fs.existsSync(path.join(f.deployed(mod), 'sub', file));
+  const taken = await f.use({ key: art, choice: mods[1], others: mods, expected: { [name + '/first']: true, [name + '/second']: false } });
+  assert.equal(taken.success, true, JSON.stringify(taken));
+  assert.deepEqual(taken.changed.map(item => [item.modName, item.enabled]), [['first', true], ['second', true]]);
+  assert.deepEqual(selection.getSelection(f.dir('first')), [base]);
+  assert.deepEqual(selection.getSelection(f.dir('second')), [art]);
+  assert.deepEqual([deployed('first', 'art.png'), deployed('first', 'base.png'), deployed('second', 'art.png'), deployed('second', 'base.png')], [false, true, true, false]);
+  assert.deepEqual(findConflicts(f.service.enabledEntries()), []);
+  const stale = await f.use({ key: art, choice: mods[0], others: mods, expected: { [name + '/first']: true } });
+  assert.equal(stale.success, false);
+  assert.deepEqual(selection.getSelection(f.dir('second')), [art]);
+  assert.equal((await f.use({ key: skin + '::battle::' + outfit, choice: mods[0], others: mods })).success, false);
+  const original = await f.use({ key: art, choice: null, others: mods });
+  assert.equal(original.success, true, JSON.stringify(original));
+  assert.equal(fs.existsSync(f.dir('second', true)), true);
+  assert.deepEqual(selection.getSelection(f.dir('first')), [base]);
+  assert.equal(deployed('first', 'base.png'), true);
+  assert.equal((await f.use({ key: art, choice: null, others: mods })).changed.length, 0);
 });

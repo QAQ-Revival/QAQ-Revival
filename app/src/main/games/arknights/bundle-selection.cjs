@@ -162,4 +162,33 @@ function change(dir, keys, enable) {
   return { enabled: true, bundleKeys, bundles };
 }
 
-module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, normalize, getSelection, setSelection, selectFiles, describeBundles, available, replacements, change };
+// The groups of one Mod that stand for a part of the game. A part is an outfit's
+// art or model (`bundle::role::outfit`) or a whole logical bundle. A Mod that
+// could not be split holds the bundle as one group and covers each of its parts.
+function covering(bundles, part) {
+  const bundle = bundleOf(part);
+  return bundles.filter(item => item.key === part || item.key === bundle || (part === bundle && item.bundle === bundle));
+}
+
+// One part is given to one Mod, or back to the game when no Mod is chosen.
+// Every other Mod listed loses just that part and keeps the rest of its own
+// selection. Only the Mods whose state changes are returned.
+function usePart(mods, key, chosen) {
+  const part = selectionKey(key);
+  if (!part) throw Error(i18n.t("arknights.errors.invalidPath"));
+  const plan = [];
+  let found = chosen == null;
+  for (const mod of mods) {
+    const take = mod === chosen;
+    const { bundles } = available(mod.directory);
+    const keys = covering(bundles, part).filter(item => item.enabled !== take).map(item => item.key);
+    if (take) found = covering(bundles, part).length > 0;
+    if (!keys.length) continue;
+    const next = change(mod.directory, keys, take);
+    plan.push({ ...mod, enable: next.enabled, bundleKeys: next.bundleKeys });
+  }
+  if (!found) throw Error(i18n.t("arknights.errors.changed"));
+  return plan;
+}
+
+module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, normalize, getSelection, setSelection, selectFiles, describeBundles, available, previewKey, replacements, change, covering, usePart };

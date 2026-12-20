@@ -46,6 +46,52 @@
     "convert": "原始 AB 包可预览，需先诊断并转换为 PC 资源后再启用。",
     "drop": "导入后按资源内容自动分类"
   },
+  "views": {
+    "label": "视图",
+    "parts": "按部位",
+    "whole": "按整包",
+    "game": "游戏内资源",
+    "hints": {
+      "parts": "列出游戏里这名干员的每个部位，逐个选用哪个版本",
+      "whole": "以 Mod 为单位查看和开关",
+      "game": "查看游戏自带的立绘、小人、动态立绘和语音"
+    }
+  },
+  "parts": {
+    "portrait": "剧情立绘 {{number}}",
+    "renewed": "新版",
+    "sections": {
+      "story": "剧情立绘",
+      "cg": "剧情 CG",
+      "other": "其他资源"
+    },
+    "original": "游戏原版",
+    "gameVersion": "游戏原版",
+    "none": "暂无 Mod",
+    "versions": "{{count}} 个版本",
+    "conflict": "冲突",
+    "inUse": "使用中",
+    "use": "使用",
+    "onlyThis": "只用这个",
+    "openMod": "打开 Mod",
+    "conflictHint": "这个部位同时启用了 {{count}} 个 Mod。点「只用这个」保留一个，其余的只让出这个部位。",
+    "noneHint": "这个部位还没有 Mod，下面是游戏原版。",
+    "conflictNotice": "{{count}} 个部位同时启用了多个 Mod",
+    "review": "查看",
+    "filter": "筛选部位",
+    "filters": {
+      "all": "全部",
+      "modded": "有 Mod",
+      "conflict": "冲突"
+    },
+    "noGame": "读不到游戏资源，只列出 Mod 里的部位",
+    "empty": "这名干员还没有可以按部位管理的内容",
+    "sectionCount": "{{count}} 个部位，{{modded}} 个在用 Mod",
+    "wholeMods": "整包 Mod",
+    "wholeHint": "这些 Mod 无法按部位拆分，点开后整个开关",
+    "unreadable": "读不到游戏原版的这个部位",
+    "nothing": "这个 Mod 里没有这个部位可预览的内容"
+  },
   "storyRelations": {
     "operators": "关联干员",
     "title": "关联剧情（{{count}}）",
@@ -361,6 +407,7 @@
     "modMissing": "Mod 不存在或已移动，请刷新列表。",
     "changed": "Mod、游戏设置或诊断结果已变化，请重新诊断后生成副本。",
     "busy": "正在处理另一项明日方舟操作，请稍后重试。",
+    "partChanged": "这个部位的启用状态刚刚变了，请重新选择。",
     "launchMode": "明日方舟 PC 使用源码构建的 QAQR Arknights Loader。",
     "approvalSave": "无法保存冲突确认，已恢复原有启用状态。",
     "workerDependencyMissing": "离线分析器缺少组件 {{name}}，请重新部署完整的明日方舟工具。",

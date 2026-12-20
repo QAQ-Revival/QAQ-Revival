@@ -979,3 +979,150 @@
   gap: 6px;
   margin-left: auto;
 }
+
+/* An operator by part: the game's parts in rows, and beside them every version of one part. */
+.ak-view-switch > button {
+  height: 24px;
+}
+.ak-parts-toolbar {
+  align-items: center;
+  justify-content: space-between;
+}
+.ak-parts-toolbar .chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.ak-parts-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-parts-notice,
+.ak-part-hint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+.ak-parts-notice {
+  padding: 6px 6px 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+.ak-parts-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+.ak-parts-notice > svg,
+.ak-part-hint.is-conflict {
+  color: var(--warning);
+}
+.ak-parts .ak-part-row {
+  --mod-row-h: 64px;
+  height: var(--mod-row-h);
+  padding-block: 4px;
+}
+.ak-part-row.is-conflict {
+  box-shadow: inset 2px 0 0 var(--warning);
+}
+.ak-part-row .ak-work-choose {
+  gap: 12px;
+  color: var(--fg-3);
+}
+.ak-work-choose .ak-part-thumb {
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1;
+}
+.ak-part-thumb img {
+  object-fit: cover;
+  object-position: top center;
+}
+.ak-part-thumb:is(.is-battle, .is-base, .is-dynamic) img {
+  object-fit: contain;
+  object-position: center;
+}
+.ak-part-count {
+  flex: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.ak-part-detail .mod-detail-card {
+  padding-bottom: 16px;
+}
+.ak-part-card {
+  flex: none;
+  margin: 12px 12px 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ak-part-card.is-used {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.ak-part-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px 0 12px;
+}
+.ak-part-card-head strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-part-card-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.ak-part-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.ak-part-tag.is-used {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.ak-part-tag.is-conflict {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.ak-part-preview {
+  min-height: 220px;
+  padding-bottom: 10px;
+}
+.ak-part-preview .ak-inline-preview {
+  padding: 6px 12px 0;
+}
+.ak-part-preview > .ak-preview-empty {
+  padding: 32px 12px;
+  text-align: center;
+}
+.ak-game-view .ak-preview-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 16px 16px;
+  overflow-y: auto;
+}

@@ -518,7 +518,7 @@ function TreeRows({ rows, onChoose, replacements }) {
 
 // The Mods that replace what is on screen of the game: jump to one, or switch it off here. Two or
 // more Mods can share a bundle without replacing the same objects.
-function Replacements({ mods, onChanged, onClose }) {
+function Replacements({ mods, onChanged, onClose, onOpenMod }) {
   const impact = useStoryImpact();
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -542,6 +542,7 @@ function Replacements({ mods, onChanged, onClose }) {
       {mods.map(mod => <span className="ak-preview-replaced-mod" key={`${mod.characterName}/${mod.modName}`}>
           <button type="button" className="link-btn" onClick={() => {
             onClose();
+            onOpenMod?.(mod);
             window.dispatchEvent(new CustomEvent("qaqm-open-manager-target", { detail: { gameId: "arknights", characterName: mod.characterName, modName: mod.modName } }));
           }}>{mod.modName}</button>
           <button type="button" role="switch" aria-checked={true} disabled={busy} aria-label={`${t("common.actions.disable")} ${mod.modName}`} className="toggle-switch-refined active" onClick={() => disable(mod)} />
@@ -557,18 +558,24 @@ function useContent({ tree, index, results, request, initialId = null, initialAl
       : item ? <Viewer item={item} result={results[item.id]} key={item.id} onReady={onReady} request={request} /> : null };
 }
 
+// One part of the game inside a source: the items the main process gave the same key as the switch.
+export const inPart = (index, item, part) => {
+  const key = index?.partKeys?.[item.id];
+  return !!key && (key === part || key.split("::", 1)[0] === part);
+};
+
 // The large window: every item of a source in rows of tabs.
-function usePreviewTree(index, includeItem, fullAlbum, raw) {
+function usePreviewTree(index, includeItem, fullAlbum, raw, partKey) {
   return React.useMemo(() => {
     if (!index) return null;
-    const scope = fullAlbum || includeItem;
-    return buildTree(scope ? index.items.filter(scope) : index.items, { raw, chapter: fullAlbum && includeItem });
-  }, [index, includeItem, fullAlbum, raw]);
+    const scope = partKey ? item => inPart(index, item, partKey) : fullAlbum || includeItem;
+    return buildTree(scope ? index.items.filter(scope) : index.items, { raw: raw && !partKey, chapter: !partKey && fullAlbum && includeItem });
+  }, [index, includeItem, fullAlbum, raw, partKey]);
 }
 
-export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem, fullAlbum, initialAlbum }) {
+export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem, fullAlbum, initialAlbum, partKey }) {
   const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = usePreviewTree(index, includeItem, fullAlbum, true);
+  const tree = usePreviewTree(index, includeItem, fullAlbum, true, partKey);
   const content = useContent({ tree, index, results, request, initialId, initialAlbum, fetchItems });
   React.useEffect(() => {
     const key = event => { if (event.key === "Escape" && !document.fullscreenElement) onClose(); };
@@ -599,9 +606,9 @@ const clampHeight = value => Math.round(Math.min(Math.max(value, 220), Math.max(
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum }) {
+export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey }) {
   const { index, error, results, request, prefetch, fetchItems } = usePreview(source);
-  const tree = usePreviewTree(index, includeItem, fullAlbum, false);
+  const tree = usePreviewTree(index, includeItem, fullAlbum, false, partKey);
   const [ready, setReady] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(() => {
@@ -645,7 +652,29 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, full
         onPointerDown={startResize} onDoubleClick={() => saveHeight(DEFAULT_HEIGHT)}
         onKeyDown={event => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); saveHeight(height + (event.key === "ArrowUp" ? -20 : 20)); } }} />
       {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id}
-        initialAlbum={fullAlbum && content.rows[0]?.chosen.id} fullAlbum={fullAlbum} onClose={() => setExpanded(false)} includeItem={includeItem} />}
+        initialAlbum={fullAlbum && content.rows[0]?.chosen.id} fullAlbum={fullAlbum} onClose={() => setExpanded(false)} includeItem={includeItem} partKey={partKey} />}
+    </div>;
+}
+
+// The same listing as the large window, laid out in the page: what the game itself holds for an
+// operator, with the Mods that replace what is on screen.
+export function ArknightsPreviewPane({ source, onOpenMod }) {
+  const { index, error, results, request, refresh, fetchItems } = usePreview(source);
+  const tree = usePreviewTree(index, null, null, true);
+  const content = useContent({ tree, index, results, request, fetchItems });
+  React.useEffect(() => window.api.onModsChanged?.(data => {
+    if (!data?.gameId || data.gameId === "arknights") refresh();
+  }), [refresh]);
+  const unreadable = index?.warnings?.filter(warning => warning.code === "bundleUnreadable").length || 0;
+  const replaced = itemReplacements(content.item || content.audio?.[0], index?.replacements);
+  return <div className="ak-preview ak-preview-pane">
+      {unreadable > 0 && <p className="ak-preview-note">{t("arknights.preview.warnings", { count: unreadable })}</p>}
+      {!index ? <p className={`ak-preview-empty ${error ? "is-error" : ""}`} role="status">{error || t("common.status.loading")}</p> :
+        !content.item && !content.audio ? <p className="ak-preview-empty">{t("arknights.preview.empty")}</p> : <>
+          <TreeRows rows={content.rows} onChoose={content.choose} replacements={index.replacements} />
+          <Replacements mods={replaced} onChanged={refresh} onClose={() => {}} onOpenMod={onOpenMod} />
+          <div className="ak-preview-view">{content.body}</div>
+        </>}
     </div>;
 }
 

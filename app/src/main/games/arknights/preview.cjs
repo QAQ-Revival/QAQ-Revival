@@ -147,10 +147,17 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       const covers = index.items.filter(item => cardPart(item) && cardPart(item) !== "cardExtras");
       result.cardItems = covers.sort(compareArt).map(item => item.id);
     }
-    // Only the visible game's active bindings, down to outfit and role where known.
-    if (source?.kind === "game") {
-      result.replacements = require("./bundle-selection.cjs").replacements(index, enabledBundles);
+    // Which part of the game each item is: the same keys the switches use, so
+    // a page can show one part of a Mod beside the same part of the game.
+    const selection = require("./bundle-selection.cjs");
+    result.partKeys = {};
+    for (const item of index.items) {
+      if (item.bundleObject) continue;
+      const bundle = selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
+      if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }
+    // Only the visible game's active bindings, down to outfit and role where known.
+    if (source?.kind === "game") result.replacements = selection.replacements(index, enabledBundles);
     return result;
   }
   // Writes the requested items once; later requests read what is already there.

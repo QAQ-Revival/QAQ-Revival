@@ -6,6 +6,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const preview = require('./arknights-preview-smoke.cjs')({ window, evaluate, waitFor, click, captureUI, call, root, passed });
+  // An operator's page opens by part. These checks start from its list of whole Mods.
+  await evaluate(`localStorage.setItem('qaqr.arknights.operatorView', 'whole')`);
   const png = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
   const game = (await call('game:list')).games.find(item => item.id === 'arknights');
   assert.equal(game.launchMode, 'ARKNIGHTS');
@@ -134,7 +136,9 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   try {
     previewFiles.push(...preview.writeSounds(sample.path));
     // The resource entries sit in the Mod list's title bar, not in a column of their own.
-    assert.equal(await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].length === 2 && [...document.querySelectorAll('.ak-resource-entry')].every(button => button.closest('.mod-view-titlebar-actions'))`), true);
+    assert.equal(await evaluate(`[...document.querySelectorAll('.ak-view-switch [data-ak-view]')].map(button => button.textContent).join() === '按部位,按整包,游戏内资源' &&
+      document.querySelector('.ak-view-switch [aria-pressed="true"]').dataset.akView === 'whole' &&
+      [...document.querySelectorAll('.ak-view-switch, .ak-resource-entry')].every(node => node.closest('.mod-view-titlebar-actions'))`), true);
     // Light theme, as the user runs it.
     await evaluate(`document.documentElement.setAttribute('data-theme', 'light')`);
     await evaluate(`localStorage.removeItem('qaqr.arknights.previewHeight')`);
@@ -179,9 +183,17 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await preview.recoverFiles();
     await preview.audio();
     // Without a game path the game's own resources explain what is missing.
-    await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].find(button => button.textContent.includes('游戏内资源')).click()`);
-    await waitFor(`document.querySelector('.ak-preview .ak-preview-empty')?.textContent.includes('游戏路径')`, 'game resources need the game');
-    await click('.ak-preview-header .icon-btn');
+    await click('[data-ak-view="game"]');
+    await waitFor(`document.querySelector('.ak-game-view .ak-preview .ak-preview-empty')?.textContent.includes('游戏路径')`, 'game resources need the game');
+    // By part without a game: the parts the Mods name, and the Mods that only switch whole.
+    await click('[data-ak-view="parts"]');
+    await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && document.querySelectorAll('.ak-parts [data-ak-whole]').length > 0`, 'whole Mods stay listed by part');
+    assert.equal(await evaluate(`!document.querySelector('.mod-row [role="switch"]') && !document.querySelector('.mod-detail-panel:not(.ak-part-detail)')`), true);
+    await captureUI('arknights-parts-without-game.png');
+    await evaluate(`document.querySelector('.ak-parts [data-ak-whole="PC sample"]').click()`);
+    await waitFor(`document.querySelector('.ak-view-switch [aria-pressed="true"]')?.dataset.akView === 'whole' && document.querySelector('.mod-row.selected')?.textContent.includes('PC sample')`, 'a whole Mod opens in the list of Mods');
+    assert.equal(await evaluate(`localStorage.getItem('qaqr.arknights.operatorView')`), 'parts', 'only a click on the switch changes the remembered view');
+    await evaluate(`localStorage.setItem('qaqr.arknights.operatorView', 'whole')`);
   } finally { for (const file of previewFiles) fs.rmSync(file, { force: true }); }
   passed('Mod details show the content in rows of tabs through the preview worker: inset controls, framing inside the canvas, a working progress bar, a height that keeps the animation and is remembered, and the larger window at the same item');
   // A Mod whose card shows an atlas page gets a frame of its skeleton; the page stays in the Mod.

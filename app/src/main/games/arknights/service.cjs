@@ -636,6 +636,45 @@ async function setBundles({ characterName, modName, keys, enable, autoReload = t
     return result.success ? { ...result, enabled: next.enabled, bundles: next.bundles } : result;
   } catch (error) { return failure(error); }
 }
+// One part of the game changes hands in a single deployment and reload: the
+// chosen Mod takes it, the other Mods named give up only that part, and with
+// no choice it goes back to the game. `expected` is what the page showed; a
+// switch made since then is reported instead of being overwritten.
+async function usePart({ key, choice = null, others = [], expected, confirmedConflictIds = [] } = {}) {
+  if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
+  processing = true;
+  const staged = [];
+  try {
+    const named = value => value && typeof value.characterName === "string" && typeof value.modName === "string";
+    if (!Array.isArray(others) || others.length > 256 || !others.every(named) || (choice !== null && !named(choice)) ||
+        !Array.isArray(confirmedConflictIds) || confirmedConflictIds.some(id => typeof id !== "string")) throw Error(i18n.t("arknights.errors.invalidPath"));
+    const owners = new Map();
+    for (const mod of [...others, ...(choice ? [choice] : [])]) {
+      const id = mod.characterName + "/" + mod.modName;
+      if (!owners.has(id)) owners.set(id, { characterName: mod.characterName, modName: mod.modName, directory: resolveMod(mod.characterName, mod.modName) });
+    }
+    if (expected) for (const [id, mod] of owners) {
+      const active = selection.covering(selection.available(mod.directory).bundles, selection.selectionKey(key)).some(item => item.enabled);
+      if (Object.hasOwn(expected, id) && expected[id] !== active) throw Error(i18n.t("arknights.errors.partChanged"));
+    }
+    const chosen = choice && owners.get(choice.characterName + "/" + choice.modName);
+    const plan = selection.usePart([...owners.values()], key, chosen);
+    try {
+      for (const { characterName, modName, enable, bundleKeys } of plan) {
+        const item = stageToggle({ characterName, modName, enable, bundleKeys, confirmedConflictIds });
+        if (item) staged.push({ ...item, autoReload: true, result: {} });
+      }
+    } catch (error) {
+      undoRenames(staged);
+      throw error;
+    }
+    if (staged.length) await commitToggles(staged);
+    for (const item of staged) require("../../desktop/notifications.cjs").notifyCharacterListChanged(item.characterName, { gameId: GAME, modName: item.cleanName, reason: "toggle", resourcesChanged: false });
+    const reloadError = staged.map(item => item.result.reloadError).find(Boolean);
+    return { success: true, changed: staged.map(item => ({ characterName: item.characterName, modName: item.cleanName, enabled: item.enable })), ...(reloadError ? { reloadError } : {}) };
+  } catch (error) { return failure(error); }
+  finally { finishProcessing(); }
+}
 async function applyPresetToggles(requests) {
   if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
   processing = true;
@@ -794,6 +833,7 @@ function registerIpc() {
   });
   electron.ipcMain.handle("arknights:check-bindings", () => checkBindings());
   electron.ipcMain.handle("arknights:set-bundles", (_, args) => setBundles(args || {}));
+  electron.ipcMain.handle("arknights:use-part", (_, args) => usePart(args || {}));
   // Previews only read, so they neither wait for nor hold the other operations.
   electron.ipcMain.handle("arknights:preview-open", async (_, source) => {
     try { return await modPreview.open(source || {}); }
@@ -855,4 +895,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, setBundles, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, setBundles, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
