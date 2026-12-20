@@ -398,6 +398,15 @@ async function main() {
   assert.ok(window, 'Real app window created');
   window.setSize(1440, 960);
   await waitFor(`!!document.querySelector('.game-selector-trigger') && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === '刷新')`, 'main UI');
+  const checkSoftwareUpdates = () => require('./software-updates-smoke.cjs')({
+    evaluate, waitFor, window, passed, requests: softwareUpdateRequests, externalLinks,
+    setRelease: version => { softwareReleaseVersion = version; }
+  });
+  if (process.env.QAQR_SMOKE_SCOPE === 'software-updates') {
+    await checkSoftwareUpdates();
+    fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
+    app.exit(0); return;
+  }
   // Layout checks assume this size. On a smaller display Windows keeps the
   // page at the old size while Electron reports the requested one.
   await waitFor(`(() => { const shell = document.querySelector('.app-container').getBoundingClientRect(); return innerWidth === 1440 && innerHeight === 960 && Math.round(shell.width) === 1440 && Math.round(shell.height) === 960; })()`,
@@ -990,7 +999,7 @@ async function main() {
   window.setSize(surfaceWidth, surfaceHeight);
   await require('./import-group-smoke.cjs')({ evaluate, waitFor, captureUI, window, root, passed, setSelection: result => { nextFixerSelection = result; } });
   await require('./post-links-smoke.cjs')({ evaluate, waitFor, captureUI, window, root, passed, handlers, attachmentRequests, attachmentBytes, externalLinks, protectedLink, protectedNormal, revivalChildren, setSelection: result => { nextFixerSelection = result; } });
-  await require('./software-updates-smoke.cjs')({ evaluate, waitFor, window, passed, requests: softwareUpdateRequests, externalLinks, setRelease: version => { softwareReleaseVersion = version; } });
+  await checkSoftwareUpdates();
   fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
   app.exit(0);
 }

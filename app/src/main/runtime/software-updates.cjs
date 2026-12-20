@@ -2,6 +2,8 @@
 
 const i18n = require("../../shared/i18n/core.cjs");
 const path = require('node:path');
+const { portableAssets, REPO } = require('./software-update/download.cjs');
+const { createInstaller, isMainFrame } = require('./software-update/service.cjs');
 const {
   readJsonFileSync,
   writeJsonFileSync
@@ -27,9 +29,11 @@ function calendarDay(time) {
 function normalizeRelease(value) {
   if (!value || value.draft || value.prerelease || !versionParts(value.tag_name)) throw Error(i18n.t("backend.softwareUpdates.invalidRelease"));
   const url = new URL(value.html_url);
-  if (url.origin !== 'https://github.com' || url.username || url.password || !url.pathname.startsWith('/QAQ-Revival/QAQ-Revival/releases/tag/')) throw Error(i18n.t("backend.softwareUpdates.invalidReleaseUrl"));
+  const version = value.tag_name.replace(/^v/, '');
+  if (![REPO + 'tag/v' + version, REPO + 'tag/' + version].includes(url.href)) throw Error(i18n.t("backend.softwareUpdates.invalidReleaseUrl"));
   return {
-    version: value.tag_name.replace(/^v/, ''),
+    version,
+    portable: !!portableAssets(value),
     url: url.href,
     publishedAt: value.published_at || null,
     notes: String(value.body || '').slice(0, 16000)
@@ -38,6 +42,7 @@ function normalizeRelease(value) {
 function createSoftwareUpdates({
   userData,
   version,
+  root,
   fetch: fetchImpl = globalThis.fetch,
   now = Date.now,
   onChange = () => {}
@@ -61,21 +66,25 @@ function createSoftwareUpdates({
   try {
     const saved = readJsonFileSync(file);
     if (typeof saved.enabled !== 'boolean' || !Number.isInteger(saved.intervalDays) || saved.intervalDays < 1 || saved.intervalDays > 365) throw Error(i18n.t("backend.softwareUpdates.invalidUpdatePreferences"));
-    state = {
-      ...state,
-      ...saved
-    };
-    if (state.release) state.release = normalizeRelease({
-      tag_name: state.release.version,
-      html_url: state.release.url,
-      published_at: state.release.publishedAt,
-      body: state.release.notes
-    });
+    if (saved.release) {
+      const cached = saved.release;
+      saved.release = normalizeRelease({
+        tag_name: cached.version,
+        html_url: cached.url,
+        published_at: cached.publishedAt,
+        body: cached.notes
+      });
+      saved.release.portable = cached.portable === true;
+      if (cached.portable === undefined) saved.etag = '';
+    }
+    state = { ...state, ...saved };
   } catch (error) {
     if (error.code !== 'ENOENT') storageError = i18n.t("backend.softwareUpdates.settingsReadFailed");
   }
+  const installer = root && createInstaller({ root, version, api: API_URL, fetch: fetchImpl, publish });
   function getState() {
     return {
+      installer: installer?.state(),
       enabled: state.enabled,
       intervalDays: state.intervalDays,
       currentVersion: version,
@@ -224,6 +233,13 @@ function createSoftwareUpdates({
     return getState();
   }
   return {
+    async action(value, event) {
+      if (!installer || !isMainFrame(event, root)) throw Error(i18n.t("backend.softwareUpdates.releaseUnavailable"));
+      await installer.action(value, getState());
+      return getState();
+    },
+    acknowledge: event => installer?.acknowledge(event),
+    onQuit: () => installer?.onQuit(),
     getState,
     configure,
     check,
@@ -260,13 +276,19 @@ function registerSoftwareUpdates({
 }) {
   const service = createSoftwareUpdates({
     ...options,
+    root: app.isPackaged && process.platform === 'win32' && process.arch === 'x64'
+      ? path.dirname(process.execPath) : undefined,
     version: app.getVersion(),
     onChange: state => {
       for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('software-update:changed', state);
     }
   });
   for (const [channel, invoke] of Object.entries({
-    state: () => service.getState(),
+    state: (_value, event) => {
+      service.acknowledge(event);
+      return service.getState();
+    },
+    action: service.action,
     configure: patch => service.configure(patch),
     check: () => service.check({
       manual: true
@@ -283,7 +305,7 @@ function registerSoftwareUpdates({
       try {
         return {
           success: true,
-          state: await invoke(value)
+          state: await invoke(value, _event)
         };
       } catch (error) {
         return {
@@ -300,6 +322,7 @@ function registerSoftwareUpdates({
     });
   });
   app.on('before-quit', () => stop?.());
+  app.once('quit', service.onQuit);
   return service;
 }
 module.exports = {

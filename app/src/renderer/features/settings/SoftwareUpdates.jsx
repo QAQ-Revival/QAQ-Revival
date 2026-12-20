@@ -32,6 +32,56 @@ function useUpdateState() {
     setError,
   };
 }
+function Installation({ state, run }) {
+  const update = state.installer;
+  if (!update) return null;
+  const { phase, target, result, summary, error, restoreVersion, interrupted, waiting } = update;
+  const idle = phase === "idle";
+  const ready = phase === "ready";
+  const available = state.updateAvailable && !interrupted;
+  if (idle && !available && !restoreVersion && !error && !result) return null;
+  const percent = update.total ? Math.floor(100 * update.received / update.total) : 0;
+  const title = waiting ? "waiting" : interrupted && idle ? "interrupted" : phase;
+  const status = result && ["installed", "restored", "rolledBack", "failed"].includes(result.status)
+    ? result.status : null;
+  return (
+    <>
+      <Row
+        title={<span role="status">{t("settings.updates.install." + title, { percent, version: target })}</span>}
+        description={
+          ready && summary ? t("settings.updates.install.plan", summary)
+          : phase === "queued" ? t("settings.updates.install.quit")
+          : idle && available ? t(state.release.portable ? "settings.updates.install.explain" : "settings.updates.install.missing")
+          : ""
+        }
+        details={
+          <>
+            {phase === "downloading" && <progress max="100" value={percent} aria-label={t("settings.updates.install.download")} />}
+            {idle && status && <p role="status">{t("settings.updates.install." + status, { version: result.version })}</p>}
+            {error && <p className="settings-error" role="alert">{t("settings.updates.install.errors." + error.code, { file: error.file })}</p>}
+          </>
+        }
+      >
+        {idle && available && state.release.portable && (
+          <Button primary onClick={() => run("download", state.release.version)}>{t("settings.updates.install.download")}</Button>
+        )}
+        {ready && (
+          <>
+            <Button onClick={() => run("dryRun", target)}>{t("settings.updates.install.dryRun")}</Button>
+            <Button primary onClick={() => run("install", target)}>{t("settings.updates.install.schedule")}</Button>
+          </>
+        )}
+        {!idle && <Button onClick={() => run("cancel")}>{t("common.actions.cancel")}</Button>}
+      </Row>
+      {idle && restoreVersion && !waiting && (
+        <Row title={t("settings.updates.install.previous", { version: restoreVersion })}
+          description={t("settings.updates.install.restoreHint")}>
+          <Button onClick={() => run("restore", restoreVersion)}>{t("settings.updates.install.restore")}</Button>
+        </Row>
+      )}
+    </>
+  );
+}
 function SoftwareUpdateSettings() {
   const { state, setState, error, setError } = useUpdateState();
   const [busy, setBusy] = React.useState(false),
@@ -41,11 +91,11 @@ function SoftwareUpdateSettings() {
   }, [state?.intervalDays]);
   const validDays =
     /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365;
-  async function request(method, value) {
+  async function request(method, ...args) {
     setBusy(true);
     setError("");
     try {
-      const result = await window.api[method](value);
+      const result = await window.api[method](...args);
       if (!result?.success)
         throw Error(result?.error || t("settings.updates.failed"));
       setState(result.state);
@@ -125,6 +175,7 @@ function SoftwareUpdateSettings() {
                 : t("settings.updates.checkNow")}
             </Button>
           </Row>
+          <Installation state={state} run={(action, version) => request("softwareUpdateAction", action, version)} />
           <Row
             title={t("settings.updates.automatic")}
             hint={t("settings.updates.automaticDescription")}

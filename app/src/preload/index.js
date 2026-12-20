@@ -239,6 +239,7 @@ const api = {
   softwareUpdateState: () => electron.ipcRenderer.invoke('software-update:state'),
   softwareUpdateConfigure: (settings) => electron.ipcRenderer.invoke('software-update:configure', settings),
   softwareUpdateCheck: () => electron.ipcRenderer.invoke('software-update:check'),
+  softwareUpdateAction: (action, version) => electron.ipcRenderer.invoke('software-update:action', { action, version }),
   softwareUpdateOpenRelease: () => electron.ipcRenderer.invoke('software-update:open'),
   softwareUpdateDismiss: (version) => electron.ipcRenderer.invoke('software-update:dismiss', version),
   onSoftwareUpdateState: (callback) => {

@@ -23,6 +23,10 @@ module.exports = async ({ evaluate, waitFor, window, passed, requests, externalL
   await evaluate(`Array.from(document.querySelectorAll('#settings-software-update button')).find(button=>button.textContent==='立即检查').click()`);
   await waitFor(`document.querySelector('.software-update-summary')?.textContent.includes(${JSON.stringify(nextVersion)})`, 'manual check while disabled');
   assert.equal(requests.length, 2);
+  assert.equal(await evaluate("typeof window.api.softwareUpdateAction"), "function");
+  assert.equal(await evaluate(`document.querySelector('#settings-software-update').textContent.includes('缺少匹配的便携版或 SHA-256 校验文件')`), true);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#settings-software-update button')].some(button => button.textContent === '下载并演练')`), false);
+  passed('Missing portable assets keep the release link available and hide in-app installation');
   for (const options of requests) assert.equal(Object.hasOwn(options.headers, 'Authorization'), false);
   await evaluate(`Array.from(document.querySelectorAll('#settings-software-update button')).find(button=>button.textContent==='查看发布页').click()`);
   await waitFor(`!Array.from(document.querySelectorAll('#settings-software-update button')).some(button=>button.disabled)`, 'release page opened');
