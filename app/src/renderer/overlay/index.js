@@ -1,6 +1,7 @@
 import { renderModDetails, renderHotkeys } from "./details.js";
 import { renderModCards } from "./mod-cards.js";
 import { collectModTags } from "../lib/modPresentation.js";
+import { horizontalStrip } from "../lib/horizontalStrip.js";
 import { collectionSelectionKey, readCollectionSelections, saveCollectionSelection } from "../lib/collectionSelection.js";
 import { getAppearanceSectionStorageKey, getModViewPreferenceStorageKey, readModViewPreferences } from "../features/mods/model/modHelpers.js";
 import { getSectionName, getSectionId } from "../features/mods/model/appearanceSections.js";
@@ -1188,12 +1189,8 @@ document.getElementById("overlayModSearch").addEventListener("input", event => {
   overlayModSearch = event.target.value;
   renderMods();
 });
-document.getElementById("appearanceSections").addEventListener("wheel", event => {
-  const strip = event.currentTarget;
-  if (strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-  event.preventDefault();
-  strip.scrollLeft += event.deltaY;
-}, { passive: false });
+horizontalStrip(document.getElementById("appearanceSections"));
+horizontalStrip(document.getElementById("charList"), { wheel: false });
 window.addEventListener("storage", event => {
   if (!selectedChar) return;
   if (event.key === getAppearanceSectionStorageKey(charactersGameId, selectedChar) && appearanceSections.some(section => getSectionId(section) === event.newValue)) {

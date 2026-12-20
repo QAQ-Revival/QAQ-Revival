@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const files = require("./files.cjs");
-const { cardPart, compareArt } = require("../../../shared/arknights-art.mjs");
+const { cardPart, compareArt, homeThemeId } = require("../../../shared/arknights-art.mjs");
 const i18n = require("../../../shared/i18n/core.cjs");
 
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
@@ -25,6 +25,21 @@ const normalize = value => String(value || "").toLowerCase().replace(/[#@]/g, "_
 // table. Its resource ids still identify Amiya's form, even without a game path.
 const AMIYA_FORMS = { char_002_amiya: "caster", char_1001_amiya2: "warrior", char_1037_amiya3: "medic" };
 
+const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
+
+// Run the per-file stat and binding reads in the preview thread, including
+// when a row only needs to know which saved thumbnail belongs to a Mod.
+function modSource({ modPath, library, gamePath, version }) {
+  const relative = path.relative(library, modPath).split(path.sep).map(part => part.replace(files.DISABLED, "")).join("/");
+  // One directory listing serves both the cache key and the worker's binding list.
+  const directoryEntries = new Map();
+  const resources = files.walk(modPath, { directoryEntries });
+  const { manifests, bindings } = files.readBindings(modPath, { directoryEntries });
+  const entries = [...resources, ...manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
+  const request = { source: modPath, gamePath, bindings: [...bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target })) };
+  return { request, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]) };
+}
+
 // A preview reads one of four sources: a Mod of the library ({ kind: "mod", characterName, modName }),
 // an operator's own resources in the game ({ kind: "game", characterName }), one of the game's own
 // bundles by its logical path ({ kind: "bundle", bundle }), or one bundle file the user picked in a
@@ -32,7 +47,7 @@ const AMIYA_FORMS = { char_002_amiya: "caster", char_1001_amiya2: "warrior", cha
 // `supported` tells whether the installed tools can read previews (content-preview-v1); `ask(payload,
 // priority)` sends a request to the long-lived preview worker.
 // `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
-function createModPreview({ paths, resolveMod, ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
+function createModPreview({ paths, resolveMod, inspectMod = modSource, ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
   const pending = new Map();
   const picked = new Map();
   // The detail panel (also expanded), game and file dialogs keep their URLs
@@ -43,9 +58,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   // user opened last are kept as well.
   const shown = [];
   const root = () => path.join(paths().root, "Preview");
-  const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
   // What the worker reads, and the key of its results.
-  function resolve(source) {
+  async function resolve(source) {
     const { gamePath, library } = paths();
     const version = gamePath ? gameVersion(gamePath) : "";
     if (source?.kind === "game") {
@@ -59,7 +73,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       const file = bundle && gamePath && fs.existsSync(gamePath) ? require("./game-bundles.cjs").gameBundle(gamePath, bundle) : null;
       if (!file) throw Error(i18n.t(gamePath && fs.existsSync(gamePath) ? "arknights.preview.errors.noBundle" : "arknights.preview.errors.noGame"));
       const stat = fs.statSync(file);
-      return { request: { source: file, gamePath }, key: digest(["bundle", bundle, stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "", bundle };
+      const themeId = homeThemeId(bundle);
+      return { request: { source: file, gamePath, themeId }, key: digest([themeId ? "theme-gallery" : "bundle", bundle, stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "", bundle };
     }
     if (source?.kind === "file") {
       const file = TOKEN.test(source.token) && picked.get(source.token);
@@ -68,14 +83,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return { request: { source: file, gamePath }, key: digest(["file", file.toLowerCase(), stat.size, stat.mtimeMs, gamePath.toLowerCase(), version]), characterName: "" };
     }
     const modPath = resolveMod(source?.characterName, source?.modName);
-    const relative = path.relative(library, modPath).split(path.sep).map(part => part.replace(files.DISABLED, "")).join("/");
-    // One directory listing serves both the cache key and the worker's binding list.
-    const directoryEntries = new Map();
-    const resources = files.walk(modPath, { directoryEntries });
-    const { manifests, bindings } = files.readBindings(modPath, { directoryEntries });
-    const entries = [...resources, ...manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
-    const request = { source: modPath, gamePath, bindings: [...bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target })) };
-    return { request, key: digest([relative.toLowerCase(), gamePath.toLowerCase(), version, entries]), characterName: source?.characterName };
+    const snapshot = await inspectMod({ modPath, library, gamePath, version });
+    return { ...snapshot, characterName: source?.characterName };
   }
   function prune(current) {
     let entries;
@@ -129,9 +138,9 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return own.some(id => subject === id || (subject.startsWith(id + "_") && /^_\d\+?$/.test(subject.slice(id.length)))) ? { ...item, skin: "", base: true } : item;
     });
   }
-  async function open(source, { priority = "user" } = {}) {
+  async function open(source, { priority = "user", resolved } = {}) {
     if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
-    const { request, key, characterName, bundle: gameBundle } = resolve(source);
+    const { request, key, characterName, bundle: gameBundle } = resolved || await resolve(source);
     const directory = path.join(root(), key);
     files.assertOutsideGame(directory, paths().gamePath);
     // Set before awaiting the worker: a slower earlier open must not replace
@@ -159,9 +168,10 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       prune(key);
       return stored;
     });
-    const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
+    const result = { success: true, key, ...index, items: priority === "user" ? annotate(index.items, characterName) : index.items };
     // A file read on its own is listed under its file name. The page looks its pictures up by bundle.
     if (gameBundle) result.items = result.items.map(item => ({ ...item, bundle: gameBundle }));
+    if (request.themeId) result.cardItems = result.items.filter(item => item.category === "themePreview").map(item => item.id);
     // Older indexes ranked the camera mask ahead of the name card itself, and a card of the
     // game opens on its main picture like a Mod's.
     if ((source.kind === "mod" || gameBundle) && result.items.some(cardPart)) {
@@ -180,14 +190,15 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       const bundle = gameBundle || selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
       if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }
-    // Only the visible game's active bindings, down to outfit and role where known.
-    if (source?.kind === "game") result.replacements = selection.replacements(index, enabledBundles);
+    // The parts list already has its own versions. Only the full game browser needs
+    // replacement badges, which require reading enabled bindings across the library.
+    if (source?.kind === "game" && !source.partsOnly && priority === "user") result.replacements = selection.replacements(index, enabledBundles);
     return result;
   }
   // Writes the requested items once; later requests read what is already there.
   async function extract({ source, key, ids, priority = "user", repair = false }) {
     if (typeof key !== "string" || !CACHE_KEY.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
-    const resolved = resolve(source);
+    const resolved = await resolve(source);
     if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
     const directory = path.join(root(), key);
     const read = id => {
@@ -239,10 +250,12 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       catch { /* In use; a later one removes it. */ }
     }
   }
-  async function still({ source, part, prefer = "", frame }) {
+  async function still({ source, part, prefer = "", frame, key }) {
     if (typeof part !== "string" || !part || part.length > 400 || typeof prefer !== "string" || prefer.length > 200) throw Error(i18n.t("arknights.preview.errors.invalid"));
     const stills = path.join(root(), "stills");
-    const directory = path.join(stills, resolve(source).key);
+    const resolved = await resolve(source);
+    if (key !== undefined && key !== resolved.key) throw Error(i18n.t("arknights.preview.errors.changed"));
+    const directory = path.join(stills, resolved.key);
     files.assertOutsideGame(directory, paths().gamePath);
     const file = path.join(directory, crypto.createHash("sha256").update(JSON.stringify([part, prefer])).digest("hex").slice(0, 24) + ".webp");
     const url = () => pathToFileURL(file).href + "?v=" + Math.round(fs.statSync(file).mtimeMs);
@@ -261,7 +274,7 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       return { url: url() };
     }
     // Not drawn yet. The window gets the listing to draw it from, behind what the user looks at.
-    return { index: await open(source, { priority: "prefetch" }) };
+    return { index: await open(source, { priority: "prefetch", resolved }) };
   }
 
   // A bundle the user chose in the system's file dialog; the window gets a token for it.
@@ -280,4 +293,4 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   return { open, extract, still, remember, warm };
 }
 
-module.exports = { createModPreview };
+module.exports = { createModPreview, modSource };

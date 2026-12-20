@@ -69,7 +69,7 @@ function gameBundles(gamePath, prefix) {
     if (!list) continue;
     for (const key of list.names.keys()) if (key.startsWith(prefix)) found.add(key);
   }
-  return [...found].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  return [...found].sort(new Intl.Collator("en", { numeric: true }).compare);
 }
 
 module.exports = { gameBundle, gameBundles };

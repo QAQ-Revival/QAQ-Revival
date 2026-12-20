@@ -12,6 +12,21 @@ export function imageStories(images, value) {
 }
 
 export const isNameCard = key => /(?:^|\/)arts\/ui\/namecardskin\//i.test(key);
+export const homeThemeId = key => /^arts\/ui\/hometheme\/(?:\[uc\])?(tm_\w+)\.ab$/i.exec(key)?.[1]?.toLowerCase();
+
+// A theme's common gallery has a wide preview and a square emblem.
+// Loose replacements only contain the individual UI components.
+export function compareThemeArt(a, b) {
+  const rank = item => {
+    if (item.category === "themePreview") return 0;
+    if (item.category === "themeIcon") return 1;
+    const name = textureName(item.name);
+    if (/^btn_(battle|building|squad|char_repo)$/.test(name)) return 2;
+    if (/^\d+$|mask|shadow|outline|^line_|^empty$/.test(name)) return 5;
+    return /^btn_|logo/.test(name) ? 3 : 4;
+  };
+  return rank(a) - rank(b) || compareArt(a, b);
+}
 
 export function cardPart(item) {
   if (item.kind !== "image" || !isNameCard(item.bundle || item.source)) return null;

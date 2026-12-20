@@ -53,7 +53,7 @@ async function readSubjectCover(modsPath, id, key, storyId) {
   if (subject && (subject.category === "cg" || subject.category === "interface")) {
     const art = require("../games/arknights/art-cover.cjs");
     const images = storyId && stories.snapshot().index?.albums[key];
-    const file = art.coverFile(dir, key, storyId, images);
+    const file = await require("../games/arknights/appearance.cjs").previewTask("cover", { dir, key, storyId, images });
     if (file) return art.thumbnail(file);
   }
   // Only viewport requests reach this point. Reuse the validated index
@@ -62,7 +62,7 @@ async function readSubjectCover(modsPath, id, key, storyId) {
   require("../games/arknights/service.cjs").requestCardPreview?.({
     path: dir, characterName: id.slice(0, slash), modName: id.slice(slash + 1)
   });
-  return charactersImages.getLocalImageUrl(charactersImages.findModPreviewImageFile(dir));
+  return require("../mods/preview-gallery.cjs").cardUrl(dir);
 }
 
 const storyIndex = require("../games/arknights/story-index.cjs");
@@ -155,7 +155,7 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overvie
   const rows = mods.map(mod => {
     const refs = index && storyIndex.subjectRefs(index, mod);
     const subjects = refs ? mod.subjects.map(item => ({ ...item, ...refs[item.key] })) : mod.subjects;
-    return { ...mod, subjects, bundles: mod.bundles.map(({ targets, ...group }) => group) };
+    return { ...mod, subjects, bundles: mod.bundles.map(storyIndex.listedBundle) };
   });
   return {
     mods: rows, conflicts, storyVersion: snapshot.key,
@@ -186,7 +186,8 @@ async function readCurrentCharacters(options) {
       // Only names from the game's own list leave this process, never a path.
       if (typeof options.gameBundles === "string") {
         const { gamePath } = require("../games/arknights/service.cjs").paths();
-        return { success: true, bundles: require("../games/arknights/game-bundles.cjs").gameBundles(gamePath, options.gameBundles) };
+        const bundles = await require("../games/arknights/appearance.cjs").previewTask("listing", { gamePath, prefix: options.gameBundles });
+        return { success: true, bundles };
       }
       return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }

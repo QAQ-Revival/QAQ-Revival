@@ -48,6 +48,10 @@ button:disabled {
   cursor: not-allowed;
 }
 
+[data-scrolling="true"], [data-scrolling="true"] * {
+  cursor: grabbing !important;
+}
+
 a {
   color: var(--accent-text);
 }

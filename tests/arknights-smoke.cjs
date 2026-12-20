@@ -224,6 +224,46 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   fs.rmSync(dynamicDir, { recursive: true });
   passed('A Mod card showing an atlas page gets a rendered frame of its skeleton in the background, once');
   await captureUI('arknights-library.png');
+  // Exercise the library preload and real overlay IPC scope, separately from
+  // the classic overlay below. The operator is reached from Categories.
+  const floating = runtimeRequire('./out/main/overlay/window.cjs');
+  const panel = await floating.createOverlayWindow();
+  const runPanel = code => panel.webContents.executeJavaScript(code, true);
+  const panelWait = async code => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (await runPanel(code)) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error('Library overlay timeout: ' + code + ' ' + (await runPanel('document.body.innerText')).slice(0, 300));
+  };
+  const panelClick = async selector => {
+    await panelWait('!!document.querySelector(' + JSON.stringify(selector) + ')');
+    await runPanel('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  };
+  try {
+    await panelWait('!!document.querySelector(".overlay-app-panel")');
+    panel.webContents.send('overlay-window-shown');
+    await panelWait('!!document.querySelector("[data-operator]")');
+    assert.equal(await runPanel('document.querySelectorAll(".overlay-app-panel nav, .overlay-app-panel [data-tab]").length'), 0);
+    const area = electron.screen.getDisplayMatching(panel.getBounds()).workArea;
+    assert.equal(panel.getBounds().height, Math.min(910, area.height - 40), 'the category window grows up to the display margins');
+    await panelClick('[data-operator="缪尔赛思"]');
+    await panelWait('!!document.querySelector("[data-part]")');
+    await panelClick('[data-part]');
+    await panelWait('!!document.querySelector(".amr-versions [data-ak-version]")');
+    await panelClick('.amr-versions .amr-open-version');
+    await panelWait('!!document.querySelector(".amr-page:not([hidden]) .amr-toggle")');
+    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
+    await panelWait('!!document.querySelector(".amr-versions")?.clientWidth');
+    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
+    await panelWait('!!document.querySelector("[data-part]")?.clientWidth');
+    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
+    await panelClick('.amr-header h1 button');
+    assert.equal(await runPanel('document.querySelectorAll("[data-option]").length'), 6);
+    await panelClick('[data-option="story"]');
+    await panelWait('document.querySelector(".amr-header h1").textContent.includes("剧情")');
+    passed('The compact library overlay opens categories, operator parts, versions and Mod details and goes back one page at a time');
+  } finally { floating.resetOverlayWindowsForModeChange(); }
   const overlay = new electron.BrowserWindow({ show: false, webPreferences: { preload: path.join(process.resourcesPath, 'app/out/preload/overlay.js'), sandbox: false, contextIsolation: true, offscreen: true } });
   const runOverlay = code => overlay.webContents.executeJavaScript(code, true);
   async function overlayWait(code) {

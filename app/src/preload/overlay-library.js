@@ -1,7 +1,6 @@
 "use strict";
 
-// The overlay of a game whose Mods the manager lists as its own pages do (Arknights): the
-// manager's interface in a compact layout, with the overlay's own controls beside it.
+// The Arknights category browser uses library operations and floating window controls.
 const electron = require("electron");
 const { bridge } = require("./bridge.cjs");
 

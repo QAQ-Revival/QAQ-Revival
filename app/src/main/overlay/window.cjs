@@ -42,6 +42,7 @@ const presetsService = require("../presets/service.cjs");
 const runtimePaths = require("../runtime/paths.cjs");
 const OVERLAY_WINDOW_WIDTH = 420;
 const OVERLAY_WINDOW_HEIGHT = 720;
+const ARKNIGHTS_OVERLAY_HEIGHT = 910;
 const OVERLAY_WINDOW_MIN_SCALE = 0.85;
 const OVERLAY_WINDOW_MAX_SCALE = 1.45;
 const OVERLAY_WINDOW_TOP_MARGIN = 20;
@@ -75,7 +76,9 @@ function getOverlayTargetBounds(scale = getOverlayWindowScale()) {
   const workArea = targetDisplay?.workArea || electron.screen.getPrimaryDisplay().workArea;
   const windowScale = normalizeOverlayWindowScale(scale);
   const width = Math.round(OVERLAY_WINDOW_WIDTH * windowScale);
-  const height = Math.round(OVERLAY_WINDOW_HEIGHT * windowScale);
+  const height = overlayMode === "library"
+    ? Math.min(Math.round(ARKNIGHTS_OVERLAY_HEIGHT * windowScale), workArea.height - 2 * OVERLAY_WINDOW_TOP_MARGIN)
+    : Math.round(OVERLAY_WINDOW_HEIGHT * windowScale);
   return {
     x: workArea.x + Math.max(workArea.width - width - OVERLAY_WINDOW_RIGHT_MARGIN, 0),
     y: workArea.y + OVERLAY_WINDOW_TOP_MARGIN,
@@ -140,8 +143,7 @@ function resetOverlayWindowsForModeChange() {
   overlayReadyPromise = null;
   overlayPinned = false;
 }
-// Arknights is listed in the overlay as the manager lists it, page for page: the overlay window
-// shows the manager's own interface in a compact layout. Other games keep the overlay's own list.
+// Arknights uses a dedicated category browser with the manager's library APIs.
 let overlayMode = null;
 const wantedOverlayMode = () => gamesSettings.getActiveGameScopeId() === "arknights" ? "library" : "classic";
 function loadLibraryPage(window) {
@@ -182,12 +184,12 @@ function createOverlayWindow() {
     focusable: true,
     fullscreenable: false,
     hasShadow: compatibilityMode,
-    paintWhenInitiallyHidden: true,
+    paintWhenInitiallyHidden: overlayMode !== "library",
     webPreferences: {
       preload: overlayPreloadPath,
       sandbox: false,
       webSecurity: false,
-      backgroundThrottling: false,
+      backgroundThrottling: overlayMode === "library",
       contextIsolation: true
     }
   });

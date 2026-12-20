@@ -83,13 +83,13 @@ function title(source, part) {
   if (/^avg\/characters\//.test(part.bundle)) {
     const npc = stem.match(/^avg(?:new)?_npc_(\d+)(.*)$/i);
     const person = npc ? "NPC " + npc[1] + npc[2].replaceAll("_", " · ") : stem.replace(/^(avg(?:new)?|char)_/i, "");
-    return "剧情立绘 · " + person;
+    return t("arknights.parts.sections.story") + " · " + person;
   }
   if (/^avg\/(?:images|imgs|bg|backgrounds)\//.test(part.bundle)) {
     const id = stem.replace(/^(?:avg_img_|pic_)/, "").replace(/^rogue_(\d+)_/, "集成战略 $1 · ");
-    return "剧情 CG · " + id;
+    return t("arknights.parts.sections.cg") + " · " + id;
   }
-  if (/\/token_/.test(part.bundle)) return "召唤物 · " + stem;
+  if (/\/token_/.test(part.bundle)) return t("arknights.categories.groups.summons") + " · " + stem;
   if (/动态立绘[＋+]小人|立绘[＋+]小人/.test(source))
     return source.replace(/(?:动态)?立绘[＋+]小人/, type) + (/多职业/.test(source) ? " · " + stem : "");
   return source + " · " + type;

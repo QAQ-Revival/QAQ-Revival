@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
+import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
 import { wheelZooms } from "./preview/wheelGate.js";
@@ -27,7 +28,7 @@ const remember = (key, state) => {
 
 // A source's listing, and its items' files as they are asked for. What the user picks goes first;
 // `prefetch` prepares the rest one after another so that switching tabs finds them ready.
-export function usePreview(source) {
+export function usePreview(source, listing) {
   const sourceKey = JSON.stringify(source);
   const [state, setState] = React.useState({ sourceKey, index: null, error: "" });
   const [results, setResults] = React.useState({});
@@ -43,6 +44,7 @@ export function usePreview(source) {
     requested.current = new Map();
   }, [sourceKey]);
   React.useEffect(() => {
+    if (listing) return;
     let current = true;
     window.api.arknightsPreviewOpen(source).then(result => {
       if (!current) return;
@@ -50,8 +52,8 @@ export function usePreview(source) {
       setState({ sourceKey, index: result, error: "" });
     }).catch(failure => { if (current) setState({ sourceKey, index: null, error: failure.message }); });
     return () => { current = false; };
-  }, [sourceKey, revision]);
-  const index = state.sourceKey === sourceKey ? state.index : null;
+  }, [sourceKey, revision, listing]);
+  const index = listing ? listing.index : state.sourceKey === sourceKey ? state.index : null;
   // Resolves to the files of the items, by id; each item is asked for once.
   const fetchItems = React.useCallback((items, priority = "user", repair = false) => {
     if (repair) for (const item of items) requested.current.delete(item.id);
@@ -78,17 +80,43 @@ export function usePreview(source) {
       await fetchItems([item], "prefetch");
     }
   }, [fetchItems]);
-  return { index, error: state.sourceKey === sourceKey ? state.error : "", results, request, prefetch, fetchItems, refresh: React.useCallback(() => setRevision(value => value + 1), []) };
+  return { index, error: listing ? listing.error : state.sourceKey === sourceKey ? state.error : "", results, request, prefetch, fetchItems, refresh: React.useCallback(() => setRevision(value => value + 1), []) };
 }
 
 // Tabs wrap within the available width. A single option needs no row.
 export function TabRow({ options, value, onChange, label, className = "" }) {
+  const compact = document.documentElement.classList.contains("app-overlay");
+  const strip = React.useRef(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const [overflow, setOverflow] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const node = strip.current;
+    if (!node || !compact || expanded) return;
+    horizontalStrip(node);
+    const measure = () => {
+      setOverflow(node.scrollWidth > node.clientWidth + 1);
+      const chosen = node.querySelector('[aria-selected="true"]');
+      if (chosen) node.scrollLeft = chosen.offsetLeft - (node.clientWidth - chosen.offsetWidth) / 2;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, [compact, expanded, value, options.length]);
   if (options.length < 2) return null;
-  return <div className={`ak-preview-tabs ${className}`} role="tablist" aria-label={label}>
-      {options.map(option => <button type="button" role="tab" key={option.id} aria-selected={option.id === value} aria-description={option.notice} title={option.title || option.notice} className={`ak-preview-tab ${option.id === value ? "is-active" : ""}`} onClick={() => onChange(option.id)}>
+  const tabs = <div ref={strip} className={`ak-preview-tabs ${className}`} role="tablist" aria-label={label}>
+      {options.map(option => <button type="button" role="tab" key={option.id} aria-selected={option.id === value} aria-description={option.notice} title={option.title || option.notice} className={`ak-preview-tab ${option.id === value ? "is-active" : ""}`} onClick={() => { setExpanded(false); onChange(option.id); }}>
           {option.notice && <span className="ak-preview-mod-dot" title={option.notice} aria-hidden="true" />}{option.label}
         </button>)}
     </div>;
+  if (!compact) return tabs;
+  return <div className={`amr-strip${expanded ? " expanded" : ""}`}>
+    {tabs}
+    {overflow && <button className="icon-btn icon-btn-sm" aria-expanded={expanded}
+      aria-label={t("overlay.library.expand")} onClick={() => setExpanded(!expanded)}>
+      <Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} />
+    </button>}
+  </div>;
 }
 
 // Full screen for the player and the picture stage, with their controls floating over it; they fade
@@ -130,7 +158,13 @@ function ZoomStage({ children, toolbar, memoryKey, onReady, onFileError }) {
   const stage = React.useRef(null);
   const [view, setView] = React.useState(() => memory.get(memoryKey) || { x: 0, y: 0, scale: 1 });
   React.useEffect(() => { remember(memoryKey, view); }, [view, memoryKey]);
-  React.useEffect(() => { onReady?.(); }, []);
+  React.useEffect(() => {
+    const image = stage.current.querySelector("img");
+    if (!image || image.complete) { onReady?.(); return; }
+    const loaded = () => onReady?.();
+    image.addEventListener("load", loaded, { once: true });
+    return () => image.removeEventListener("load", loaded);
+  }, []);
   React.useEffect(() => {
     const element = stage.current;
     const wheel = event => {
@@ -200,10 +234,17 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
   const { frame, full, toggle, frameClass } = useFullscreen();
   const [state, setState] = React.useState({ error: "", animations: [], animation: "", playing: true, missing: 0, duration: 0 });
   React.useEffect(() => {
-    let disposed = false, frameId = 0, view = null;
+    let disposed = false, frameId = 0, view = null, start;
     const canvas = canvasRef.current;
+    // Keep the last frame and GPU resources for a quick return, but stop
+    // posing and drawing a skeleton that isn't on screen.
+    const visibility = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frameId);
+      if (entry.isIntersecting) start?.();
+    });
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
+      if (!canvas.clientWidth || !canvas.clientHeight) return;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio)), height = Math.max(1, Math.round(canvas.clientHeight * ratio));
       if (canvas.width === width && canvas.height === height) return;
       if (canvas.width !== width) canvas.width = width;
@@ -226,7 +267,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
         if (!disposed) onFileError();
         return;
       }
-      if (disposed) return;
+      if (disposed) { pages.forEach(page => page.close()); return; }
       try {
         resize();
         view = new SpineView(canvas);
@@ -236,20 +277,22 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
         viewRef.current = view;
         canvas.spineView = view;
         setState({ error: "", animations: info.animations, animation: view.animation?.name || "", playing: view.playing, missing: info.missingRegions.length, duration: view.animation?.duration || 0 });
-        let last = performance.now(), first = true;
+        let last;
         const tick = now => {
           view.advance((now - last) / 1000);
           last = now;
           view.render();
           if (progressRef.current && !progressRef.current.dataset.dragging) progressRef.current.value = String(view.time);
           if (clockRef.current) clockRef.current.textContent = `${fineClock(view.time)} / ${fineClock(view.animation?.duration || 0)}`;
-          if (first) { first = false; onReady?.(); }
           frameId = requestAnimationFrame(tick);
         };
-        frameId = requestAnimationFrame(tick);
+        view.render();
+        onReady?.();
+        start = () => { last = performance.now(); frameId = requestAnimationFrame(tick); };
+        visibility.observe(canvas);
       } catch (error) {
         if (!disposed) { setState(current => ({ ...current, error: /WebGL/.test(error.message) ? t("arknights.preview.webgl") : error.message })); onReady?.(); }
-      }
+      } finally { pages.forEach(page => page.close()); }
     })();
     let drag = null;
     const down = event => { drag = { x: event.clientX, y: event.clientY }; canvas.setPointerCapture(event.pointerId); };
@@ -276,6 +319,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       disposed = true;
       cancelAnimationFrame(frameId);
       observer.disconnect();
+      visibility.disconnect();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -467,7 +511,7 @@ export function Viewer({ item, result, onReady, request }) {
   if (result.error || unavailable) return <p className="ak-preview-empty is-error">{result.error || t("arknights.preview.errors.unreadable")}</p>;
   if (item.kind === "spine") return <SpinePlayer result={result} role={item.role} onReady={onReady} onFileError={onFileError} />;
   if (item.kind === "portrait") return <PortraitViewer result={result} memoryKey={result.base} onReady={onReady} onFileError={onFileError} />;
-  if (item.kind === "image") return <ZoomStage memoryKey={result.base} onReady={onReady} onFileError={onFileError}><img className="ak-preview-image" src={new URL(result.image, result.base).href} alt="" draggable={false} /></ZoomStage>;
+  if (item.kind === "image") return <ZoomStage memoryKey={result.base} onReady={onReady} onFileError={onFileError}><img className="ak-preview-image" src={new URL(result.image, result.base).href} alt="" decoding="async" draggable={false} /></ZoomStage>;
   return <TextViewer result={result} onReady={onReady} />;
 }
 
@@ -606,18 +650,19 @@ export function ArknightsPreviewWindow({ source, title, initialId = null, onClos
 const HEIGHT_KEY = "qaqr.arknights.previewHeight";
 const DEFAULT_HEIGHT = 360;
 const clampHeight = value => Math.round(Math.min(Math.max(value, 220), Math.max(320, window.innerHeight * 0.75)));
+export function previewHeight() {
+  const stored = Number(localStorage.getItem(HEIGHT_KEY));
+  return clampHeight(stored > 0 ? stored : DEFAULT_HEIGHT);
+}
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey, eager = true }) {
-  const { index, error, results, request, prefetch, fetchItems } = usePreview(source);
+export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey, eager = true, listing }) {
+  const { index, error, results, request, prefetch, fetchItems } = usePreview(source, listing);
   const tree = usePreviewTree(index, includeItem, fullAlbum, false, partKey);
   const [ready, setReady] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
-  const [height, setHeight] = React.useState(() => {
-    const stored = Number(localStorage.getItem(HEIGHT_KEY));
-    return clampHeight(stored > 0 ? stored : DEFAULT_HEIGHT);
-  });
+  const [height, setHeight] = React.useState(previewHeight);
   const content = useContent({ tree, index, results, request, initialId: fullAlbum ? null : index?.cardItems?.[0], onReady: () => setReady(true), fetchItems, suspendAudio: expanded });
   // A pack may contain a hundred NPCs. Don't decode every figure, face and
   // voice just because the user opened one item.

@@ -1108,8 +1108,17 @@
   color: var(--warning);
 }
 .ak-part-preview {
-  min-height: 220px;
+  display: flow-root;
+  /* Same head, stage, toolbar and grip while the listing and image arrive.
+     A taller card (wrapped tabs/animations) remembers its measured size. */
+  --ak-card-height: calc(var(--ak-preview-height) + 2 * var(--control-h-sm) + 44px);
   padding-bottom: 10px;
+}
+.ak-part-preview:not(:has([data-ready="true"], > .ak-preview-empty)) {
+  min-height: var(--ak-measured-height, var(--ak-card-height));
+}
+.ak-part-preview .ak-inline-preview-placeholder {
+  margin: calc(var(--control-h-sm) + 12px) 12px 0;
 }
 .ak-part-preview .ak-inline-preview {
   padding: 6px 12px 0;

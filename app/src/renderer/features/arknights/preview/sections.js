@@ -1,5 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
-import { cardPart, cardParts, compareArt, textureName } from "../../../../shared/arknights-art.mjs";
+import { cardPart, cardParts, compareArt, compareThemeArt, homeThemeId, textureName } from "../../../../shared/arknights-art.mjs";
 
 // The order a Mod's contents are listed in: the pictures that identify it first, effect textures last.
 const ORDER = ["dynamic", "illustration", "chibi", "storyPortrait", "enemy", "summon", "other", "effect"];
@@ -133,6 +133,16 @@ function outfitNode(id, text, items) {
 }
 function othersNodes(items, prefix) {
   const nodes = [];
+  const theme = item => item.kind === "image" && homeThemeId(item.bundle);
+  const art = items.filter(theme).sort(compareThemeArt);
+  if (art.length) {
+    items = items.filter(item => !theme(item));
+    for (const kind of ["themePreview", "themeIcon", "themeAssets"]) {
+      const photos = art.filter(item => (["themePreview", "themeIcon"].includes(item.category) ? item.category : "themeAssets") === kind);
+      if (photos.length) nodes.push(group(prefix + kind, t("arknights.preview.tabs." + kind),
+        photos.map(item => ({ ...leaf(item, textureName(item.name)), picture: true }))));
+    }
+  }
   const cards = items.filter(cardPart);
   if (cards.length) {
     items = items.filter(item => !cardPart(item));

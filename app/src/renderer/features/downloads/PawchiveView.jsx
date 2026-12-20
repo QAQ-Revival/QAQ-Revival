@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import ReactDOM from "react-dom";
 import PostDialog, { Image } from "./ModPostDialog.jsx";
 import { Icon } from "../../components/Icon.jsx";
@@ -962,17 +963,7 @@ function PawchiveView({ isActive = true, source = "pawchive", sourceTabs }) {
           <div className="paw-tab-divider" aria-hidden={true} />
         )}
         {!!authorTabs.length && (
-          <div
-            className="paw-author-tabs"
-            onWheel={(event) => {
-              if (
-                !event.deltaX &&
-                event.currentTarget.scrollWidth >
-                  event.currentTarget.clientWidth
-              )
-                event.currentTarget.scrollLeft += event.deltaY;
-            }}
-          >
+          <div className="paw-author-tabs" ref={horizontalStrip}>
             {authorTabs.map((author) => {
               const key = "author:" + authorKey(author),
                 selected = activeTab === key;

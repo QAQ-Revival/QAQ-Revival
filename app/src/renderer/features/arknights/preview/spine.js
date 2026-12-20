@@ -865,7 +865,7 @@ function applyPath(constraint, skeleton) {
   if (!translate && !rotate) return;
   const data = constraint.data, bones = constraint.bones, boneCount = bones.length;
   const percentSpacing = data.spacingMode === "percent", tangents = data.rotateMode === "tangent", scale = data.rotateMode === "chainScale";
-  const spacesCount = tangents ? boneCount : boneCount + 1, spaces = new Float32Array(spacesCount), lengths = scale ? new Float32Array(boneCount) : null;
+  const spacesCount = tangents ? boneCount : boneCount + 1, spaces = new Float64Array(spacesCount), lengths = scale ? new Float32Array(boneCount) : null;
   const spacing = constraint.spacing;
   if (scale || !percentSpacing) {
     const lengthSpacing = data.spacingMode === "length";
@@ -974,7 +974,10 @@ function pathPositions(constraint, skeleton, path, spacesCount, spaces, tangents
     points = new Float32Array(verticesLength);
     world(2, verticesLength, points, 0);
   }
-  const curves = new Float32Array(curveCount);
+  // Keep the distance tables at the same precision as their running totals.
+  // Rounding the last entry down lets a 100% sample run past the table,
+  // producing NaN and snapping the constrained bone back to the path start.
+  const curves = new Float64Array(curveCount);
   let pathLength = 0, x1 = points[0], y1 = points[1], cx1 = 0, cy1 = 0, cx2 = 0, cy2 = 0, x2 = 0, y2 = 0;
   for (let index = 0, w = 2; index < curveCount; index++, w += 6) {
     cx1 = points[w]; cy1 = points[w + 1]; cx2 = points[w + 2]; cy2 = points[w + 3]; x2 = points[w + 4]; y2 = points[w + 5];
@@ -995,7 +998,7 @@ function pathPositions(constraint, skeleton, path, spacesCount, spaces, tangents
   if (percentPosition) position *= pathLength;
   else position *= pathLength / path.lengths[curveCount - 1];
   if (percentSpacing) for (let index = 1; index < spacesCount; index++) spaces[index] *= pathLength;
-  const segments = new Float32Array(10);
+  const segments = new Float64Array(10);
   let curveLength = 0;
   for (let index = 0, o = 0, curve = 0, segment = 0; index < spacesCount; index++, o += 3) {
     const space = spaces[index];

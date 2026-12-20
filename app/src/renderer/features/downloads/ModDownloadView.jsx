@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import PawchiveView from "./PawchiveView.jsx";
 import ModSiteView from "./ModSiteView.jsx";
 function getSources() {
@@ -35,6 +36,7 @@ function SourceTabs({ value, onChange }) {
   return (
     <div
       className="segmented source-tabs"
+      ref={horizontalStrip}
       role="tablist"
       aria-label={t("downloads.sources.title")}
       onKeyDown={navigate}

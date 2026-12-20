@@ -446,13 +446,21 @@ function resolveMod(characterName, modName) {
 }
 const reloadMod = require("./reload.cjs").createModReloader({ paths, resolveMod, characterIds, sync, runNative: args => sourceComponent.runNative(args), runWorker });
 const previewWorker = require("./preview-worker.cjs").createPreviewWorker({ executable: workerPath });
-const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod, ask: (payload, priority) => previewWorker.request(payload, priority), gameVersion, characterIds, supported: () => supportsCapability("preview-serve-v1"),
-  sections: characterName => require("../../characters/skins.cjs").getMergedAppearanceSectionDefinitions(characterName, GAME),
+// An operator's original bundles can take seconds to index. Keep their listing in the
+// same process for extraction, without holding up the Mods beside them.
+const originalWorker = require("./preview-worker.cjs").createPreviewWorker({ executable: workerPath });
+const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod,
+  inspectMod: options => require("./appearance.cjs").previewTask("mod", options),
+  ask: (payload, priority) => (payload.gameCharacters ? originalWorker : previewWorker).request(payload, priority),
+  gameVersion, characterIds, supported: () => supportsCapability("preview-serve-v1"),
+  sections: characterName => require("../../characters/skins.cjs").getOfficialAppearanceSections(characterName, GAME),
   // The bundles enabled Mods replace, from the bindings the deployment uses.
   enabledBundles: previewBundles });
 function previewBundles(wanted) {
   const mods = [], owners = new Map(), overlapping = new Map();
-  for (const entry of enabledEntries()) {
+  const entries = enabledEntries();
+  const candidates = wanted ? require("./appearance.cjs").bundleCandidates(entries, wanted) : entries;
+  for (const entry of candidates) {
     const [characterName, ...rest] = entry.name.split("/");
     const report = lastReports?.entries.get(entry.path);
     let groups;
@@ -828,7 +836,7 @@ async function createCopy({ token, selectedIds }) {
 }
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
-  electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); });
+  electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); originalWorker.stop(); });
   for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService]]) electron.ipcMain.handle(channel, async () => {
     try { return await service.status(); }
     catch (error) { return { success: false, error: error.message }; }
@@ -868,8 +876,9 @@ function registerIpc() {
       if (characterName?.modName && settings.getActiveGameScopeId() === GAME) {
         const { characterName: name, modName } = characterName;
         const dir = resolveMod(name, modName);
-        const images = require("../../characters/images.cjs");
         if (supportsCapability("preview-serve-v1")) thumbnails.visible({ path: dir, characterName: name, modName });
+        if (characterName.compact) return { success: true, url: require("../../mods/preview-gallery.cjs").cardUrl(dir) };
+        const images = require("../../characters/images.cjs");
         return { success: true, url: images.getLocalImageUrl(images.findModPreviewImageFile(dir)) };
       }
       if (typeof characterName === "string" && characterName && supportsCapability("preview-serve-v1")) thumbnails.prioritize(characterName);

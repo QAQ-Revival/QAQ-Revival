@@ -55,13 +55,13 @@ function fromClipboard(clipboard) {
 // Executed in a blank, sandboxed Chromium view. The only input is a data URL rebuilt from
 // whitelisted image bytes. No page, preload, file access or clipboard access is needed here.
 async function toWebP(source, preserve) {
-  const image = new Image();
+  const image = new globalThis.Image();
   image.src = source;
   await image.decode();
   const { naturalWidth: width, naturalHeight: height } = image;
   if (!width || !height || width * height > 64 * 1024 * 1024) return null;
   if (preserve) return true; // Decode for validation, without flattening or re-encoding.
-  const canvas = document.createElement("canvas");
+  const canvas = globalThis.document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   canvas.getContext("2d", { alpha: true }).drawImage(image, 0, 0);

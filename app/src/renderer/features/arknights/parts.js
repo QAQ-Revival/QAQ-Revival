@@ -16,7 +16,7 @@ export const modTitle = mod => mod.displayName || mod.importDisplayName || mod.n
 
 // Enabled Mods are laid over the game in the order of their folders, operator
 // then Mod name, so of several on one part the last is the one the game shows.
-function settle(entry) {
+export function settle(entry) {
   entry.active = entry.versions.filter(version => version.enabled);
   entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
   entry.effective = [...entry.active].sort((a, b) => a.id.localeCompare(b.id, "zh-CN")).at(-1) || null;

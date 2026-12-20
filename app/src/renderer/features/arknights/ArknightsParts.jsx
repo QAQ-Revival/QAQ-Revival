@@ -4,7 +4,7 @@ import { Icon } from "../../components/Icon.jsx";
 import { normalizeSearchValue } from "../characters/model/characterHelpers.js";
 import { previewFilter } from "../characters/model/arknightsResources.js";
 import { DEFAULT_DETAIL_WIDTH } from "../mods/hooks/useModGallery.js";
-import { ArknightsInlinePreview, usePreview } from "./ArknightsModPreview.jsx";
+import { ArknightsInlinePreview, previewHeight, usePreview } from "./ArknightsModPreview.jsx";
 import { BundleQuestion, useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { LISTED } from "./listed.js";
 import { bundleParts, modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts, storyPicture } from "./parts.js";
@@ -15,38 +15,59 @@ const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base
   namecards: "image", themes: "image", homeBackgrounds: "image", music: "play", sounds: "play", other: "layers" };
 const FILTERS = ["all", "modded", "conflict"];
 
-// One observer mounts what scrolls into view: a row's picture, a card's player.
+// The list and detail are nested scrollports. A margin on the window alone
+// can't see past their clipping edges.
 let observer;
 const watched = new Map();
-function useVisible() {
+function useVisible(retained) {
   const ref = React.useRef(null);
   const [visible, setVisible] = React.useState(false);
   React.useEffect(() => {
     const node = ref.current;
     observer ||= new IntersectionObserver(entries => {
       for (const entry of entries) watched.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "200px 0px" });
-    watched.set(node, setVisible);
+    }, { scrollMargin: "360px 0px" });
+    let opened = false;
+    watched.set(node, near => {
+      if (!retained) return setVisible(near);
+      retained.delete(node);
+      if (near) {
+        opened = true;
+        setVisible(true);
+      } else if (opened) {
+        // Keep a short history in this detail pane. Scrolling back reuses the
+        // actual player, including its decoded picture, tabs and zoom.
+        retained.set(node, setVisible);
+        if (retained.size > 6) {
+          const oldest = retained.keys().next().value;
+          retained.get(oldest)(false);
+          retained.delete(oldest);
+        }
+      }
+    });
     observer.observe(node);
-    return () => { observer.unobserve(node); watched.delete(node); };
-  }, []);
+    return () => { observer.unobserve(node); watched.delete(node); retained?.delete(node); };
+  }, [retained]);
   return [ref, visible];
 }
 
 // The part as it looks now: in the Mod that holds it, else in the game.
-function PartThumb({ source, part, kind, prefer, still = true }) {
+export function PartThumb({ source, part, kind, prefer, still = true }) {
   const [ref, visible] = useVisible();
-  const [url, setUrl] = React.useState(null);
+  const [picture, setPicture] = React.useState(null);
   const key = JSON.stringify(source) + part + (prefer?.id || "");
+  const url = picture?.key === key && picture.url;
   React.useEffect(() => {
     // A sound has no picture, and asking for one would open every bundle of a long list.
-    if (!visible || !still) return;
-    let current = true;
-    partStill(source, part, prefer).then(value => { if (current) setUrl(value); }).catch(() => { if (current) setUrl(null); });
-    return () => { current = false; };
-  }, [visible, key]);
+    if (!visible || !still || picture?.key === key) return;
+    const controller = new AbortController();
+    partStill(source, part, prefer, controller.signal).then(value => {
+      if (!controller.signal.aborted && value) setPicture({ key, url: value });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [visible, key, still, picture]);
   return <span ref={ref} className={`ak-library-cover ak-part-thumb is-${kind}`}>
-    {url ? <img alt="" src={url} decoding="async" onError={() => setUrl(null)} /> : <Icon name={ICONS[kind] || "layers"} size={22} />}
+    {url ? <img alt="" src={url} decoding="async" onError={() => setPicture({ key, url: null })} /> : <Icon name={ICONS[kind] || "layers"} size={22} />}
   </span>;
 }
 
@@ -96,41 +117,56 @@ function PartsGallery({ model, scope, titlebar, loading, empty, onOpen }) {
   </section>;
 }
 
-// A player is costly. It runs while its card is on screen and makes room for
-// the next when the card scrolls away.
-function PartPreview({ source, title, filter }) {
-  const [ref, visible] = useVisible();
+function PartPreview({ source, title, filter, retained, listing }) {
+  const [ref, visible] = useVisible(retained);
+  const [height] = React.useState(previewHeight);
+  React.useLayoutEffect(() => {
+    if (!visible) return;
+    const node = ref.current;
+    const resize = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.height && node.querySelector('[data-ready="true"]')) {
+        node.style.setProperty("--ak-measured-height", entry.borderBoxSize[0].blockSize + "px");
+      }
+    });
+    resize.observe(node);
+    return () => resize.disconnect();
+  }, [visible]);
   const empty = <p className="ak-preview-empty">{label(source.kind === "mod" ? "nothing" : "unreadable")}</p>;
-  return <div ref={ref} className="ak-part-preview">
-    {visible && <ArknightsInlinePreview source={source} title={title} cover={empty} eager={false} {...filter} />}
+  return <div ref={ref} className="ak-part-preview" style={{ "--ak-preview-height": height + "px" }}>
+    {visible ? <ArknightsInlinePreview source={source} listing={listing} title={title} cover={empty} eager={false} {...filter} /> :
+      <div className="ak-inline-preview-placeholder" />}
   </div>;
 }
 
-function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod }) {
+export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod, retained, compact }) {
   const used = version ? version.enabled : !part.active.length;
   const contested = used && part.active.length > 1;
   const title = version ? modTitle(version.mod) : label("gameVersion");
   const source = version ? { kind: "mod", ...version.owner } : scope.original(part);
   return <section className={`ak-part-card${used ? " is-used" : ""}`} data-ak-version={version ? version.id : ""}>
     <div className="ak-part-card-head">
-      <strong title={title}>{title}</strong>
+      {compact && version ? <button className="amr-open-version" onClick={() => onOpenMod(version.mod, part)}>
+        <strong title={title}>{title}</strong><Icon name="chevron-right" size={15} />
+      </button> : <strong title={title}>{title}</strong>}
       {used && (!contested || version === part.effective) && <span className="ak-part-tag is-used">{label(contested ? "effective" : "inUse")}</span>}
       {used && contested && version !== part.effective && <span className="ak-part-tag is-conflict">{label("overridden")}</span>}
       {version?.conflict && !contested && <span className="ak-part-tag is-conflict">{label("conflict")}</span>}
       <span className="ak-part-card-actions">
-        {version && <button type="button" className="link-btn" onClick={() => onOpenMod(version.mod, part)}>{label("openMod")}</button>}
+        {version && !compact && <button type="button" className="link-btn" onClick={() => onOpenMod(version.mod, part)}>{label("openMod")}</button>}
         {(!used || contested) && <button type="button" className="btn btn-sm btn-primary" disabled={busy}
           data-ak-use={version ? version.id : ""} onClick={() => onUse(version ? version.id : null)}>
           {label(contested ? "onlyThis" : "use")}
         </button>}
       </span>
     </div>
-    <PartPreview source={source} filter={filter} title={part.owner + " · " + part.title + " · " + title} />
+    <PartPreview source={source} filter={filter} retained={retained} listing={!version ? scope.listing : undefined}
+      title={part.owner + " · " + part.title + " · " + title} />
   </section>;
 }
 
 function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
   const pane = React.useRef(null);
+  const retained = React.useMemo(() => new Map(), []);
   const ids = part.versions.map(version => version.id).sort().join("\n");
   const cards = React.useMemo(() => partCards(part), [part.key, ids]);
   const filter = React.useMemo(() => scope.preview(part), [scope, part.key]);
@@ -149,7 +185,7 @@ function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
       {cards.map(id => {
         const version = id === null ? null : part.versions.find(item => item.id === id);
         if (id !== null && !version) return null;
-        return <PartCard key={id ?? ""} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} onOpenMod={onOpenMod} />;
+        return <PartCard key={id ?? ""} retained={retained} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} onOpenMod={onOpenMod} />;
       })}
     </div>
   </aside>;
@@ -283,10 +319,11 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
 
 // The operator by part: everything the game has for the operator, outfit by outfit.
 export default function ArknightsParts({ characterName, mods, sections, titlebar, gallery, onChanged, onOpenMod, notify }) {
-  const source = React.useMemo(() => ({ kind: "game", characterName }), [characterName]);
+  const source = React.useMemo(() => ({ kind: "game", characterName, partsOnly: true }), [characterName]);
   const game = usePreview(source);
   const model = React.useMemo(() => operatorParts({ index: game.index, mods, sections, characterName }), [game.index, mods, sections, characterName]);
-  const scope = React.useMemo(() => ({ original: () => source, preview: part => ({ partKey: part.key }) }), [source]);
+  const scope = React.useMemo(() => ({ original: () => source, listing: { index: game.index, error: game.error },
+    preview: part => ({ partKey: part.key }) }), [source, game.index, game.error]);
   return <PartsWorkspace model={model} scope={scope} resetKey={characterName} titlebar={titlebar} gallery={gallery}
     loading={!game.index && !game.error} note={game.error} empty={label("empty")}
     onChanged={onChanged} onOpenMod={onOpenMod} notify={notify} />;
@@ -328,7 +365,7 @@ export function ArknightsBundleParts({ view, id, only, titlebar, gallery, mode, 
       .catch(() => { if (current) setListing([]); });
     return () => { current = false; };
   }, [id, only]);
-  const title = only ? view.item?.title || t("arknights.categories.groups." + id) : t("arknights.categories.groups." + id);
+  const title = t("arknights.categories.groups." + id);
   const mods = only ? view.resource?.mods || view.item?.mods : view.resource?.mods;
   const names = view.storyIndex?.names;
   const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title, sections, sectionOf, names }),

@@ -4,17 +4,21 @@ const { parentPort, workerData } = require("node:worker_threads");
 if (workerData?.dataRoot) process.env.QAQR_DATA_DIR = workerData.dataRoot;
 const { inspectAppearance, inspectSubjectEntries } = require("./appearance.cjs");
 const path = require("node:path");
-const cache = workerData?.dataRoot && require("./library-cache.cjs").createLibraryCache(
+const cache = workerData?.dataRoot && workerData.lane !== "preview" && require("./library-cache.cjs").createLibraryCache(
   path.join(workerData.dataRoot, "Manager", "cache", "arknights"), workerData.lane
 );
 // An operator can be opened before the first full list has returned.
 // Supply the small reverse index first, separately from display metadata.
 if (cache && workerData.lane === "library") parentPort.postMessage({ routes: cache.routes() });
 
-parentPort.on("message", ({ id, action, entries, modDirs, sections, options }) => {
+parentPort.on("message", ({ id, action, entries, modDirs, sections, options, task }) => {
   try {
     let result;
-    if (action === "subjects") {
+    if (action === "preview") {
+      if (task === "cover") result = require("./art-cover.cjs").coverFile(options.dir, options.key, options.storyId, options.images);
+      if (task === "listing") result = require("./game-bundles.cjs").gameBundles(options.gamePath, options.prefix);
+      if (task === "mod") result = require("./preview.cjs").modSource(options);
+    } else if (action === "subjects") {
       if (!cache || !options) result = inspectSubjectEntries(entries);
       else {
         const routes = [];

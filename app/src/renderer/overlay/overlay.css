@@ -77,6 +77,10 @@
   white-space: nowrap;
 }
 
+[data-scrolling="true"], [data-scrolling="true"] * {
+  cursor: grabbing !important;
+}
+
 .char-chip {
   display: inline-flex;
   align-items: center;

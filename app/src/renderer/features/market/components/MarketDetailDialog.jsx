@@ -1,5 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../../lib/horizontalStrip.js";
 import ReactDOM from "react-dom";
 import { Icon } from "../../../components/Icon.jsx";
 import {
@@ -69,7 +70,7 @@ function DetailGallery({ mod, index, setIndex, setLightboxData }) {
         )}
       </div>
       {images.length > 1 && (
-        <div className="detail-thumbs">
+        <div className="detail-thumbs" ref={horizontalStrip}>
           {images.map((image, i) => (
             <button
               type="button"

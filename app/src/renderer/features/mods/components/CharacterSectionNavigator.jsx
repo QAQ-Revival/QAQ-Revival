@@ -1,5 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../../lib/horizontalStrip.js";
 import ReactDOM from "react-dom";
 import { Icon } from "../../../components/Icon.jsx";
 import {
@@ -304,6 +305,7 @@ function CharacterSectionNavigator({
   React.useEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
+    horizontalStrip(rail);
     const measure = () =>
       setRailOverflow(rail.scrollWidth > rail.clientWidth + 2);
     const observer = new ResizeObserver(measure);

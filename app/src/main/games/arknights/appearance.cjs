@@ -164,8 +164,11 @@ function displayCandidates(entries, prefix, mods, selected, routes = knownBundle
     if (scope?.unbound || !scope?.bundles?.length) return entries;
     for (const group of scope.bundles) wanted.add(group.bundle || group.key);
   }
+  return bundleCandidates(entries, wanted, prefix, routes);
+}
+function bundleCandidates(entries, wanted, prefix, routes = knownBundles) {
   return entries.filter(entry => {
-    if (entry.name.startsWith(prefix)) return true;
+    if (prefix && entry.name.startsWith(prefix)) return true;
     const bundles = routes.get(entry.path);
     return !bundles || bundles.some(key => wanted.has(key));
   });
@@ -210,8 +213,11 @@ function inspectResourceConflicts(entries) {
   if (entries.length < 2) return Promise.resolve([]);
   return requestWorker({ action: "conflicts", entries });
 }
+function previewTask(task, options) {
+  return requestWorker({ action: "preview", task, options });
+}
 function requestWorker(payload) {
-  const lane = payload.action === "subjects" ? "library" : "detail";
+  const lane = payload.action === "subjects" ? "library" : payload.action === "preview" ? "preview" : "detail";
   if (!workers.has(lane)) {
     const { Worker } = require("node:worker_threads");
     const dataRoot = process.env.QAQR_DATA_DIR || (process.type === "browser" && require("../../runtime/data-paths.cjs").getDataRoot());
@@ -254,4 +260,4 @@ function requestWorker(payload) {
   });
 }
 
-module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts, displayCandidates };
+module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts, displayCandidates, bundleCandidates, previewTask };

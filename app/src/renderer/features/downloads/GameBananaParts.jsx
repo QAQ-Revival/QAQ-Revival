@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Image } from "./ModPostDialog.jsx";
 
@@ -121,6 +122,7 @@ function CategoryFilter({ gameId, value, onChange }) {
       {!!characters?.items?.length && (
         <div
           className="gb-character-strip"
+          ref={horizontalStrip}
           role="group"
           aria-label={t("downloads.gamebanana.characters")}
         >

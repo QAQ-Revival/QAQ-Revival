@@ -7,10 +7,11 @@ import { resourceGroups, resourceListing, resourceDetail } from "../model/arknig
 import { categoryItems, itemCategory, itemGroup, itemKey, itemListing, itemSection, listedKinds } from "../model/arknightsItems.js";
 import { LISTED } from "../../arknights/listed.js";
 
+const noListings = {};
 // Keep one index across the grid and rail. Opening a Mod must not queue a
 // second library scan ahead of the appearance and conflict reads for that Mod.
-export function useArknightsCategories(scope, openManagerTarget, characters, setSelectedCharacter) {
-  const [selection, setSelection] = React.useState(() => createCategorySelection("all"));
+export function useArknightsCategories(scope, openManagerTarget, characters, setSelectedCharacter, initialCategory = "all") {
+  const [selection, setSelection] = React.useState(() => createCategorySelection(initialCategory));
   const browsing = !!scope && selection.category !== "operators";
   const [index, setIndex] = React.useState({});
   const [catalogue, setCatalogue] = React.useState({});
@@ -24,7 +25,7 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
   const [listings, setListings] = React.useState({});
   // They depend on the game: a game set or updated later is read anew.
   const listingKey = scope && storyVersion !== undefined ? scope + "|" + storyVersion : "";
-  const listingScope = listings.scope === listingKey ? listings : { scope: listingKey, data: {} };
+  const listingScope = listings.scope === listingKey ? listings : { scope: listingKey, data: noListings };
   const wantedKinds = !scope || selection.category === "operators" || selection.category === "story" ? [] :
     itemKey(selection.resourceId) ? [LISTED_FOR(itemKey(selection.resourceId), selection.category)].filter(Boolean) : listedKinds(selection.category);
   const missingKinds = wantedKinds.filter(kind => !listingScope.data[kind]).join(",");

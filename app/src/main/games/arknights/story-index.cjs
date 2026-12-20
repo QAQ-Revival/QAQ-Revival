@@ -5,7 +5,7 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const files = require("./files.cjs");
 const { logicalKey } = require("./resource-groups.cjs");
-const { imageStories } = require("../../../shared/arknights-art.mjs");
+const { imageStories, textureName } = require("../../../shared/arknights-art.mjs");
 
 const EMPTY = { stories: {}, titles: {}, refs: {}, albums: {}, names: {} };
 const sections = ["main", "activity", "rogue", "record", "other"];
@@ -132,4 +132,13 @@ function catalogue(index, folders) {
   return { stories: index.stories, titles: index.titles, refs: index.refs, albums: index.albums, names: index.names || {}, modRefs };
 }
 
-module.exports = { createStoryIndex, storyRef, subjectRefs, catalogue };
+// A single atlas can contain pictures from several chapters. Expose just the
+// names that a Mod actually supplies, even before the story catalogue arrives.
+function listedBundle({ targets, ...group }) {
+  if (targets?.length && /^avg\/(?:imgs?|images|bg|backgrounds)\//.test(group.bundle || group.key)) {
+    group.pictures = [...new Set(targets.map(target => textureName(target).replace(/(?:\[alph[ae]\]|_alpha)$/, "")))];
+  }
+  return group;
+}
+
+module.exports = { createStoryIndex, storyRef, subjectRefs, catalogue, listedBundle };

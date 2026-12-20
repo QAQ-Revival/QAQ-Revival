@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
+import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import ReactDOM from "react-dom";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
@@ -471,6 +472,7 @@ function PostDialog({
             {images.length > 1 && (
               <div
                 className="detail-thumbs paw-gallery-thumbs"
+                ref={horizontalStrip}
                 aria-label={t("native.dialog.selectImage")}
               >
                 {images.map((item, i) => (

@@ -67,7 +67,7 @@ export function SubjectCover({ card, rail, storyId }) {
     const node = ref.current;
     observer ||= new IntersectionObserver(entries => {
       for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "160px 0px" });
+    }, { scrollMargin: "260px 0px" });
     let visible = false, revision = 0;
     const load = () => {
       const current = ++revision;
@@ -111,27 +111,31 @@ export function SubjectCover({ card, rail, storyId }) {
 
 // The picture of a story no Mod touches: one of the game's own that this story shows, drawn by
 // the same preview that shows a part. The preview code is loaded when the first one is needed.
-function GameCover({ bundle, storyId, albums, rail }) {
+export function GameCover({ bundle, storyId, albums, rail }) {
   const ref = React.useRef(null);
   const [url, setUrl] = React.useState(null);
   React.useEffect(() => {
     const node = ref.current;
     observer ||= new IntersectionObserver(entries => {
       for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "160px 0px" });
-    let visible = false, revision = 0;
+    }, { scrollMargin: "260px 0px" });
+    let visible = false, revision = 0, controller;
     observed.set(node, next => {
       if (visible === next) return;
       visible = next;
       const current = ++revision;
+      controller?.abort();
       if (!visible || !bundle) return setUrl(null);
+      controller = new AbortController();
+      const { signal } = controller;
       const images = albums?.[bundle];
       const prefer = images ? { id: storyId, test: item => imageStories(images, item.name).includes(storyId) } : undefined;
-      import("../../arknights/preview/partStill.js").then(module => module.partStill({ kind: "bundle", bundle }, bundle, prefer))
+      import("../../arknights/preview/partStill.js").then(module => module.partStill({ kind: "bundle", bundle }, bundle, prefer, signal))
         .then(value => { if (revision === current) setUrl(value); }).catch(() => {});
     });
     observer.observe(node);
     return () => {
+      controller?.abort();
       revision++;
       observer.unobserve(node);
       observed.delete(node);
@@ -144,7 +148,7 @@ function GameCover({ bundle, storyId, albums, rail }) {
 
 // The picture of one thing of the game: the version the game shows now, drawn as a part is in its
 // own page; a sound has none. The preview code is loaded when the first one is needed.
-function ItemCover({ item, rail }) {
+export function ItemCover({ item, rail }) {
   const ref = React.useRef(null);
   const [url, setUrl] = React.useState(null);
   const audio = item.kind === "audio";
@@ -156,18 +160,22 @@ function ItemCover({ item, rail }) {
     if (audio || !node) return;
     observer ||= new IntersectionObserver(entries => {
       for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "160px 0px" });
-    let visible = false, revision = 0;
+    }, { scrollMargin: "260px 0px" });
+    let visible = false, revision = 0, controller;
     observed.set(node, next => {
       if (visible === next) return;
       visible = next;
       const current = ++revision;
+      controller?.abort();
       if (!visible) return setUrl(null);
-      import("../../arknights/preview/partStill.js").then(module => module.partStill(JSON.parse(sourceKey), item.key))
+      controller = new AbortController();
+      const { signal } = controller;
+      import("../../arknights/preview/partStill.js").then(module => module.partStill(JSON.parse(sourceKey), item.key, undefined, signal))
         .then(value => { if (revision === current) setUrl(value); }).catch(() => {});
     });
     observer.observe(node);
     return () => {
+      controller?.abort();
       revision++;
       observer.unobserve(node);
       observed.delete(node);

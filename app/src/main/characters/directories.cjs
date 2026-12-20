@@ -146,7 +146,7 @@ function sortCharacterEntries(entries, gameId2 = gamesSettings.getActiveGameScop
     return left.displayName.localeCompare(right.displayName, "zh");
   });
 }
-function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getActiveGameScopeId()) {
+function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getActiveGameScopeId(), withStats = true) {
   if (!charactersSkins.isSafeAppearancePathSegment(characterName)) return null;
   const modsPath = gamesSettings.getModsPath(gameId2);
   if (gameId2 === "arknights") require("../games/arknights/service.cjs").validateLibrary(modsPath);
@@ -172,17 +172,17 @@ function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getA
       canonicalEnName: candidateMapping?.canonicalEnName || null,
       mapped: !!candidateMapping,
       characterRootPath: candidatePath,
-      ...getCharacterDirectoryStats(candidatePath)
+      ...(withStats ? getCharacterDirectoryStats(candidatePath) : {})
     };
   }
   return null;
 }
-function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveGameScopeId()) {
+function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveGameScopeId(), withStats = true) {
   if (!charactersSkins.isSafeAppearancePathSegment(characterName)) return null;
   const modsPath = gamesSettings.getModsPath(gameId2);
   const characterBasePath = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId2);
   if (!characterBasePath || !fs.existsSync(characterBasePath)) return null;
-  const directResolved = resolveCharacterEntryDirect(characterName, gameId2);
+  const directResolved = resolveCharacterEntryDirect(characterName, gameId2, withStats);
   if (directResolved) return directResolved;
   const aliases = charactersCatalog.getCharacterAliasCandidates(characterName, gameId2);
   const aliasKeys = new Set(aliases.map(alias => charactersCatalog.normalizeCharacterFolderKey(alias)));
@@ -204,7 +204,8 @@ function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveG
   return null;
 }
 function resolveCharacterPath(characterName, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  return resolveCharacterEntry(characterName, gameId2)?.characterRootPath || null;
+  // Resolving a single Mod or preview never needs the counts of its siblings.
+  return resolveCharacterEntry(characterName, gameId2, false)?.characterRootPath || null;
 }
 function resolveCanonicalCharacterInstallTarget(characterName, gameId2 = gamesSettings.getActiveGameScopeId(), {
   ensure = true

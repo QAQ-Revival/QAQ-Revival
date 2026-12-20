@@ -66,6 +66,21 @@ test('two-bone IK brings the chain end to a target within reach', async () => {
   near(hand.worldY + hand.c * 10, 5, 'end y');
 });
 
+test('a chainScale arm at 100% path spacing reaches the end even when its length rounds down', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.path = [{ name: 'sleeve', bones: ['arm'], target: 'front', spacingMode: 'percent', spacing: 1, rotateMode: 'chainScale' }];
+  json.slots[1].attachment = 'line';
+  // The first and last points are unused on an open path. For this line
+  // the cumulative length sqrt(18) rounds down in a Float32Array.
+  json.skins[0].attachments.front = { line: { type: 'path', vertexCount: 6, constantSpeed: true,
+    vertices: [-1, -1, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4] } };
+  const skeleton = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  skeleton.pose(null, 0);
+  near(skeleton.bones[2].worldX, 3, 'hand x');
+  near(skeleton.bones[2].worldY, 3, 'hand y');
+});
+
 test('meshes take their deform keys and rotated atlas regions, and draw order keys move slots', async () => {
   const { SkeletonData, Skeleton, createAtlas } = await spine();
   const skeleton = new Skeleton(new SkeletonData(skeletonJson(), createAtlas(atlas)));
@@ -257,7 +272,22 @@ test("a part's small picture outlives the files it was drawn from and is drawn a
   await assert.rejects(preview.still({ source, part, frame: 'data:text/html;base64,AAAA' }));
   await assert.rejects(preview.still({ source, part: '' }));
   fs.writeFileSync(path.join(mod, 'illust_char_001_demo_1.png'), 'another');
+  await assert.rejects(preview.still({ source, part, frame, key: first.index.key }), 'a late frame cannot replace a changed Mod');
   assert.equal((await preview.still({ source, part })).url, undefined, 'a changed Mod is drawn anew');
+});
+
+test('a home theme opens on the game banner with the numbers and shadows behind one pager', async () => {
+  const { buildTree, resolvePath } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const bundle = 'arts/ui/hometheme/[uc]tm_hunter_1.ab';
+  const image = (name, category = 'other') => ({ id: name + category, kind: 'image', name, category, bundle });
+  const assets = Array.from({ length: 30 }, (_, i) => image(String(i))).concat(image('shadow'), image('btn_battle'));
+  const banner = image('tm_hunter_1', 'themePreview');
+  const tree = buildTree([...assets, image('tm_hunter_1', 'themeIcon'), banner]);
+  assert.equal(resolvePath(tree, []).item, banner);
+  assert.deepEqual(tree.children.map(node => node.id), ['themePreview', 'themeIcon', 'themeAssets']);
+  assert.equal(tree.children.at(-1).children.length, assets.length);
+  assert.ok(tree.children.at(-1).children.every(node => node.picture));
+  assert.equal(resolvePath(buildTree(assets), []).item.name, 'btn_battle');
 });
 
 test('chibis list Default first but open on their battle or base animation', async () => {
@@ -330,13 +360,19 @@ test('same-language recordings stay with their own outfit, form and replacement 
     clip('c', 'char_002_amiya'), clip('g', 'char_1001_amiya2'),
     clip('s', 'char_1001_amiya2_sale#16'), clip('m', 'char_1037_amiya3')
   ];
+  let scans = 0;
   const preview = createModPreview({
     paths: () => ({ root, gamePath: __filename }), gameVersion: () => '', supported: () => true,
     characterIds: () => ['char_002_amiya'], sections: () => [{ nameZh: '于万千宇宙之中', aliases: ['char_1001_amiya2@sale#16'] }],
     ask: async () => ({ items: clips, bundles: clips.map(item => item.source) }),
-    enabledBundles: () => [{ characterName: '阿米娅', modName: 'Skin voice', bundles: [clips[2].source] }]
+    enabledBundles: () => { scans++; return [{ characterName: '阿米娅', modName: 'Skin voice', bundles: [clips[2].source] }]; }
   });
+  const source = { kind: 'game', characterName: '阿米娅' };
+  await preview.open({ ...source, partsOnly: true });
+  await preview.still({ source, part: clips[0].source });
+  assert.equal(scans, 0, 'parts and thumbnail reads never enumerate the library for replacement badges');
   const { items, replacements } = await preview.open({ kind: 'game', characterName: '阿米娅' });
+  assert.equal(scans, 1);
   const tree = buildTree(items);
   const names = children => children.map(node => node.label);
   assert.deepEqual(names(tree.children), ['术士', '近卫', '医疗']);
