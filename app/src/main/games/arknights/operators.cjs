@@ -18,6 +18,8 @@ const extra = new Map([
   ["Stormeye", ["char_511_asnipe", "char_611_acnipe"]],
   ["暮落", ["char_512_aprot"]], ["郁金香", ["char_513_apionr", "char_608_acpion"]],
   ["机械师", ["char_610_acfend"]], ["电弧", ["char_614_acsupo"]], ["Misery", ["char_615_acspec"]],
+  // The other forms of an operator are bundles of their own. They belong to her.
+  ["阿米娅", ["char_1001_amiya2", "char_1037_amiya3"]],
   // Playable operators missing from the bundled offline roster.
   ["莫菲丝", ["char_4152_morphs"]], ["镜匠", ["char_4169_caledo"]],
   ["行铃", ["char_4170_hdbell"]], ["奥尔佳", ["char_4245_alga"]], ["塔露拉", ["char_4247_oxi"]]

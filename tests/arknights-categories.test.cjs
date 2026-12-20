@@ -16,7 +16,7 @@ test('loose chibis and bare character bundles follow the operator, including res
   const { isOperator } = await model;
   const item = id => ({ bundle: 'chararts/' + id + '.ab', target: 'front_' + id + '.png' });
   for (const [id, name] of [['char_008_owl', '夜刀'], ['char_279_knit3', '芬'], ['char_4170_hdbell', '行铃'],
-    ['char_504_rguard', '预备干员-近战'], ['char_609_acguad', 'Sharp'], ['char_614_acsupo', '电弧']]) {
+    ['char_504_rguard', '预备干员-近战'], ['char_609_acguad', 'Sharp'], ['char_614_acsupo', '电弧'], ['char_1001_amiya2', '阿米娅']]) {
     assert.equal(operatorOf({ bundles: [], identities: [item(id)] }, () => null), name);
     assert.equal(isOperator({ name, searchTerms: extra.get(name) }), true);
   }
