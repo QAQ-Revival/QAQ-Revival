@@ -51,10 +51,11 @@ export function usePreview(source) {
   }, [sourceKey, revision]);
   const index = state.sourceKey === sourceKey ? state.index : null;
   // Resolves to the files of the items, by id; each item is asked for once.
-  const fetchItems = React.useCallback((items, priority = "user") => {
+  const fetchItems = React.useCallback((items, priority = "user", repair = false) => {
+    if (repair) for (const item of items) requested.current.delete(item.id);
     const ids = items.map(item => item.id).filter(id => !requested.current.has(id));
     if (index && ids.length) {
-      const promise = window.api.arknightsPreviewExtract({ source, key: index.key, ids, priority }).then(result => {
+      const promise = window.api.arknightsPreviewExtract({ source, key: index.key, ids, priority, repair }).then(result => {
         const values = result?.success ? result.results : Object.fromEntries(ids.map(id => [id, { error: result?.error || t("common.errors.unknown") }]));
         if (mounted.current) setResults(previous => ({ ...previous, ...values }));
         return values;
@@ -63,8 +64,9 @@ export function usePreview(source) {
     }
     return Promise.all(items.map(item => requested.current.get(item.id) || Promise.resolve({}))).then(list => Object.assign({}, ...list));
   }, [index, sourceKey]);
-  const request = React.useCallback(item => {
+  const request = React.useCallback((item, repair = false) => {
     if (!index || !item) return Promise.resolve();
+    if (repair) return fetchItems([item], "user", true);
     const pair = musicPair(item, index.items);
     return fetchItems([item, pair?.intro, pair?.loop].filter(Boolean), "user");
   }, [index, fetchItems]);
@@ -121,7 +123,7 @@ function FullscreenButton({ full, toggle }) {
 }
 
 // Pictures zoom with the wheel (or a touchpad pinch) around the pointer and pan by dragging.
-function ZoomStage({ children, toolbar, memoryKey, onReady }) {
+function ZoomStage({ children, toolbar, memoryKey, onReady, onFileError }) {
   const { frame, full, toggle, frameClass } = useFullscreen();
   const stage = React.useRef(null);
   const [view, setView] = React.useState(() => memory.get(memoryKey) || { x: 0, y: 0, scale: 1 });
@@ -161,7 +163,7 @@ function ZoomStage({ children, toolbar, memoryKey, onReady }) {
       element.removeEventListener("pointerup", up);
     };
   }, []);
-  return <div className={frameClass} ref={frame}>
+  return <div className={frameClass} ref={frame} onErrorCapture={onFileError}>
       <div className="ak-preview-stage is-checker ak-preview-zoom" ref={stage} onDoubleClick={toggle}>
         <div className="ak-preview-zoom-content" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>{children}</div>
       </div>
@@ -187,7 +189,7 @@ function Seekbar({ value, max, onSeek, label, marker, inputRef }) {
     </span>;
 }
 
-function SpinePlayer({ result, role, onReady }) {
+function SpinePlayer({ result, role, onReady, onFileError }) {
   const canvasRef = React.useRef(null);
   const viewRef = React.useRef(null);
   const progressRef = React.useRef(null);
@@ -213,10 +215,16 @@ function SpinePlayer({ result, role, onReady }) {
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     (async () => {
+      let model, pages;
       try {
-        const model = await (await fetch(new URL(result.model, result.base))).json();
-        const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
-        if (disposed) return;
+        model = await (await fetch(new URL(result.model, result.base))).json();
+        pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
+      } catch {
+        if (!disposed) onFileError();
+        return;
+      }
+      if (disposed) return;
+      try {
         resize();
         view = new SpineView(canvas);
         const info = view.load(model, pages, role);
@@ -303,7 +311,7 @@ function SpinePlayer({ result, role, onReady }) {
 
 // A story portrait: its variants (1$1, 1$2) and expressions; an expression marked whole-body
 // replaces the figure, the others go where the figure shows its face.
-function PortraitViewer({ result, memoryKey, onReady }) {
+function PortraitViewer({ result, memoryKey, onReady, onFileError }) {
   const [variant, setVariant] = React.useState(0);
   const [expression, setExpression] = React.useState(0);
   const current = result.variants[Math.min(variant, result.variants.length - 1)];
@@ -313,7 +321,7 @@ function PortraitViewer({ result, memoryKey, onReady }) {
       <TabRow label={t("arknights.preview.variant")} options={result.variants.map((_, index) => ({ id: String(index), label: String(index + 1) }))} value={String(variant)} onChange={value => { setVariant(Number(value)); setExpression(0); }} />
       <TabRow label={t("arknights.preview.faces")} options={[{ id: "0", label: t("arknights.preview.noFace") }, ...current.expressions.map(entry => ({ id: String(entry.number), label: String(entry.number), title: entry.whole ? t("arknights.preview.wholeBody") : undefined }))]} value={String(expression)} onChange={value => setExpression(Number(value))} />
     </>;
-  return <ZoomStage toolbar={toolbar} memoryKey={memoryKey} onReady={onReady}>
+  return <ZoomStage toolbar={toolbar} memoryKey={memoryKey} onReady={onReady} onFileError={onFileError}>
       <div className="ak-preview-portrait" style={{ aspectRatio: `${current.width} / ${current.height}`, width: `min(100cqw, calc(100cqh * ${current.width / current.height}))` }}>
         <img src={new URL(chosen?.whole ? chosen.image : current.image, result.base).href} alt="" draggable={false} />
         {chosen && !chosen.whole && <img src={new URL(chosen.image, result.base).href} alt="" draggable={false} className="ak-preview-face" style={{
@@ -441,13 +449,21 @@ export function AudioList({ items, all, results, fetchItems, onReady, suspended 
     </div>;
 }
 
-export function Viewer({ item, result, onReady }) {
-  React.useEffect(() => { if (result?.error) onReady?.(); }, [result]);
-  if (!result) return null;
-  if (result.error) return <p className="ak-preview-empty is-error">{result.error}</p>;
-  if (item.kind === "spine") return <SpinePlayer result={result} role={item.role} onReady={onReady} />;
-  if (item.kind === "portrait") return <PortraitViewer result={result} memoryKey={result.base} onReady={onReady} />;
-  if (item.kind === "image") return <ZoomStage memoryKey={result.base} onReady={onReady}><img className="ak-preview-image" src={new URL(result.image, result.base).href} alt="" draggable={false} /></ZoomStage>;
+export function Viewer({ item, result, onReady, request }) {
+  // A tab can hold a URL long after prefetch. If the file disappeared,
+  // unmount the broken element and extract just this item once more.
+  const [expired, setExpired] = React.useState(null);
+  const [unavailable, setUnavailable] = React.useState(false);
+  const onFileError = () => expired ? setUnavailable(true) : setExpired(result);
+  React.useEffect(() => {
+    if (result && result === expired) request(item, true);
+  }, [result, expired, item, request]);
+  React.useEffect(() => { if (result?.error || unavailable) onReady?.(); }, [result, unavailable]);
+  if (!result || result === expired) return null;
+  if (result.error || unavailable) return <p className="ak-preview-empty is-error">{result.error || t("arknights.preview.errors.unreadable")}</p>;
+  if (item.kind === "spine") return <SpinePlayer result={result} role={item.role} onReady={onReady} onFileError={onFileError} />;
+  if (item.kind === "portrait") return <PortraitViewer result={result} memoryKey={result.base} onReady={onReady} onFileError={onFileError} />;
+  if (item.kind === "image") return <ZoomStage memoryKey={result.base} onReady={onReady} onFileError={onFileError}><img className="ak-preview-image" src={new URL(result.image, result.base).href} alt="" draggable={false} /></ZoomStage>;
   return <TextViewer result={result} onReady={onReady} />;
 }
 
@@ -505,7 +521,7 @@ function useContent({ tree, index, results, request, initialId = null, onReady, 
   const { rows, item, audio, choose } = useTreePath(tree, initialId);
   React.useEffect(() => { if (item) request(item); else if (audio) onReady?.(); }, [item, audio, request]);
   return { rows, item, audio, choose, body: audio ? <AudioList items={audio} all={index.items} results={results} fetchItems={fetchItems} onReady={onReady} key={audio[0].id} suspended={suspendAudio} />
-      : item ? <Viewer item={item} result={results[item.id]} key={item.id} onReady={onReady} /> : null };
+      : item ? <Viewer item={item} result={results[item.id]} key={item.id} onReady={onReady} request={request} /> : null };
 }
 
 // The large window: every item of a source in rows of tabs.

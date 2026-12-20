@@ -37,6 +37,29 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     range.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
 
+  async function recoverFiles() {
+    // The renderer already has the animation and the preloaded illustration.
+    // Leave the worker's completion markers intact to simulate partial cleanup.
+    const source = { kind: 'mod', characterName: '艾露猫', modName: 'PC sample' };
+    const index = await call('arknights:preview-open', source);
+    assert.equal(index.success, true, JSON.stringify(index));
+    const art = index.items.find(item => item.category === 'illustration');
+    const animation = index.items.find(item => item.role === 'dynamic');
+    const cache = path.join(root, 'data/Arknights/Preview', index.key);
+    const image = path.join(cache, art.id, 'image.png');
+    const page = path.join(cache, animation.id, 'page1.png');
+    assert.equal((await call('arknights:preview-extract', { source, key: index.key, ids: [art.id] })).success, true);
+    fs.unlinkSync(image);
+    await tab('.ak-inline-rows', '立绘');
+    await waitFor(`document.querySelector('.ak-inline-view .ak-preview-image')?.naturalWidth > 0`, 'missing illustration restored');
+    assert.ok(fs.existsSync(image));
+    fs.unlinkSync(page);
+    await tab('.ak-inline-rows', '动态立绘');
+    await waitFor(`!!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`, 'missing atlas page restored');
+    assert.ok(fs.existsSync(page));
+    passed('Revisiting cached tabs repairs a missing illustration or atlas page without reopening the Mod');
+  }
+
   async function audio() {
     await tab('.ak-inline-preview', '音效');
     const rows = '.ak-inline-view .ak-audio-line';
@@ -246,5 +269,5 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     passed('Light theme at 150% keeps the collapsed rail, preview, fullscreen animation controls and framing inside the window');
   }
 
-  return { writeSounds, audio, replacements, resize, layout };
+  return { writeSounds, audio, replacements, recoverFiles, resize, layout };
 };

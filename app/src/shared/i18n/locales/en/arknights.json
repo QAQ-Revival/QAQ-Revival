@@ -211,6 +211,7 @@
       "invalid": "Invalid preview request.",
       "noGame": "Set the Arknights game path in settings to see game resources.",
       "missing": "This item is no longer in the Mod. Reopen the preview.",
+      "unreadable": "The preview is still unreadable after re-extraction. Check the source files.",
       "changed": "The Mod's files have changed. Reopen the preview.",
       "component": "The installed Arknights tools cannot read previews yet. Update the component."
     }

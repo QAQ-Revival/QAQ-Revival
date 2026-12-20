@@ -14,6 +14,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // skeleton is missing. Generated library cards are independent.
 const GENERATION = 7;
 const KEEP = 24;
+const CACHE_KEY = /^[0-9a-f]{24}$/;
 const ID = /^[0-9a-f]{16}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 const normalize = value => String(value || "").toLowerCase().replace(/[#@]/g, "_");
@@ -30,6 +31,10 @@ const AMIYA_FORMS = { char_002_amiya: "caster", char_1001_amiya2: "warrior", cha
 function createModPreview({ paths, resolveMod, ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
   const pending = new Map();
   const picked = new Map();
+  // The detail panel (also expanded), game and file dialogs keep their URLs
+  // across tab changes. Each has one current source. The card renderer is
+  // serial and can still be decoding its last result after extract returns.
+  const readers = new Map();
   const root = () => path.join(paths().root, "Preview");
   const digest = value => crypto.createHash("sha256").update(JSON.stringify([GENERATION, ...value])).digest("hex").slice(0, 24);
   // What the worker reads, and the key of its results.
@@ -59,14 +64,17 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
   }
   function prune(current) {
     let entries;
-    try { entries = fs.readdirSync(root(), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== current); }
+    try { entries = fs.readdirSync(root(), { withFileTypes: true }).filter(entry => entry.isDirectory() && CACHE_KEY.test(entry.name)); }
     catch { return; }
-    const dated = entries.map(entry => {
+    if (entries.length <= KEEP) return;
+    const retained = new Set([current, ...readers.values()]);
+    for (const operation of pending.keys()) retained.add(operation.split(":", 1)[0]);
+    const dated = entries.filter(entry => !retained.has(entry.name)).map(entry => {
       const directory = path.join(root(), entry.name);
       try { return { directory, used: fs.statSync(path.join(directory, "index.json")).mtimeMs }; }
       catch { return { directory, used: 0 }; }
-    }).sort((a, b) => b.used - a.used);
-    for (const { directory } of dated.slice(KEEP - 1)) {
+    }).sort((a, b) => a.used - b.used);
+    for (const { directory } of dated.slice(0, entries.length - KEEP)) {
       try { fs.rmSync(directory, { recursive: true, force: true }); }
       catch { /* In use; a later preview removes it. */ }
     }
@@ -111,6 +119,10 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const { request, key, characterName } = resolve(source);
     const directory = path.join(root(), key);
     files.assertOutsideGame(directory, paths().gamePath);
+    // Set before awaiting the worker: a slower earlier open must not replace
+    // the current selection. Hover prefetch never displaces a visible source.
+    if (priority === "user") readers.set(source.kind === "game" || source.kind === "file" ? source.kind : "mod", key);
+    if (priority === "background") readers.set("card", key);
     const indexFile = path.join(directory, "index.json");
     const index = await once(key, async () => {
       if (fs.existsSync(indexFile)) {
@@ -141,8 +153,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     return result;
   }
   // Writes the requested items once; later requests read what is already there.
-  async function extract({ source, key, ids, priority = "user" }) {
-    if (typeof key !== "string" || !/^[0-9a-f]{24}$/.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
+  async function extract({ source, key, ids, priority = "user", repair = false }) {
+    if (typeof key !== "string" || !CACHE_KEY.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
     const resolved = resolve(source);
     if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
     const directory = path.join(root(), key);
@@ -150,10 +162,21 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
       try { return JSON.parse(fs.readFileSync(path.join(directory, id, "result.json"), "utf8")); }
       catch { return null; }
     };
-    const cached = new Map(ids.map(id => [id, read(id)]));
+    const cached = repair === true ? new Map() : new Map(ids.map(id => [id, read(id)]));
     const missing = ids.filter(id => !cached.get(id));
     if (missing.length) {
-      const written = await once(key + ":" + missing.join(","), () => ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user"));
+      const written = await once(key + ":" + missing.join(","), () => {
+        // The worker also trusts result.json. A failed local read can mean
+        // partial eviction: invalidate only this generated item's marker.
+        if (repair === true) {
+          for (const id of missing) {
+            const marker = path.join(directory, id, "result.json");
+            files.assertOutsideGame(marker, paths().gamePath);
+            fs.rmSync(marker, { force: true });
+          }
+        }
+        return ask({ action: "preview-extract", ...resolved.request, cacheKey: key, output: directory, items: missing }, ["user", "prefetch", "background"].includes(priority) ? priority : "user");
+      });
       // Current workers return the JSON they just wrote. Older ones only leave it on disk.
       for (const id of missing) cached.set(id, written?.results?.[id] || read(id));
     }

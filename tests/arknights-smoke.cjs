@@ -151,6 +151,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     await captureUI('arknights-inline-preview.png');
     await preview.layout();
+    await preview.recoverFiles();
     await preview.audio();
     // Without a game path the game's own resources explain what is missing.
     await evaluate(`[...document.querySelectorAll('.ak-resource-entry')].find(button => button.textContent.includes('游戏内资源')).click()`);

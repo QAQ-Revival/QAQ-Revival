@@ -175,6 +175,53 @@ test('a preview is read once per state of the Mod and its items are written once
   assert.notEqual((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
 });
 
+test('card sweeps and hover prefetch cannot evict open previews or an extraction in progress', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-readers-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const library = path.join(root, 'Mods');
+  const cache = path.join(root, 'Preview');
+  const id = 'a'.repeat(16);
+  const waiting = Promise.withResolvers();
+  const source = name => {
+    fs.mkdirSync(path.join(library, name), { recursive: true });
+    return { kind: 'mod', characterName: 'Demo', modName: name };
+  };
+  const preview = createModPreview({
+    paths: () => ({ root, library, gamePath: __filename }), supported: () => true,
+    gameVersion: () => '', characterIds: () => ['char_001_demo'], sections: () => [],
+    resolveMod: (_, name) => path.join(library, name),
+    ask: async payload => {
+      if (payload.action === 'preview-index') return { items: [{ id, kind: 'image' }], bundles: [] };
+      const directory = path.join(payload.output, id);
+      fs.mkdirSync(directory, { recursive: true });
+      if (payload.source === path.join(library, 'pending')) await waiting.promise;
+      fs.writeFileSync(path.join(directory, 'image.png'), 'picture');
+      fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify({ image: 'image.png' }));
+    }
+  });
+  const pending = source('pending');
+  const inFlight = await preview.open(pending);
+  const writing = preview.extract({ source: pending, key: inFlight.key, ids: [id] });
+  const shown = source('shown');
+  const visible = [shown, { kind: 'game', characterName: 'Demo' }, { kind: 'file', token: preview.remember(__filename) }];
+  const files = [];
+  for (const input of visible) {
+    const { key } = await preview.open(input);
+    const { results } = await preview.extract({ source: input, key, ids: [id] });
+    files.push(path.join(results[id].directory, results[id].image));
+    fs.utimesSync(path.join(cache, key, 'index.json'), 1, 1);
+  }
+  for (let i = 0; i < 36; i++) await preview.open(source('other-' + i), { priority: i % 2 ? 'background' : 'prefetch' });
+  waiting.resolve();
+  await writing;
+  assert.equal(fs.readdirSync(cache).length, 24);
+  for (const file of files) assert.equal(fs.readFileSync(file, 'utf8'), 'picture');
+  await preview.open(source('next'));
+  await preview.open(source('next-card'), { priority: 'background' });
+  assert.equal(fs.existsSync(files[0]), false, 'a superseded Mod can be evicted again');
+  assert.ok(files.slice(1).every(file => fs.existsSync(file)), 'the game and file views are independent');
+});
+
 test('chibis list Default first but open on their battle or base animation', async () => {
   const { animationChoices } = await import('../app/src/renderer/features/arknights/preview/spineView.js');
   const animations = ['Attack', 'Default', 'Idle', 'Relax'].map(name => ({ name, duration: name === 'Default' ? 0 : 3 }));
