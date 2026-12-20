@@ -9,6 +9,48 @@ const { classifyContentTypes, classifySubjects } = require('../app/src/main/game
 const store = require('../app/src/main/mods/store.cjs');
 const model = import('../app/src/renderer/features/characters/model/arknightsCategories.js');
 
+test('returning from Mod details restores the grid until a filter or category is selected', async () => {
+  const { createCategorySelection } = await model;
+  const grid = new EventTarget();
+  const story = createCategorySelection('story');
+  let showTop;
+  const show = value => { showTop = value; };
+  const leave = story.trackGridScroll(grid, true, false, show);
+  grid.scrollTop = 1100;
+  grid.dispatchEvent(new Event('scroll'));
+  assert.equal(showTop, true);
+  leave();
+  grid.scrollTop = 0;
+  grid.dispatchEvent(new Event('scroll'));
+  const back = story.trackGridScroll(grid, true, false, show);
+  assert.equal(grid.scrollTop, 1100);
+  back();
+  const filtered = story.trackGridScroll(grid, true, true, show);
+  assert.equal(grid.scrollTop, 0);
+  assert.equal(showTop, false);
+  grid.scrollTop = 750;
+  grid.dispatchEvent(new Event('scroll'));
+  filtered();
+  const reselected = createCategorySelection('story');
+  reselected.trackGridScroll(grid, true, false, show)();
+  assert.equal(grid.scrollTop, 0);
+});
+
+test('a filter change during loading discards the saved position before results arrive', async () => {
+  const { createCategorySelection } = await model;
+  const grid = new EventTarget();
+  const { trackGridScroll } = createCategorySelection('cg');
+  const show = () => {};
+  const leave = trackGridScroll(grid, true, false, show);
+  grid.scrollTop = 800;
+  grid.dispatchEvent(new Event('scroll'));
+  leave();
+  trackGridScroll(grid, false, true, show);
+  assert.equal(grid.scrollTop, 0);
+  trackGridScroll(grid, true, false, show)();
+  assert.equal(grid.scrollTop, 0);
+});
+
 test('story portraits and CG use game paths before texture names, including NPCs and legacy bundles', () => {
   for (const [bundle, resource, type, category] of [
     ['avg/characters/avg_npc_083_1.ab', 'bg_cloud.png', 'storyPortrait', 'story'],

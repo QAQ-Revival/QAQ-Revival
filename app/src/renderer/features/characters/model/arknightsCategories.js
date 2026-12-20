@@ -3,6 +3,27 @@ import { normalizeSearchValue } from "./characterHelpers.js";
 export const categories = ["operators", "story", "cg", "audio", "interface", "other"];
 const pathOrder = new Intl.Collator("en", { numeric: true });
 
+// One position for the current selection. The grid and the rail can both
+// select a category, while opening a Mod keeps the same selection alive.
+export function createCategorySelection(category) {
+  let top = 0;
+  return {
+    category,
+    trackGridScroll(grid, ready, filtersChanged, showScrollTop) {
+      if (filtersChanged) top = 0;
+      grid.scrollTop = ready ? top : 0;
+      showScrollTop(grid.scrollTop > 300);
+      if (!ready) return;
+      const save = () => {
+        top = grid.scrollTop;
+        showScrollTop(top > 300);
+      };
+      grid.addEventListener("scroll", save, { passive: true });
+      return () => grid.removeEventListener("scroll", save);
+    },
+  };
+}
+
 function subjectName(key, category, operators) {
   const stem = key.split("/").at(-1).replace(/^\?/, "").replace(/\.[^.]+$/, "");
   if (category !== "story") return stem;

@@ -105,11 +105,16 @@ function CharacterRail({ gameId, arknightsCategories, managerTarget, loaderFilte
       ...visible.filter((item) => !pinned.has(item.name)),
     ];
   }, [characters, normalizedQuery, pinned, selected]);
+  React.useLayoutEffect(() => {
+    if (gameId === "arknights" && list.current) list.current.scrollTop = 0;
+  }, [gameId, categories?.category, query, loaderFilter]);
   React.useEffect(() => {
+    // Only navigation follows the selection. A filter change or a completed
+    // category read must not reveal the old selection again.
     list.current
       ?.querySelector('[aria-current="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, [selected, managerTarget, collapsed, categories?.category, categories?.loading]);
+  }, [selected, managerTarget, collapsed]);
   function toggleCollapsed() {
     setCollapsed((value) => {
       try {

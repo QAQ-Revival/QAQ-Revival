@@ -488,13 +488,25 @@ function CharacterView({
     const timer = setTimeout(() => setShowReorderHint(false), 2600);
     return () => clearTimeout(timer);
   }, [showReorderHint]);
-  React.useEffect(() => {
-    if (characters.length === 0) return;
+  const trackGridScroll = categories?.trackGridScroll;
+  const gridReady = categories?.browsing ? !categories.loading : initialized;
+  const gridFilters = trackGridScroll && JSON.stringify([searchQuery, showAllCharacters, activeLoader, sortMethod]);
+  const previousFilters = React.useRef(gridFilters);
+  React.useLayoutEffect(() => {
+    if (!trackGridScroll) return;
     const mainContent = document.querySelector(".main-content");
     if (!mainContent) return;
-    const scrollKey = categories?.browsing ? "charview-scroll-" + categories.category : "charview-scroll";
+    const changed = previousFilters.current !== gridFilters;
+    previousFilters.current = gridFilters;
+    return trackGridScroll(mainContent, gridReady, changed, setShowScrollTop);
+  }, [trackGridScroll, gridFilters, gridReady]);
+  React.useEffect(() => {
+    if (trackGridScroll || characters.length === 0) return;
+    const mainContent = document.querySelector(".main-content");
+    if (!mainContent) return;
+    const scrollKey = "charview-scroll";
     const saved = sessionStorage.getItem(scrollKey);
-    const restore = (saved || categories) && requestAnimationFrame(() => {
+    const restore = saved && requestAnimationFrame(() => {
       mainContent.scrollTop = Number(saved) || 0;
     });
     let rafId = null;
@@ -517,7 +529,7 @@ function CharacterView({
       if (restore) cancelAnimationFrame(restore);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [characters, categories?.category, categories?.loading]);
+  }, [characters, trackGridScroll]);
   React.useEffect(() => {
     if (showAddModal && inputRef.current) {
       setTimeout(() => {

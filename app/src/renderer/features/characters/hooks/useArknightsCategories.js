@@ -1,13 +1,13 @@
 import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
-import { groupSubjects, subjectTarget } from "../model/arknightsCategories.js";
+import { createCategorySelection, groupSubjects, subjectTarget } from "../model/arknightsCategories.js";
 
 // Keep one index across the grid and rail. Opening a Mod must not queue a
 // second library scan ahead of the appearance and conflict reads for that Mod.
 export function useArknightsCategories(scope, openManagerTarget) {
-  const [category, select] = React.useState("operators");
-  const browsing = !!scope && category !== "operators";
+  const [selection, setSelection] = React.useState(() => createCategorySelection("operators"));
+  const browsing = !!scope && selection.category !== "operators";
   const [index, setIndex] = React.useState({});
   const mods = index.scope === scope ? index.mods : null;
   const changed = React.useRef(new Set());
@@ -51,7 +51,8 @@ export function useArknightsCategories(scope, openManagerTarget) {
 
   if (!scope) return null;
   return {
-    category, select, browsing, mods, loading: browsing && !mods, error: index.scope === scope && index.error,
+    ...selection, browsing, mods, loading: browsing && !mods, error: index.scope === scope && index.error,
+    select: next => setSelection(createCategorySelection(next)),
     refresh() {
       if (browsing) {
         changed.current.clear();
