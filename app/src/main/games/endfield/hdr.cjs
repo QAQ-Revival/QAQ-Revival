@@ -71,7 +71,7 @@ function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPack
     const gameReady = !!ctx.gamePath && fs.existsSync(ctx.gamePath);
     const loaderReady = !!ctx.importer && !!ctx.runtime && fs.existsSync(ctx.runtime);
     const vulkanReady = supportsVulkanHdr(ctx);
-    const settings = vulkanReady ? vulkanHdrSettings(efmrRoot) : null;
+    const settings = vulkanReady ? vulkanHdrSettings(efmrRoot, ctx.efmrVersion) : null;
     const vulkan = settings?.enabled === "on";
     return {
       success: true, mode: native ? "native" : vulkan ? "vulkan" : auto ? "auto" : "off", native, auto, vulkan,
@@ -214,8 +214,8 @@ function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPack
           rollbackConfig = currentBytes;
         }
         // The modes exclude each other, so any other choice switches the runtime's HDR off.
-        if (mode === "vulkan") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "on" });
-        else if (supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot).enabled === "on") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "off" });
+        if (mode === "vulkan") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "on" }, ctx.efmrVersion);
+        else if (supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot, ctx.efmrVersion).enabled === "on") rollbackVulkan = setVulkanHdr(efmrRoot, { enabled: "off" }, ctx.efmrVersion);
         replaceFiles(storageRoot, [{ relative: "state.json", bytes: JSON.stringify(nextState, null, 2) + "\n" }]);
       } catch (error) {
         const rollback = [];
@@ -234,7 +234,7 @@ function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPack
       const ctx = context();
       if (!supportsVulkanHdr(ctx)) throw failure("vulkanRequired");
       if (!change || Object.hasOwn(change, "enabled")) throw failure("invalidValue");
-      setVulkanHdr(efmrRoot, change);
+      setVulkanHdr(efmrRoot, change, ctx.efmrVersion);
       return status();
     });
   }
@@ -254,7 +254,7 @@ function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPack
   function skipped(launcher) {
     const ctx = context();
     if (launcher !== "EFMI" && (active(ctx) || ctx.state?.mode === "native")) return "skippedRenodx";
-    if (launcher !== "EFMR" && supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot).enabled === "on") return "skippedVulkan";
+    if (launcher !== "EFMR" && supportsVulkanHdr(ctx) && vulkanHdrSettings(efmrRoot, ctx.efmrVersion).enabled === "on") return "skippedVulkan";
     return null;
   }
   return { status, install, checkUpdates, updateFork, setMode, setVulkan, prepareLaunch, skipped };

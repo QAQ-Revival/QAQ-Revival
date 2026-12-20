@@ -139,7 +139,7 @@ function inspectEfmr(root, bundle) {
   const packageVersion = versionOf(manifest?.version);
   const { installed, loaded, comparison } = snapshot({ nativeVersion: version, nativeOutdated: matchesPackage !== true },
     manifest, logHeader(localPath("efmr.log", root)));
-  const hdr = version && localPath(HDR_FILE, root) ? vulkanHdrSettings(root).enabled : null;
+  const hdr = version && localPath(HDR_FILE, root) ? vulkanHdrSettings(root, version).enabled : null;
   return {
     installed: both(present(file), present(loader)), identified, version, build: installed?.build ?? null,
     hdrEnabled: hdr ? hdr === "on" : null,

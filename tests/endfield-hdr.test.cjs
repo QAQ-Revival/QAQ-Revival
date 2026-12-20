@@ -219,6 +219,24 @@ test('a tampered saved authorization cannot suppress the Launcher prompt', async
   assert.equal(f.config().Importers.EFMI.Importer.extra_libraries_signature, undefined);
 });
 
+test('EFMR tracks desktop white and permits a separate UI white without changing legacy settings', async t => {
+  const f = fixture(t), file = path.join(f.efmrRoot, 'efmr-hdr.ini');
+  installEfmr(f, 266);
+  await assert.rejects(f.service.setVulkan({ ui_white: 300 }));
+  await assert.rejects(f.service.setVulkan({ paper_white: 'auto' }));
+  installEfmr(f, 267);
+  await f.service.setMode('vulkan');
+  assert.equal(fs.readFileSync(file, 'utf8'), '[hdr]\r\nenabled=on\r\n');
+  const auto = (await f.service.status()).vulkanHdr.settings;
+  assert.deepEqual([auto.paper_white, auto.ui_white], ['auto', 'auto']);
+  await f.service.setVulkan({ paper_white: 280, ui_white: 315 });
+  const tuned = (await f.service.setVulkan({ paper_white: 'auto' })).vulkanHdr.settings;
+  assert.deepEqual([tuned.paper_white, tuned.ui_white], ['auto', 315]);
+  await assert.rejects(f.service.setVulkan({ ui_white: 501 }));
+  await f.service.setVulkan({ ui_white: 'auto' });
+  assert.equal((await f.service.status()).vulkanHdr.settings.ui_white, 'auto');
+});
+
 function installEfmr(f, revision = 5) {
   const info = Buffer.alloc(24);
   info.writeUInt32LE(0xfeef04bd);

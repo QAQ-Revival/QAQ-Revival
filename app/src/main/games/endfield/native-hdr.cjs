@@ -10,13 +10,22 @@ const { writeAtomic } = require('../../install/mi-forks.cjs');
 // file for an unknown key or an out-of-range value, so nothing else is written.
 const FILE = 'efmr-hdr.ini', SECTION = '[hdr]', MAX_BYTES = 4096;
 const DEFAULTS = { enabled: 'off', paper_white: 203, peak: 'auto', highlights: 1, curve: 'gamma22' };
+const CALIBRATED = { ...DEFAULTS, paper_white: 'auto', ui_white: 'auto' };
+function calibrated(version) {
+  const parts = String(version).split('.').map(Number);
+  if (parts.length !== 4 || !parts.every(Number.isInteger)) return false;
+  const since = [1, 1, 0, 267];
+  const at = parts.findIndex((part, i) => part !== since[i]);
+  return at === -1 || parts[at] > since[at];
+}
 const number = (low, high) => value => {
   const n = typeof value === 'number' ? value : /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
   return Number.isFinite(n) && n >= low && n <= high ? n : undefined;
 };
 const PARSE = {
   enabled: value => ['on', 'off'].includes(value) ? value : undefined,
-  paper_white: number(80, 500),
+  paper_white: value => value === 'auto' ? value : number(80, 500)(value),
+  ui_white: value => value === 'auto' ? value : number(80, 500)(value),
   peak: value => value === 'auto' ? value : number(400, 10000)(value),
   highlights: number(0, 2),
   curve: value => ['gamma22', 'srgb'].includes(value) ? value : undefined
@@ -26,14 +35,14 @@ const fail = key => Error(i18n.t(`backend.endfieldHdr.${key}`));
 
 // Keep an existing file's comments, spacing, line endings and key order.
 // A file this manager cannot read back exactly is never replaced.
-function read(file) {
+function read(file, defaults) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return { values: { ...DEFAULTS }, exists: false };
+  if (!stat) return { values: { ...defaults }, exists: false };
   if (!stat.isFile() || stat.size > MAX_BYTES) return null;
   const bytes = fs.readFileSync(file);
   if (!bytes.length || bytes.length > MAX_BYTES || !isUtf8(bytes) || bytes.includes(0)) return null;
   const lines = bytes.toString('utf8').split('\n');
-  const values = { ...DEFAULTS }, positions = {};
+  const values = { ...defaults }, positions = {};
   let section = false;
   for (const [index, raw] of lines.entries()) {
     const line = (index ? raw : raw.replace(/^\uFEFF/, '')).replace(/^[ \t\r]+|[ \t\r]+$/g, '');
@@ -52,9 +61,12 @@ function read(file) {
   return section ? { values, lines, positions, exists: true } : null;
 }
 
-function vulkanHdrSettings(root) {
+function vulkanHdrSettings(root, version) {
   try {
-    return read(path.join(root, FILE))?.values || { readOnly: true };
+    const modern = calibrated(version);
+    const values = read(path.join(root, FILE), modern ? CALIBRATED : DEFAULTS)?.values;
+    if (!values || (!modern && (values.paper_white === 'auto' || values.ui_white !== undefined))) return { readOnly: true };
+    return values;
   } catch {
     return { readOnly: true };
   }
@@ -72,13 +84,16 @@ function normalize(change) {
 }
 
 // Returns the bytes the file held before, or undefined when nothing changed.
-function setVulkanHdr(root, change) {
+function setVulkanHdr(root, change, version) {
   const next = normalize(change);
+  const defaults = calibrated(version) ? CALIBRATED : DEFAULTS;
+  if (defaults === DEFAULTS && (next.paper_white === 'auto' || next.ui_white !== undefined)) throw fail('invalidValue');
   const file = path.join(root, FILE);
   let current;
-  try { current = read(file); } catch { throw fail('vulkanProtected'); }
+  try { current = read(file, defaults); } catch { throw fail('vulkanProtected'); }
   if (!current) throw fail('vulkanProtected');
   const { values, lines, positions, exists } = current;
+  if (defaults === DEFAULTS && (values.paper_white === 'auto' || values.ui_white !== undefined)) throw fail('vulkanProtected');
   const keys = Object.keys(next).filter(key => values[key] !== next[key]);
   // A missing file already means off.
   if (!keys.length || (!exists && keys.every(key => key === 'enabled') && next.enabled === 'off')) return undefined;
@@ -96,7 +111,9 @@ function setVulkanHdr(root, change) {
     }
     values[key] = next[key];
   }
-  const text = lines ? lines.join('\n') : [SECTION, ...Object.keys(DEFAULTS).map(key => `${key}=${format(values[key])}`), ''].join('\r\n');
+  const text = lines ? lines.join('\n') : [SECTION, ...Object.keys(defaults)
+    .filter(key => key === 'enabled' || defaults === DEFAULTS || values[key] !== defaults[key])
+    .map(key => `${key}=${format(values[key])}`), ''].join('\r\n');
   const bytes = Buffer.from(text, 'utf8');
   if (bytes.length > MAX_BYTES) throw fail('vulkanProtected');
   const before = exists ? fs.readFileSync(file) : null;

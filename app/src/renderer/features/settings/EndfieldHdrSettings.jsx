@@ -45,10 +45,22 @@ function VulkanTuning({ settings, disabled, run }) {
   const nits = text("nits");
   return (
     <Section id="endfield-hdr-vulkan" title={text("vulkanTuning")} description={text("vulkanTuningHint")}>
-      <Row title={text("paperWhite")} description={text("paperWhiteHint")}>
-        <Range label={text("paperWhite")} value={settings.paper_white} min={80} max={500}
-          suffix={nits} disabled={disabled} onChange={(value) => save({ paper_white: value })} />
-      </Row>
+      {settings.ui_white === undefined ? (
+        <Row title={text("paperWhite")} description={text("paperWhiteHint")}>
+          <Range label={text("paperWhite")} value={settings.paper_white} min={80} max={500}
+            suffix={nits} disabled={disabled} onChange={(value) => save({ paper_white: value })} />
+        </Row>
+      ) : [["paper_white", "sceneWhite"], ["ui_white", "uiWhite"]].map(([field, label]) => (
+        <Row key={field} title={text(label)} description={text(label + "Hint")}>
+          <Choices label={text(label)} value={settings[field] === "auto" ? "auto" : "manual"} disabled={disabled}
+            options={[{ value: "auto", label: text("peakAuto") }, { value: "manual", label: text("peakManual") }]}
+            onChange={(value) => save({ [field]: value === "auto" ? "auto" : (typeof settings.paper_white === "number" ? settings.paper_white : 280) })} />
+          {settings[field] !== "auto" && (
+            <Range label={text(label)} value={settings[field]} min={80} max={500}
+              suffix={nits} disabled={disabled} onChange={(value) => save({ [field]: value })} />
+          )}
+        </Row>
+      ))}
       <Row title={text("peak")} description={text("peakHint")}>
         <Choices label={text("peak")} value={settings.peak === "auto" ? "auto" : "manual"} disabled={disabled}
           options={[{ value: "auto", label: text("peakAuto") }, { value: "manual", label: text("peakManual") }]}
