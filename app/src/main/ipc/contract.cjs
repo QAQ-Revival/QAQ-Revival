@@ -13,7 +13,9 @@ function windowScope(event) {
   if (!senderFrame || senderFrame !== sender?.mainFrame) return null;
   const main = require("../desktop/windows.cjs").mainWindowRef;
   if (main && !main.isDestroyed() && sender === main.webContents) return "main";
-  const { overlayWindow, overlaySideWindow } = require("../overlay/window.cjs");
+  const { overlayWindow, overlaySideWindow, overlayShowsLibrary } = require("../overlay/window.cjs");
+  // The overlay of Arknights runs the manager's own pages beside the overlay's controls.
+  if (overlayWindow && !overlayWindow.isDestroyed() && sender === overlayWindow.webContents && overlayShowsLibrary?.()) return "library";
   if ([overlayWindow, overlaySideWindow].some(win => win && !win.isDestroyed() && sender === win.webContents)) return "overlay";
   // An independent offscreen overlay also loads the bundled overlay page.
   if (overlayPages.has(senderFrame.url) && require("electron").BrowserWindow.fromWebContents(sender)) return "overlay";
@@ -41,8 +43,9 @@ function registerContract(ipcMain, register, registry = contract, scopeOf = wind
         // disappeared (null). Direct in-process calls have no such property.
         if (event && "senderFrame" in event) {
           const scope = scopeOf(event);
-          const binding = scope && row[scope];
-          const allowed = row.internal ? scope === "main" : !!binding;
+          // A window with both sets of methods asks by either; the request matches one of them.
+          const binding = scope === "library" ? [row.overlay, row.main].find(item => item && item.count === args.length) || row.overlay || row.main : scope && row[scope];
+          const allowed = row.internal ? scope === "main" || scope === "library" : !!binding;
           if (!allowed || args.length !== (binding?.count ?? row.count)) {
             if (row.message) return;
             throw Error("Invalid IPC request: " + channel);

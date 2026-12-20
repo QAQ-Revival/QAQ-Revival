@@ -13,7 +13,8 @@ module.exports = {
   },
   get overlaySideWindow() {
     return overlaySideWindow;
-  }
+  },
+  overlayShowsLibrary: () => overlayMode === "library"
 };
 const electron = require("electron");
 const path = require("path");
@@ -139,6 +140,15 @@ function resetOverlayWindowsForModeChange() {
   overlayReadyPromise = null;
   overlayPinned = false;
 }
+// Arknights is listed in the overlay as the manager lists it, page for page: the overlay window
+// shows the manager's own interface in a compact layout. Other games keep the overlay's own list.
+let overlayMode = null;
+const wantedOverlayMode = () => gamesSettings.getActiveGameScopeId() === "arknights" ? "library" : "classic";
+function loadLibraryPage(window) {
+  const rendererUrl = process.env.ELECTRON_RENDERER_URL;
+  if (utils.is.dev && rendererUrl) return window.loadURL(`${rendererUrl.replace(/\/$/, "")}/?mode=overlay`);
+  return window.loadFile(path.join(runtimePaths.mainDir, "../renderer/index.html"), { query: { mode: "overlay" } });
+}
 function loadOverlayPage(window, page) {
   const rendererUrl = process.env.ELECTRON_RENDERER_URL;
   if (utils.is.dev && rendererUrl) {
@@ -150,7 +160,8 @@ function createOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     return overlayReadyPromise || Promise.resolve(overlayWindow);
   }
-  const overlayPreloadPath = path.join(runtimePaths.mainDir, "../preload/overlay.js");
+  overlayMode = wantedOverlayMode();
+  const overlayPreloadPath = path.join(runtimePaths.mainDir, overlayMode === "library" ? "../preload/overlay-library.js" : "../preload/overlay.js");
   const initialBounds = getOverlayTargetBounds();
   const compatibilityMode = configStore.isStrongCompatibilityModeEnabled();
   overlayWindow = new electron.BrowserWindow({
@@ -191,7 +202,8 @@ function createOverlayWindow() {
     overlayWindow.once("ready-to-show", markReady);
     overlayWindow.webContents.once("did-finish-load", markReady);
   });
-  loadOverlayPage(overlayWindow, "index.html");
+  if (overlayMode === "library") loadLibraryPage(overlayWindow);
+  else loadOverlayPage(overlayWindow, "index.html");
   overlayWindow.on("hide", () => {
     if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send("overlay-window-hidden");
   });
@@ -310,6 +322,8 @@ function toggleOverlay() {
     return;
   }
   overlayToggleCooldownUntil = now + OVERLAY_TOGGLE_COOLDOWN_MS;
+  // The game changed since the overlay was made: it is made again for this one.
+  if (overlayWindow && !overlayWindow.isDestroyed() && overlayMode !== wantedOverlayMode() && !overlayWindow.isVisible()) resetOverlayWindowsForModeChange();
   if (!overlayWindow) {
     createOverlayWindow()?.then(() => {
       if (overlayWindow && !overlayWindow.isDestroyed() && !overlayWindow.isVisible()) {

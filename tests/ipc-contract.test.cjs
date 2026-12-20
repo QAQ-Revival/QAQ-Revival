@@ -135,6 +135,10 @@ test("receiver registration rejects missing, duplicate, wrong-direction and unde
   assert.throws(() => handlers.get("one")({ senderFrame: null }, 42), /Invalid IPC/);
   assert.throws(() => handlers.get("two")(event), /Invalid IPC/);
   assert.throws(() => handlers.get("two")({ senderFrame: "overlay" }), error => error === original);
+  // The overlay of Arknights runs the manager's pages beside the overlay's controls: it may ask by either set.
+  assert.deepEqual(handlers.get("one")({ senderFrame: "library" }, 7), [{ senderFrame: "library" }, 7]);
+  assert.throws(() => handlers.get("one")({ senderFrame: "library" }), /Invalid IPC/, "still with the declared arguments");
+  assert.throws(() => handlers.get("two")({ senderFrame: "library" }), error => error === original);
   assert.equal(windowScope({ sender: { mainFrame: {} }, senderFrame: {} }), null);
   assert.equal(windowScope({ senderFrame: null }), null);
 });
@@ -148,11 +152,16 @@ test("the actual sender gate distinguishes main, overlay and side-panel frames a
   vm.runInNewContext(fs.readFileSync(file, "utf8"), {
     module, __dirname: path.dirname(file),
     require: id => id === "../desktop/windows.cjs" ? { mainWindowRef }
-      : id === "../overlay/window.cjs" ? { overlayWindow, overlaySideWindow } : createRequire(file)(id)
+      : id === "../overlay/window.cjs" ? { overlayWindow, overlaySideWindow, overlayShowsLibrary: () => library } : createRequire(file)(id)
   });
+  let library = false;
   const { windowScope: classify } = module.exports;
   assert.equal(classify(frameEvent(mainWindowRef)), "main");
   assert.equal(classify(frameEvent(overlayWindow)), "overlay");
+  library = true;
+  assert.equal(classify(frameEvent(overlayWindow)), "library", "the overlay that shows the manager's pages");
+  assert.equal(classify(frameEvent(overlaySideWindow)), "overlay");
+  library = false;
   assert.equal(classify(frameEvent(overlaySideWindow)), "overlay");
   assert.equal(classify(frameEvent(foreign)), null);
   assert.equal(classify({ ...frameEvent(mainWindowRef), senderFrame: {} }), null);

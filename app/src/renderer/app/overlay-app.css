@@ -1,0 +1,193 @@
+/* Arknights in the overlay: the manager's pages, one at a time, in a narrow window over the game. */
+html.app-overlay,
+html.app-overlay body,
+html.app-overlay #root {
+  background: transparent;
+}
+html.app-overlay {
+  --page-gutter: 10px;
+}
+
+.overlay-app {
+  display: flex;
+  width: calc(100vw / var(--overlay-ui-scale));
+  height: calc(100vh / var(--overlay-ui-scale));
+  padding: 8px;
+  zoom: var(--overlay-ui-scale);
+}
+
+.overlay-app-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) calc(var(--overlay-app-opacity) * 100%), transparent);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / 0.35);
+}
+
+.overlay-app-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+.overlay-app-header button {
+  -webkit-app-region: no-drag;
+}
+.overlay-app-header .icon-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.overlay-app-mark {
+  width: 6px;
+}
+.overlay-app-title {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.overlay-app-settings {
+  position: absolute;
+  top: 44px;
+  right: 8px;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  width: min(300px, calc(100% - 16px));
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / 0.35);
+}
+.overlay-app-settings-head,
+.overlay-app-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.overlay-app-setting {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.overlay-app-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.overlay-app-stepper input[type="range"] {
+  width: 120px;
+}
+
+/* The body scrolls a list; a page fills it and scrolls inside. */
+.overlay-app-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.overlay-app-body.is-page {
+  overflow: hidden;
+}
+.overlay-app-body.is-page > .mod-view-container {
+  flex: 1;
+  min-height: 0;
+}
+
+/* One column: the list of a page, and what is opened from it in its place. */
+html.app-overlay .mod-gallery-splitter {
+  display: none !important;
+}
+html.app-overlay .mod-view-container > .mod-list-panel,
+html.app-overlay .mod-view-container > .mod-library-panel,
+html.app-overlay .mod-view-container > section {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+html.app-overlay .overlay-app-body.is-page .mod-detail-panel {
+  display: none;
+}
+html.app-overlay .overlay-app-body.is-detail .mod-detail-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: auto !important;
+  max-width: none !important;
+  padding-top: 36px;
+  background: var(--bg);
+}
+.overlay-app-detail-back {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.overlay-app-detail-back:hover {
+  color: var(--fg);
+}
+
+/* Toolbars wrap rather than overflow. */
+html.app-overlay .mod-view-titlebar,
+html.app-overlay .ak-work-toolbar,
+html.app-overlay .ak-parts-toolbar,
+html.app-overlay .character-toolbar-shell {
+  flex-wrap: wrap;
+}
+html.app-overlay .page-header {
+  padding: 10px var(--page-gutter) 8px;
+}
+
+/* What is opened fills the overlay. Its width is set on the panel itself, so it is overridden here. */
+html.app-overlay .overlay-app-body.is-detail .mod-detail-panel,
+html.app-overlay .overlay-app-body.is-detail .mod-detail-card {
+  --mod-detail-width: 100% !important;
+  width: 100% !important;
+}
+html.app-overlay .overlay-app-body.is-detail .mod-detail-panel.collapsed {
+  width: 100% !important;
+}
+html.app-overlay .overlay-app-body.is-detail .mod-detail-card {
+  border-left: 0;
+}
+html.app-overlay .mod-gallery-collapse-btn {
+  display: none;
+}
+
+/* More, smaller tiles across the narrow window. */
+html.app-overlay .character-grid {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+html.app-overlay .ak-item-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+html.app-overlay .ak-library-grid {
+  gap: 8px;
+}
+html.app-overlay .ak-story-card {
+  height: 92px;
+}
