@@ -49,8 +49,14 @@ app.whenReady().then(async () => {
     assert.ok(Math.abs(width - expected.width) <= 1 && Math.abs(height - expected.height) <= 1, JSON.stringify({ width, height }));
   };
   if (phase === 'resize') {
+    const switched = await window.webContents.executeJavaScript('window.api.gameSwitch("wuthering-waves")');
+    assert.ok(switched.success);
     window.setSize(expected.width, expected.height);
   } else {
+    const active = await window.webContents.executeJavaScript('window.api.getConfig().then(r => r.config.activeGame.id)');
+    assert.equal(active, 'wuthering-waves');
+    await window.webContents.executeJavaScript('document.querySelector(".game-selector-trigger").click()');
+    assert.equal(await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.activeElement.dataset.sortId))))'), active);
     const { width, height } = window.getNormalBounds();
     assertSize({ width, height });
     if (phase === 'maximize') {
@@ -68,7 +74,7 @@ app.whenReady().then(async () => {
   const { width, height } = window.getNormalBounds();
   assertSize({ width, height });
   window.close();
-  assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, 'utf8')), { width, height, maximized: phase === 'maximize' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, 'utf8')), { width, height, maximized: phase === 'maximize', gameId: 'wuthering-waves' });
   fs.writeFileSync(path.join(results, 'report.json'), JSON.stringify({ success: true, checks: [`Window state ${phase}: native close/restart persistence verified`] }, null, 2));
   app.exit(0);
 }).catch(error => {

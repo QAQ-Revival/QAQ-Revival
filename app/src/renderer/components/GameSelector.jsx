@@ -85,11 +85,10 @@ function GameSelector({ games = [], activeGame, onSwitch }) {
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
     window.addEventListener("resize", resize);
-    const frame = requestAnimationFrame(() =>
-      menu.current
-        ?.querySelector('[aria-checked="true"], [role="menuitemradio"]')
-        ?.focus(),
-    );
+    const frame = requestAnimationFrame(() => {
+      const list = menu.current;
+      (list?.querySelector('[aria-checked="true"]') ?? list?.querySelector('[role="menuitemradio"]'))?.focus();
+    });
     return () => {
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", escape);

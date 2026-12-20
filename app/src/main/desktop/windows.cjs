@@ -70,7 +70,8 @@ function createWindow() {
       webSecurity: false
     }
   });
-  trackWindowState(mainWindow, windowStatePath, error => coreLogger.logger.warn("Failed to save window state:", error.message));
+  trackWindowState(mainWindow, windowStatePath, error => coreLogger.logger.warn("Failed to save window state:", error.message),
+    () => configStore.currentConfig.activeGameId);
   try {
     enableNativeFileDrop(mainWindow, {
       ipcMain: electron.ipcMain,

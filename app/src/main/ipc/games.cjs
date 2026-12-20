@@ -274,8 +274,9 @@ function registerIpc() {
         success: false,
         error: i18n.t("backend.ipc.games.gameHidden")
       };
-      configStore.currentConfig.activeGameId = gameId2;
-      configStore.saveConfig(configStore.currentConfig);
+      const next = { ...configStore.currentConfig, activeGameId: gameId2 };
+      if (!configStore.saveConfig(next)) throw new Error(i18n.t("backend.ipc.settings.saveSettingsFailed"));
+      configStore.currentConfig = next;
       gamesSettings.notifyGamesChanged();
       marketSources.siteSessions.setGame(gameId2).catch(() => {});
       return {

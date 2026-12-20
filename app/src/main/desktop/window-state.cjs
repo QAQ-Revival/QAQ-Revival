@@ -14,7 +14,11 @@ function readWindowState(file, workArea) {
   };
 }
 
-function trackWindowState(window, file, onError = () => {}) {
+function lastWindowGame(file) {
+  try { return readJsonFileSync(file)?.gameId; } catch { return null; }
+}
+
+function trackWindowState(window, file, onError = () => {}, currentGame = () => undefined) {
   let timer;
   let maximized = window.isMaximized();
   let lastSaved;
@@ -25,7 +29,7 @@ function trackWindowState(window, file, onError = () => {}) {
     const { width, height } = window.getNormalBounds();
     if (width <= 0 || height <= 0) return;
     if (!window.isMinimized() && !window.isFullScreen()) maximized = window.isMaximized();
-    const state = { width, height, maximized };
+    const state = { width, height, maximized, gameId: currentGame() };
     const serialized = JSON.stringify(state);
     if (serialized === lastSaved) return;
     try {
@@ -46,4 +50,4 @@ function trackWindowState(window, file, onError = () => {}) {
   window.on('closed', () => clearTimeout(timer));
 }
 
-module.exports = { readWindowState, trackWindowState };
+module.exports = { readWindowState, trackWindowState, lastWindowGame };

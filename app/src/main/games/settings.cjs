@@ -700,6 +700,14 @@ function createModAddedAtAccessor() {
   };
 }
 function initialize() {
+  // A successful switch is saved immediately, including before a forced exit.
+  // If an older or recovered configuration has lost that choice, use the last
+  // window's game before falling back to a default. Never reopen a hidden game.
+  const config = configStore.currentConfig;
+  if (!Array.isArray(config.games) || !config.games.some(game => game.id === config.activeGameId && !game.hidden)) {
+    const last = require("../desktop/window-state.cjs").lastWindowGame(path.join(electron.app.getPath("userData"), "window-state.json"));
+    if (last) config.activeGameId = last;
+  }
   ensureBuiltInGamesConfigured();
 }
 module.exports = {
