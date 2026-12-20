@@ -16,6 +16,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const i18n = require("../../shared/i18n/core.cjs");
+const definitions = require("../games/definitions.cjs");
 const { ControlError, preferChannel } = require("../games/endfield/efmr-control.cjs");
 
 const VERSION = 1;
@@ -32,7 +34,8 @@ function pauseRoute({ loaderId, modsKey, keepsState }) {
 }
 
 // The Mods each pause turned off, per game: { all: Entry, characters: { [name]: Entry } }, with
-// Entry = { since, mods: [{ characterName, modName }], interrupted? }. Written whole and renamed into place.
+// Entry = { since, primaryLoader?, mods: [{ characterName, modName, loader? }], interrupted? }.
+// Old entries deliberately have no owner until the player confirms one.
 function createSnapshotStore(file) {
   function read() {
     let data;
@@ -92,13 +95,17 @@ function createSnapshotStore(file) {
 // reload(gameId) reloads the game's Mods and pressKey(key) sends a key to the game.
 // control(gameId) is the EFMR control (games/endfield/efmr-control.cjs) when that is the game's loader, else null;
 // effControl(gameId) that of EFF (eff-control.cjs) when it runs beside it. One pause hides and shows both.
-function createQuickActions({ store, inspect, enabledMods, setMods, reload, pressKey, control = () => null, effControl = () => null, now = () => new Date() }) {
+function createQuickActions({ store, inspect, enabledMods, setMods, reload, pressKey, control = () => null, effControl = () => null,
+  confirmLegacy = async () => false, now = () => new Date() }) {
   let queue = Promise.resolve();
   const serial = action => {
     const result = queue.then(action);
     queue = result.catch(() => {});
     return result;
   };
+  const multiple = gameId => definitions.primaryLoaders(gameId).length > 1;
+  const ownerNow = gameId => multiple(gameId) ? inspect(gameId).loaderId : null;
+  const changed = () => ({ success: false, code: "loaderChanged", error: i18n.t("mods.presets.changedLoader") });
 
   // EFF's live state: null when it is not in this game. An EFF without a pipe throws, and the pause then goes by the
   // key, which EFF obeys too.
@@ -119,7 +126,7 @@ function createQuickActions({ store, inspect, enabledMods, setMods, reload, pres
     const route = pauseRoute(info);
     const characters = Object.keys(record.characters || {});
     const entries = [record.all, ...characters.map(name => record.characters[name])].filter(Boolean);
-    // A recorded pause is restored from its list whichever loader is current now.
+    // Keep the restore action visible when a different primary is active. Clicking it explains how to recover.
     const channel = record.all ? null : control(gameId);
     let live = null;
     if (channel) {
@@ -140,7 +147,8 @@ function createQuickActions({ store, inspect, enabledMods, setMods, reload, pres
       paused: live ? live.hidden === true : !!record.all,
       pausedCount: record.all?.mods.length || 0,
       characters,
-      interrupted: entries.filter(entry => entry.interrupted).reduce((count, entry) => count + entry.mods.length, 0),
+      interrupted: entries.filter(entry => entry.interrupted || (multiple(gameId) && entry.primaryLoader !== info.loaderId))
+        .reduce((count, entry) => count + entry.mods.length, 0),
       // The overlay offers the Mods' own controls through EFMR and EFF.
       controls: info.loaderId === "efmr" || !!effControl(gameId)
     };
@@ -154,12 +162,14 @@ function createQuickActions({ store, inspect, enabledMods, setMods, reload, pres
   }
 
   async function pause(gameId, slot) {
+    const owner = ownerNow(gameId);
     const mods = await enabledMods(gameId, slot === ALL ? null : slot);
+    if (ownerNow(gameId) !== owner) return changed();
     if (!mods.length) return { success: false, code: "nothing" };
     // Recorded before any switch moves, so an interrupted pause can still be undone.
-    const entry = { since: now().toISOString(), mods };
+    const entry = { since: now().toISOString(), ...(owner ? { primaryLoader: owner } : {}), mods };
     store.set(gameId, slot, entry);
-    const result = await setMods(gameId, mods, false);
+    const result = await setMods(gameId, mods, false, owner);
     const failed = new Set(result.failed.map(key));
     const paused = mods.filter(mod => !failed.has(key(mod)));
     if (!paused.length) {
@@ -167,15 +177,36 @@ function createQuickActions({ store, inspect, enabledMods, setMods, reload, pres
       return { success: false, code: "failed", error: result.failed[0]?.error || "" };
     }
     if (paused.length !== mods.length) store.set(gameId, slot, { ...entry, mods: paused });
+    if (ownerNow(gameId) !== owner) return changed();
     await reload(gameId);
     return { success: true, mode: "files", paused: true, count: paused.length, failed: result.failed.length };
   }
 
   async function restore(gameId, slot, { sendReload = true } = {}) {
-    const entry = store.entry(gameId, slot);
-    const result = await setMods(gameId, entry.mods, true);
-    const left = result.failed.map(({ characterName, modName }) => ({ characterName, modName }));
+    let entry = store.entry(gameId, slot);
+    const owner = ownerNow(gameId);
+    if (multiple(gameId)) {
+      const current = definitions.getGameLoader(gameId, owner);
+      if (!current?.primary) return changed();
+      if (entry.primaryLoader == null) {
+        // Never guess during start-up, even when just one library happens to contain the names today.
+        if (!sendReload || !await confirmLegacy(current.label, entry.mods))
+          return { success: false, code: "unbound", error: i18n.t("mods.presets.quickUnbound") };
+        if (ownerNow(gameId) !== owner) return changed();
+        entry = { ...entry, primaryLoader: owner };
+        store.set(gameId, slot, entry);
+      } else if (entry.primaryLoader !== owner) {
+        const original = definitions.getGameLoader(gameId, entry.primaryLoader);
+        return { success: false, code: "wrongLoader", error: i18n.t("mods.presets.quickWrongLoader", {
+          owner: original?.label || entry.primaryLoader, current: current.label
+        }) };
+      }
+    }
+    const result = await setMods(gameId, entry.mods, true, owner);
+    const failed = new Set(result.failed.map(key));
+    const left = entry.mods.filter(mod => failed.has(key(mod)));
     store.set(gameId, slot, left.length ? { ...entry, mods: left, ...(sendReload ? {} : { interrupted: true }) } : null);
+    if (ownerNow(gameId) !== owner) return changed();
     if (sendReload && result.done.length) await reload(gameId);
     if (left.length) return { success: false, code: "partial", count: left.length, restored: result.done.length, error: result.failed[0].error };
     return { success: true, mode: "files", paused: false, restored: result.done.length, missing: result.missing.length };
@@ -226,7 +257,7 @@ function createQuickActions({ store, inspect, enabledMods, setMods, reload, pres
 
   return { status, toggleAll, toggleCharacter, restorePending };
 }
-const key = mod => JSON.stringify([mod.characterName, mod.modName]);
+const key = mod => JSON.stringify([mod.characterName, mod.modName, mod.loader]);
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -245,7 +276,6 @@ async function handFocusToGame() {
 function productionDependencies() {
   const efmrControl = require("../games/endfield/efmr-control.cjs");
   const settings = require("../games/settings.cjs");
-  const definitions = require("../games/definitions.cjs");
   const directories = require("../characters/directories.cjs");
   const hidden = require("../characters/hidden.cjs");
   const loaders = require("../mods/loaders.cjs");
@@ -270,16 +300,18 @@ function productionDependencies() {
   function characterMods(gameId, characterName, entry) {
     if (neverness.isNevernessDx12Mode(gameId)) {
       const listed = require("../games/neverness/paks.cjs").getNevernessDx12Mods(characterName);
-      return (listed?.mods || []).filter(mod => mod.enabled).map(mod => mod.name);
+      return (listed?.mods || []).filter(mod => mod.enabled).map(mod => ({ modName: mod.name }));
     }
     const root = entry?.characterRootPath || directories.resolveCharacterPath(characterName, gameId);
     let folders = [];
     try {
       folders = fs.readdirSync(root, { withFileTypes: true }).filter(dirent => dirent.isDirectory()).map(dirent => dirent.name);
     } catch { /* No folder of the current loader for this character. */ }
-    const own = folders.filter(name => !name.startsWith("DISABLED_"));
-    // Mods of the game's other loaders, named as the Mods page lists them.
     const current = definitions.currentPrimaryLoader(settings.getGameById(gameId) || { id: gameId })?.id;
+    const scoped = definitions.primaryLoaders(gameId).length > 1;
+    const own = folders.filter(name => !name.startsWith("DISABLED_"))
+      .map(modName => scoped ? { modName, loader: current } : { modName });
+    // The Mods page also lists the parked primary's library. It contributes nothing to the current look.
     const counts = loaders.characterCounts(gameId, characterName, entry || { modCount: 0, enabledCount: 0 });
     const others = Object.entries(counts.loaders || {}).some(([id, count]) => id !== current && count.enabledCount > 0)
       ? loaders.entries({
@@ -289,7 +321,8 @@ function productionDependencies() {
         taken: folders.map(name => name.replace(/^DISABLED_/, "")),
         addedAtAccessor: { get: () => ({}) },
         imageUrl: () => null
-      }).filter(mod => mod.enabled).map(mod => mod.name)
+      }).filter(mod => mod.enabled && !definitions.getGameLoader(gameId, mod.loader)?.primary)
+        .map(mod => scoped ? { modName: mod.name, loader: mod.loader } : { modName: mod.name })
       : [];
     return [...own, ...others];
   }
@@ -302,17 +335,21 @@ function productionDependencies() {
         .filter(entry => !hidden.isCharacterHidden(entry.displayName, gameId))
         .map(entry => ({ displayName: entry.displayName, entry }));
     return entries.flatMap(({ displayName, entry }) =>
-      characterMods(gameId, displayName, entry).map(modName => ({ characterName: displayName, modName })));
+      characterMods(gameId, displayName, entry).map(mod => ({ characterName: displayName, ...mod })));
   }
 
-  async function setMods(gameId, mods, enable) {
+  async function setMods(gameId, mods, enable, owner) {
     const ipcMods = require("../ipc/mods.cjs");
     const batch = {}, pending = [], done = [], missing = [], failed = [];
     let companionChanged = false;
     for (const mod of mods) {
+      if (owner && definitions.currentPrimaryLoader(settings.getGameById(gameId) || { id: gameId })?.id !== owner)
+        throw Error(i18n.t("mods.presets.changedLoader"));
       try {
         const root = directories.resolveCharacterPath(mod.characterName, gameId);
         const companion = loaders.route(gameId, mod.characterName, mod.modName, root);
+        if (companion?.loader.primary || (mod.loader && mod.loader !== (companion?.loader.id || owner)))
+          throw Error(i18n.t("mods.presets.quickMoved"));
         if (companion) {
           if (companion.mod.enabled !== enable) {
             companion.service.setCharacterModEnabled(companion.mod, enable);
@@ -354,7 +391,17 @@ function productionDependencies() {
     await require("./helper.cjs").applyOverlayHotkey([helperToken(key.toLowerCase())]);
   }
 
-  return { inspect, enabledMods, setMods, reload, pressKey, control: efmrControl.controlFor, effControl: require("../games/endfield/eff-control.cjs").effControlFor };
+  async function confirmLegacy(loader, mods) {
+    const { response } = await require("electron").dialog.showMessageBox({
+      type: "warning",
+      message: i18n.t("mods.presets.quickConfirm", { loader, count: mods.length }),
+      detail: mods.slice(0, 8).map(mod => mod.characterName + " / " + mod.modName).join("\n") + (mods.length > 8 ? "\n…" : ""),
+      buttons: [i18n.t("common.actions.cancel"), i18n.t("mods.presets.quickRestore", { loader })],
+      defaultId: 0, cancelId: 0
+    });
+    return response === 1;
+  }
+  return { inspect, enabledMods, setMods, reload, pressKey, confirmLegacy, control: efmrControl.controlFor, effControl: require("../games/endfield/eff-control.cjs").effControlFor };
 }
 
 let controller;

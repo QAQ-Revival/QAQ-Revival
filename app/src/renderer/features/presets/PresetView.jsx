@@ -26,6 +26,7 @@ function groupMods(mods) {
 
 function PresetRow({
   preset,
+  primary,
   isActive,
   isActivating,
   isExpanded,
@@ -61,6 +62,11 @@ function PresetRow({
           <span className="preset-row-copy">
             <span className="preset-row-title">
               <span className="preset-row-name">{presetName(preset)}</span>
+              {primary && !isBuiltIn && (
+                <span className="badge">
+                  {preset.primaryLoader ? String(preset.primaryLoader).toUpperCase() : t("mods.presets.chooseLoader")}
+                </span>
+              )}
               {isActive && (
                 <span className="badge badge-accent">
                   {t("settings.presets.active")}
@@ -170,6 +176,8 @@ function PresetRow({
 
 function PresetView() {
   const [presets, setPresets] = React.useState([]);
+  const [primary, setPrimary] = React.useState(null);
+  const [binding, setBinding] = React.useState(null);
   const [activePresetId, setActivePresetId] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [toast, setToast] = React.useState(null);
@@ -185,6 +193,7 @@ function PresetView() {
   const [expandedId, setExpandedId] = React.useState(null);
   React.useEffect(() => {
     loadPresets();
+    return window.api.onGamesChanged?.(() => loadPresets());
   }, []);
   React.useEffect(() => {
     if (toast) {
@@ -197,6 +206,7 @@ function PresetView() {
       const result = await window.api.presetList();
       if (result.success) {
         setPresets(result.presets || []);
+        setPrimary(result.primary || null);
         setActivePresetId(result.activePresetId);
       }
     } catch (e) {
@@ -270,10 +280,25 @@ function PresetView() {
       });
     }
   }
-  async function handleActivate(preset) {
+  function requestAction(preset, snapshot) {
+    if (!preset.isBuiltIn && primary && preset.primaryLoader == null) {
+      setBinding({ preset, primary, snapshot });
+      return;
+    }
+    if (snapshot) handleSnapshot(preset);
+    else handleActivate(preset);
+  }
+  function confirmBinding() {
+    const { preset, primary: owner, snapshot } = binding;
+    const request = { presetId: preset.id, gameId: owner.gameId, bindPrimaryLoader: owner.id };
+    setBinding(null);
+    if (snapshot) handleSnapshot(preset, request);
+    else handleActivate(preset, request);
+  }
+  async function handleActivate(preset, request = preset.id) {
     setActivatingId(preset.id);
     try {
-      const result = await window.api.presetActivate(preset.id);
+      const result = await window.api.presetActivate(request);
       if (result.success) {
         const r = result.results;
         let msg = t("mods.presets.applied", {
@@ -322,9 +347,9 @@ function PresetView() {
       setActivatingId(null);
     }
   }
-  async function handleSnapshot(preset) {
+  async function handleSnapshot(preset, request = preset.id) {
     try {
-      const result = await window.api.presetSnapshot(preset.id);
+      const result = await window.api.presetSnapshot(request);
       if (result.success) {
         setToast({
           type: "success",
@@ -426,14 +451,15 @@ function PresetView() {
     <PresetRow
       key={preset.id}
       preset={preset}
+      primary={primary}
       isActive={preset.id === activePresetId}
       isActivating={preset.id === activatingId}
       isExpanded={preset.id === expandedId}
       onToggleExpand={() =>
         setExpandedId(preset.id === expandedId ? null : preset.id)
       }
-      onActivate={() => handleActivate(preset)}
-      onSnapshot={() => handleSnapshot(preset)}
+      onActivate={() => requestAction(preset, false)}
+      onSnapshot={() => requestAction(preset, true)}
       onEdit={() => {
         setEditing(preset);
         setEditName(preset.name);
@@ -612,6 +638,21 @@ function PresetView() {
             />
           </div>
         </Dialog>
+      )}
+      {binding && (
+        <Dialog
+          title={t("mods.presets.bindTitle", { name: binding.preset.name })}
+          description={t(binding.snapshot ? "mods.presets.bindSnapshot" : "mods.presets.bindApply", { loader: binding.primary.label })}
+          onClose={() => setBinding(null)}
+          actions={
+            <>
+              <button type="button" className="btn" onClick={() => setBinding(null)}>{t("common.actions.cancel")}</button>
+              <button type="button" className={binding.snapshot ? "btn btn-danger" : "btn btn-primary"} onClick={confirmBinding}>
+                {t(binding.snapshot ? "mods.presets.confirmSnapshot" : "mods.presets.confirmApply", { loader: binding.primary.label })}
+              </button>
+            </>
+          }
+        />
       )}
       {deleting && (
         <Dialog

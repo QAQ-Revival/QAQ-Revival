@@ -8,7 +8,7 @@ const { ControlError } = require('../app/src/main/games/endfield/efmr-control.cj
 const results = path.resolve(__dirname, '../test-results');
 fs.mkdirSync(results, { recursive: true });
 
-function fixture({ loaderId = 'efmi', modsKey = null, keepsState = true, running = true, failEnable = new Set(), failDisable = new Set(), control = null, effControl = null } = {}) {
+function fixture({ loaderId = 'efmi', modsKey = null, keepsState = true, running = true, failEnable = new Set(), failDisable = new Set(), control = null, effControl = null, confirmLegacy } = {}) {
   const directory = fs.mkdtempSync(path.join(results, 'quick-actions-'));
   const file = path.join(directory, 'overlay-quick-restore.json');
   const enabled = new Set(['A/skin', 'A/hair', 'B/coat']);
@@ -35,6 +35,7 @@ function fixture({ loaderId = 'efmi', modsKey = null, keepsState = true, running
     pressKey: async key => { events.push('key ' + key); },
     control: () => control,
     effControl: () => effControl,
+    confirmLegacy,
     now: () => new Date('2026-12-20T00:00:00Z')
   });
   return { actions, file, enabled, events, info, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
@@ -63,6 +64,115 @@ test('pausing all records the enabled Mods before switching, and restoring enabl
     assert.equal(fs.existsSync(f.file), false);
     assert.deepEqual(f.events, ['disable A/skin,A/hair,B/coat', 'reload', 'enable A/skin,A/hair,B/coat', 'reload']);
   } finally { f.cleanup(); }
+});
+
+test('the overlay captures only the active primary and companions, never a same-named parked Mod', async t => {
+  const Module = require('node:module');
+  const file = require.resolve('../app/src/main/overlay/quick-actions.cjs');
+  const root = fs.mkdtempSync(path.join(results, 'quick-routes-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'A');
+  fs.mkdirSync(path.join(dir, 'skin'), { recursive: true });
+  const game = { id: 'endfield', primaryLoader: 'efmi' };
+  const calls = [], handlers = {};
+  const eff = { enabled: true };
+  const settings = { getGameById: () => game, getActiveGameScopeId: () => game.id };
+  const loaders = {
+    characterCounts: () => ({ loaders: { efmr: { enabledCount: 1 }, eff: { enabledCount: 1 } } }),
+    entries: () => [{ loader: 'efmr', name: 'skin (EFMR)', enabled: true }, { loader: 'eff', name: 'extra', enabled: true }],
+    route: (_, __, name) => name === 'skin' ? null : {
+      loader: { id: name === 'extra' ? 'eff' : 'efmr', primary: name !== 'extra' }, mod: eff,
+      service: { setCharacterModEnabled(mod, enable) { calls.push([name, enable]); mod.enabled = enable; } }
+    }
+  };
+  const mocks = {
+    electron: { app: { getPath: () => root, whenReady: () => new Promise(() => {}) }, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } } },
+    '../games/settings.cjs': settings, '../mods/loaders.cjs': loaders,
+    '../characters/directories.cjs': { resolveCharacterPath: () => dir, resolveCharacterEntry: () => ({ displayName: 'A', characterRootPath: dir }) },
+    '../characters/skins.cjs': { assertSafeAppearancePathSegment: value => value },
+    '../characters/hidden.cjs': {}, '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
+    '../persist/tracking.cjs': { isPersistBridgeEnabled: () => true },
+    '../runtime/data-paths.cjs': { getLoaderDataRoot: () => root },
+    '../desktop/notifications.cjs': { notifyAllModWindowsChanged() {} },
+    './helper.cjs': { triggerOverlayReload: async () => {} },
+    '../ipc/mods.cjs': {
+      applyModToggle: async input => { calls.push([input.modName, input.enable]); return { success: true }; },
+      commitModToggleBatch: async () => {}
+    }
+  };
+  const original = Module._load;
+  t.mock.method(Module, '_load', function(name, parent, main) {
+    if (parent?.filename === file && Object.hasOwn(mocks, name)) return mocks[name];
+    return original.call(this, name, parent, main);
+  });
+  require(file).registerIpc();
+  const toggle = () => handlers['overlay-quick-toggle-character'](null, 'A');
+  assert.equal((await toggle()).count, 2);
+  const record = createSnapshotStore(path.join(root, 'overlay-quick-restore.json')).entry('endfield', 'A');
+  assert.deepEqual(record.mods.map(mod => mod.loader), ['efmi', 'eff']);
+  game.primaryLoader = 'efmr';
+  assert.equal((await toggle()).code, 'wrongLoader');
+  assert.deepEqual(calls, [['skin', false], ['extra', false]]);
+  game.primaryLoader = 'efmi';
+  assert.equal((await toggle()).restored, 2);
+  assert.deepEqual(calls.slice(2), [['skin', true], ['extra', true]]);
+});
+
+test('switching Endfield primaries cannot apply or overwrite a pending pause or character restore', async t => {
+  const f = fixture();
+  t.after(f.cleanup);
+  await f.actions.toggleCharacter('endfield', 'A');
+  await f.actions.toggleAll('endfield');
+  const saved = fs.readFileSync(f.file, 'utf8');
+  const record = JSON.parse(saved).games.endfield;
+  assert.deepEqual([record.all.primaryLoader, record.characters.A.primaryLoader], ['efmi', 'efmi']);
+  f.events.length = 0;
+  f.info.loaderId = 'efmr';
+  const skipped = await f.actions.restorePending();
+  assert.deepEqual(skipped.map(item => item.code), ['wrongLoader', 'wrongLoader']);
+  assert.equal((await f.actions.status('endfield')).interrupted, 3);
+  assert.match((await f.actions.toggleAll('endfield')).error, /EFMI.*EFMR.*EFMI/);
+  assert.equal((await f.actions.toggleCharacter('endfield', 'A')).code, 'wrongLoader');
+  assert.equal(fs.readFileSync(f.file, 'utf8'), saved);
+  assert.deepEqual(f.events, []);
+  f.info.loaderId = 'efmi';
+  assert.equal((await f.actions.toggleAll('endfield')).restored, 1);
+  assert.equal((await f.actions.toggleCharacter('endfield', 'A')).restored, 2);
+  assert.equal(fs.existsSync(f.file), false);
+});
+
+test('a legacy pause is never guessed at startup and needs a stable, explicitly confirmed primary to resume', async t => {
+  let confirms = 0;
+  const f = fixture({ confirmLegacy: async label => {
+    assert.equal(label, 'EFMR');
+    if (++confirms === 2) f.info.loaderId = 'efmi';
+    return confirms > 1;
+  }, loaderId: 'efmr' });
+  t.after(f.cleanup);
+  f.enabled.delete('A/skin');
+  const store = createSnapshotStore(f.file);
+  const old = { since: '2026-12-01', mods: [{ characterName: 'A', modName: 'skin' }] };
+  store.set('endfield', 'A', old);
+  assert.equal((await f.actions.restorePending())[0].code, 'unbound');
+  assert.equal(confirms, 0);
+  assert.equal((await f.actions.toggleCharacter('endfield', 'A')).code, 'unbound');
+  assert.equal((await f.actions.toggleCharacter('endfield', 'A')).code, 'loaderChanged');
+  assert.deepEqual(store.entry('endfield', 'A'), old);
+  assert.deepEqual(f.events, []);
+  f.info.loaderId = 'efmr';
+  assert.equal((await f.actions.toggleCharacter('endfield', 'A')).restored, 1);
+  assert.deepEqual(f.events, ['enable A/skin', 'reload']);
+  assert.equal(fs.existsSync(f.file), false);
+});
+
+test('retrying a failed restore preserves both the primary and individual loader identities', async t => {
+  const f = fixture({ failEnable: new Set(['A/skin']) });
+  t.after(f.cleanup);
+  const store = createSnapshotStore(f.file);
+  const mod = { characterName: 'A', modName: 'skin', loader: 'eff' };
+  store.set('endfield', 'A', { since: '2026-12-01', primaryLoader: 'efmi', mods: [mod] });
+  assert.equal((await f.actions.restorePending())[0].code, 'partial');
+  assert.deepEqual(store.entry('endfield', 'A'), { since: '2026-12-01', primaryLoader: 'efmi', mods: [mod], interrupted: true });
 });
 
 test('a character goes back to its original look and returns, independent of the other characters', async () => {

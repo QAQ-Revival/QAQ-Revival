@@ -21,6 +21,7 @@ const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const { primaryLoaders, currentPrimaryLoader } = require("../games/definitions.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
@@ -30,6 +31,36 @@ const persistTracking = require("../persist/tracking.cjs");
 const systemFiles = require("../system/files.cjs");
 const PRESETS_PATH = path.join(electron.app.getPath("userData"), "presets.json");
 const BUILTIN_NO_MOD_PRESET_ID = "__builtin_no_mod__";
+// The same character and folder name can exist under both Endfield primary loaders.
+// Only games with interchangeable primaries need a binding. The built-in empty preset follows the active one.
+function primaryFor(gameId) {
+  if (primaryLoaders(gameId).length < 2) return null;
+  return currentPrimaryLoader(gamesSettings.getGameById(gameId) || { id: gameId });
+}
+function loaderProblem(preset, gameId) {
+  if (preset.id === BUILTIN_NO_MOD_PRESET_ID) return null;
+  const current = primaryFor(gameId);
+  if (!current || preset.primaryLoader === current.id) return null;
+  const owner = primaryLoaders(gameId).find(loader => loader.id === preset.primaryLoader);
+  return owner
+    ? i18n.t("mods.presets.wrongLoader", { owner: owner.label, current: current.label })
+    : i18n.t("mods.presets.unbound");
+}
+// Only an explicit confirmation from the presets page can bind an old preset. Recheck the loader
+// in the main process, as it may have changed while the dialog was open.
+function presetForAction(data, request, gameId) {
+  const preset = findPresetById(data, request?.presetId ?? request);
+  if (!preset) throw Error(i18n.t("backend.overlay.window.presetMissing"));
+  if (request?.bindPrimaryLoader) {
+    if (preset.id === BUILTIN_NO_MOD_PRESET_ID || preset.primaryLoader != null ||
+        request.bindPrimaryLoader !== primaryFor(gameId)?.id || request.gameId !== gameId)
+      throw Error(i18n.t("mods.presets.changedLoader"));
+    preset.primaryLoader = request.bindPrimaryLoader;
+  }
+  const problem = loaderProblem(preset, gameId);
+  if (problem) throw Error(problem);
+  return preset;
+}
 function createBuiltinNoModPreset() {
   return {
     id: BUILTIN_NO_MOD_PRESET_ID,
@@ -124,6 +155,12 @@ function presetLoaders(gameId2) {
   return Object.keys(loaders).length ? { loaders } : {};
 }
 async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveGameScopeId()) {
+  // Also covers activation by name in the overlay. Reject before persist preparation, any rename or companion state.
+  const problem = loaderProblem(preset, gameId2);
+  if (problem) return { success: false, error: problem };
+  const owner = primaryFor(gameId2)?.id;
+  const changed = () => owner && primaryFor(gameId2)?.id !== owner;
+  const interrupted = () => ({ success: false, error: i18n.t("mods.presets.changedLoader") });
   const enableSet = new Set(normalizePresetMods(preset.mods, gameId2).filter(mod => mod.enabled !== false && !charactersHidden.isCharacterHidden(mod.characterName, gameId2)).map(mod => `${mod.characterName}/${mod.modName}`));
   if (gameId2 === "arknights") {
     const entries = [...enableSet].map(key => {
@@ -187,6 +224,7 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
   }
   const record = persistTracking.isPersistBridgeEnabled(gameId2);
   if (record) await persistService.prepare(gameId2, { publish: false });
+  if (changed()) return interrupted();
   const characterEntries = charactersDirectories.listCharacterDirectories(modsPath, gameId2);
   for (const entry of characterEntries) {
     const charPath = entry.characterRootPath;
@@ -199,6 +237,7 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
       const key = `${entry.displayName}/${cleanName}`;
       const shouldEnable = enableSet.has(key);
       const currentModPath = path.join(charPath, mod.name);
+      if (shouldEnable === isDisabled && changed()) return interrupted();
       try {
         if (shouldEnable && isDisabled) {
           const renameResult = await systemFiles.renameModDirectoryWithRetry(currentModPath, path.join(charPath, cleanName));
@@ -218,12 +257,15 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
       }
     }
   }
+  if (changed()) return interrupted();
   if (record) await persistService.prepare(gameId2);
+  if (changed()) return interrupted();
   modsConflicts.clearConflictCache();
   // Loaders beside the primary one, only those the preset recorded (older presets recorded none); the built-in
   // "no Mod" preset switches off the Mods of all of them. A parked primary loader is never loaded, so it stays as is.
   const primaryDisabled = results.disabled;
   const companions = await modLoaders.applyPresetLoaders(gameId2, preset.loaders, { skip: name => charactersHidden.isCharacterHidden(name, gameId2), disableAll: preset.id === BUILTIN_NO_MOD_PRESET_ID });
+  if (changed()) return interrupted();
   results.enabled += companions.enabled;
   results.disabled += companions.disabled;
   results.missing += companions.missing;
@@ -267,9 +309,8 @@ function notifyPresetApplicationChanged(gameId2 = gamesSettings.getActiveGameSco
     }
   });
 }
-function normalizePresetScope(data) {
+function normalizePresetScope(data, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const emptyScope = createEmptyPresetScope();
-  const gameId2 = gamesSettings.getActiveGameScopeId();
   if (Array.isArray(data)) {
     return {
       ...emptyScope,
@@ -296,7 +337,7 @@ function loadPresetStore() {
       if (parsed?.presetsByGame && typeof parsed.presetsByGame === "object") {
         const presetsByGame = {};
         Object.entries(parsed.presetsByGame).forEach(([gameId2, scope]) => {
-          presetsByGame[gameId2] = normalizePresetScope(scope);
+          presetsByGame[gameId2] = normalizePresetScope(scope, gameId2);
         });
         return {
           presetsByGame
@@ -304,7 +345,7 @@ function loadPresetStore() {
       }
       return {
         presetsByGame: {
-          endfield: normalizePresetScope(parsed)
+          endfield: normalizePresetScope(parsed, "endfield")
         }
       };
     }
@@ -330,14 +371,14 @@ function tryLoadLegacyPresetScope(gameId2 = gamesSettings.getActiveGameScopeId()
     const legacyPath = path.join(path.dirname(modsPath), "presets.json");
     if (!legacyPath || legacyPath === PRESETS_PATH || !fs.existsSync(legacyPath)) return null;
     const parsed = JSON.parse(fs.readFileSync(legacyPath, "utf-8"));
-    return normalizePresetScope(parsed);
+    return normalizePresetScope(parsed, gameId2);
   } catch (_) {
     return null;
   }
 }
 function loadPresets(gameId2 = gamesSettings.getActiveGameScopeId()) {
   const store = loadPresetStore();
-  let scope = normalizePresetScope(store.presetsByGame?.[gameId2]);
+  let scope = normalizePresetScope(store.presetsByGame?.[gameId2], gameId2);
   if (scope.presets.length === 0 && !scope.activePresetId) {
     const legacyScope = tryLoadLegacyPresetScope(gameId2);
     if (legacyScope && (legacyScope.presets.length > 0 || legacyScope.activePresetId)) {
@@ -350,17 +391,21 @@ function loadPresets(gameId2 = gamesSettings.getActiveGameScopeId()) {
 }
 function savePresets(data, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const store = loadPresetStore();
-  store.presetsByGame[gameId2] = normalizePresetScope(data);
+  store.presetsByGame[gameId2] = normalizePresetScope(data, gameId2);
   savePresetStore(store);
 }
 function registerIpc() {
   electron.ipcMain.handle("preset:list", async () => {
     try {
-      const data = loadPresets();
+      const gameId = gamesSettings.getActiveGameScopeId();
+      const data = loadPresets(gameId);
+      const primary = primaryFor(gameId);
+      const active = findPresetById(data, data.activePresetId);
       return {
         success: true,
+        primary: primary ? { id: primary.id, label: primary.label, gameId } : null,
         presets: withBuiltinPresets(data.presets),
-        activePresetId: data.activePresetId
+        activePresetId: active && !loaderProblem(active, gameId) ? active.id : null
       };
     } catch (error) {
       return {
@@ -392,6 +437,7 @@ function registerIpc() {
       }
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+      const primary = primaryFor(gamesSettings.getActiveGameScopeId());
       let presetMods = mods;
       if (!presetMods) {
         presetMods = snapshotEnabledPresetMods(gamesSettings.getActiveGameScopeId());
@@ -402,6 +448,7 @@ function registerIpc() {
         id,
         name: name.trim(),
         description: description || "",
+        ...(primary ? { primaryLoader: primary.id } : {}),
         mods: presetMods,
         ...(mods ? {} : presetLoaders(gamesSettings.getActiveGameScopeId())),
         createdAt: now,
@@ -468,6 +515,10 @@ function registerIpc() {
       if (!preset) return {
         error: i18n.t("backend.overlay.window.presetMissing")
       };
+      if (mods !== void 0) {
+        const problem = loaderProblem(preset, gamesSettings.getActiveGameScopeId());
+        if (problem) return { error: problem };
+      }
       if (name !== void 0) {
         const trimmedName = name.trim();
         if (!trimmedName) return {
@@ -500,14 +551,11 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("preset:activate", async (_, presetId) => {
+  electron.ipcMain.handle("preset:activate", async (_, request) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      const data = loadPresets();
-      const preset = findPresetById(data, presetId);
-      if (!preset) return {
-        error: i18n.t("backend.overlay.window.presetMissing")
-      };
+      const data = loadPresets(gameId2);
+      const preset = presetForAction(data, request, gameId2);
       const applyResult = await applyPresetModsForGame(preset, gameId2);
       if (!applyResult?.success) {
         return {
@@ -520,8 +568,8 @@ function registerIpc() {
         missing: 0,
         errors: []
       };
-      data.activePresetId = presetId;
-      savePresets(data);
+      data.activePresetId = preset.id;
+      savePresets(data, gameId2);
       coreLogger.logger.info(`[Preset] Activated "${preset.name}": enabled=${results.enabled}, disabled=${results.disabled}, missing=${results.missing}`);
       notifyPresetApplicationChanged(gameId2);
       return {
@@ -549,31 +597,28 @@ function registerIpc() {
       };
     }
   });
-  electron.ipcMain.handle("preset:snapshot", async (_, presetId) => {
+  electron.ipcMain.handle("preset:snapshot", async (_, request) => {
     try {
-      if (presetId === BUILTIN_NO_MOD_PRESET_ID) {
+      const gameId = gamesSettings.getActiveGameScopeId();
+      const data = loadPresets(gameId);
+      const preset = presetForAction(data, request, gameId);
+      if (preset.id === BUILTIN_NO_MOD_PRESET_ID) {
         return {
           error: i18n.t("backend.presets.service.builtInSnapshotReadOnly")
         };
       }
-      const modsPath = gamesSettings.getModsPath();
+      const modsPath = gamesSettings.getModsPath(gameId);
       if (!modsPath || !fs.existsSync(modsPath)) {
         return {
           error: i18n.t("backend.presets.service.modsDirectoryNotConfigured")
         };
       }
-      const data = loadPresets();
-      const preset = data.presets.find(p => p.id === presetId);
-      if (!preset) return {
-        error: i18n.t("backend.overlay.window.presetMissing")
-      };
-      const currentMods = snapshotEnabledPresetMods(gamesSettings.getActiveGameScopeId());
-      preset.mods = currentMods;
-      const { loaders } = presetLoaders(gamesSettings.getActiveGameScopeId());
+      preset.mods = snapshotEnabledPresetMods(gameId);
+      const { loaders } = presetLoaders(gameId);
       if (loaders) preset.loaders = loaders;
       else delete preset.loaders;
       preset.updatedAt = new Date().toISOString();
-      savePresets(data);
+      savePresets(data, gameId);
       return {
         success: true,
         preset
