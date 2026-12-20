@@ -3,6 +3,7 @@
 const windows = require("./desktop/windows.cjs");
 const config = require("./config/store.cjs");
 const { registerI18n } = require("../shared/i18n/main.cjs");
+const { registerContract } = require("./ipc/contract.cjs");
 
 function startApplication(runtimeIdentity) {
   windows.configureRuntime(runtimeIdentity);
@@ -10,6 +11,11 @@ function startApplication(runtimeIdentity) {
   // Load persisted state before exposing services to IPC or creating windows.
   require("./core/logger.cjs").initialize();
   config.initialize();
+  registerContract(require("electron").ipcMain, registerServices);
+  require("./desktop/lifecycle.cjs").start();
+}
+
+function registerServices() {
   registerI18n({
     ipcMain: require("electron").ipcMain,
     BrowserWindow: require("electron").BrowserWindow,
@@ -80,8 +86,6 @@ function startApplication(runtimeIdentity) {
   require("./developer/ai.cjs").registerIpc();
   require("./developer/tags.cjs").registerIpc();
   require("./developer/cloud.cjs").registerIpc();
-
-  require("./desktop/lifecycle.cjs").start();
 }
 
 module.exports = { startApplication };

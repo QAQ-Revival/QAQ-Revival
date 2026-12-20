@@ -1,0 +1,58 @@
+"use strict";
+
+const { main, pass, push } = require("./schema.cjs");
+
+module.exports = [
+  main("modSiteDescribe", "mod-sites:describe", pass),
+  main("modSiteOpen", "mod-sites:open", pass),
+  main("modSiteResize", "mod-sites:resize", pass),
+  main("modSiteHide", "mod-sites:hide", pass),
+  main("modSiteReload", "mod-sites:reload", pass),
+  main("modSiteFinish", "mod-sites:finish", pass),
+  main("modSiteList", "mod-sites:list", pass),
+  main("modSiteGetPost", "mod-sites:detail", pass),
+  main("modSiteCategories", "mod-sites:categories", pass),
+  main("modSiteUpdates", "mod-sites:updates", pass),
+  main("modSiteComments", "mod-sites:comments", pass),
+  main("modSiteImage", "mod-sites:media", pass),
+  main("modSiteSetContext", "mod-sites:setContext", pass),
+  main("modSiteClear", "mod-sites:clear", pass),
+  main("modSiteConfigure", "mod-sites:configure", pass),
+  main("gamebananaList", "gamebanana:list", pass),
+  main("gamebananaDetail", "gamebanana:detail", pass),
+  main("pawchiveGetState", "pawchive:get-state"),
+  main("kemonoGetState", "kemono:get-state"),
+  main("kemonoListCreators", "kemono:list-creators", pass),
+  main("kemonoListPosts", "kemono:list-posts", pass),
+  main("kemonoGetPost", "kemono:get-post", pass),
+  main("kemonoSetFavorite", "kemono:set-favorite", pass),
+  main("kemonoMarkRead", "kemono:mark-read", pass),
+  main("kemonoCheckUpdates", "kemono:check-updates"),
+  main("kemonoGetUpdates", "kemono:get-updates", pass),
+  main("pawchiveListCreators", "pawchive:list-creators", pass),
+  main("pawchiveListPosts", "pawchive:list-posts", pass),
+  main("pawchiveGetPost", "pawchive:get-post", pass),
+  main("pawchiveSetFavorite", "pawchive:set-favorite", pass),
+  main("pawchiveMarkRead", "pawchive:mark-read", pass),
+  main("pawchiveCheckUpdates", "pawchive:check-updates"),
+  main("pawchiveGetUpdates", "pawchive:get-updates", pass),
+  main("getCachedMods", "get-cached-mods", (gameId) => ({ gameId })),
+  main("syncModMarket", "sync-mod-market", (serverUrl, forceFullSync, gameId, auth = {}) => ({
+    serverUrl,
+    forceFullSync,
+    gameId,
+    authToken: auth?.token || "",
+    authServerUrl: auth?.serverUrl || ""
+  })),
+  main("marketPoll", "market:poll", (auth = {}) => ({
+    authToken: auth?.token || "",
+    authServerUrl: auth?.serverUrl || ""
+  })),
+  main("invalidateMarketRequests", "market:invalidate-requests", (gameId) => ({ gameId: gameId || "" })),
+  main("fetchMyFeedback", "fetch-my-feedback", (serverUrl, clientId) => ({ serverUrl, clientId })),
+  push("onModSiteChanged", "mod-sites:changed"),
+  push("onKemonoStateChanged", "kemono:state-changed"),
+  push("onKemonoProgress", "kemono:progress"),
+  push("onPawchiveStateChanged", "pawchive:state-changed"),
+  push("onPawchiveProgress", "pawchive:progress"),
+];

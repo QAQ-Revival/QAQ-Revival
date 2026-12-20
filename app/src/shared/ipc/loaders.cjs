@@ -10,11 +10,6 @@ const calls = {
   gameSetHotkey: { channel: "game:set-hotkey", request: ({ gameId, loader, id, key } = {}) => ({ gameId, loader, id, key }) }
 };
 
-function loaderBridge(ipcRenderer) {
-  return Object.fromEntries(Object.entries(calls).map(([method, { channel, request }]) =>
-    [method, (...args) => ipcRenderer.invoke(channel, request(...args))]));
-}
-
 function registerLoaderHandlers(ipcMain, actions) {
   for (const [method, { channel }] of Object.entries(calls)) {
     const action = actions[method];
@@ -23,4 +18,4 @@ function registerLoaderHandlers(ipcMain, actions) {
   }
 }
 
-module.exports = { calls, loaderBridge, registerLoaderHandlers };
+module.exports = { calls, registerLoaderHandlers };

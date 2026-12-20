@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { calls, loaderBridge, registerLoaderHandlers } = require("../app/src/shared/ipc/loaders.cjs");
+const { calls, registerLoaderHandlers } = require("../app/src/shared/ipc/loaders.cjs");
 const { BUILTIN_GAMES } = require("../app/src/main/games/definitions.cjs");
 const { createCapabilityQuery } = require("../app/src/main/system/capability-query.cjs");
 const { EFMR_MARK } = require("../app/src/main/install/mi-forks.cjs");
@@ -25,6 +25,9 @@ test("preload and game handlers use the same wire names and payloads, without gi
   const window = {};
   const stubs = {
     electron: { ipcMain, ipcRenderer },
+    "@electron-toolkit/preload": { electronAPI: {} },
+    "./bridge.cjs": require("../app/src/preload/bridge.cjs"),
+    "../shared/ipc/contract.cjs": require("../app/src/shared/ipc/contract.cjs"),
     "../system/capability-query.cjs": { createCapabilityQuery: () => ({
       read: refresh => ({ refresh }), invalidate: () => saved.push("invalidated")
     }) },
@@ -37,7 +40,7 @@ test("preload and game handlers use the same wire names and payloads, without gi
     const module = { exports: {} };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../app/src", file), "utf8"), {
       module, process: {}, window, require: id => id.endsWith("/shared/ipc/loaders.cjs")
-        ? { loaderBridge, registerLoaderHandlers } : stubs[id] || {}
+        ? { registerLoaderHandlers } : stubs[id] || {}
     });
     return module.exports;
   }

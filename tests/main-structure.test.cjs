@@ -88,9 +88,10 @@ test('application services share current settings and preserve ordinary RAR extr
       fs.writeFileSync(file, text);
     }
     require(path.join(main, 'application.cjs')).startApplication({ name: 'QAQ-Revival' });
-    const bridgeSource = fs.readFileSync(path.resolve(main, '../preload/index.js'), 'utf8');
-    for (const [, channel] of bridgeSource.matchAll(/\.invoke\(["']([^"']+)["']/g)) {
-      assert(handlers.has(channel), `Preload invokes an unregistered IPC channel: ${channel}`);
+    const { contract } = require('../app/src/shared/ipc/contract.cjs');
+    assert.deepEqual(new Set(handlers.keys()), new Set(contract.requests.keys()));
+    for (const { channel, perWindow } of contract.messages.values()) {
+      if (!perWindow) assert.equal(ipcMain.listenerCount(channel), 1, channel);
     }
     const invoke = (channel, payload) => {
       assert.equal(typeof handlers.get(channel), 'function', `Missing IPC channel: ${channel}`);
