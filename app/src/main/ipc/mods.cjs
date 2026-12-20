@@ -690,6 +690,14 @@ function registerIpc() {
           };
         }
       }
+      // An Arknights Mod leaves the loader's files and the running game first, as one
+      // operation with every other switch. It stays where it is when that cannot be done,
+      // so nothing in the game is left over from a Mod that no longer exists.
+      if (gameId2 === "arknights") {
+        const released = await require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable: false });
+        if (!released.success) return { error: released.error };
+        if (!fs.existsSync(modPath)) modPath = path.join(charPath, `DISABLED_${modName}`);
+      }
       if (persistTracking.isPersistBridgeEnabled(gameId2)) await persistService.prepare(gameId2, { publish: false });
       await systemFiles.movePathToRecycleBin(modPath, "delete mod");
       const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
