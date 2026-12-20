@@ -226,6 +226,7 @@ export class SpineView {
           this.flush();
           this.writeClip(skeleton.attachmentVertices(slot, true));
         }
+        endClip(slot);
         continue;
       }
       if ((attachment.type === "region" || attachment.type === "mesh") && attachment.region) {

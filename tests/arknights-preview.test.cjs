@@ -116,6 +116,38 @@ test('a chainScale arm at 100% path spacing reaches the end even when its length
   near(skeleton.bones[2].worldY, 3, 'hand y');
 });
 
+test('negative chain spacing follows the tangent instead of reversing a limb', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.path = [{ name: 'fold', bones: ['arm'], target: 'front', positionMode: 'percent', position: 0.5,
+    spacingMode: 'length', spacing: -12, rotateMode: 'chainScale' }];
+  json.slots[1].attachment = 'line';
+  json.skins[0].attachments.front = { line: { type: 'path', vertexCount: 6, constantSpeed: true,
+    vertices: [-4, 0, 0, 0, 4, 0, 8, 0, 12, 0, 16, 0] } };
+  const rig = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  rig.pose(null, 0);
+  near(rig.bones[1].worldX, 6, 'path midpoint');
+  near(rig.bones[2].worldX, 8, 'forward tangent at the folded segment');
+});
+
+test('Spine rescales tiny axes and keeps collapsed IK poses finite', async () => {
+  const { SkeletonData, Skeleton, createAtlas } = await spine();
+  const json = skeletonJson();
+  json.bones[1].scaleX = 1e-7;
+  json.transform = [{ name: 'follow', bones: ['arm'], target: 'target', rotateMix: 0, translateMix: 0, scaleMix: 1, shearMix: 0 }];
+  const skeleton = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  skeleton.pose(null, 0);
+  near(skeleton.bones[2].worldY, 10, 'tiny arm expands with target');
+
+  json.bones[0].scaleX = 0;
+  json.bones[1].scaleX = 1;
+  json.transform = [];
+  json.ik = [{ name: 'reach', bones: ['arm', 'hand'], target: 'target' }];
+  const collapsed = new Skeleton(new SkeletonData(json, createAtlas(atlas)));
+  collapsed.pose(null, 0);
+  for (const b of collapsed.bones) assert.ok([b.a, b.b, b.c, b.d, b.worldX, b.worldY].every(Number.isFinite));
+});
+
 test('meshes take their deform keys and rotated atlas regions, and draw order keys move slots', async () => {
   const { SkeletonData, Skeleton, createAtlas } = await spine();
   const skeleton = new Skeleton(new SkeletonData(skeletonJson(), createAtlas(atlas)));
@@ -123,7 +155,9 @@ test('meshes take their deform keys and rotated atlas regions, and draw order ke
   // A region packed rotated: its left edge runs along the page's top, its top along the page's left.
   assert.deepEqual([...mesh.uvs].map(value => Math.round(value * 1000) / 1000), [0, 0.25, 0, 0, 0.5, 0.25]);
   skeleton.pose(skeleton.data.animations.find(item => item.name === 'bend'), 0);
-  assert.deepEqual([...skeleton.attachmentVertices(skeleton.slots[0])].map(value => Math.round(value * 1000) / 1000), [0, 0, 6, 5, 0, 1]);
+  const vertices = skeleton.attachmentVertices(skeleton.slots[0]);
+  assert.equal(vertices.length, 6);
+  [0, 0, 6, 5, 0, 1].forEach((value, i) => near(vertices[i], value, 'deformed vertex ' + i));
   assert.deepEqual(skeleton.drawOrder.map(slot => slot.data.name), ['front', 'back']);
   skeleton.pose(null, 0);
   assert.deepEqual(skeleton.drawOrder.map(slot => slot.data.name), ['back', 'front']);

@@ -3,11 +3,17 @@
 // from the Arknights tools (binary skeletons arrive as Spine JSON) and the atlas
 // they read, so the renderer never parses a Mod file itself.
 
-const DEG = Math.PI / 180;
-const cosDeg = degrees => Math.cos(degrees * DEG);
-const sinDeg = degrees => Math.sin(degrees * DEG);
+const f32 = Math.fround;
+const DEG = f32(Math.PI / 180);
+const cosDeg = degrees => f32(Math.cos(f32(f32(degrees) * DEG)));
+const sinDeg = degrees => f32(Math.sin(f32(f32(degrees) * DEG)));
+// A one-ulp difference on mirrored axes can select the opposite half-turn
+// when blending shear. Round at the same matrix boundaries as Spine.
+const dot = (a, b, x, y) => f32(f32(a * x) + f32(b * y));
+const length2D = (x, y) => f32(Math.sqrt(dot(x, y, x, y)));
 const wrapDegrees = value => value - (16384 - Math.trunc(16384.499999999996 - value / 360)) * 360;
-const wrapRadians = value => value > Math.PI ? value - 2 * Math.PI : value < -Math.PI ? value + 2 * Math.PI : value;
+const PI = f32(Math.PI);
+const wrapRadians = value => value > PI ? value - 2 * PI : value < -PI ? value + 2 * PI : value;
 
 function parseColor(value, fallback = "ffffffff") {
   const hex = String(value || fallback).padEnd(8, "f");
@@ -37,12 +43,22 @@ function curveSamples(frame) {
   if (!Array.isArray(curve) && typeof curve !== "number") return null;
   const [x1, y1, x2, y2] = Array.isArray(curve) ? curve : [curve, pick(frame.c2, 0), pick(frame.c3, 1), pick(frame.c4, 1)];
   const points = new Float32Array(18);
-  for (let i = 1; i < 10; i++) {
-    const t = i / 10, u = 1 - t;
-    const a = 3 * u * u * t, b = 3 * u * t * t, c = t * t * t;
-    points[i * 2 - 2] = a * x1 + b * x2 + c;
-    points[i * 2 - 1] = a * y1 + b * y2 + c;
+  // Forward differences in the same single precision as exported timelines.
+  function axis(start, end, offset) {
+    const second = f32(f32(-2 * start + end) * f32(0.03));
+    const third = f32(f32(f32(f32(start - end) * 3) + 1) * f32(0.006));
+    let acceleration = f32(second * 2 + third);
+    let velocity = f32(f32(f32(start * f32(0.3)) + second) + f32(third * f32(1 / 6)));
+    let value = velocity;
+    for (let i = offset; i < points.length; i += 2) {
+      points[i] = value;
+      velocity = f32(velocity + acceleration);
+      acceleration = f32(acceleration + third);
+      value = f32(value + velocity);
+    }
   }
+  axis(x1, x2, 0);
+  axis(y1, y2, 1);
   return points;
 }
 function bezierPercent(points, percent) {
@@ -55,23 +71,30 @@ function bezierPercent(points, percent) {
   }
   return y + (1 - y) * (percent - x) / (1 - x);
 }
-// The key before `time` and the eased progress towards the next one.
+// Some exports append a second run of attachment keys to a timeline.
+// Use the same interval search for continuous and discrete keys.
+function keyBefore(frames, time) {
+  const last = frames.length - 1;
+  if (time >= frames[last].time) return last;
+  let low = 0, high = last - 1;
+  while (low < high) {
+    const i = (low + high) >> 1;
+    if (frames[i + 1].time <= time) low = i + 1;
+    else high = i;
+  }
+  return low;
+}
 function sample(frames, time) {
   if (time < frames[0].time) return null;
-  const last = frames.length - 1;
-  if (time >= frames[last].time) return { from: frames[last], to: frames[last], percent: 0 };
-  let low = 0, high = last;
-  while (high - low > 1) {
-    const middle = (low + high) >> 1;
-    if (frames[middle].time <= time) low = middle; else high = middle;
-  }
+  const low = keyBefore(frames, time);
   const from = frames[low], to = frames[low + 1];
-  let percent = (time - from.time) / (to.time - from.time || 1);
+  if (!to) return { from, to: from, percent: 0 };
+  let percent = f32(1 - f32(f32(time - to.time) / (f32(from.time - to.time) || -1)));
   if (from.curve === "stepped") percent = 0;
   else if (from.samples) percent = bezierPercent(from.samples, percent);
   return { from, to, percent };
 }
-const lerp = (a, b, percent) => a + (b - a) * percent;
+const lerp = (a, b, percent) => f32(a + f32(f32(b - a) * f32(percent)));
 
 export class SkeletonData {
   constructor(json, atlas) {
@@ -131,7 +154,7 @@ export class SkeletonData {
     this.height = pick(json.skeleton?.height, 0);
   }
   region(name) {
-    const region = this.atlas.regions.get(name);
+    const region = this.atlas.regions.get(name) || this.atlas.regions.get(name.trim());
     if (!region) this.missingRegions.add(name);
     return region || null;
   }
@@ -333,18 +356,18 @@ class Bone {
     this.ascaleX = scaleX; this.ascaleY = scaleY; this.ashearX = shearX; this.ashearY = shearY; this.appliedValid = true;
     const parent = this.parent;
     if (!parent) {
-      const rotationY = rotation + 90 + shearY;
+      const rotationY = f32(rotation + 90) + shearY;
       this.a = cosDeg(rotation + shearX) * scaleX; this.b = cosDeg(rotationY) * scaleY;
       this.c = sinDeg(rotation + shearX) * scaleX; this.d = sinDeg(rotationY) * scaleY;
       this.worldX = x; this.worldY = y;
       return;
     }
     let pa = parent.a, pb = parent.b, pc = parent.c, pd = parent.d;
-    this.worldX = pa * x + pb * y + parent.worldX;
-    this.worldY = pc * x + pd * y + parent.worldY;
+    this.worldX = f32(dot(pa, pb, x, y) + parent.worldX);
+    this.worldY = f32(dot(pc, pd, x, y) + parent.worldY);
     switch (this.data.transform) {
       case "onlyTranslation": {
-        const rotationY = rotation + 90 + shearY;
+        const rotationY = f32(rotation + 90) + shearY;
         this.a = cosDeg(rotation + shearX) * scaleX; this.b = cosDeg(rotationY) * scaleY;
         this.c = sinDeg(rotation + shearX) * scaleX; this.d = sinDeg(rotationY) * scaleY;
         return;
@@ -367,21 +390,21 @@ class Bone {
       case "noScale":
       case "noScaleOrReflection": {
         const cos = cosDeg(rotation), sin = sinDeg(rotation);
-        let za = pa * cos + pb * sin, zc = pc * cos + pd * sin;
-        let s = Math.sqrt(za * za + zc * zc);
-        if (s > 0.00001) s = 1 / s;
-        za *= s; zc *= s;
-        s = Math.sqrt(za * za + zc * zc);
+        let za = dot(pa, pb, cos, sin), zc = dot(pc, pd, cos, sin);
+        let s = length2D(za, zc);
+        if (s > 0.00001) s = f32(1 / s);
+        za = f32(za * s); zc = f32(zc * s);
+        s = length2D(za, zc);
         if (this.data.transform === "noScale" && pa * pd - pb * pc < 0) s = -s;
-        const r = Math.PI / 2 + Math.atan2(zc, za), zb = Math.cos(r) * s, zd = Math.sin(r) * s;
+        const r = f32(PI / 2 + f32(Math.atan2(zc, za))), zb = f32(f32(Math.cos(r)) * s), zd = f32(f32(Math.sin(r)) * s);
         const la = cosDeg(shearX) * scaleX, lb = cosDeg(90 + shearY) * scaleY, lc = sinDeg(shearX) * scaleX, ld = sinDeg(90 + shearY) * scaleY;
-        this.a = za * la + zb * lc; this.b = za * lb + zb * ld; this.c = zc * la + zd * lc; this.d = zc * lb + zd * ld;
+        this.a = dot(za, zb, la, lc); this.b = dot(za, zb, lb, ld); this.c = dot(zc, zd, la, lc); this.d = dot(zc, zd, lb, ld);
         return;
       }
       default: {
-        const rotationY = rotation + 90 + shearY;
-        const la = cosDeg(rotation + shearX) * scaleX, lb = cosDeg(rotationY) * scaleY, lc = sinDeg(rotation + shearX) * scaleX, ld = sinDeg(rotationY) * scaleY;
-        this.a = pa * la + pb * lc; this.b = pa * lb + pb * ld; this.c = pc * la + pd * lc; this.d = pc * lb + pd * ld;
+        const rotationY = f32(rotation + 90) + shearY;
+        const la = f32(cosDeg(rotation + shearX) * scaleX), lb = f32(cosDeg(rotationY) * scaleY), lc = f32(sinDeg(rotation + shearX) * scaleX), ld = f32(sinDeg(rotationY) * scaleY);
+        this.a = dot(pa, pb, la, lc); this.b = dot(pa, pb, lb, ld); this.c = dot(pc, pd, la, lc); this.d = dot(pc, pd, lb, ld);
       }
     }
   }
@@ -394,6 +417,11 @@ class Bone {
       return;
     }
     const pa = parent.a, pb = parent.b, pc = parent.c, pd = parent.d, pid = 1 / (pa * pd - pb * pc);
+    if (!Number.isFinite(pid)) {
+      this.ax = this.x; this.ay = this.y; this.arotation = this.rotation;
+      this.ascaleX = this.scaleX; this.ascaleY = this.scaleY; this.ashearX = this.shearX; this.ashearY = this.shearY;
+      return;
+    }
     const dx = this.worldX - parent.worldX, dy = this.worldY - parent.worldY;
     this.ax = dx * pd * pid - dy * pb * pid;
     this.ay = dy * pa * pid - dx * pc * pid;
@@ -537,7 +565,7 @@ export class Skeleton {
   // The skeleton at `time` of an animation, from its setup pose.
   pose(animation, time) {
     this.setToSetupPose();
-    if (animation) for (const timeline of animation.timelines) applyTimeline(this, timeline, time);
+    if (animation) for (const timeline of animation.timelines) applyTimeline(this, timeline, f32(time));
     this.updateWorldTransform();
   }
   computeVertices(slot, attachment, start, count, out, offset = 0, stride = 2) {
@@ -606,16 +634,14 @@ function applyTimeline(skeleton, timeline, time) {
   const frames = timeline.frames;
   if (timeline.kind === "attachment") {
     if (time < frames[0].time) return;
-    let index = frames.length - 1;
-    while (index > 0 && frames[index].time > time) index--;
+    const index = keyBefore(frames, time);
     const slot = skeleton.slots[timeline.target.index];
     skeleton.setAttachment(slot, skeleton.attachment(slot.data.index, frames[index].name));
     return;
   }
   if (timeline.kind === "drawOrder") {
     if (time < frames[0].time) return;
-    let index = frames.length - 1;
-    while (index > 0 && frames[index].time > time) index--;
+    const index = keyBefore(frames, time);
     const order = frames[index].order;
     for (let i = 0; i < skeleton.slots.length; i++) skeleton.drawOrder[i] = skeleton.slots[order ? order[i] : i];
     return;
@@ -626,19 +652,21 @@ function applyTimeline(skeleton, timeline, time) {
   switch (timeline.kind) {
     case "rotate": {
       const bone = skeleton.bones[timeline.target.index];
-      bone.rotation = bone.data.rotation + from.angle + wrapDegrees(to.angle - from.angle) * percent;
+      // Binary keys are floats. At a half turn subtraction in double
+      // precision can choose the opposite direction around the circle.
+      bone.rotation = f32(bone.data.rotation + f32(from.angle + f32(wrapDegrees(f32(to.angle - from.angle)) * percent)));
       return;
     }
     case "translate": case "shear": {
       const bone = skeleton.bones[timeline.target.index], field = timeline.kind === "translate" ? ["x", "y"] : ["shearX", "shearY"];
-      bone[field[0]] = bone.data[field[0]] + lerp(from.x, to.x, percent);
-      bone[field[1]] = bone.data[field[1]] + lerp(from.y, to.y, percent);
+      bone[field[0]] = f32(bone.data[field[0]] + lerp(from.x, to.x, percent));
+      bone[field[1]] = f32(bone.data[field[1]] + lerp(from.y, to.y, percent));
       return;
     }
     case "scale": {
       const bone = skeleton.bones[timeline.target.index];
-      bone.scaleX = bone.data.scaleX * lerp(from.x, to.x, percent);
-      bone.scaleY = bone.data.scaleY * lerp(from.y, to.y, percent);
+      bone.scaleX = f32(bone.data.scaleX * lerp(from.x, to.x, percent));
+      bone.scaleY = f32(bone.data.scaleY * lerp(from.y, to.y, percent));
       return;
     }
     case "color": {
@@ -708,6 +736,7 @@ function ikOne(bone, targetX, targetY, compress, stretch, uniform, alpha) {
       rotationIK += Math.atan2(pc, pa) / DEG;
     }
     const x = targetX - parent.worldX, y = targetY - parent.worldY, d = pa * pd - pb * pc;
+    if (!d) return;
     tx = (x * pd - y * pb) / d - bone.ax;
     ty = (y * pa - x * pc) / d - bone.ay;
   }
@@ -743,6 +772,9 @@ function ikTwo(parent, child, targetX, targetY, bendDir, stretch, softness, alph
   const pp = parent.parent;
   a = pp.a; b = pp.b; c = pp.c; d = pp.d;
   const id = 1 / (a * d - b * c);
+  // An attachment can intentionally collapse its parent to hide the
+  // limb. There is no inverse transform on that frame.
+  if (!Number.isFinite(id)) { child.update(); return; }
   let x = cwx - pp.worldX, y = cwy - pp.worldY;
   const dx = (x * d - y * b) * id - px, dy = (y * a - x * c) * id - py;
   const l1 = Math.sqrt(dx * dx + dy * dy);
@@ -804,6 +836,7 @@ function ikTwo(parent, child, targetX, targetY, bendDir, stretch, softness, alph
     if (dd <= (minDist + maxDist) / 2) { a1 = ta - Math.atan2(minY * bendDir, minX); a2 = minAngle * bendDir; }
     else { a1 = ta - Math.atan2(maxY * bendDir, maxX); a2 = maxAngle * bendDir; }
   }
+  if (!Number.isFinite(a1) || !Number.isFinite(a2)) { child.update(); return; }
   const os = Math.atan2(cy, cx) * s2;
   let rotation = parent.arotation;
   a1 = (a1 - os) / DEG + os1 - rotation;
@@ -848,9 +881,10 @@ function applyTransform(constraint) {
     let modified = false;
     if (rotateMix !== 0) {
       const a = bone.a, b = bone.b, c = bone.c, d = bone.d;
-      const r = wrapRadians((data.relative ? Math.atan2(tc, ta) : Math.atan2(tc, ta) - Math.atan2(c, a)) + offsetRotation) * rotateMix;
-      const cos = Math.cos(r), sin = Math.sin(r);
-      bone.a = cos * a - sin * c; bone.b = cos * b - sin * d; bone.c = sin * a + cos * c; bone.d = sin * b + cos * d;
+      const angle = f32(Math.atan2(tc, ta)) - (data.relative ? 0 : f32(Math.atan2(c, a)));
+      const r = f32(wrapRadians(f32(f32(angle) + f32(offsetRotation))) * rotateMix);
+      const cos = f32(Math.cos(r)), sin = f32(Math.sin(r));
+      bone.a = dot(cos, -sin, a, c); bone.b = dot(cos, -sin, b, d); bone.c = dot(sin, cos, a, c); bone.d = dot(sin, cos, b, d);
       modified = true;
     }
     if (translateMix !== 0) {
@@ -861,27 +895,31 @@ function applyTransform(constraint) {
     }
     if (scaleMix > 0) {
       if (data.relative) {
-        let s = (Math.hypot(ta, tc) - 1 + data.offsetScaleX) * scaleMix + 1;
-        bone.a *= s; bone.c *= s;
-        s = (Math.hypot(tb, td) - 1 + data.offsetScaleY) * scaleMix + 1;
-        bone.b *= s; bone.d *= s;
+        let s = (length2D(ta, tc) - 1 + data.offsetScaleX) * scaleMix + 1;
+        bone.a = f32(bone.a * s); bone.c = f32(bone.c * s);
+        s = (length2D(tb, td) - 1 + data.offsetScaleY) * scaleMix + 1;
+        bone.b = f32(bone.b * s); bone.d = f32(bone.d * s);
       } else {
-        let s = Math.hypot(bone.a, bone.c);
-        if (s > 0.00001) s = (s + (Math.hypot(ta, tc) - s + data.offsetScaleX) * scaleMix) / s;
-        bone.a *= s; bone.c *= s;
-        s = Math.hypot(bone.b, bone.d);
-        if (s > 0.00001) s = (s + (Math.hypot(tb, td) - s + data.offsetScaleY) * scaleMix) / s;
-        bone.b *= s; bone.d *= s;
+        let s = length2D(bone.a, bone.c);
+        if (s !== 0) s = f32(f32(s + f32((length2D(ta, tc) - s + data.offsetScaleX) * scaleMix)) / s);
+        bone.a = f32(bone.a * s); bone.c = f32(bone.c * s);
+        s = length2D(bone.b, bone.d);
+        if (s !== 0) s = f32(f32(s + f32((length2D(tb, td) - s + data.offsetScaleY) * scaleMix)) / s);
+        bone.b = f32(bone.b * s); bone.d = f32(bone.d * s);
       }
       modified = true;
     }
     if (shearMix > 0) {
-      const b = bone.b, d = bone.d, by = Math.atan2(d, b);
+      const b = bone.b, d = bone.d, by = f32(Math.atan2(d, b));
       let r;
       if (data.relative) r = by + (wrapRadians(Math.atan2(td, tb) - Math.atan2(tc, ta)) - Math.PI / 2 + offsetShearY) * shearMix;
-      else r = by + (wrapRadians(Math.atan2(td, tb) - Math.atan2(tc, ta) - (by - Math.atan2(bone.c, bone.a))) + offsetShearY) * shearMix;
+      else {
+        const targetShear = f32(f32(Math.atan2(td, tb)) - f32(Math.atan2(tc, ta)));
+        const ownShear = f32(by - f32(Math.atan2(bone.c, bone.a)));
+        r = by + (wrapRadians(f32(targetShear - ownShear)) + offsetShearY) * shearMix;
+      }
       const s = Math.hypot(b, d);
-      bone.b = Math.cos(r) * s; bone.d = Math.sin(r) * s;
+      bone.b = f32(f32(Math.cos(f32(r))) * s); bone.d = f32(f32(Math.sin(f32(r))) * s);
       modified = true;
     }
     if (modified) bone.appliedValid = false;
@@ -920,14 +958,14 @@ function applyPath(constraint, skeleton) {
     bone.worldX += (boneX - bone.worldX) * translateMix;
     bone.worldY += (boneY - bone.worldY) * translateMix;
     const x = positions[p], y = positions[p + 1], dx = x - boneX, dy = y - boneY;
-    if (scale && lengths[index] !== 0) {
+    if (scale && lengths[index] >= 0.00001) {
       const s = (Math.sqrt(dx * dx + dy * dy) / lengths[index] - 1) * rotateMix + 1;
       bone.a *= s; bone.c *= s;
     }
     boneX = x; boneY = y;
     if (rotate) {
       const a = bone.a, b = bone.b, c = bone.c, d = bone.d;
-      let r = tangents ? positions[p - 1] : spaces[index + 1] === 0 ? positions[p + 2] : Math.atan2(dy, dx);
+      let r = tangents ? positions[p - 1] : spaces[index + 1] < 0.00001 ? positions[p + 2] : Math.atan2(dy, dx);
       r -= Math.atan2(c, a);
       if (tip) {
         const cos = Math.cos(r), sin = Math.sin(r), length = bone.data.length;
@@ -942,7 +980,9 @@ function applyPath(constraint, skeleton) {
   }
 }
 function curvePosition(p, x1, y1, cx1, cy1, cx2, cy2, x2, y2, out, o, tangents) {
-  if (p === 0 || Number.isNaN(p)) { out[o] = x1; out[o + 1] = y1; out[o + 2] = Math.atan2(cy1 - y1, cx1 - x1); return; }
+  // Negative spacing folds the chain back onto itself. A point before
+  // this curve must use its start tangent, never extrapolate the cubic.
+  if (p < 0.00001 || Number.isNaN(p)) { out[o] = x1; out[o + 1] = y1; out[o + 2] = Math.atan2(cy1 - y1, cx1 - x1); return; }
   const tt = p * p, ttt = tt * p, u = 1 - p, uu = u * u, uuu = uu * u, ut = u * p, ut3 = ut * 3, uut3 = u * ut3, utt3 = ut3 * p;
   const x = x1 * uuu + cx1 * uut3 + cx2 * utt3 + x2 * ttt, y = y1 * uuu + cy1 * uut3 + cy2 * utt3 + y2 * ttt;
   out[o] = x; out[o + 1] = y;
@@ -986,7 +1026,7 @@ function pathPositions(constraint, skeleton, path, spacesCount, spaces, tangents
         if (closed && curve === curveCount) { world(verticesLength - 4, 4, temp, 0); world(0, 4, temp, 4); }
         else world(curve * 6 + 2, 8, temp, 0);
       }
-      curvePosition(p, temp[0], temp[1], temp[2], temp[3], temp[4], temp[5], temp[6], temp[7], out, o, tangents || (index > 0 && space === 0));
+      curvePosition(p, temp[0], temp[1], temp[2], temp[3], temp[4], temp[5], temp[6], temp[7], out, o, tangents || (index > 0 && space < 0.00001));
     }
     return out;
   }
@@ -1075,7 +1115,7 @@ function pathPositions(constraint, skeleton, path, spacesCount, spaces, tangents
       else { const prev = segments[segment - 1]; p = segment + (p - prev) / (length - prev); }
       break;
     }
-    curvePosition(p * 0.1, x1, y1, cx1, cy1, cx2, cy2, x2, y2, out, o, tangents || (index > 0 && space === 0));
+    curvePosition(p * 0.1, x1, y1, cx1, cy1, cx2, cy2, x2, y2, out, o, tangents || (index > 0 && space < 0.00001));
   }
   return out;
 }
