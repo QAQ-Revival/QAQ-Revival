@@ -76,8 +76,19 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewImageId, '画廊/第三张 #.png');
   const custom = 'data:image/png;base64,' + originals.get('第二张.png').toString('base64');
   const updated = await handlers.get('set-mod-preview-from-data')({}, { characterName: '安可', modName: name, dataUrl: custom });
-  assert.equal(updated.previewUrl, custom);
-  assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewUrl, custom);
+  assert.equal(updated.success, true, updated.error);
+  assert.match(updated.previewUrl, /^data:image\/webp;base64,/);
+  assert.equal(store.get(store.owner(dir), 'mime'), 'webp');
+  assert.equal((await handlers.get('get-mod-details')({}, { characterName: '安可', modName: name })).previewUrl, updated.previewUrl);
+  const decoded = await evaluate(`(async () => {
+    const image = new Image();
+    image.src = ${JSON.stringify(updated.previewUrl)};
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d');
+    context.drawImage(image, 0, 0);
+    return [image.naturalWidth, image.naturalHeight, context.getImageData(0, 0, 1, 1).data[3]];
+  })()`);
+  assert.deepEqual(decoded, [640, 360, 165], 'pasting preserves dimensions and transparency');
   assert.equal(fs.existsSync(path.join(dir, '.qaqr-preview.json')), false);
   for (const [file, bytes] of originals) assert.deepEqual(fs.readFileSync(path.join(renamedDir, file)), bytes, 'Original image is untouched: ' + file);
   await waitFor(`!!document.querySelector('[data-mod-name="单图预览"]')`, 'single-image entry');

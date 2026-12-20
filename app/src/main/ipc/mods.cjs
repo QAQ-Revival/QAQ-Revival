@@ -23,6 +23,7 @@ const modsIniFiles = require("../mods/ini-files.cjs");
 const modsMetadata = require("../mods/metadata.cjs");
 const modsSourceLinks = require("../mods/source-links.cjs");
 const modPreviews = require("../mods/preview-gallery.cjs");
+const clipboardPreview = require("../mods/clipboard-preview.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const modLoaders = require("../mods/loaders.cjs");
 // The Mod of another loader an action on the Mods page addresses, if that is what it names.
@@ -453,32 +454,40 @@ function registerIpc() {
       return notifyPreviewChanged(characterName, modName, scope, file, imageId);
     } catch (error) { return { success: false, error: error.message }; }
   });
-  function savePreview(characterName, modName, bytes, ext) {
+  function previewTarget({ characterName, modName }) {
     const game = gamesSettings.getActiveGameScopeId();
     const { modPath } = resolvePreviewMod(characterName, modName, game);
+    return { characterName, modName, game, modPath };
+  }
+  function savePreview({ characterName, modName, game, modPath }, bytes, ext) {
     const image = modPreviews.customImage(modPath, bytes, ext);
     return notifyPreviewChanged(characterName, modName, game, image, modPreviews.CUSTOM, true);
   }
-  electron.ipcMain.handle("set-mod-preview", (_, { characterName, modName, imagePath }) => {
+  electron.ipcMain.handle("set-mod-preview", (_, args) => {
     try {
-      return savePreview(characterName, modName, fs.readFileSync(imagePath), path.extname(imagePath));
+      return savePreview(previewTarget(args), fs.readFileSync(args.imagePath), path.extname(args.imagePath));
     } catch (error) { return { success: false, error: error.message }; }
   });
-  electron.ipcMain.handle("set-mod-preview-from-data", (_, { characterName, modName, dataUrl }) => {
+  // Capture the target and clipboard at the user's action. Encode one paste at a time so
+  // a slower picture cannot finish after and overwrite a later paste.
+  let pastes = Promise.resolve();
+  function pastePreview(args, read) {
     try {
-      const match = /^data:image\/(png|jpe?g|webp|gif|bmp);base64,(.+)$/i.exec(dataUrl);
-      if (!match) throw Error(i18n.t("backend.ipc.mods.unsupportedImageFormat"));
-      return savePreview(characterName, modName, Buffer.from(match[2], "base64"), "." + match[1]);
+      const target = previewTarget(args);
+      const input = read();
+      if (!input) return { success: false, code: "NO_IMAGE" };
+      const result = pastes.then(async () => {
+        const { bytes, ext } = await clipboardPreview.encode(input, electron.WebContentsView);
+        return savePreview(target, bytes, ext);
+      }).catch(error => ({ success: false, error: error.message }));
+      pastes = result.then(() => {}); // Don't retain the last data URL after the caller receives it.
+      return result;
     } catch (error) { return { success: false, error: error.message }; }
-  });
-  // The context menu has no paste event, so the system clipboard is read here.
-  electron.ipcMain.handle("set-mod-preview-from-clipboard", (_, { characterName, modName }) => {
-    try {
-      const image = electron.clipboard.readImage();
-      if (image.isEmpty()) return { success: false, code: "NO_IMAGE" };
-      return savePreview(characterName, modName, image.toPNG(), ".png");
-    } catch (error) { return { success: false, error: error.message }; }
-  });
+  }
+  electron.ipcMain.handle("set-mod-preview-from-data", (_, args) =>
+    pastePreview(args, () => clipboardPreview.fromDataUrl(args.dataUrl)));
+  electron.ipcMain.handle("set-mod-preview-from-clipboard", (_, args) =>
+    pastePreview(args, () => clipboardPreview.fromClipboard(electron.clipboard)));
   electron.ipcMain.handle("rename-mod", async (_, {
     characterName,
     oldName,
