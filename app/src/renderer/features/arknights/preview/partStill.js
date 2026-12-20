@@ -1,3 +1,4 @@
+import { cardPart, compareArt } from "../../../../shared/arknights-art.mjs";
 import { SpineView, loadImage } from "./spineView.js";
 
 // The small picture of one part in a list: the artwork itself, a portrait's
@@ -32,12 +33,17 @@ function listing(source) {
   return listings.get(key);
 }
 
+// A name card's own pictures are filed with the effects. Elsewhere an effect is no one's picture.
+const effect = item => Number(item.category === "effect" && !cardPart(item));
+
 function representative(index, part, prefer) {
   const items = index.items.filter(item => (!item.bundleObject || item.type === "Sprite") && inPart(index, item, part));
   const rank = (list, value) => (list.indexOf(value) + list.length + 1) % (list.length + 1);
-  // Masks are never the picture. A story's row prefers a picture that story shows.
-  const images = items.filter(item => item.kind === "image" && item.category !== "effect" && !/(?:\[alph[ae]\]|_alpha)(?:\.png)?$/i.test(item.name))
-    .sort((a, b) => Number(!!prefer?.test(b)) - Number(!!prefer?.test(a)) || rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage));
+  // Masks are never the picture. A story's row prefers a picture that story shows, a name card
+  // shows its main picture, and effect textures come last.
+  const images = items.filter(item => item.kind === "image" && !/(?:\[alph[ae]\]|_alpha)(?:\.png)?$/i.test(item.name))
+    .sort((a, b) => Number(!!prefer?.test(b)) - Number(!!prefer?.test(a)) || rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage) ||
+      effect(a) - effect(b) || compareArt(a, b));
   const models = items.filter(item => item.kind === "spine").sort((a, b) => rank(ROLE_ORDER, a.role) - rank(ROLE_ORDER, b.role));
   // Animated artwork is the model; the pictures beside it are its effects.
   return (part.includes("::dynamic::") ? models[0] : null) || images[0] || items.find(item => item.kind === "portrait") || models[0] || null;

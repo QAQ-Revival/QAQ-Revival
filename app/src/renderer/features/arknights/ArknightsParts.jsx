@@ -5,11 +5,11 @@ import { previewFilter } from "../characters/model/arknightsResources.js";
 import { DEFAULT_DETAIL_WIDTH } from "../mods/hooks/useModGallery.js";
 import { ArknightsInlinePreview, usePreview } from "./ArknightsModPreview.jsx";
 import { BundleQuestion, useStoryImpact } from "./ArknightsStoryRelations.jsx";
-import { modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts, storyPicture } from "./parts.js";
+import { bundleParts, modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts, storyPicture } from "./parts.js";
 import { partStill } from "./preview/partStill.js";
 
 const label = (id, values) => t("arknights.parts." + id, values);
-const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base: "user", story: "message", cg: "image", background: "image", other: "layers" };
+const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base: "user", story: "message", cg: "image", background: "image", namecards: "image", other: "layers" };
 const FILTERS = ["all", "modded", "conflict"];
 
 // One observer mounts what scrolls into view: a row's picture, a card's player.
@@ -269,5 +269,31 @@ export function ArknightsStoryParts({ view, titlebar, gallery }) {
   }), [story.id, storyIndex]);
   return <PartsWorkspace model={model} scope={scope} resetKey={story.id} titlebar={titlebar} gallery={gallery}
     loading={!storyIndex?.ready} empty={label("storyEmpty")} storyIndex={storyIndex}
+    onChanged={() => view.refresh()} onOpenMod={(mod, part) => view.open(mod, part?.key || mod.subjects?.[0]?.key)} />;
+}
+
+// The categories whose objects are one bundle each, with the folder the game keeps them in and
+// which of that folder's files are such objects.
+export const BUNDLE_CATEGORIES = {
+  namecards: { prefix: "arts/ui/namecardskin/", match: /^arts\/ui\/namecardskin\/(?:\[uc\])?nc_[^/]+\.ab$/ },
+};
+
+// A category by part: every object of it the game has, each with its Mods beside the game's own.
+export function ArknightsBundleParts({ view, id, titlebar, gallery }) {
+  const { prefix, match } = BUNDLE_CATEGORIES[id];
+  const [listing, setListing] = React.useState(null);
+  React.useEffect(() => {
+    let current = true;
+    window.api.refreshCharacters({ arknightsSubjects: true, gameBundles: prefix })
+      .then(result => { if (current) setListing(result?.success ? result.bundles.filter(key => match.test(key)) : []); })
+      .catch(() => { if (current) setListing([]); });
+    return () => { current = false; };
+  }, [prefix]);
+  const title = t("arknights.categories." + id);
+  const mods = view.resource?.mods;
+  const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title }), [listing, mods, view.conflicts, id, title]);
+  const scope = React.useMemo(() => ({ original: part => ({ kind: "bundle", bundle: part.key }), preview: part => ({ partKey: part.key }) }), []);
+  return <PartsWorkspace model={model} scope={scope} resetKey={id} titlebar={titlebar} gallery={gallery}
+    loading={!listing} note={listing && !listing.length ? title : ""} empty={label("categoryEmpty")} storyIndex={view.storyIndex}
     onChanged={() => view.refresh()} onOpenMod={(mod, part) => view.open(mod, part?.key || mod.subjects?.[0]?.key)} />;
 }

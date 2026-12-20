@@ -182,6 +182,11 @@ async function readCurrentCharacters(options) {
         return { success: true, ...storyIndex.catalogue(index, subjectLibrary === status.modsPath ? subjectFolders : []) };
       }
       if (typeof options.cover === "string") return { success: true, url: await readSubjectCover(status.modsPath, options.cover, options.coverKey, options.storyId) };
+      // Only names from the game's own list leave this process, never a path.
+      if (typeof options.gameBundles === "string") {
+        const { gamePath } = require("../games/arknights/service.cjs").paths();
+        return { success: true, bundles: require("../games/arknights/game-bundles.cjs").gameBundles(gamePath, options.gameBundles) };
+      }
       return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }
     return {

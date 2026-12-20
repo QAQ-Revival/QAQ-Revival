@@ -11,6 +11,9 @@ import { ArknightsFilters, SubjectCover } from "./ArknightsCategories.jsx";
 
 const InlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
 const StoryParts = React.lazy(() => import("../../arknights/ArknightsParts.jsx").then(module => ({ default: module.ArknightsStoryParts })));
+const BundleParts = React.lazy(() => import("../../arknights/ArknightsParts.jsx").then(module => ({ default: module.ArknightsBundleParts })));
+// The groups that list every object the game has by part, whether or not a Mod holds it.
+const listedByPart = ["namecards"];
 const sectionTitle = id => t("arknights.stories." + id);
 const rowKey = card => card.group + "/" + card.id;
 const noCharacters = [];
@@ -137,7 +140,8 @@ export default function ArknightsResourceView({ categories, characters = noChara
   const list = React.useRef(null);
   // A story opens by part, like an operator, and the choice between the two is the same one.
   const [mode, setMode] = React.useState(() => readOperatorView() === "whole" ? "whole" : "parts");
-  const byPart = !!view.story && mode === "parts";
+  const listed = !view.story && listedByPart.includes(view.resourceId) ? view.resourceId : "";
+  const byPart = (!!view.story || !!listed) && mode === "parts";
   const title = view.story?.title || view.resource?.title || t("arknights.categories." + view.category);
   const current = view.cards.find(card => rowKey(card) === view.selected) || view.cards[0];
   const groups = view.story ? view.sections : [[view.category]];
@@ -148,10 +152,10 @@ export default function ArknightsResourceView({ categories, characters = noChara
   const titlebar = <div className="mod-view-titlebar">
     <h1 className="mod-view-title" title={title}>{title}</h1>
     <span className="mod-view-count">{t("arknights.categories.summary", { mods: view.modCount, subjects: view.subjects.length })}</span>
-    {view.story && <div className="mod-view-titlebar-actions">
+    {(view.story || listed) && <div className="mod-view-titlebar-actions">
       <div className="segmented ak-view-switch" role="group" aria-label={t("arknights.views.label")}>
         {["parts", "whole"].map(id => <button type="button" key={id} data-ak-view={id} aria-pressed={mode === id}
-          title={t("arknights.views.hints." + (id === "parts" ? "storyParts" : "whole"))}
+          title={t("arknights.views.hints." + (id === "whole" ? "whole" : listed ? "listedParts" : "storyParts"))}
           onClick={() => { saveOperatorView(id); setMode(id); }}>{t("arknights.views." + id)}</button>)}
       </div>
     </div>}
@@ -159,7 +163,8 @@ export default function ArknightsResourceView({ categories, characters = noChara
   if (byPart) return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}
     ref={gallery.galleryContainerRef} data-library={view.category}>
     <React.Suspense fallback={<section className="mod-library-panel">{titlebar}</section>}>
-      <StoryParts view={view} titlebar={titlebar} gallery={gallery} />
+      {listed ? <BundleParts view={view} id={listed} titlebar={titlebar} gallery={gallery} /> :
+        <StoryParts view={view} titlebar={titlebar} gallery={gallery} />}
     </React.Suspense>
   </div>;
   return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}

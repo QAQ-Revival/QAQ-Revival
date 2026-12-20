@@ -106,3 +106,16 @@ test('the game\'s own bundle is the one its current list names, downloads before
   assert.equal(gameBundle(game, 'avg/imgs/avg_img_1_0.ab'), path.join(installed, 'avg/imgs/avg_img_1_0.dddddd.ab'));
   assert.equal(gameBundle(game, 'arts/ui/namecardskin/[uc]nc_b.ab'), null);
 });
+
+test('a category of single bundles lists every one the game has, the ones with a Mod first', async () => {
+  const { bundleParts, partSummary } = await model;
+  const card = name => 'arts/ui/namecardskin/[uc]nc_' + name + '.ab';
+  const mod = (modName, bundle, enabled) => ({ characterName: '名片', modName, enabled, subjects: [{ key: bundle, category: 'namecards' }], bundles: [{ key: bundle, enabled, targets: [] }] });
+  const result = bundleParts({ bundles: [card('a'), card('b'), card('c')], kind: 'namecards', title: '名片',
+    mods: [mod('B one', card('b'), true), mod('B two', card('b'), false), mod('Gone', card('z'), false), { ...mod('Raw', card('a'), false), bundles: [] }] });
+  assert.deepEqual(result.parts.map(part => [part.title, part.versions.length, partSummary(part)]),
+    [['nc_b', 2, 'B one'], ['nc_z', 1, '游戏原版'], ['nc_a', 0, '暂无 Mod'], ['nc_c', 0, '暂无 Mod']]);
+  assert.deepEqual(result.sections.map(section => [section.title, section.modded, section.parts.length]), [['名片', 1, 4]]);
+  assert.deepEqual(result.whole.map(item => item.modName), ['Raw']);
+  assert.deepEqual(bundleParts({ kind: 'namecards', title: '名片' }), { sections: [], parts: [], whole: [], conflicts: 0 });
+});

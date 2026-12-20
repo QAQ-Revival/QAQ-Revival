@@ -179,6 +179,42 @@ export function storyParts({ story, index, conflicts = {}, operators = new Map()
   return { sections: list, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
 }
 
+// A category whose every object is one bundle of its own, such as the name
+// cards: each bundle the game lists is a part, and a Mod that holds the bundle
+// is a version of it. `bundles` is the game's list, empty when it cannot be read.
+export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title }) {
+  const parts = new Map();
+  const part = key => {
+    if (!parts.has(key)) parts.set(key, { key, bundle: key, kind, skin: "", items: [], versions: [] });
+    return parts.get(key);
+  };
+  for (const key of bundles) part(key);
+  const whole = [];
+  for (const mod of mods) {
+    const owner = { characterName: mod.characterName, modName: mod.modName };
+    const id = owner.characterName + "/" + owner.modName;
+    let loose = false;
+    for (const subject of mod.subjects) {
+      const groups = (mod.bundles || []).filter(group => (group.bundle || group.key) === subject.key);
+      if (!groups.length) { loose = true; continue; }
+      part(subject.key).versions.push({ id, owner, mod, group: groups.find(item => item.key === subject.key) || groups[0],
+        enabled: groups.some(group => group.enabled), conflict: groups.some(group => group.enabled && conflicts[group.key]?.includes(id)) });
+    }
+    if (loose) whole.push(mod);
+  }
+  const all = [...parts.values()];
+  for (const entry of all) {
+    entry.title = subjectName(entry.key, "other", new Map());
+    entry.owner = title;
+    entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
+    settle(entry);
+  }
+  // What has a Mod comes first: it is what the page is opened for. The rest follows by name.
+  all.sort((a, b) => Number(!!b.versions.length) - Number(!!a.versions.length) || order.compare(a.key, b.key));
+  const sections = all.length ? [{ id: kind, kind, skin: "", title, parts: all, modded: all.filter(entry => entry.active.length).length }] : [];
+  return { sections, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
+}
+
 // The picture a story's row shows for an album: one this story uses.
 export function storyPicture(index, story, entry) {
   const images = index?.albums?.[entry.key];

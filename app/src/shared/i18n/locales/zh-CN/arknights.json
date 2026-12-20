@@ -55,7 +55,8 @@
       "parts": "列出游戏里这名干员的每个部位，逐个选用哪个版本",
       "whole": "以 Mod 为单位查看和开关",
       "game": "查看游戏自带的立绘、小人、动态立绘和语音",
-      "storyParts": "列出这个剧情用到的每张 CG、背景和立绘，逐个选用哪个版本"
+      "storyParts": "列出这个剧情用到的每张 CG、背景和立绘，逐个选用哪个版本",
+      "listedParts": "列出游戏里的每一项，有没有 Mod 都列，逐个选用哪个版本"
     }
   },
   "parts": {
@@ -98,7 +99,8 @@
     "backgroundAlbum": "背景图集 {{name}} · {{part}}",
     "chapterTitles": "章节标题图 · {{part}}",
     "effective": "生效中",
-    "overridden": "已启用，未生效"
+    "overridden": "已启用，未生效",
+    "categoryEmpty": "读不到游戏里这一类的内容，也还没有 Mod"
   },
   "storyRelations": {
     "operators": "关联干员",

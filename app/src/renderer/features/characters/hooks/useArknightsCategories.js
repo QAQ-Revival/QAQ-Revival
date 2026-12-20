@@ -118,9 +118,8 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     detail: !!(selection.storyId || selection.resourceId),
     select: next => setSelection(current => {
       const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
-      // Name cards are one list. With any to show it opens at once, without a card to click first.
-      const cards = next === "namecards" && mods?.some(mod => mod.subjects.some(subject => subject.category === "namecards"));
-      return cards ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
+      // Name cards are one list, of every card the game has. It opens at once, without a card to click first.
+      return next === "namecards" ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
     }),
     back: () => setSelection(current => current.parent || createCategorySelection("story")),
     search: query => setSelection(current => ({ ...current, query, trackGridScroll: createCategorySelection(current.category).trackGridScroll })),

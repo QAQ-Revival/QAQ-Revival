@@ -153,9 +153,10 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const result = { success: true, key, ...index, items: priority === "background" ? index.items : annotate(index.items, characterName) };
     // A file read on its own is listed under its file name. The page looks its pictures up by bundle.
     if (gameBundle) result.items = result.items.map(item => ({ ...item, bundle: gameBundle }));
-    // Older indexes ranked the camera mask ahead of the name card itself.
-    if (source.kind === "mod" && index.items.some(cardPart)) {
-      const covers = index.items.filter(item => cardPart(item) && cardPart(item) !== "cardExtras");
+    // Older indexes ranked the camera mask ahead of the name card itself, and a card of the
+    // game opens on its main picture like a Mod's.
+    if ((source.kind === "mod" || gameBundle) && result.items.some(cardPart)) {
+      const covers = result.items.filter(item => cardPart(item) && cardPart(item) !== "cardExtras");
       result.cardItems = covers.sort(compareArt).map(item => item.id);
     }
     // Which part of the game each item is: the same keys the switches use, so

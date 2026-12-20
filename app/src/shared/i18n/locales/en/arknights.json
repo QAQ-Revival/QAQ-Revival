@@ -55,7 +55,8 @@
       "parts": "List every part the game has for this operator and choose a version for each",
       "whole": "Browse and switch whole Mods",
       "game": "Browse the game's own art, models, animated art and voices",
-      "storyParts": "List every picture, background and portrait this story shows and choose a version for each"
+      "storyParts": "List every picture, background and portrait this story shows and choose a version for each",
+      "listedParts": "List every one the game has, with or without a Mod, and choose a version for each"
     }
   },
   "parts": {
@@ -98,7 +99,8 @@
     "backgroundAlbum": "Background album {{name}} · {{part}}",
     "chapterTitles": "Chapter title pictures · {{part}}",
     "effective": "In effect",
-    "overridden": "Enabled, overridden"
+    "overridden": "Enabled, overridden",
+    "categoryEmpty": "The game's own list cannot be read and there are no Mods yet"
   },
   "storyRelations": {
     "operators": "Related operators",
