@@ -32,12 +32,27 @@ function useUpdateState() {
     setError,
   };
 }
+function LocalConfirmation({ target, review, run }) {
+  const [confirmed, setConfirmed] = React.useState(false);
+  return (
+    <div className="settings-stack">
+      <label>
+        <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+        {t("settings.updates.install.localConsent")}
+      </label>
+      <Button primary disabled={!confirmed} onClick={() => run("confirmLocal", { version: target, review })}>
+        {t("settings.updates.install.confirmLocal")}
+      </Button>
+    </div>
+  );
+}
 function Installation({ state, run }) {
   const update = state.installer;
   if (!update) return null;
   const { phase, target, result, summary, error, restoreVersion, interrupted, waiting } = update;
   const idle = phase === "idle";
   const ready = phase === "ready";
+  const local = ready && summary?.local;
   const available = state.updateAvailable && !interrupted;
   if (idle && !available && !restoreVersion && !error && !result) return null;
   const percent = update.total ? Math.floor(100 * update.received / update.total) : 0;
@@ -57,7 +72,20 @@ function Installation({ state, run }) {
         details={
           <>
             {phase === "downloading" && <progress max="100" value={percent} aria-label={t("settings.updates.install.download")} />}
+            {local && (
+              <>
+                <p>{t("settings.updates.install.localPlan", {
+                  ...local, version: state.currentVersion, size: Math.ceil(local.bytes / 1048576),
+                })}</p>
+                {local.components.length > 0 && <p>{t("settings.updates.install.components", {
+                  names: local.components.join(", "),
+                })}</p>}
+              </>
+            )}
             {idle && status && <p role="status">{t("settings.updates.install." + status, { version: result.version })}</p>}
+            {idle && status === "failed" && result.code === "previewChanged" && (
+              <p className="settings-error" role="alert">{t("settings.updates.install.errors.previewChanged")}</p>
+            )}
             {error && <p className="settings-error" role="alert">{t("settings.updates.install.errors." + error.code, { file: error.file })}</p>}
           </>
         }
@@ -68,11 +96,16 @@ function Installation({ state, run }) {
         {ready && (
           <>
             <Button onClick={() => run("dryRun", target)}>{t("settings.updates.install.dryRun")}</Button>
-            <Button primary onClick={() => run("install", target)}>{t("settings.updates.install.schedule")}</Button>
+            {!local && <Button primary onClick={() => run("install", target)}>{t("settings.updates.install.schedule")}</Button>}
           </>
         )}
         {!idle && <Button onClick={() => run("cancel")}>{t("common.actions.cancel")}</Button>}
       </Row>
+      {local && (
+        <Row title={t("settings.updates.install.localTitle")} description={t("settings.updates.install.localHint")} stacked>
+          <LocalConfirmation key={update.review} target={target} review={update.review} run={run} />
+        </Row>
+      )}
       {idle && restoreVersion && !waiting && (
         <Row title={t("settings.updates.install.previous", { version: restoreVersion })}
           description={t("settings.updates.install.restoreHint")}>

@@ -24,11 +24,13 @@ async function verifyWorker(root, job) {
   const files = readJson(dir, 'engine.json');
   for (const name of [...RUNTIME, ...SCRIPTS]) {
     const key = 'engine/' + name;
+    // Earlier recovery engines predate local deployment receipts.
+    if (name === 'receipt.cjs' && !job.review && !files[key] && !inspect(dir, key)) continue;
     if (!files[key] || await digest(dir, key) !== files[key]) fail('checksum', name);
   }
 }
 function createInstaller({ root, version, api, fetch, extract, publish, argv = process.argv, launch = launchWorker }) {
-  let saved, problemState, controller, staged, queued, summary, backupBytes;
+  let saved, problemState, controller, staged, queued, summary, backupBytes, currentFiles;
   let phase = 'idle', received = 0, total = 0, lastProgress = 0;
   function refresh() {
     try { saved = readState(root); }
@@ -40,7 +42,7 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
     const interrupted = saved?.pending;
     const previous = interrupted || saved?.last;
     return {
-      phase, received, total, summary, error: problemState, result: saved?.result,
+      phase, received, total, summary, review: staged?.review, error: problemState, result: saved?.result,
       target: queued?.mode === 'restore' ? queued.job.from : staged?.to,
       restoreVersion: previous?.from, interrupted: !!interrupted,
       waiting: !!interrupted && alive(interrupted.worker)
@@ -65,6 +67,7 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
   }
   async function discard() {
     queued = null;
+    currentFiles = null;
     summary = null;
     received = total = 0;
     const job = staged;
@@ -75,7 +78,8 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
     }
   }
   async function download(release, signal) {
-    installedFiles(root, version);
+    const installed = await installedFiles(root, version, signal);
+    signal.throwIfAborted();
     // The saved check result is for display only. Resolve the exact assets again without using
     // URLs, sizes or digests supplied by a renderer or a cached preference file.
     const response = await fetch(api, {
@@ -91,7 +95,7 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
     staged = newSlot(root, version, release.version);
     const directory = path.join(root, HOME, staged.slot);
     staged.pin = await prepareDownload({
-      root, assets, directory, fetch, signal, extract,
+      root, assets, directory, fetch, signal, extract, unrarHash: installed.files.get('resources/UnRAR.exe').sha256,
       progress(bytes, size, next) {
         received = bytes;
         total = size;
@@ -128,23 +132,31 @@ function createInstaller({ root, version, api, fetch, extract, publish, argv = p
         signal.throwIfAborted();
         queued = { mode: 'restore', job };
       } else {
-        if (!current.updateAvailable || requested !== current.release?.version || saved.pending
-          || !['download', 'dryRun', 'install'].includes(action)) fail('wrongVersion');
+        const target = action === 'confirmLocal' ? requested?.version : requested;
+        if (!current.updateAvailable || target !== current.release?.version || saved.pending
+          || !['download', 'dryRun', 'install', 'confirmLocal'].includes(action)) fail('wrongVersion');
         if (action === 'download') {
           if (staged) fail('busy');
           setPhase('downloading');
           await download(current.release, signal);
         }
-        if (staged?.to !== requested) fail('wrongVersion');
+        if (staged?.to !== target) fail('wrongVersion');
         setPhase('verifying');
-        if (action !== 'install') {
-          ({ summary, backupBytes } = await dryRun(root, staged, signal));
+        if (action === 'download' || action === 'dryRun') {
+          ({ summary, backupBytes, currentFiles, review: staged.review } = await dryRun(root, staged, signal));
           signal.throwIfAborted();
           phase = 'ready';
           return;
         }
         if (!summary) fail('badManifest');
-        await prepareWorker(root, staged, backupBytes);
+        if (summary.local ? action !== 'confirmLocal' || !staged.review || requested.review !== staged.review
+          : action !== 'install') {
+          problemState = { code: 'previewChanged' };
+          phase = 'ready';
+          return;
+        }
+        await prepareWorker(root, staged, backupBytes, currentFiles);
+        currentFiles = null;
         signal.throwIfAborted();
         queued = { mode: 'install', job: staged };
       }

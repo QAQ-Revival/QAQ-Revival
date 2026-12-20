@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { EXE, inspect, fail, checkSpace, digest } = require('./payload.cjs');
 const { HOME, slotPath, readState, begin, apply, restore, failure, writeRecord } = require('./transaction.cjs');
 const RUNTIME = [EXE, 'ffmpeg.dll', 'icudtl.dat', 'v8_context_snapshot.bin', 'snapshot_blob.bin'];
-const SCRIPTS = ['worker.cjs', 'transaction.cjs', 'payload.cjs'];
+const SCRIPTS = ['worker.cjs', 'transaction.cjs', 'payload.cjs', 'receipt.cjs'];
 const SWITCH = '--qaqr-update=';
 
 function alive(pid) {
@@ -30,17 +30,19 @@ async function managerRunning(root) {
     { windowsHide: true, timeout: 15000, env: { ...process.env, QAQR_UPDATE_ROOT: root } });
   return stdout.trim() !== '';
 }
-async function prepareWorker(root, job, backupBytes = 0) {
+async function prepareWorker(root, job, backupBytes = 0, currentFiles) {
   const dir = slotPath(root, job);
   checkSpace(root, RUNTIME.reduce((size, name) => size + (inspect(root, name)?.size || 0), backupBytes));
   const engine = path.join(dir, 'engine');
   fs.mkdirSync(engine);
   const owned = {};
   for (const name of [...RUNTIME, ...SCRIPTS]) {
-    const source = SCRIPTS.includes(name) ? __dirname : root;
-    if (!inspect(source, name)) fail('badManifest', name);
-    await fs.promises.copyFile(path.join(source, name), path.join(engine, name), fs.constants.COPYFILE_EXCL);
-    owned['engine/' + name] = await digest(engine, name);
+    const source = SCRIPTS.includes(name) ? 'resources/app/out/main/runtime/software-update/' + name : name;
+    if (!inspect(root, source)) fail('badManifest', source);
+    await fs.promises.copyFile(path.join(root, source), path.join(engine, name), fs.constants.COPYFILE_EXCL);
+    const hash = await digest(engine, name);
+    if (hash !== currentFiles.get(source)?.sha256) fail('modifiedFile', source);
+    owned['engine/' + name] = hash;
   }
   // This entry point survives an interrupted replacement, including a damaged app entry point.
   fs.writeFileSync(path.join(dir, 'Recover.cmd'), [
@@ -53,7 +55,7 @@ async function prepareWorker(root, job, backupBytes = 0) {
 function launchWorker(root, job, mode) {
   const cwd = path.join(slotPath(root, job), 'engine');
   const child = spawn(path.join(cwd, EXE), [path.join(cwd, 'worker.cjs'), mode, String(process.pid),
-    job.from, job.to, job.pin], {
+    job.from, job.to, job.pin, job.review || ''], {
     cwd, detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' }
   });
@@ -103,12 +105,12 @@ async function execute(root, job, mode, { running = managerRunning, launch = lau
 async function main() {
   process.noAsar = true;
   const dir = path.dirname(__dirname), root = path.dirname(path.dirname(dir));
-  const [mode, pid, from, to, pin] = process.argv.slice(2);
+  const [mode, pid, from, to, pin, review] = process.argv.slice(2);
   if (path.basename(path.dirname(dir)) !== HOME || path.basename(__dirname) !== 'engine') fail('unsafePath');
   const slot = path.basename(dir);
   while (alive(Number(pid))) await delay(300);
   try {
-    await execute(root, { slot, from, to, pin }, mode);
+    await execute(root, { slot, from, to, pin, review: review || undefined }, mode);
   } catch (error) {
     failure(root, error.code || 'worker');
     throw error;

@@ -13,8 +13,11 @@ const { RELEASE, INSTALLED, EXE, checkName, digest } = require('../app/src/main/
 const { HOME, newSlot, slotPath, readState, begin, apply, confirm, restore, dryRun, retire } = require('../app/src/main/runtime/software-update/transaction.cjs');
 const { REPO, portableAssets, prepareDownload, checkListing, unpack } = require('../app/src/main/runtime/software-update/download.cjs');
 const { createInstaller } = require('../app/src/main/runtime/software-update/service.cjs');
-const { execute, SWITCH, prepareWorker } = require('../app/src/main/runtime/software-update/worker.cjs');
+const { execute, SWITCH, prepareWorker, SCRIPTS } = require('../app/src/main/runtime/software-update/worker.cjs');
 const { API_URL, createSoftwareUpdates } = require('../app/src/main/runtime/software-updates.cjs');
+const receipt = require('../app/src/main/runtime/software-update/receipt.cjs');
+const { deploymentReceipt } = require('../tools/software-update-receipt.cjs');
+const { PACKAGE, installedFiles } = require('../app/src/main/runtime/software-update/payload.cjs');
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const content = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
@@ -33,6 +36,7 @@ async function portable(dir, version, extras = {}) {
     'resources/app/package.json': JSON.stringify({ productName: 'QAQ-Revival', version, main: './out/main/index.js' }),
     ...extras
   };
+  for (const name of SCRIPTS) files['resources/app/out/main/runtime/software-update/' + name] = 'mock script ' + name;
   for (const [name, value] of Object.entries(files)) put(dir, name, value);
   put(dir, RELEASE, JSON.stringify({ product: 'QAQ-Revival', version, architecture: 'x64', files: await inventory(dir) }));
 }
@@ -112,7 +116,7 @@ test('two consecutive upgrades rotate slots, keep the prior backup, and permit b
 test('retiring the oldest of three successful updates removes only recognized backups and helper files', async t => {
   const { root, stage, check } = await fixture(t);
   const first = (await stage()).job;
-  await prepareWorker(root, first);
+  await prepareWorker(root, first, 0, (await installedFiles(root, first.from)).files);
   await begin(root, first); await apply(root, first); confirm(root, first);
   const old = slotPath(root, first);
   put(old, 'backup/keep.txt', 'mine');
@@ -290,6 +294,160 @@ test('download, cancel, preview and queue never launch or close the manager befo
   await run('download'); await run('install'); service.onQuit();
   assert.equal(calls.length, 1);
   assert.equal(calls[0][2], 'install');
+  check();
+});
+const component = 'local-components/efmr/efmr.dll';
+const presetCode = 'resources/app/out/main/presets/service.cjs';
+async function mixed(t, realProtection = false) {
+  if (!realProtection || process.platform !== 'win32') {
+    const sealed = new Map();
+    t.mock.method(receipt, 'protect', async (value, open) => {
+      if (open) return sealed.get(value);
+      const token = sha('protected fixture ' + value);
+      sealed.set(token, value);
+      return token;
+    });
+  }
+  const f = await fixture(t), { folder, root } = f;
+  const build = path.join(folder, 'reviewed'), baseSha256 = await digest(root, RELEASE);
+  await portable(build, '1.0.1', { [component]: 'local DLL', [presetCode]: 'project code' });
+  for (const name of [PACKAGE, EXE, main, component, presetCode]) put(root, name, content(build, name));
+  const options = { build, root, baseSha256 };
+  return { ...f, build, options };
+}
+test('mixed deployment uses a pinned independent build and a separate receipt, preserving the release manifest', async t => {
+  const { options, build, root, check } = await mixed(t, true);
+  const original = content(root, RELEASE);
+  await assert.rejects(deploymentReceipt({ ...options, build: root }), { code: 'unsafePath' });
+  await assert.rejects(deploymentReceipt({ ...options, baseSha256: '0'.repeat(64) }), { code: 'checksum' });
+  for (const name of ['resources/app/out/main/presets/personal.json', 'local-components/user-note/file.bin']) {
+    put(root, name, 'mine'); put(build, name, 'mine');
+  }
+  const preview = await deploymentReceipt(options);
+  assert.equal(preview.written, false);
+  assert.equal(exists(root, receipt.RECEIPT), false);
+  assert.deepEqual(preview.components, ['efmr']);
+  assert.equal(preview.verified, 5);
+  assert.equal(receipt.eligible(presetCode, new Map()), true);
+  for (const name of receipt.DIRECTX) assert.equal(receipt.eligible(name, new Map()), true);
+  assert.equal(receipt.eligible('resources/app/out/main/presets/mine.json', new Map()), false);
+  assert.ok((await deploymentReceipt({ ...options, write: true })).written);
+  const { local } = await installedFiles(root, '1.0.1');
+  assert.equal(local.overlay.size, 5);
+  assert.equal(content(root, RELEASE), original);
+  assert.equal(exists(root, INSTALLED), false);
+  check();
+});
+test('mixed preview requires explicit confirmation, backs up actual bytes, restores the receipt and supports later upgrades', async t => {
+  const { options, root, check, stage } = await mixed(t);
+  await deploymentReceipt({ ...options, write: true });
+  const original = content(root, RELEASE), proof = content(root, receipt.RECEIPT);
+  const current = { updateAvailable: true, release: { version: '1.1.0' } };
+  let job;
+  const service = createInstaller({ root, version: '1.0.1', api: API_URL, fetch: mockRelease().fetch, publish() {},
+    extract: async (_exe, _rar, source) => portable(source, '1.1.0', { [component]: 'official DLL' }),
+    launch: (_root, scheduled) => { job = scheduled; } });
+  const run = (action, version = '1.1.0') => service.action({ action, version }, current);
+  await run('download');
+  const { review, summary } = service.state();
+  assert.equal(summary.local.original, '1.0.0');
+  assert.equal(summary.local.appFiles, 4);
+  assert.equal(summary.local.componentFiles, 1);
+  assert.ok(summary.local.backupFiles > summary.changed);
+  await run('install');
+  assert.equal(service.state().error.code, 'previewChanged');
+  await run('confirmLocal', { version: '1.1.0', review: 'incorrect' });
+  assert.equal(service.state().phase, 'ready');
+  await run('confirmLocal', { version: '1.1.0', review });
+  assert.equal(service.state().phase, 'queued');
+  assert.equal(job, undefined);
+  service.onQuit();
+  await begin(root, job);
+  const backup = path.join(slotPath(root, job), 'backup');
+  for (const name of [component, main, EXE, PACKAGE, presetCode, 'ffmpeg.dll', RELEASE, receipt.RECEIPT])
+    assert.equal(content(backup, name), content(root, name));
+  await apply(root, job);
+  confirm(root, job);
+  assert.equal(content(root, component), 'official DLL');
+  assert.equal(exists(root, receipt.RECEIPT), false);
+  assert.equal(exists(root, presetCode), false);
+  const next = (await stage(job.to, '1.2.0')).job;
+  assert.equal((await dryRun(root, next)).summary.local, undefined);
+  await begin(root, next); await apply(root, next); confirm(root, next);
+  await restore(root, next.slot);
+  await restore(root, job.slot);
+  assert.equal(content(root, RELEASE), original);
+  assert.equal(content(root, receipt.RECEIPT), proof);
+  assert.equal(content(root, component), 'local DLL');
+  assert.equal(content(root, main), '1.0.1');
+  assert.equal(content(root, presetCode), 'project code');
+  const again = (await stage('1.0.1')).job;
+  assert.ok((await dryRun(root, again)).summary.local);
+  check();
+});
+test('a changed extractor or helper cannot run after deployment verification', async t => {
+  const { options, root, check } = await mixed(t);
+  await deploymentReceipt({ ...options, write: true });
+  let extracted = false, launched = false;
+  const current = { updateAvailable: true, release: { version: '1.1.0' } };
+  const service = createInstaller({ root, version: '1.0.1', api: API_URL, fetch: mockRelease().fetch, publish() {},
+    extract: async (_exe, _rar, source) => { extracted = true; await portable(source, '1.1.0'); },
+    launch: () => { launched = true; } });
+  put(root, 'resources/UnRAR.exe', 'modified extractor');
+  await service.action({ action: 'download', version: '1.1.0' }, current);
+  assert.equal(service.state().error.code, 'modifiedFile');
+  assert.equal(extracted, false);
+  put(root, 'resources/UnRAR.exe', 'fixture');
+  await service.action({ action: 'download', version: '1.1.0' }, current);
+  const script = 'resources/app/out/main/runtime/software-update/worker.cjs';
+  put(root, script, 'modified after preview');
+  await service.action({ action: 'confirmLocal', version: { version: '1.1.0', review: service.state().review } }, current);
+  assert.equal(service.state().error.code, 'modifiedFile');
+  service.onQuit();
+  assert.equal(launched, false);
+  assert.equal(content(root, script), 'modified after preview');
+  check();
+});
+test('mixed launch failure restores the local application, component and deployment credential', async t => {
+  const { root, options, stage, check } = await mixed(t);
+  await deploymentReceipt({ ...options, write: true });
+  const credential = content(root, receipt.RECEIPT);
+  const { job } = await stage('1.0.1');
+  job.review = (await dryRun(root, job)).review;
+  await execute(root, job, 'install', offline);
+  assert.equal(readState(root).result.status, 'rolledBack');
+  assert.equal(content(root, receipt.RECEIPT), credential);
+  assert.equal(content(root, component), 'local DLL');
+  assert.equal(content(root, main), '1.0.1');
+  assert.equal(await digest(root, RELEASE), options.baseSha256);
+  check();
+});
+test('forged receipts, changed release inventories, foreign targets and changes after review cannot authorize a mixed upgrade', async t => {
+  const { root, options, stage, check } = await mixed(t);
+  await deploymentReceipt({ ...options, write: true });
+  const proof = content(root, receipt.RECEIPT), forged = JSON.parse(proof);
+  const { job } = await stage('1.0.1', '1.1.0', { [component]: 'new DLL', [fresh]: 'next' });
+  forged.data.files.push({ name: fresh, size: 4, sha256: sha('mine') });
+  put(root, receipt.RECEIPT, JSON.stringify(forged));
+  await assert.rejects(dryRun(root, job), { code: 'receiptInvalid' });
+  put(root, receipt.RECEIPT, proof);
+  const original = content(root, RELEASE);
+  put(root, RELEASE, original + '\n');
+  await assert.rejects(dryRun(root, job), { code: 'receiptInvalid' });
+  put(root, RELEASE, original);
+  put(root, fresh, 'mine');
+  await assert.rejects(dryRun(root, job), { code: 'unknownFile' });
+  assert.equal(content(root, fresh), 'mine');
+  fs.unlinkSync(path.join(root, fresh));
+  put(root, component, 'personal');
+  await assert.rejects(dryRun(root, job), { code: 'modifiedFile' });
+  put(root, component, 'local DLL');
+  job.review = (await dryRun(root, job)).review;
+  put(root, oldFile, 'edited after preview');
+  await assert.rejects(begin(root, job), { code: 'previewChanged' });
+  assert.equal(content(root, oldFile), 'edited after preview');
+  assert.equal(content(root, main), '1.0.1');
+  assert.equal(readState(root).pending, undefined);
   check();
 });
 const rar = path.resolve(__dirname, '../.cache/release-tools/winrar/Rar.exe');

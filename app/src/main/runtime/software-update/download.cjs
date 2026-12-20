@@ -84,7 +84,7 @@ async function unpack(executable, archive, target, signal) {
   fs.mkdirSync(target);
   await run('x', '-idq', '-ol-', '-o-', archive, target + path.sep);
 }
-async function prepareDownload({ root, directory, fetch, assets, signal, progress, extract = unpack }) {
+async function prepareDownload({ root, directory, fetch, assets, signal, progress, unrarHash, extract = unpack }) {
   const { archive, checksum, name } = assets;
   if (!inspect(root, 'resources/UnRAR.exe')) fail('unpack');
   const rar = path.join(directory, name), sidecar = rar + '.sha256';
@@ -98,6 +98,7 @@ async function prepareDownload({ root, directory, fetch, assets, signal, progres
   if (await downloadAsset(fetch, archive, rar, network, progress) !== expected) fail('checksum');
   signal.throwIfAborted();
   progress(archive.size, archive.size, 'verifying');
+  if (await digest(root, 'resources/UnRAR.exe', signal) !== unrarHash) fail('modifiedFile', 'resources/UnRAR.exe');
   const source = path.join(directory, 'payload');
   try { await extract(path.join(root, 'resources/UnRAR.exe'), rar, source, signal); }
   catch (error) {

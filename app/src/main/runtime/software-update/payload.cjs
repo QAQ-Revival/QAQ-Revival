@@ -4,6 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const receipt = require('./receipt.cjs');
+const { RECEIPT } = receipt;
 
 const RELEASE = 'release-manifest.json';
 const INSTALLED = 'installed-payload-manifest.json';
@@ -77,9 +79,7 @@ function validateApp(root, version) {
   if (app.productName !== 'QAQ-Revival' || app.version !== version || !validVersion(version)
     || app.main !== './out/main/index.js' || !inspect(root, EXE)) fail('wrongVersion');
 }
-function inventory(root, manifest, version, installed = false) {
-  const data = readJson(root, manifest);
-  if (installed && data?.product === 'QAQ-Revival' && data.version !== version) fail('localOverride');
+function inventory(root, manifest, version, data = readJson(root, manifest)) {
   if (data?.product !== 'QAQ-Revival' || data.architecture !== 'x64' || data.version !== version
     || !data.files || typeof data.files !== 'object' || Array.isArray(data.files)) fail('badManifest', manifest);
   const names = new Set(), files = new Map();
@@ -121,14 +121,59 @@ async function verifyPayload(root, version, pin, signal) {
   return files;
 }
 
-// A first portable install has only release-manifest.json. Never turn a scan of the user's
-// directory into an ownership list, or take over an installation overlaid by a local build.
-function installedFiles(root, from) {
+// Check the exact bytes we parse. The original release inventory remains the baseline, even
+// when a separate, operator-verified local build has replaced some of the application.
+function manifestBytes(root, name) {
+  const stat = inspect(root, name);
+  if (!stat || stat.size > MAX_MANIFEST) fail('badManifest', name);
+  const bytes = fs.readFileSync(path.join(root, name));
+  try { return { data: JSON.parse(bytes), hash: receipt.sha(bytes), size: stat.size }; }
+  catch { fail('badManifest', name); }
+}
+async function localDeployment(root, from, base, signal) {
+  const record = manifestBytes(root, RECEIPT);
+  const { data, seal } = record.data || {};
+  if (data?.format !== receipt.FORMAT || data.location !== receipt.location(root)
+    || data.version !== from || !validVersion(data.original) || data.original !== base.data.version
+    || from.localeCompare(data.original, 'en', { numeric: true }) <= 0 || data.base !== base.hash
+    || !Array.isArray(data.files)) fail('receiptInvalid');
+  try {
+    if (await receipt.protect(seal, true, signal) !== receipt.fingerprint(data)) fail('receiptInvalid');
+  } catch {
+    signal?.throwIfAborted();
+    fail('receiptInvalid');
+  }
+  const files = inventory(root, RELEASE, data.original, base.data).files;
+  const overlay = new Set(), names = new Map([...files.keys()].map(name => [name.toLowerCase(), name]));
+  for (const file of data.files) {
+    if (typeof file?.name !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0
+      || file.size > MAX_BYTES || typeof file.sha256 !== 'string' || !HASH.test(file.sha256)) fail('receiptInvalid');
+    const name = file.name, key = name.toLowerCase();
+    checkName(name);
+    if (!receipt.eligible(name, files) || overlay.has(name) || (names.has(key) && names.get(key) !== name)) fail('receiptInvalid');
+    overlay.add(name);
+    names.set(key, name);
+    files.set(name, file);
+  }
+  if (!overlay.has(PACKAGE)) fail('receiptInvalid');
+  return { files, local: { original: data.original, overlay, hash: record.hash, size: record.size } };
+}
+async function installedFiles(root, from, signal) {
   validateApp(root, from);
-  const previous = inspect(root, INSTALLED) ? INSTALLED : RELEASE;
-  if (!inspect(root, previous)) fail('noManifest');
-  if (previous === INSTALLED && inspect(root, RELEASE) && readJson(root, RELEASE)?.version !== from) fail('localOverride');
-  return inventory(root, previous, from, true).files;
+  const release = inspect(root, RELEASE) && manifestBytes(root, RELEASE);
+  const installed = inspect(root, INSTALLED) && manifestBytes(root, INSTALLED);
+  const base = release || installed;
+  if (!base) fail('noManifest');
+  if (installed && release && installed.hash !== release.hash) fail('collision', RELEASE);
+  let current;
+  if (inspect(root, RECEIPT)) {
+    if (!release) fail('receiptInvalid');
+    current = await localDeployment(root, from, release, signal);
+  } else {
+    if (base.data?.version !== from) fail('localOverride');
+    current = { files: inventory(root, release ? RELEASE : INSTALLED, from, base.data).files };
+  }
+  return { ...current, release, installed };
 }
 function checkWritable(root, name, exists) {
   let dir = path.dirname(path.join(root, name));
@@ -138,25 +183,37 @@ function checkWritable(root, name, exists) {
 }
 // Dry run and post-exit install use the very same checks.
 async function planUpdate(root, source, { from, to, pin }, signal) {
-  const old = installedFiles(root, from);
+  const { files: old, local, installed, release } = await installedFiles(root, from, signal);
   if (!validVersion(to) || to.localeCompare(from, 'en', { numeric: true }) <= 0) fail('wrongVersion');
   const next = await verifyPayload(source, to, pin, signal);
-  const installed = await digest(root, INSTALLED, signal), release = await digest(root, RELEASE, signal);
-  if (installed && release && installed !== release) fail('collision', RELEASE);
   const changes = [], unchanged = [], summary = { added: 0, changed: 0, removed: 0, preserved: 0 };
-  let bytes = 0;
+  let bytes = (release?.size || 0) + (installed?.size || 0) + (local?.size || 0);
+  const components = new Set();
+  let appFiles = 0, componentFiles = 0;
   for (const name of new Set([...old.keys(), ...next.keys()])) {
     signal?.throwIfAborted();
     const stat = inspect(root, name), after = next.get(name)?.sha256 || null;
-    if (stat && !old.has(name)) fail('collision', name);
+    if (stat && !old.has(name)) fail(local ? 'unknownFile' : 'collision', name);
     const before = stat ? await digest(root, name, signal) : null;
     if (before && before !== old.get(name).sha256) {
-      if (after) fail('collision', name);
+      if (after) fail(local ? 'modifiedFile' : 'collision', name);
       summary.preserved++;
       continue;
     }
+    if (local?.overlay.has(name)) {
+      if (!before) fail('modifiedFile', name);
+      if (name.startsWith('local-components/')) {
+        componentFiles++;
+        components.add(name.split('/')[1]);
+      } else appFiles++;
+    }
     if (before === after) {
       if (after) unchanged.push(name);
+      if (local && before) {
+        // Keep a complete snapshot of the verified mixed installation, even for unchanged files.
+        bytes += stat.size;
+        changes.push({ name, before, after });
+      }
       continue;
     }
     checkWritable(root, name, before);
@@ -166,9 +223,17 @@ async function planUpdate(root, source, { from, to, pin }, signal) {
   }
   checkWritable(root, RELEASE, release);
   checkWritable(root, INSTALLED, installed);
-  changes.push({ name: RELEASE, before: release, after: pin }, { name: INSTALLED, before: installed, after: pin });
+  changes.push({ name: RELEASE, before: release?.hash || null, after: pin },
+    { name: INSTALLED, before: installed?.hash || null, after: pin });
+  if (local) {
+    checkWritable(root, RECEIPT, true);
+    changes.push({ name: RECEIPT, before: local.hash, after: null });
+    summary.local = { original: local.original, appFiles, componentFiles, components: [...components].sort(),
+      backupFiles: changes.filter(change => change.before).length, bytes };
+  }
   checkSpace(root, bytes + MAX_MANIFEST * 2);
-  return { changes, unchanged, summary, backupBytes: bytes + MAX_MANIFEST * 2 };
+  const review = local ? receipt.sha(JSON.stringify({ from, to, pin, changes, summary })) : undefined;
+  return { changes, unchanged, summary, review, backupBytes: bytes + MAX_MANIFEST * 2, currentFiles: old };
 }
 module.exports = { RELEASE, INSTALLED, EXE, MAX_BYTES, MAX_MANIFEST, HASH, fail, validVersion, checkName,
-  inspect, readJson, digest, checkSpace, validateApp, installedFiles, planUpdate };
+  inspect, readJson, digest, checkSpace, validateApp, installedFiles, planUpdate, manifestBytes, inventory, PACKAGE };

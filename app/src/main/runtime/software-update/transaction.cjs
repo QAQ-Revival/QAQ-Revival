@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { RECEIPT } = require('./receipt.cjs');
 const { RELEASE, INSTALLED, HASH, fail, checkName, validVersion, validateApp, inspect, readJson, digest, planUpdate } = require('./payload.cjs');
 
 const HOME = '.qaqr-update';
@@ -13,7 +14,8 @@ function writeRecord(file, value) {
 }
 function slotPath(root, job) {
   if (!/^RollbackSlot-[AB]-[a-f0-9-]{36}$/.test(job?.slot) || !validVersion(job.from) || !validVersion(job.to)
-    || typeof job.pin !== 'string' || !HASH.test(job.pin)) fail('badManifest');
+    || typeof job.pin !== 'string' || !HASH.test(job.pin)
+    || (job.review !== undefined && (typeof job.review !== 'string' || !HASH.test(job.review)))) fail('badManifest');
   return path.join(root, HOME, job.slot);
 }
 function readState(root) {
@@ -46,10 +48,12 @@ function journal(root, job) {
   const dir = slotPath(root, job);
   const data = readJson(dir, 'changes.json');
   if (data?.slot !== job.slot || data.from !== job.from || data.to !== job.to || data.pin !== job.pin
-    || !Array.isArray(data.changes) || !inspect(dir, 'backup', true)) fail('badManifest');
+    || data.review !== job.review || !Array.isArray(data.changes) || !inspect(dir, 'backup', true)) fail('badManifest');
   const seen = new Set();
   for (const { name, before, after } of data.changes) {
-    if (name !== INSTALLED) checkName(name);
+    if (name === RECEIPT) {
+      if (!job.review || !before || after !== null) fail('badManifest');
+    } else if (name !== INSTALLED) checkName(name);
     if (seen.has(name.toLowerCase()) || (!before && !after)
       || ![before, after].every(h => h === null || (typeof h === 'string' && HASH.test(h)))) fail('badManifest');
     seen.add(name.toLowerCase());
@@ -70,7 +74,8 @@ async function dryRun(root, job, signal) {
 async function begin(root, job) {
   const state = readState(root);
   if (state.pending || job.slot === state.last?.slot || job.slot === state.prior?.slot) fail('interrupted');
-  const { changes, unchanged } = await dryRun(root, job);
+  const { changes, unchanged, review } = await dryRun(root, job);
+  if (job.review !== review) fail('previewChanged');
   const dir = slotPath(root, job), backup = path.join(dir, 'backup');
   fs.mkdirSync(backup);
   for (const { name, before } of changes) {
@@ -92,6 +97,7 @@ async function replace(root, source, { name, before, after }, undo) {
   const current = await digest(root, name);
   if (undo && current === wanted) return;
   if (current !== expected) fail('collision', name);
+  if (current === wanted) return;
   const target = path.join(root, name);
   if (!wanted) {
     fs.unlinkSync(target);
@@ -121,7 +127,7 @@ function confirm(root, job) {
   if (state.pending.phase !== 'starting') fail('interrupted');
   validateApp(root, job.to);
   save(root, {
-    format: FORMAT, prior: state.last, last: { slot: job.slot, from: job.from, to: job.to, pin: job.pin },
+    format: FORMAT, prior: state.last, last: { slot: job.slot, from: job.from, to: job.to, pin: job.pin, review: job.review },
     result: { status: 'installed', version: job.to }
   });
   return state.prior;
