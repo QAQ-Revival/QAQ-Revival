@@ -7,12 +7,14 @@ const files = require("./files.cjs");
 const { logicalKey } = require("./resource-groups.cjs");
 const { imageStories } = require("../../../shared/arknights-art.mjs");
 
-const EMPTY = { stories: {}, titles: {}, refs: {}, albums: {} };
+const EMPTY = { stories: {}, titles: {}, refs: {}, albums: {}, names: {} };
 const sections = ["main", "activity", "rogue", "record", "other"];
 
 // One outstanding request per game version. Browsing the library and opening
 // details share the same result. The worker is independent of the preview player.
-function createStoryIndex({ paths, runWorker, cacheDir }) {
+// `tools` names the installed tools: what a newer one reads from the game, an older one's
+// catalogue lacks.
+function createStoryIndex({ paths, runWorker, cacheDir, tools }) {
   let current;
   // Keep only the current game catalogue. Per-Mod links depend on the
   // library and are joined from the current targets on each request.
@@ -55,7 +57,7 @@ function createStoryIndex({ paths, runWorker, cacheDir }) {
       const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
       return stat && [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
     });
-    const key = createHash("sha256").update(JSON.stringify([gamePath.toLowerCase(), ...stamps])).digest("hex").slice(0, 20);
+    const key = createHash("sha256").update(JSON.stringify([gamePath.toLowerCase(), ...stamps, tools?.() || ""])).digest("hex").slice(0, 20);
     return { gamePath, key };
   }
   function snapshot() {
@@ -74,7 +76,7 @@ function createStoryIndex({ paths, runWorker, cacheDir }) {
     entry.promise = Promise.resolve().then(() => runWorker({ action: "story-image-titles", gamePath: game.gamePath })).then(reply => {
       if (entry !== current || version()?.key !== game.key) return EMPTY;
       // A pre-index worker can still supply its legacy title counts.
-      entry.value = { stories: reply.stories || {}, refs: reply.refs || {}, albums: reply.albums || {}, titles: reply.titles || {} };
+      entry.value = { stories: reply.stories || {}, refs: reply.refs || {}, albums: reply.albums || {}, titles: reply.titles || {}, names: reply.names || {} };
       save(game, entry.value);
       return entry.value;
     }).catch(() => {
@@ -127,7 +129,7 @@ function catalogue(index, folders) {
     const refs = subjectRefs(index, folder);
     if (Object.keys(refs).length) modRefs[id] = refs;
   }
-  return { stories: index.stories, titles: index.titles, refs: index.refs, albums: index.albums, modRefs };
+  return { stories: index.stories, titles: index.titles, refs: index.refs, albums: index.albums, names: index.names || {}, modRefs };
 }
 
 module.exports = { createStoryIndex, storyRef, subjectRefs, catalogue };

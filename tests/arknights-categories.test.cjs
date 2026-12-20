@@ -47,6 +47,14 @@ test('non-operator details keep UI, sound and other groups scoped to the same Mo
   assert.equal(listed[1].subjects[0], subjects[1]);
   assert.deepEqual(resourceGroups(listed, [], {}).filter(group => group.id === 'namecards').map(group => group.kind), ['namecards']);
   assert.equal(subjectName(card, 'namecards', new Map()), 'nc_2025');
+  // Where the game names it, that is its name.
+  const names = { namecards: { nc_2025: '精选' }, themes: { tm_rhodes_day: '日间' }, homeBackgrounds: { bg_rhodes_day: '视野' },
+    music: { 'audio/sound_beta_2/music/beta1/m_sys_void': '生命流' } };
+  const { listedName } = await import('../app/src/renderer/features/arknights/listed.js');
+  assert.equal(subjectName(card, 'namecards', new Map(), {}, names), '精选');
+  assert.deepEqual(['arts/ui/hometheme/[uc]tm_rhodes_day.ab', 'arts/ui/homebackground/wrapper/bg_rhodes_day.ab', 'Audio/Sound_Beta_2/Music/beta1/m_sys_void.ab',
+    'audio/sound_beta_2/music/beta1/m_other.ab', 'arts/ui/hometheme/tm_new.ab', 'chararts/nc_2025.ab'].map(key => listedName(names, key)), ['日间', '视野', '生命流', '', '', '']);
+  assert.equal(resourceDetail(resourceGroups(listed, [], {}, names).find(group => group.id === 'namecards'), [], '', 'all', {}, names).subjects[0].name, '精选');
   assert.equal(resourceListing(groups, 'all', '', 'all').modCount, 1);
   assert.equal(resourceListing(groups, 'other', 'token_01', 'disabled').resources[0].id, 'summons');
   assert.equal(resourceListing(groups, 'interface', '精选', 'overlap').resources[0].id, 'namecards');

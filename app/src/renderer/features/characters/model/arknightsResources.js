@@ -29,7 +29,7 @@ function family(category, key) {
 
 // A group is a view of the package's bindings, never a new switch or folder.
 // Keep the complete bundle array so bulk actions can detect a partial scope.
-export function resourceGroups(mods, characters, conflicts) {
+export function resourceGroups(mods, characters, conflicts, names) {
   const byGroup = new Map();
   for (const mod of outsideStories(mods)) {
     const memberships = new Map();
@@ -46,7 +46,7 @@ export function resourceGroups(mods, characters, conflicts) {
   return [...byGroup].map(([id, mods]) => {
     const kind = mods[0].subjects[0].category;
     const title = t("arknights.categories.groups." + id);
-    const { cards, subjects } = groupSubjects(mods, kind, characters, "", {}, "all", "all", conflicts);
+    const { cards, subjects } = groupSubjects(mods, kind, characters, "", {}, "all", "all", conflicts, names);
     const enabled = cards.filter(card => card.state !== "disabled").length;
     const terms = [title, ...cards.flatMap(card => [card.title, card.id]), ...subjects.flatMap(file => [file.name, file.key])];
     return {
@@ -73,8 +73,8 @@ export function resourceListing(groups, category, query, status) {
   return { resources, packages, modCount: packages.size };
 }
 
-export function resourceDetail(group, characters, query, status, conflicts) {
-  const view = groupSubjects(group.mods, group.kind, characters, query, {}, "all", status, conflicts);
+export function resourceDetail(group, characters, query, status, conflicts, names) {
+  const view = groupSubjects(group.mods, group.kind, characters, query, {}, "all", status, conflicts, names);
   for (const card of view.cards) for (const unit of card.bundles) {
     if (["illustration", "battle", "base", "dynamic"].includes(unit.kind)) {
       unit.name = partName(unit);

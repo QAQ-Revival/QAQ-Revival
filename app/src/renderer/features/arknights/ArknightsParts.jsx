@@ -328,8 +328,9 @@ export function ArknightsBundleParts({ view, id, titlebar, gallery, mode, focus,
   }, [id]);
   const title = t("arknights.categories.groups." + id);
   const mods = view.resource?.mods;
-  const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title, sections, sectionOf }),
-    [listing, mods, view.conflicts, id, title]);
+  const names = view.storyIndex?.names;
+  const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title, sections, sectionOf, names }),
+    [listing, mods, view.conflicts, id, title, names]);
   const scope = React.useMemo(() => ({ original: part => ({ kind: "bundle", bundle: part.key }), preview: part => ({ partKey: part.key }), audio }), [audio]);
   if (mode === "game" && !audio) return <PartsGallery model={model} scope={scope} titlebar={titlebar} loading={!listing} empty={label("categoryEmpty")} onOpen={onFocus} />;
   return <PartsWorkspace model={model} scope={scope} resetKey={id} focus={focus} titlebar={titlebar} gallery={gallery}

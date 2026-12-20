@@ -118,4 +118,6 @@ test('a category of single bundles lists every one the game has, the ones with a
   assert.deepEqual(result.sections.map(section => [section.title, section.modded, section.parts.length]), [['名片', 1, 4]]);
   assert.deepEqual(result.whole.map(item => item.modName), ['Raw']);
   assert.deepEqual(bundleParts({ kind: 'namecards', title: '名片' }), { sections: [], parts: [], whole: [], conflicts: 0 });
+  assert.deepEqual(bundleParts({ bundles: [card('a'), card('b')], kind: 'namecards', title: '名片', names: { namecards: { nc_b: '决意' } } }).parts.map(part => part.title),
+    ['nc_a', '决意'], 'the game\'s own name where it has one');
 });

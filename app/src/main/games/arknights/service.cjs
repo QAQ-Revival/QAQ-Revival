@@ -612,6 +612,11 @@ function supportsCapability(name) {
   try { return sourceComponent.packageInfo().manifest.capabilities?.includes(name) === true; }
   catch { return false; }
 }
+// The installed tools, by their program: a catalogue read by other tools is read again.
+function toolsStamp() {
+  try { return sourceComponent.packageInfo().manifest.files?.["ArknightsTools/ArknightsTools.exe"] || ""; }
+  catch { return ""; }
+}
 function supportsMultiModReload() { return supportsCapability("multi-mod-reload-v1"); }
 async function toggleMod({ characterName, modName, enable, autoReload = true, confirmedConflictIds = [], batch = null, bundleKeys }) {
   if (batch) return stageBatchToggle(batch, { characterName, modName, enable, autoReload, confirmedConflictIds, bundleKeys });
@@ -899,4 +904,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toggleMod, setBundles, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, setBundles, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };

@@ -17,4 +17,15 @@ export const LISTED = {
     sections: ["storySounds", "operatorSounds", "enemySounds", "activitySounds", "generalSounds"], sectionOf: soundKind },
 };
 
+// The game's own name of such an object, from its tables: a name card, a theme and a background
+// by its file, a piece of music by where it is kept. Empty where the game names none.
+export function listedName(names, key) {
+  if (!names || !key) return "";
+  const path = key.toLowerCase().replace(/\.ab$/, "");
+  if (LISTED.music.match.test(key) && path.startsWith(LISTED.music.prefix)) return names.music?.[path] || "";
+  const stem = path.split("/").at(-1).replace(/^\[[a-z]+\]/, "");
+  for (const id of ["namecards", "themes", "homeBackgrounds"]) if (LISTED[id].match.test(key.toLowerCase())) return names[id]?.[stem] || "";
+  return "";
+}
+
 export const listedIn = category => Object.keys(LISTED).filter(id => category === "all" || LISTED[id].category === category);

@@ -69,6 +69,7 @@ const storyIndex = require("../games/arknights/story-index.cjs");
 const stories = storyIndex.createStoryIndex({
   cacheDir: () => path.join(require("../mods/store.cjs").directory(), "cache", "arknights"),
   paths: () => require("../games/arknights/service.cjs").paths(),
+  tools: () => require("../games/arknights/service.cjs").toolsStamp?.() || "",
   runWorker: request => require("../games/arknights/service.cjs").runWorker(request)
 });
 

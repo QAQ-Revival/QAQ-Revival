@@ -23,7 +23,7 @@ export function operatorNames(characters = []) {
 // The initial catalogue joins the already-read library. Newly imported Mods
 // can carry more recent, target-specific references on their subjects.
 export function storyIndexFor(mods, catalogue) {
-  const { stories = {}, refs = {}, modRefs = {}, albums = {} } = catalogue || {};
+  const { stories = {}, refs = {}, modRefs = {}, albums = {}, names = {} } = catalogue || {};
   const perMod = { ...modRefs };
   for (const mod of mods) {
     const id = modId(mod);
@@ -35,7 +35,7 @@ export function storyIndexFor(mods, catalogue) {
     }
     if (current) perMod[id] = current;
   }
-  return { stories, refs, modRefs: perMod, albums, mods, ready: !!catalogue };
+  return { stories, refs, modRefs: perMod, albums, names, mods, ready: !!catalogue };
 }
 
 function matchesStatus(entry, status) {

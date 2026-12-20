@@ -17,7 +17,8 @@ const metadata = {
     [portrait]: { storyIds: ['act12side', 'story_chen2_set_1'], portraitId: 'avg_1013_spchen_1', operatorId: 'char_1013_chen2' }
   },
   albums: { [album]: { '20_i00': ['act12side'], '20_i01': ['act12side', 'act32side'], '20_i03': ['act12side', 'story_chen2_set_1'] } },
-  titles: { [album]: { '多索雷斯假日': 23, '水晶箭行动': 1 } }
+  titles: { [album]: { '多索雷斯假日': 23, '水晶箭行动': 1 } },
+  names: { namecards: { nc_rhodes_light: '决意' } }
 };
 const target = name => 'avg_img_20_0__texture_' + name + '.png';
 function fixture(t) {
@@ -74,6 +75,7 @@ test('the story worker is shared across page visits and refreshed by a hot updat
   assert.deepEqual(first.titles, metadata.titles);
   assert.deepEqual(first.stories, {});
   assert.deepEqual(first.albums, {});
+  assert.deepEqual(first.names, {}, 'tools that read no names leave them out');
   const old = source.snapshot();
   fs.writeFileSync(f.list, 'second release');
   assert.notEqual(source.snapshot().key, old.key);
@@ -93,9 +95,9 @@ test('the game catalogue survives restarts but not a changed manifest or a broke
   fs.renameSync(path.dirname(path.dirname(path.dirname(f.list))), path.join(game, 'Arknights_Data'));
   fs.renameSync(f.gamePath, path.join(game, 'Arknights.exe'));
   f.gamePath = path.join(game, 'Arknights.exe');
-  let calls = 0;
+  let calls = 0, tools = 'one';
   const create = () => createStoryIndex({
-    cacheDir: () => dir, paths: () => f,
+    cacheDir: () => dir, paths: () => f, tools: () => tools,
     runWorker: () => { calls++; return metadata; }
   });
   assert.deepEqual(await create().read(), metadata);
@@ -107,6 +109,13 @@ test('the game catalogue survives restarts but not a changed manifest or a broke
   fs.writeFileSync(path.join(dir, fs.readdirSync(dir)[0]), '{');
   assert.deepEqual(await create().read(), metadata);
   assert.equal(calls, 3);
+  // Newer tools read more of the game: what the older ones left is read again.
+  tools = 'two';
+  assert.deepEqual((await create().read()).names, metadata.names);
+  assert.equal(calls, 4);
+  assert.deepEqual(await create().read(), metadata);
+  assert.equal(calls, 4);
+  assert.deepEqual(require('../app/src/main/games/arknights/story-index.cjs').catalogue(metadata, []).names, metadata.names);
 });
 
 test('character IPC joins the existing subject scan by Mod, keeps saved keys, and refreshes only the requested character', async t => {

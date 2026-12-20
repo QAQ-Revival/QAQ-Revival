@@ -1,6 +1,7 @@
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { isNameCard } from "../../../../shared/arknights-art.mjs";
+import { listedName } from "../../arknights/listed.js";
 
 // Every category is offered, with or without Mods: an empty one shows what is still to be made.
 export const categories = ["all", "operators", "story", "namecards", "interface", "audio", "other"];
@@ -41,7 +42,8 @@ export function createCategorySelection(category) {
   };
 }
 
-export function subjectName(key, category, operators, ref = {}) {
+// `names`: the game's own names of the things it lists whole, where it has them.
+export function subjectName(key, category, operators, ref = {}, names) {
   // A mark such as [uc] belongs to the file, not to the name of what it holds.
   const stem = key.split("/").at(-1).replace(/^\?/, "").replace(/\.[^.]+$/, "").replace(/^\[[a-z]+\]/i, "");
   if (category === "cg") {
@@ -51,7 +53,7 @@ export function subjectName(key, category, operators, ref = {}) {
     if (atlas) return t("arknights.stories.atlas", { number: atlas[1], part: Number(atlas[2]) + 1 });
     return stem;
   }
-  if (category !== "story") return stem;
+  if (category !== "story") return listedName(names, key) || stem;
   const known = operators.get(ref.operatorId);
   if (known) {
     const variant = stem.match(/_(\d+)$/)?.[1];
@@ -100,7 +102,7 @@ function cardName(mod, category, titles) {
   return name;
 }
 
-export function groupSubjects(mods, category, characters, query, titles = {}, section = "all", status = "all", conflicts = {}) {
+export function groupSubjects(mods, category, characters, query, titles = {}, section = "all", status = "all", conflicts = {}, names) {
   const operators = new Map();
   for (const character of characters) {
     if (!isOperator(character)) continue;
@@ -126,7 +128,7 @@ export function groupSubjects(mods, category, characters, query, titles = {}, se
       if (category !== "all" && subject.category !== category) continue;
       const key = subject.key || "?" + id;
       const group = groups.get(key) || {
-        key, name: subject.key ? subjectName(key, subject.category, operators, subject) : modName,
+        key, name: subject.key ? subjectName(key, subject.category, operators, subject, names) : modName,
         operatorId: subject.operatorId, portraitId: subject.portraitId,
         path: (subject.key || "").replace(/^\?/, ""), mods: new Map(), enabled: 0,
       };

@@ -185,7 +185,7 @@ export function storyParts({ story, index, conflicts = {}, operators = new Map()
 // A category whose every object is one bundle of its own, such as the name
 // cards: each bundle the game lists is a part, and a Mod that holds the bundle
 // is a version of it. `bundles` is the game's list, empty when it cannot be read.
-export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title, sections: kinds, sectionOf }) {
+export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title, sections: kinds, sectionOf, names }) {
   const parts = new Map();
   const part = key => {
     if (!parts.has(key)) parts.set(key, { key, bundle: key, kind, skin: "", items: [], versions: [] });
@@ -207,7 +207,7 @@ export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, tit
   }
   const all = [...parts.values()];
   for (const entry of all) {
-    entry.title = subjectName(entry.key, "other", new Map());
+    entry.title = subjectName(entry.key, "other", new Map(), {}, names);
     entry.owner = title;
     entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
     settle(entry);

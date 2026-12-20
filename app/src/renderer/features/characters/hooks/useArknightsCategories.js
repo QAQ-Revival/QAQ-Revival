@@ -155,7 +155,7 @@ export function useSubjectFilter(view, characters, query, rail = false) {
   const { browsing, mods, category, storyIndex, section, status, conflicts, storyId, resourceId } = view || {};
   const showStories = category === "all" || category === "story";
   const other = React.useMemo(() => browsing && mods && category !== "story"
-    ? resourceGroups(mods, characters, conflicts) : [], [browsing, mods, category, characters, conflicts]);
+    ? resourceGroups(mods, characters, conflicts, storyIndex?.names) : [], [browsing, mods, category, characters, conflicts, storyIndex?.names]);
   const everything = status === "game";
   const groups = React.useMemo(() => showStories && storyIndex?.ready
     ? buildStoryGroups(storyIndex, characters, conflicts, everything) : [], [showStories, storyIndex, characters, conflicts, everything]);
@@ -164,7 +164,7 @@ export function useSubjectFilter(view, characters, query, rail = false) {
     if (!browsing || !mods) return empty;
     if (!showStories && resourceId && !rail) {
       const group = other.find(group => group.id === resourceId);
-      return group ? resourceDetail(group, characters, query, status, conflicts) : empty;
+      return group ? resourceDetail(group, characters, query, status, conflicts, storyIndex?.names) : empty;
     }
     if (!showStories) return { ...empty, ...resourceListing(other, category, query, rail && status !== "game" ? "all" : status) };
     // A story without a Mod is opened from the list of everything, and stays open when that list is left.
