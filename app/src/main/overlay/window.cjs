@@ -159,10 +159,14 @@ function loadOverlayPage(window, page) {
   return window.loadFile(path.join(runtimePaths.mainDir, "../renderer/overlay", page));
 }
 function createOverlayWindow() {
+  // Prewarming can finish for the previous game. The two modes need
+  // different preloads, so a window created for one cannot serve the other.
+  const mode = wantedOverlayMode();
+  if (overlayWindow && overlayMode !== mode) resetOverlayWindowsForModeChange();
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     return overlayReadyPromise || Promise.resolve(overlayWindow);
   }
-  overlayMode = wantedOverlayMode();
+  overlayMode = mode;
   const overlayPreloadPath = path.join(runtimePaths.mainDir, overlayMode === "library" ? "../preload/overlay-library.js" : "../preload/overlay.js");
   const initialBounds = getOverlayTargetBounds();
   const compatibilityMode = configStore.isStrongCompatibilityModeEnabled();
@@ -194,16 +198,18 @@ function createOverlayWindow() {
       contextIsolation: true
     }
   });
+  const created = overlayWindow;
   overlayReadyPromise = new Promise(resolve => {
     let resolved = false;
     const markReady = () => {
       if (resolved) return;
       resolved = true;
-      overlayReadyPromise = null;
-      resolve(overlayWindow);
+      if (overlayWindow === created) overlayReadyPromise = null;
+      resolve(created);
     };
     overlayWindow.once("ready-to-show", markReady);
     overlayWindow.webContents.once("did-finish-load", markReady);
+    overlayWindow.once("closed", markReady);
   });
   if (overlayMode === "library") loadLibraryPage(overlayWindow);
   else loadOverlayPage(overlayWindow, "index.html");
@@ -223,6 +229,7 @@ function createOverlayWindow() {
     }, 200);
   });
   overlayWindow.on("closed", () => {
+    if (overlayWindow !== created) return;
     overlayWindow = null;
     overlayReadyPromise = null;
     hideSideWindow();
@@ -326,18 +333,17 @@ function toggleOverlay() {
   }
   overlayToggleCooldownUntil = now + OVERLAY_TOGGLE_COOLDOWN_MS;
   // The game changed since the overlay was made: it is made again for this one.
-  if (overlayWindow && !overlayWindow.isDestroyed() && overlayMode !== wantedOverlayMode() && !overlayWindow.isVisible()) resetOverlayWindowsForModeChange();
-  if (!overlayWindow) {
-    createOverlayWindow()?.then(() => {
-      if (overlayWindow && !overlayWindow.isDestroyed() && !overlayWindow.isVisible()) {
+  if (!overlayWindow || overlayWindow.isDestroyed() || (overlayMode !== wantedOverlayMode() && !overlayWindow.isVisible())) {
+    createOverlayWindow()?.then(window => {
+      if (window === overlayWindow && !window.isDestroyed() && !window.isVisible()) {
         showOverlay();
       }
     });
     return;
   }
   if (overlayReadyPromise) {
-    overlayReadyPromise.then(() => {
-      if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    overlayReadyPromise.then(window => {
+      if (window !== overlayWindow || window.isDestroyed()) return;
       if (overlayWindow.isVisible()) hideOverlayWindow();else showOverlay();
     });
     return;

@@ -15,6 +15,11 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const source = path.join(root, 'arknights-pc');
   fs.mkdirSync(source);
   fs.writeFileSync(path.join(source, 'illust_char_4215_buddy_mh_2.png'), png);
+  const { createRequire } = require('node:module');
+  const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
+  const floating = runtimeRequire('./out/main/overlay/window.cjs');
+  const prewarmed = await floating.createOverlayWindow();
+  assert.equal(floating.overlayShowsLibrary(), false);
   await call('game:switch', 'arknights');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('明日方舟')`, 'Arknights selected');
   assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label')`), 'Mod 启动');
@@ -82,8 +87,6 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal((await call('arknights:status')).sync.modCount, 1);
   assert.equal((await call('overlay-toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enabled: false })).success, true);
   assert.equal((await call('arknights:status')).sync.modCount, 0);
-  const { createRequire } = require('node:module');
-  const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
   const presets = runtimeRequire('./out/main/presets/service.cjs');
   const applied = await presets.applyPresetModsForGame({ mods: [{ characterName: '艾露猫', modName: 'PC sample' }] }, 'arknights');
   assert.equal(applied.success, true); presets.notifyPresetApplicationChanged('arknights');
@@ -226,8 +229,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await captureUI('arknights-library.png');
   // Exercise the library preload and real overlay IPC scope, separately from
   // the classic overlay below. The operator is reached from Categories.
-  const floating = runtimeRequire('./out/main/overlay/window.cjs');
   const panel = await floating.createOverlayWindow();
+  assert.ok(prewarmed.isDestroyed() && floating.overlayShowsLibrary());
   const runPanel = code => panel.webContents.executeJavaScript(code, true);
   const panelWait = async code => {
     for (let attempt = 0; attempt < 200; attempt++) {
