@@ -2,7 +2,7 @@ import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
 import { createCategorySelection, subjectTarget, withCategories } from "../model/arknightsCategories.js";
-import { buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
+import { bareStory, buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
 import { resourceGroups, resourceListing, resourceDetail } from "../model/arknightsResources.js";
 
 // Keep one index across the grid and rail. Opening a Mod must not queue a
@@ -37,7 +37,8 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
         setSelection(current => {
           if (current.storyId === storyId) return current;
           const parent = current.parent || (["story", "all"].includes(current.category) ? current : createCategorySelection("story"));
-          return { ...createCategorySelection("story"), parent, storyId };
+          // Opened from the list of everything, the rail keeps listing everything.
+          return { ...createCategorySelection("story"), parent, storyId, ...(parent.status === "game" ? { status: "game" } : {}) };
         });
         setSelectedCharacter?.(null);
       },
@@ -118,6 +119,9 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     detail: !!(selection.storyId || selection.resourceId),
     select: next => setSelection(current => {
       const selection = { ...createCategorySelection(next), query: current.parent ? "" : current.query };
+      // A category with no Mod of its own opens on everything the game has for it.
+      const own = subject => subject.category === next || (next === "story" && subject.category === "cg");
+      if (["story", "interface", "audio"].includes(next) && mods && !mods.some(mod => mod.subjects.some(own))) selection.status = "game";
       // Name cards are one list, of every card the game has. It opens at once, without a card to click first.
       return next === "namecards" ? { ...selection, query: "", resourceId: "namecards", parent: current.parent || current } : selection;
     }),
@@ -127,8 +131,9 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       ...current, trackGridScroll: createCategorySelection(current.category).trackGridScroll, ...patch
     })),
     openResource({ id, kind }) {
+      // Opened from the list of everything, the rail keeps listing everything.
       setSelection(current => current.resourceId === id ? current : {
-        ...createCategorySelection(kind), parent: current.parent || current, resourceId: id
+        ...createCategorySelection(kind), parent: current.parent || current, resourceId: id, ...(current.status === "game" ? { status: "game" } : {})
       });
       setSelectedCharacter?.(null);
     },
@@ -151,8 +156,9 @@ export function useSubjectFilter(view, characters, query, rail = false) {
   const showStories = category === "all" || category === "story";
   const other = React.useMemo(() => browsing && mods && category !== "story"
     ? resourceGroups(mods, characters, conflicts) : [], [browsing, mods, category, characters, conflicts]);
+  const everything = status === "game";
   const groups = React.useMemo(() => showStories && storyIndex?.ready
-    ? buildStoryGroups(storyIndex, characters, conflicts) : [], [showStories, storyIndex, characters, conflicts]);
+    ? buildStoryGroups(storyIndex, characters, conflicts, everything) : [], [showStories, storyIndex, characters, conflicts, everything]);
   const result = React.useMemo(() => {
     const empty = { subjects: [], cards: [], sections: [], stories: [], modCount: 0 };
     if (!browsing || !mods) return empty;
@@ -160,8 +166,9 @@ export function useSubjectFilter(view, characters, query, rail = false) {
       const group = other.find(group => group.id === resourceId);
       return group ? resourceDetail(group, characters, query, status, conflicts) : empty;
     }
-    if (!showStories) return { ...empty, ...resourceListing(other, category, query, rail ? "all" : status) };
-    const story = storyId && groups.find(group => group.id === storyId);
+    if (!showStories) return { ...empty, ...resourceListing(other, category, query, rail && status !== "game" ? "all" : status) };
+    // A story without a Mod is opened from the list of everything, and stays open when that list is left.
+    const story = storyId && (groups.find(group => group.id === storyId) || (storyIndex.ready && bareStory(storyIndex, storyId)));
     const pending = !storyIndex.ready;
     if (story && !rail) return storyDetail(story, characters, query, section, status, conflicts);
     const list = storyListing(groups, query, rail && storyId ? "all" : section, rail && storyId ? "all" : status);

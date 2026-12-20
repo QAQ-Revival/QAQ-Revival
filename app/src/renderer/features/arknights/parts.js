@@ -182,7 +182,7 @@ export function storyParts({ story, index, conflicts = {}, operators = new Map()
 // A category whose every object is one bundle of its own, such as the name
 // cards: each bundle the game lists is a part, and a Mod that holds the bundle
 // is a version of it. `bundles` is the game's list, empty when it cannot be read.
-export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title }) {
+export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title, sections: kinds, sectionOf }) {
   const parts = new Map();
   const part = key => {
     if (!parts.has(key)) parts.set(key, { key, bundle: key, kind, skin: "", items: [], versions: [] });
@@ -211,8 +211,11 @@ export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, tit
   }
   // What has a Mod comes first: it is what the page is opened for. The rest follows by name.
   all.sort((a, b) => Number(!!b.versions.length) - Number(!!a.versions.length) || order.compare(a.key, b.key));
-  const sections = all.length ? [{ id: kind, kind, skin: "", title, parts: all, modded: all.filter(entry => entry.active.length).length }] : [];
-  return { sections, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
+  const sections = (kinds || [kind]).map(id => ({ id, kind, skin: "", title: kinds ? t("arknights.parts.sections." + id) : title,
+    parts: all.filter(entry => !sectionOf || sectionOf(entry.key) === id) })).filter(section => section.parts.length);
+  for (const section of sections) section.modded = section.parts.filter(entry => entry.active.length).length;
+  const listed = sections.flatMap(section => section.parts);
+  return { sections, parts: listed, whole, conflicts: listed.filter(entry => entry.conflict).length };
 }
 
 // The picture a story's row shows for an album: one this story uses.

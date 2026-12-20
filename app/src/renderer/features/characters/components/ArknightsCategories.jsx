@@ -1,5 +1,6 @@
 import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
+import { imageStories } from "../../../../shared/arknights-art.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { categories } from "../model/arknightsCategories.js";
 import { CategoryGrid } from "./CategoryGrid.jsx";
@@ -44,6 +45,7 @@ export function ArknightsFilters({ view, statusOnly }) {
       <select className="select" value={view.status} aria-label={categoryName("state")}
         onChange={event => view.filter({ status: event.target.value })}>
         <option value="all">{categoryName("allStates")}</option>
+        {(view.category !== "other" || view.status === "game") && <option value="game">{categoryName("everything")}</option>}
         <option value="enabled">{t("common.status.enabled")}</option>
         <option value="partial">{t("arknights.library.partial")}</option>
         <option value="disabled">{t("common.status.disabled")}</option>
@@ -106,6 +108,39 @@ export function SubjectCover({ card, rail, storyId }) {
   </span>;
 }
 
+// The picture of a story no Mod touches: one of the game's own that this story shows, drawn by
+// the same preview that shows a part. The preview code is loaded when the first one is needed.
+function GameCover({ bundle, storyId, albums, rail }) {
+  const ref = React.useRef(null);
+  const [url, setUrl] = React.useState(null);
+  React.useEffect(() => {
+    const node = ref.current;
+    observer ||= new IntersectionObserver(entries => {
+      for (const entry of entries) observed.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: "160px 0px" });
+    let visible = false, revision = 0;
+    observed.set(node, next => {
+      if (visible === next) return;
+      visible = next;
+      const current = ++revision;
+      if (!visible || !bundle) return setUrl(null);
+      const images = albums?.[bundle];
+      const prefer = images ? { id: storyId, test: item => imageStories(images, item.name).includes(storyId) } : undefined;
+      import("../../arknights/preview/partStill.js").then(module => module.partStill({ kind: "bundle", bundle }, bundle, prefer))
+        .then(value => { if (revision === current) setUrl(value); }).catch(() => {});
+    });
+    observer.observe(node);
+    return () => {
+      revision++;
+      observer.unobserve(node);
+      observed.delete(node);
+    };
+  }, [bundle, storyId, albums]);
+  return <span ref={ref} className={rail ? "character-rail-avatar" : "ak-library-cover"}>
+    {url ? <img alt="" src={url} decoding="async" onError={() => setUrl(null)} /> : <Icon name="image" size={rail ? 16 : 28} />}
+  </span>;
+}
+
 function GroupList({ view, rail, id, rows }) {
   const category = categories.includes(id);
   const title = id !== view.category && (category ? categoryName(id) : storyName(id));
@@ -114,26 +149,29 @@ function GroupList({ view, rail, id, rows }) {
       onViewAll={view.all && !rail ? () => view.select(id) : null}>
       {limit => rows.slice(0, limit).map(group => {
         const story = id === "story" || view.category === "story";
-        const status = t("arknights.categories.enabled", { active: group.enabled, total: group.mods.length });
+        const status = group.bare ? categoryName("noMods") : t("arknights.categories.enabled", { active: group.enabled, total: group.mods.length });
+        const cover = group.bare && !story ? <span className={rail ? "character-rail-avatar" : "ak-library-cover"}><Icon name="layers" size={rail ? 16 : 28} /></span> :
+          group.bare ? <GameCover bundle={group.coverKey} storyId={group.id} albums={view.storyIndex?.albums} rail={rail} /> :
+          <SubjectCover card={group.cover} storyId={story ? group.id : undefined} rail={rail} />;
         const props = { type: "button", title: group.title + " · " + status,
           "data-story": story ? group.id : undefined, "data-resource-group": story ? undefined : group.id,
           onClick: () => story ? view.storyIndex.open(group.id) : view.openResource(group) };
         const conflict = group.overlap && <span className="subject-stacked" title={categoryName("stacked")}><Icon name="alert" size={14} /></span>;
         if (rail) return <button key={group.id} {...props} className={`character-rail-item${group.enabled ? " is-lit" : ""}`}
           aria-current={(view.storyId || view.resourceId) === group.id || undefined}>
-          <SubjectCover card={group.cover} storyId={story ? group.id : undefined} rail />
+          {cover}
           <span className="character-rail-name">{group.title}</span>
           {conflict}
-          <span className="character-rail-count">{group.enabled}/{group.mods.length}</span>
+          {!group.bare && <span className="character-rail-count">{group.enabled}/{group.mods.length}</span>}
         </button>;
         return <button key={group.id} {...props} className="ak-story-card">
-          <SubjectCover card={group.cover} storyId={story ? group.id : undefined} />
+          {cover}
           <span className="ak-story-label">
             <strong>{group.title}</strong>
             <span>{story ? [
               group.cg > 0 && t("arknights.stories.cgCount", { count: group.cg }),
               group.portraits > 0 && t("arknights.stories.portraitCount", { count: group.portraits })
-            ].filter(Boolean).join(" · ") : t("arknights.categories.resources", { count: group.count })}</span>
+            ].filter(Boolean).join(" · ") : group.bare ? categoryName("listedByGame") : t("arknights.categories.resources", { count: group.count })}</span>
             <span className={group.enabled ? "is-enabled" : ""}>{status} {conflict}</span>
           </span>
         </button>;

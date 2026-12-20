@@ -164,8 +164,8 @@ function createModPreview({ paths, resolveMod, ask, gameVersion, supported, char
     const selection = require("./bundle-selection.cjs");
     result.partKeys = {};
     for (const item of index.items) {
-      // A bundle read on its own lists its pictures as the sprites it holds.
-      if (item.bundleObject && !(gameBundle && item.type === "Sprite")) continue;
+      // A bundle read on its own lists its pictures as the sprites it holds, and its sounds as clips.
+      if (item.bundleObject && !(gameBundle && (item.type === "Sprite" || item.kind === "audio"))) continue;
       const bundle = gameBundle || selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
       if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }

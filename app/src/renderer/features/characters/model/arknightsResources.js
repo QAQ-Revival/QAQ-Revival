@@ -1,5 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import { imageStories } from "../../../../shared/arknights-art.mjs";
+import { LISTED, listedIn } from "../../arknights/listed.js";
 import { normalizeSearchValue } from "./characterHelpers.js";
 import { groupSubjects } from "./arknightsCategories.js";
 import { outsideStories, storyListing } from "./arknightsStories.js";
@@ -13,6 +14,8 @@ function family(category, key) {
   if (category === "namecards") return "namecards";
   if (category === "interface") {
     if (key.includes("/namecardskin/")) return "namecards";
+    if (key.startsWith("arts/ui/hometheme/")) return "themes";
+    if (key.startsWith("arts/ui/homebackground/")) return "homeBackgrounds";
     if (/char(?:portraits|avatars)|spritepack\/(?:portraits|avatars)/.test(key)) return "portraitsUI";
     return "ui";
   }
@@ -55,6 +58,15 @@ export function resourceGroups(mods, characters, conflicts) {
 }
 
 export function resourceListing(groups, category, query, status) {
+  // Asked for everything, the kinds the game can list are there even where no Mod holds one.
+  if (status === "game") {
+    const bare = listedIn(category).filter(id => !groups.some(group => group.id === id)).map(id => {
+      const title = t("arknights.categories.groups." + id);
+      return { id, kind: LISTED[id].category, title, mods: [], enabled: 0, count: 0, cover: null, overlap: false, state: "none", bare: true,
+        search: normalizeSearchValue(title) };
+    });
+    groups = [...groups, ...bare];
+  }
   const filtered = category === "all" ? groups : groups.filter(group => group.kind === category);
   const { stories: resources, packages } = storyListing(filtered, query, "all", status);
   return { resources, packages, modCount: packages.size };

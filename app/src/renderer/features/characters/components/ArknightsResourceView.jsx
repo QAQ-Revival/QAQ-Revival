@@ -3,6 +3,7 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import { Icon } from "../../../components/Icon.jsx";
 import { ArknightsBundles, bundleSummary } from "../../arknights/ArknightsBundles.jsx";
 import { readOperatorView, saveOperatorView } from "../../arknights/ArknightsResourceEntries.jsx";
+import { LISTED } from "../../arknights/listed.js";
 import { ArknightsStoryContext, ArknightsStoryRelations } from "../../arknights/ArknightsStoryRelations.jsx";
 import { DEFAULT_DETAIL_WIDTH, useModGallery } from "../../mods/hooks/useModGallery.js";
 import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
@@ -12,8 +13,6 @@ import { ArknightsFilters, SubjectCover } from "./ArknightsCategories.jsx";
 const InlinePreview = React.lazy(() => import("../../arknights/ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsInlinePreview })));
 const StoryParts = React.lazy(() => import("../../arknights/ArknightsParts.jsx").then(module => ({ default: module.ArknightsStoryParts })));
 const BundleParts = React.lazy(() => import("../../arknights/ArknightsParts.jsx").then(module => ({ default: module.ArknightsBundleParts })));
-// The groups that list every object the game has by part, whether or not a Mod holds it.
-const listedByPart = ["namecards"];
 const sectionTitle = id => t("arknights.stories." + id);
 const rowKey = card => card.group + "/" + card.id;
 const noCharacters = [];
@@ -139,10 +138,16 @@ export default function ArknightsResourceView({ categories, characters = noChara
   const gallery = useModGallery({});
   const list = React.useRef(null);
   // A story opens by part, like an operator, and the choice between the two is the same one.
-  const [mode, setMode] = React.useState(() => readOperatorView() === "whole" ? "whole" : "parts");
-  const listed = !view.story && listedByPart.includes(view.resourceId) ? view.resourceId : "";
-  const byPart = (!!view.story || !!listed) && mode === "parts";
-  const title = view.story?.title || view.resource?.title || t("arknights.categories." + view.category);
+  const [chosen, setMode] = React.useState(readOperatorView);
+  const [focus, setFocus] = React.useState("");
+  // The kinds that list every object the game has by part, whether or not a Mod holds it.
+  const listed = !view.story && LISTED[view.resourceId] ? view.resourceId : "";
+  // A story no Mod touches has nothing to list by Mod: it shows what the game has for it.
+  const bare = !!view.story && !view.story.mods.length;
+  const views = !view.story && !listed ? ["whole"] : bare ? ["parts", "game"] : LISTED[listed]?.audio ? ["parts", "whole"] : ["parts", "whole", "game"];
+  const mode = views.includes(chosen) ? chosen : views[0];
+  const byPart = mode !== "whole";
+  const title = view.story?.title || view.resource?.title || (listed ? t("arknights.categories.groups." + listed) : t("arknights.categories." + view.category));
   const current = view.cards.find(card => rowKey(card) === view.selected) || view.cards[0];
   const groups = view.story ? view.sections : [[view.category]];
   React.useLayoutEffect(() => {
@@ -152,19 +157,21 @@ export default function ArknightsResourceView({ categories, characters = noChara
   const titlebar = <div className="mod-view-titlebar">
     <h1 className="mod-view-title" title={title}>{title}</h1>
     <span className="mod-view-count">{t("arknights.categories.summary", { mods: view.modCount, subjects: view.subjects.length })}</span>
-    {(view.story || listed) && <div className="mod-view-titlebar-actions">
+    {views.length > 1 && <div className="mod-view-titlebar-actions">
       <div className="segmented ak-view-switch" role="group" aria-label={t("arknights.views.label")}>
-        {["parts", "whole"].map(id => <button type="button" key={id} data-ak-view={id} aria-pressed={mode === id}
-          title={t("arknights.views.hints." + (id === "whole" ? "whole" : listed ? "listedParts" : "storyParts"))}
-          onClick={() => { saveOperatorView(id); setMode(id); }}>{t("arknights.views." + id)}</button>)}
+        {views.map(id => <button type="button" key={id} data-ak-view={id} aria-pressed={mode === id}
+          title={t("arknights.views.hints." + (id === "whole" ? "whole" : id === "game" ? "listedGame" : listed ? "listedParts" : "storyParts"))}
+          onClick={() => { saveOperatorView(id); setMode(id); setFocus(""); }}>{t("arknights.views." + id)}</button>)}
       </div>
     </div>}
   </div>;
+  // A tile of what the game shows opens its part among the versions, without changing the remembered view.
+  const openPart = key => { setFocus(key); setMode("parts"); };
   if (byPart) return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}
     ref={gallery.galleryContainerRef} data-library={view.category}>
     <React.Suspense fallback={<section className="mod-library-panel">{titlebar}</section>}>
-      {listed ? <BundleParts view={view} id={listed} titlebar={titlebar} gallery={gallery} /> :
-        <StoryParts view={view} titlebar={titlebar} gallery={gallery} />}
+      {listed ? <BundleParts view={view} id={listed} titlebar={titlebar} gallery={gallery} mode={mode} focus={focus} onFocus={openPart} /> :
+        <StoryParts view={view} titlebar={titlebar} gallery={gallery} mode={mode} focus={focus} onFocus={openPart} />}
     </React.Suspense>
   </div>;
   return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}

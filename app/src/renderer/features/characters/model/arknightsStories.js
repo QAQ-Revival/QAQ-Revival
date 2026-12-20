@@ -40,13 +40,47 @@ export function storyIndexFor(mods, catalogue) {
 
 function matchesStatus(entry, status) {
   if (status === "overlap") return entry.overlap;
-  if (status === "enabled") return entry.state !== "disabled";
-  return status === "all" || entry.state === status;
+  if (status === "enabled") return entry.state !== "disabled" && entry.state !== "none";
+  // "game" is everything the game has; "all" is everything a Mod touches.
+  return status === "all" || status === "game" || entry.state === status;
+}
+
+// What the game shows in each story, counted once per catalogue: its picture albums, its
+// portraits, and the bundle whose picture stands for the story where no Mod gives one.
+const counted = new WeakMap();
+function storyCounts(index) {
+  if (!index.stories || counted.has(index.stories)) return counted.get(index.stories) || new Map();
+  const counts = new Map();
+  const rank = key => key.startsWith("avg/characters/") ? 1 : /\/avg_img_ep_\d+\.ab$/.test(key) ? 2 : /^avg\/(?:bg|backgrounds)\//.test(key) ? 3 : 4;
+  const add = (id, key) => {
+    if (!counts.has(id)) counts.set(id, { cg: 0, portraits: 0, cover: "", rank: 0 });
+    const entry = counts.get(id);
+    if (key.startsWith("avg/characters/")) entry.portraits++;
+    else entry.cg++;
+    if (rank(key) > entry.rank) Object.assign(entry, { cover: key, rank: rank(key) });
+  };
+  for (const [key, images] of Object.entries(index.albums || {})) for (const id of new Set(Object.values(images).flat())) add(id, key);
+  for (const [key, ref] of Object.entries(index.refs || {})) if (!index.albums?.[key]) for (const id of ref.storyIds || []) add(id, key);
+  counted.set(index.stories, counts);
+  return counts;
+}
+
+// A story no Mod touches yet: listed so that what is still to be made can be seen, and opened
+// by part to look at what the game has for it.
+export function bareStory(index, id) {
+  const story = index?.stories?.[id];
+  if (!story) return null;
+  const count = storyCounts(index).get(id) || { cg: 0, portraits: 0, cover: "" };
+  return {
+    id, title: story.title, kind: kinds.includes(story.kind) ? story.kind : "other", order: story.order ?? Infinity,
+    mods: [], cg: count.cg, portraits: count.portraits, enabled: 0, overlap: false, state: "none", bare: true, coverKey: count.cover,
+    search: [story.title, id].map(normalizeSearchValue).join("\n"),
+  };
 }
 
 // Stories are alternate views over the same Mod and selection keys. One
 // atlas can have a different set of stories for each Mod's changed targets.
-export function buildStoryGroups(index, characters, conflicts = {}) {
+export function buildStoryGroups(index, characters, conflicts = {}, everything = false) {
   const operators = new Map(Object.entries(operatorNames(characters)));
   const groups = new Map();
   for (const mod of index.mods) {
@@ -117,6 +151,7 @@ export function buildStoryGroups(index, characters, conflicts = {}) {
     group.search = [...new Set([group.title, group.id, ...group.terms])].map(normalizeSearchValue).join("\n");
     delete group.terms;
   }
+  if (everything) for (const id of Object.keys(index.stories || {})) if (!groups.has(id)) groups.set(id, bareStory(index, id));
   return [...groups.values()].sort(compareStories);
 }
 

@@ -5,15 +5,17 @@ import { Icon } from "../../components/Icon.jsx";
 const ArknightsPreviewWindow = React.lazy(() => import("./ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsPreviewWindow })));
 
 // How an operator's page is laid out: by part of the game, by whole Mod, or the game's own resources.
-// The choice is the user's and holds for every operator.
+// The choice between parts and whole Mods is the user's and holds for every page that offers it.
+// The game's own resources are a look taken from a page, not a way pages open.
 export const OPERATOR_VIEWS = ["parts", "whole", "game"];
+const REMEMBERED = ["parts", "whole"];
 const VIEW_KEY = "qaqr.arknights.operatorView";
 export function readOperatorView() {
   const stored = localStorage.getItem(VIEW_KEY);
-  return OPERATOR_VIEWS.includes(stored) ? stored : "parts";
+  return REMEMBERED.includes(stored) ? stored : "parts";
 }
 export function saveOperatorView(view) {
-  if (OPERATOR_VIEWS.includes(view)) localStorage.setItem(VIEW_KEY, view);
+  if (REMEMBERED.includes(view)) localStorage.setItem(VIEW_KEY, view);
 }
 
 // The views of an operator's page and any bundle file the user picks, in the same preview as the

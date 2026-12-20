@@ -1,15 +1,18 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
+import { normalizeSearchValue } from "../characters/model/characterHelpers.js";
 import { previewFilter } from "../characters/model/arknightsResources.js";
 import { DEFAULT_DETAIL_WIDTH } from "../mods/hooks/useModGallery.js";
 import { ArknightsInlinePreview, usePreview } from "./ArknightsModPreview.jsx";
 import { BundleQuestion, useStoryImpact } from "./ArknightsStoryRelations.jsx";
+import { LISTED } from "./listed.js";
 import { bundleParts, modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts, storyPicture } from "./parts.js";
 import { partStill } from "./preview/partStill.js";
 
 const label = (id, values) => t("arknights.parts." + id, values);
-const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base: "user", story: "message", cg: "image", background: "image", namecards: "image", other: "layers" };
+const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base: "user", story: "message", cg: "image", background: "image",
+  namecards: "image", themes: "image", homeBackgrounds: "image", music: "play", sounds: "play", other: "layers" };
 const FILTERS = ["all", "modded", "conflict"];
 
 // One observer mounts what scrolls into view: a row's picture, a card's player.
@@ -31,12 +34,13 @@ function useVisible() {
 }
 
 // The part as it looks now: in the Mod that holds it, else in the game.
-function PartThumb({ source, part, kind, prefer }) {
+function PartThumb({ source, part, kind, prefer, still = true }) {
   const [ref, visible] = useVisible();
   const [url, setUrl] = React.useState(null);
   const key = JSON.stringify(source) + part + (prefer?.id || "");
   React.useEffect(() => {
-    if (!visible) return;
+    // A sound has no picture, and asking for one would open every bundle of a long list.
+    if (!visible || !still) return;
     let current = true;
     partStill(source, part, prefer).then(value => { if (current) setUrl(value); }).catch(() => { if (current) setUrl(null); });
     return () => { current = false; };
@@ -52,7 +56,7 @@ function PartRow({ part, scope, selected, onSelect }) {
   return <div className={`mod-row ak-work-row ak-part-row${selected ? " selected" : ""}${lead ? " is-lit" : ""}${part.conflict ? " is-conflict" : ""}`}>
     <button type="button" className="ak-work-choose" data-ak-part={part.key} aria-current={selected || undefined} onClick={onSelect}
       title={part.owner + " · " + part.title}>
-      <PartThumb source={source} part={part.key} kind={part.kind} prefer={scope.prefer?.(part)} />
+      <PartThumb source={source} part={part.key} kind={part.kind} prefer={scope.prefer?.(part)} still={!scope.audio} />
       <span className="ak-story-label">
         <strong>{part.title}</strong>
         <span className={lead ? "is-enabled" : ""}>{partSummary(part)}</span>
@@ -62,6 +66,34 @@ function PartRow({ part, scope, selected, onSelect }) {
       <Icon name="chevron-right" size={14} />
     </button>
   </div>;
+}
+
+// What the game shows now, at a glance: every part as it is in effect, a Mod's version or the
+// game's own, without opening them one by one. A tile opens its part among the versions.
+function PartsGallery({ model, scope, titlebar, loading, empty, onOpen }) {
+  return <section className="mod-list-panel mod-library-panel ak-parts" aria-busy={loading}>
+    {titlebar}
+    <div className="mods-list">
+      {!model.parts.length && <div role="status" className="empty-state">{loading ? t("common.status.loading") : empty}</div>}
+      {model.sections.map(section => <React.Fragment key={section.id}>
+        <h3 className="ak-content-heading">{section.title} <small>{label("sectionCount", { modded: section.modded, count: section.parts.length })}</small></h3>
+        <div className="ak-part-gallery">
+          {section.parts.map(part => {
+            const lead = part.effective;
+            return <button type="button" key={part.key} data-ak-tile={part.key} onClick={() => onOpen(part.key)}
+              className={`ak-part-tile${lead ? " is-lit" : ""}${part.conflict ? " is-conflict" : ""}`} title={part.owner + " · " + part.title}>
+              <PartThumb source={lead ? { kind: "mod", ...lead.owner } : scope.original(part)} part={part.key} kind={part.kind} prefer={scope.prefer?.(part)} />
+              <span className="ak-story-label">
+                <strong>{part.title}</strong>
+                <span className={lead ? "is-enabled" : ""}>{partSummary(part)}</span>
+              </span>
+              {part.conflict && <span className="subject-stacked"><Icon name="alert" size={14} />{label("conflict")}</span>}
+            </button>;
+          })}
+        </div>
+      </React.Fragment>)}
+    </div>
+  </section>;
 }
 
 // A player is costly. It runs while its card is on screen and makes room for
@@ -145,15 +177,18 @@ function Splitter({ gallery }) {
 // gives the part to it. `scope` says where the game's own version of a part
 // is read (`original`), what of a source belongs to the part (`preview`) and
 // which of its pictures a row should show (`prefer`).
-function PartsWorkspace({ model, scope, resetKey, titlebar, gallery, loading, note, empty, storyIndex, onChanged, onOpenMod, notify }) {
+function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery, loading, note, empty, storyIndex, onChanged, onOpenMod, notify }) {
   const impact = useStoryImpact(storyIndex);
-  const [selected, setSelected] = React.useState("");
+  const [selected, setSelected] = React.useState(focus);
   const [filter, setFilter] = React.useState("all");
+  const [query, setQuery] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [pending, setPending] = React.useState(null);
-  React.useEffect(() => { setSelected(""); setFilter("all"); setError(""); }, [resetKey]);
-  const shown = part => filter === "all" || (filter === "modded" ? part.versions.length > 0 : part.conflict);
+  React.useEffect(() => { setSelected(focus); setFilter("all"); setQuery(""); setError(""); }, [resetKey, focus]);
+  const needle = normalizeSearchValue(query);
+  const found = part => !needle || [part.title, part.key, ...part.versions.map(version => modTitle(version.mod))].some(value => normalizeSearchValue(value).includes(needle));
+  const shown = part => found(part) && (filter === "all" || (filter === "modded" ? part.versions.length > 0 : part.conflict));
   const visible = model.parts.filter(shown);
   const current = visible.find(part => part.key === selected) || visible.find(part => part.conflict) ||
     visible.find(part => part.active.length) || visible.find(part => part.versions.length) || visible[0];
@@ -196,6 +231,11 @@ function PartsWorkspace({ model, scope, resetKey, titlebar, gallery, loading, no
             <button key={id} type="button" className="chip sort-option" data-ak-part-filter={id} aria-pressed={filter === id}
               onClick={() => setFilter(id)}>{label("filters." + id)} <span>{counts[id]}</span></button>)}
         </div>
+        {(model.parts.length > 12 || query) && <div className="search-field">
+          <Icon name="search" size={14} />
+          <input type="search" className="mod-search-input" aria-label={label("search")} placeholder={label("search")}
+            value={query} onChange={event => setQuery(event.target.value)} />
+        </div>}
         {note && <span className="ak-parts-note" role="status" title={note}>{label("noGame")}</span>}
       </div>
       {model.conflicts > 0 && filter !== "conflict" && <div className="ak-parts-notice" role="alert">
@@ -205,7 +245,7 @@ function PartsWorkspace({ model, scope, resetKey, titlebar, gallery, loading, no
       </div>}
       <div className="mods-list">
         {!visible.length && !model.whole.length && <div role="status" className="empty-state">
-          {loading ? t("common.status.loading") : filter === "all" ? empty : t("characters.search.noMatches")}
+          {loading ? t("common.status.loading") : filter === "all" && !needle ? empty : t("characters.search.noMatches")}
         </div>}
         {model.sections.map(section => {
           const rows = section.parts.filter(shown);
@@ -254,8 +294,8 @@ export default function ArknightsParts({ characterName, mods, sections, titlebar
 
 // A story by part: its picture albums, backgrounds and portraits, each read from the game's own
 // bundle when no Mod holds it. A picture album opens on this story's pictures, with the whole
-// album one tab away.
-export function ArknightsStoryParts({ view, titlebar, gallery }) {
+// album one tab away. `mode` "game" shows the story as the game has it now.
+export function ArknightsStoryParts({ view, titlebar, gallery, mode, focus, onFocus }) {
   const { story, storyIndex, conflicts } = view;
   const operators = React.useMemo(() => new Map(Object.entries(storyIndex?.operators || {})), [storyIndex?.operators]);
   const model = React.useMemo(() => storyParts({ story, index: storyIndex, conflicts, operators }), [story, storyIndex, conflicts, operators]);
@@ -267,33 +307,32 @@ export function ArknightsStoryParts({ view, titlebar, gallery }) {
     },
     prefer: part => storyPicture(storyIndex, story, part),
   }), [story.id, storyIndex]);
-  return <PartsWorkspace model={model} scope={scope} resetKey={story.id} titlebar={titlebar} gallery={gallery}
+  if (mode === "game") return <PartsGallery model={model} scope={scope} titlebar={titlebar} loading={!storyIndex?.ready} empty={label("storyEmpty")} onOpen={onFocus} />;
+  return <PartsWorkspace model={model} scope={scope} resetKey={story.id} focus={focus} titlebar={titlebar} gallery={gallery}
     loading={!storyIndex?.ready} empty={label("storyEmpty")} storyIndex={storyIndex}
     onChanged={() => view.refresh()} onOpenMod={(mod, part) => view.open(mod, part?.key || mod.subjects?.[0]?.key)} />;
 }
 
-// The categories whose objects are one bundle each, with the folder the game keeps them in and
-// which of that folder's files are such objects.
-export const BUNDLE_CATEGORIES = {
-  namecards: { prefix: "arts/ui/namecardskin/", match: /^arts\/ui\/namecardskin\/(?:\[uc\])?nc_[^/]+\.ab$/ },
-};
-
-// A category by part: every object of it the game has, each with its Mods beside the game's own.
-export function ArknightsBundleParts({ view, id, titlebar, gallery }) {
-  const { prefix, match } = BUNDLE_CATEGORIES[id];
+// A kind the game can list in full, by part: every object of it the game has, each with its Mods
+// beside the game's own.
+export function ArknightsBundleParts({ view, id, titlebar, gallery, mode, focus, onFocus }) {
+  const { prefix, match, audio, sections, sectionOf } = LISTED[id];
   const [listing, setListing] = React.useState(null);
   React.useEffect(() => {
     let current = true;
+    setListing(null);
     window.api.refreshCharacters({ arknightsSubjects: true, gameBundles: prefix })
       .then(result => { if (current) setListing(result?.success ? result.bundles.filter(key => match.test(key)) : []); })
       .catch(() => { if (current) setListing([]); });
     return () => { current = false; };
-  }, [prefix]);
-  const title = t("arknights.categories." + id);
+  }, [id]);
+  const title = t("arknights.categories.groups." + id);
   const mods = view.resource?.mods;
-  const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title }), [listing, mods, view.conflicts, id, title]);
-  const scope = React.useMemo(() => ({ original: part => ({ kind: "bundle", bundle: part.key }), preview: part => ({ partKey: part.key }) }), []);
-  return <PartsWorkspace model={model} scope={scope} resetKey={id} titlebar={titlebar} gallery={gallery}
+  const model = React.useMemo(() => bundleParts({ bundles: listing || [], mods, conflicts: view.conflicts, kind: id, title, sections, sectionOf }),
+    [listing, mods, view.conflicts, id, title]);
+  const scope = React.useMemo(() => ({ original: part => ({ kind: "bundle", bundle: part.key }), preview: part => ({ partKey: part.key }), audio }), [audio]);
+  if (mode === "game" && !audio) return <PartsGallery model={model} scope={scope} titlebar={titlebar} loading={!listing} empty={label("categoryEmpty")} onOpen={onFocus} />;
+  return <PartsWorkspace model={model} scope={scope} resetKey={id} focus={focus} titlebar={titlebar} gallery={gallery}
     loading={!listing} note={listing && !listing.length ? title : ""} empty={label("categoryEmpty")} storyIndex={view.storyIndex}
     onChanged={() => view.refresh()} onOpenMod={(mod, part) => view.open(mod, part?.key || mod.subjects?.[0]?.key)} />;
 }

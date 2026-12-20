@@ -56,7 +56,8 @@
       "whole": "以 Mod 为单位查看和开关",
       "game": "查看游戏自带的立绘、小人、动态立绘和语音",
       "storyParts": "列出这个剧情用到的每张 CG、背景和立绘，逐个选用哪个版本",
-      "listedParts": "列出游戏里的每一项，有没有 Mod 都列，逐个选用哪个版本"
+      "listedParts": "列出游戏里的每一项，有没有 Mod 都列，逐个选用哪个版本",
+      "listedGame": "一眼看到游戏里现在每一项用的是哪个版本"
     }
   },
   "parts": {
@@ -66,7 +67,12 @@
       "story": "剧情立绘",
       "cg": "剧情 CG",
       "other": "其他资源",
-      "background": "剧情背景"
+      "background": "剧情背景",
+      "storySounds": "剧情音效",
+      "operatorSounds": "干员音效",
+      "enemySounds": "敌人音效",
+      "activitySounds": "活动音效",
+      "generalSounds": "通用音效"
     },
     "original": "游戏原版",
     "gameVersion": "游戏原版",
@@ -100,7 +106,8 @@
     "chapterTitles": "章节标题图 · {{part}}",
     "effective": "生效中",
     "overridden": "已启用，未生效",
-    "categoryEmpty": "读不到游戏里这一类的内容，也还没有 Mod"
+    "categoryEmpty": "读不到游戏里这一类的内容，也还没有 Mod",
+    "search": "搜索名称或 Mod"
   },
   "storyRelations": {
     "operators": "关联干员",
@@ -145,7 +152,9 @@
       "effects": "特效",
       "characters": "其他角色",
       "battle": "战斗资源",
-      "misc": "未分类资源"
+      "misc": "未分类资源",
+      "themes": "主页主题",
+      "homeBackgrounds": "主页背景"
     },
     "managePackage": "这组资源没有独立开关。打开 Mod 可查看整包状态和管理选项。",
     "label": "分类",
@@ -164,7 +173,7 @@
     "group": "分组",
     "allGroups": "全部分组",
     "state": "启用状态",
-    "allStates": "全部状态",
+    "allStates": "有 Mod",
     "overlap": "有冲突",
     "npcs": "剧情人物",
     "albums": "剧情图集",
@@ -177,7 +186,10 @@
     "empty": "这个分类下暂无 Mod",
     "stacked": "有多个 Mod 同时启用，可能影响同一资源",
     "enabled": "已启用 {{active}} 个，共 {{total}} 个 Mod",
-    "open": "打开 {{character}} 下的 {{mod}}"
+    "open": "打开 {{character}} 下的 {{mod}}",
+    "everything": "全部（含暂无 Mod）",
+    "noMods": "暂无 Mod",
+    "listedByGame": "列出游戏里的全部"
   },
   "tools": "诊断、修复与转 PC",
   "cursor": {

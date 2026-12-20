@@ -56,7 +56,8 @@
       "whole": "Browse and switch whole Mods",
       "game": "Browse the game's own art, models, animated art and voices",
       "storyParts": "List every picture, background and portrait this story shows and choose a version for each",
-      "listedParts": "List every one the game has, with or without a Mod, and choose a version for each"
+      "listedParts": "List every one the game has, with or without a Mod, and choose a version for each",
+      "listedGame": "See at a glance which version of each one the game shows now"
     }
   },
   "parts": {
@@ -66,7 +67,12 @@
       "story": "Story portraits",
       "cg": "Story CG",
       "other": "Other resources",
-      "background": "Story backgrounds"
+      "background": "Story backgrounds",
+      "storySounds": "Story sounds",
+      "operatorSounds": "Operator sounds",
+      "enemySounds": "Enemy sounds",
+      "activitySounds": "Event sounds",
+      "generalSounds": "General sounds"
     },
     "original": "Game original",
     "gameVersion": "Game original",
@@ -100,7 +106,8 @@
     "chapterTitles": "Chapter title pictures · {{part}}",
     "effective": "In effect",
     "overridden": "Enabled, overridden",
-    "categoryEmpty": "The game's own list cannot be read and there are no Mods yet"
+    "categoryEmpty": "The game's own list cannot be read and there are no Mods yet",
+    "search": "Search names or Mods"
   },
   "storyRelations": {
     "operators": "Related operators",
@@ -145,7 +152,9 @@
       "effects": "Effects",
       "characters": "Other characters",
       "battle": "Battle resources",
-      "misc": "Unclassified resources"
+      "misc": "Unclassified resources",
+      "themes": "Home themes",
+      "homeBackgrounds": "Home backgrounds"
     },
     "managePackage": "These resources have no independent switches. Open the Mod to manage the whole package.",
     "label": "Categories",
@@ -164,7 +173,7 @@
     "group": "Group",
     "allGroups": "All groups",
     "state": "Status",
-    "allStates": "All statuses",
+    "allStates": "With Mods",
     "overlap": "Conflicts",
     "npcs": "Story characters",
     "albums": "Story galleries",
@@ -177,7 +186,10 @@
     "empty": "No Mods in this category",
     "stacked": "Multiple enabled Mods may affect the same resource",
     "enabled": "{{active}} of {{total}} Mods enabled",
-    "open": "Open {{mod}} under {{character}}"
+    "open": "Open {{mod}} under {{character}}",
+    "everything": "Everything (with or without Mods)",
+    "noMods": "No Mods yet",
+    "listedByGame": "Everything the game has"
   },
   "tools": "Diagnose, repair and convert",
   "cursor": {

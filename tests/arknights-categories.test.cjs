@@ -419,3 +419,27 @@ test('SQLite and local bindings group by logical bundle, keeping real Mod target
   assert.equal(groupSubjects(mods, 'story', characters, '其他').modCount, 1);
   assert.equal(groupSubjects(mods, 'cg', characters, 'avg/imgs').subjects.length, 1);
 });
+
+test('the story list can include the stories no Mod touches, with what the game shows in each', async () => {
+  const { buildStoryGroups, storyIndexFor, storyListing, bareStory, storyDetail } = await storyModel;
+  const scene = 'avg/imgs/avg_img_2_0.ab', titles = 'avg/imgs/avg_img_ep_0.ab', back = 'avg/bg/avg_bkg_h1_2_0.ab';
+  const mod = { characterName: '其他', modName: 'A', enabled: true, subjects: [{ key: 'avg/imgs/avg_img_1_0.ab', category: 'cg', storyIds: ['main_1'] }],
+    bundles: [{ key: 'avg/imgs/avg_img_1_0.ab', enabled: true }] };
+  const catalogue = {
+    stories: { main_1: { title: '第一章', kind: 'main', order: 1 }, main_2: { title: '第二章', kind: 'main', order: 2 }, act1: { title: '活动', kind: 'activity', order: 0 } },
+    albums: { [scene]: { avg_2_1: ['main_2'], bg_2: ['main_2', 'act1'] }, [titles]: { avg_ep02: ['main_2'] }, [back]: { street: ['act1'] } },
+    refs: { [scene]: { storyIds: [] }, 'avg/characters/avg_npc_001.ab': { storyIds: ['main_2', 'act1'] }, 'avg/characters/avg_npc_002.ab': { storyIds: ['main_2'] } },
+  };
+  const index = storyIndexFor([mod], catalogue);
+  assert.deepEqual(buildStoryGroups(index, []).map(group => group.id), ['main_1']);
+  const all = buildStoryGroups(index, [], {}, true);
+  assert.deepEqual(all.map(group => [group.id, !!group.bare, group.cg, group.portraits]), [['main_1', false, 1, 0], ['main_2', true, 2, 2], ['act1', true, 2, 1]]);
+  assert.equal(all[1].coverKey, scene, 'a scene of the story stands for it before its title picture or a portrait');
+  assert.equal(all[2].coverKey, scene);
+  assert.equal(bareStory(index, 'missing'), null);
+  assert.deepEqual(storyListing(all, '', 'all', 'game').stories.map(group => group.id), ['main_1', 'main_2', 'act1']);
+  assert.deepEqual(storyListing(all, '', 'all', 'enabled').stories.map(group => group.id), ['main_1']);
+  assert.deepEqual(storyListing(all, '第二', 'all', 'game').stories.map(group => group.id), ['main_2']);
+  assert.deepEqual(storyListing(all, '', 'all', 'game').sections, [['main', 2], ['activity', 1]]);
+  assert.deepEqual(storyDetail(all[1], [], '', 'all', 'game').cards, []);
+});
