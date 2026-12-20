@@ -24,13 +24,13 @@ function stripBom(text) {
 }
 
 // One configuration file: its namespace, resources, and every line that names a resource.
-function parseConfig(text, file) {
+function parseConfig(text, file, { native = false } = {}) {
   const lines = stripBom(String(text)).split(/\r?\n/);
-  const parsed = { file, namespace: "", resources: [], textures: [], uses: [] };
+  const parsed = { file, namespace: "", resources: [], textures: [], uses: [], calls: [] };
   let section = null, sectionName = "";
   const sections = [];
   for (const raw of lines) {
-    const line = raw.trim();
+    const line = raw.replace(/("[^"]*")|;.*$/g, "$1").trim();
     if (!line || line.startsWith(";")) continue;
     const head = /^\[([^\]]+)\]/.exec(line);
     if (head) {
@@ -44,32 +44,44 @@ function parseConfig(text, file) {
     const key = pair[1].trim().toLowerCase(), value = pair[2].trim();
     if (!section) {
       if (key === "namespace") parsed.namespace = value;
+      if (key === "condition") {
+        if (/^(?:0+(?:\.0+)?|false)$/i.test(value) || (native && /^(?:dx12|sli|stereo_active|stereo_available)$/i.test(value)))
+          return { ...parsed, disabled: true };
+        if (!/^(?:1(?:\.0+)?|true)$/i.test(value)) parsed.uncertain = true;
+      }
       continue;
     }
     if (!section.keys.has(key)) section.keys.set(key, value);
     section.lines.push({ key, value });
   }
   for (const item of sections) {
-    if (item.lower.startsWith("resource") && IMAGE.test(item.keys.get("filename") || "")) {
+    if (item.lower.startsWith("resource") && item.keys.has("filename")) {
       const extraKeys = [...item.keys.keys()].filter(key => !PLAIN_KEYS.has(key));
       const type = String(item.keys.get("type") || "").toLowerCase();
-      parsed.resources.push({
-        name: item.lower,
-        filename: item.keys.get("filename"),
-        pinned: extraKeys.length > 0 || !PLAIN_TYPES.has(type)
-      });
+      for (const { key, value } of item.lines) {
+        const filename = value.replace(/^"(.*)"$/, "$1");
+        if (key === "filename" && IMAGE.test(filename)) parsed.resources.push({
+          name: item.lower, filename,
+          pinned: item.lines.length !== item.keys.size || extraKeys.length > 0 || !PLAIN_TYPES.has(type)
+        });
+      }
       continue;
     }
     // EFF packages: [Texture...] sections name a DDS that replaces a game texture.
-    if (item.lower.startsWith("texture") && IMAGE.test(item.keys.get("dds") || "")) {
-      parsed.textures.push({ filename: item.keys.get("dds") });
+    if (item.lower.startsWith("texture") && item.keys.has("dds")) {
+      const filename = item.keys.get("dds").replace(/^"(.*)"$/, "$1");
+      if (IMAGE.test(filename)) parsed.textures.push({ filename });
     }
     // Draws in an override use the game's own shaders; only a custom shader may read a texture another way.
-    const custom = item.lower.startsWith("customshader") || item.lines.some(({ key, value }) => key === "run" && /^customshader/i.test(value));
+    const runs = item.lines.filter(({ key }) => /^(?:(?:pre|post)\s+)?run$/.test(key));
+    const custom = item.lower.startsWith("customshader") || runs.some(({ value }) => /^customshader/i.test(value));
+    for (const { value } of runs) {
+      if (/^(commandlist|customshader)/i.test(value)) parsed.calls.push({ caller: item.lower, target: value.toLowerCase(), custom });
+    }
     for (const { key, value } of item.lines) {
       const operator = OPERATORS.exec(value)?.[1]?.toLowerCase() || "";
       const operand = value.replace(OPERATORS, "").trim();
-      for (const match of operand.matchAll(/\bResource[\w\\.]*/gi)) {
+      for (const match of operand.matchAll(/\bResource[\p{L}\p{N}_\\.-]*/giu)) {
         parsed.uses.push({ section: item.lower, custom, key, operator, name: match[0].toLowerCase(), whole: match[0].length === operand.length });
       }
     }
@@ -84,7 +96,7 @@ function parseConfig(text, file) {
 function classifyUse(use) {
   const key = use.key.replace(/^(pre|post)\s+/, "");
   const passes = ["", "ref", "reference", "unless_null"].includes(use.operator) && use.whole;
-  if (!passes) return { kind: "other" };
+  if (!passes || use.custom) return { kind: "other" };
   // A command list runs inside the override that called it, with that override's shaders.
   const overrideSection = (use.section.startsWith("textureoverride") || use.section.startsWith("commandlist")) && !use.custom;
   if (key === "this") return overrideSection ? { kind: "sampled" } : { kind: "other" };
@@ -96,30 +108,64 @@ function classifyUse(use) {
 }
 
 // The global identity of a resource name as written in a file.
-function resolveName(name, namespace, file) {
+function resolveName(name, namespace, file, prefix = "resource") {
   const parts = name.split("\\");
-  if (parts.length > 2 && parts[0] === "resource") {
-    return { key: `ns:${parts.slice(1, -1).join("\\")}|resource${parts.at(-1)}`, bare: `resource${parts.at(-1)}`, qualified: true };
+  if (parts.length > 2 && parts[0] === prefix) {
+    const bare = prefix + parts.at(-1);
+    return { key: `ns:${parts.slice(1, -1).join("\\")}|${bare}`, bare, qualified: true };
   }
   const scope = namespace ? `ns:${namespace.toLowerCase()}` : `file:${path.resolve(file).toLowerCase()}`;
   return { key: `${scope}|${name}`, bare: name, qualified: false };
 }
 
+// A shared command list may be called by a custom shader, or bind a slot
+// for a nested shader. Neither side proves ordinary sampling in that case.
+function customCommands(configs) {
+  const callers = new Map(), callees = new Map(), seeds = new Set();
+  const link = (edges, from, to) => {
+    if (!edges.has(from)) edges.set(from, []);
+    edges.get(from).push(to);
+  };
+  for (const config of configs) {
+    for (const call of config.calls || []) {
+      const from = resolveName(call.caller, config.namespace, config.file, "commandlist").key;
+      if (call.custom) seeds.add(from);
+      if (call.target.startsWith("customshader")) continue;
+      const to = resolveName(call.target, config.namespace, config.file, "commandlist").key;
+      link(callees, from, to);
+      link(callers, to, from);
+    }
+  }
+  // Do not spread a custom caller's state to unrelated callers of the same helper.
+  const related = edges => {
+    const seen = new Set(seeds);
+    for (const command of seen) for (const linked of edges.get(command) || []) seen.add(linked);
+    return seen;
+  };
+  return new Set([...related(callers), ...related(callees)]);
+}
+
 // Judges every texture file named by the given parsed files.
 // Returns Map<absolute lower-case path, { referenced, active, eligible, reason }>.
 function judgeTextures(configs) {
+  configs = configs.filter(config => !config.disabled);
+  const custom = customCommands(configs);
   const declared = new Set(configs.filter(config => config.namespace).map(config => `ns:${config.namespace.toLowerCase()}`));
-  const usesByKey = new Map(), unresolvedByBare = new Map();
+  const usesByKey = new Map(), unresolvedByBare = new Map(), definitions = new Map();
   const push = (map, key, value) => {
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(value);
   };
   for (const config of configs) {
+    for (const resource of config.resources) {
+      const name = resolveName(resource.name, config.namespace, config.file);
+      definitions.set(name.key, (definitions.get(name.key) || 0) + 1);
+    }
     for (const use of config.uses) {
       const target = resolveName(use.name, config.namespace, config.file);
-      const entry = { ...use, config };
+      const entry = { ...use, config, custom: use.custom || custom.has(resolveName(use.section, config.namespace, config.file, "commandlist").key) };
       push(usesByKey, target.key, entry);
-      if (target.qualified && !declared.has(target.key.split("|")[0])) push(unresolvedByBare, target.bare, entry);
+      if (target.qualified && !declared.has(target.key.split("|")[0])) push(unresolvedByBare, target.bare, { ...entry, unresolved: true });
     }
   }
   // Every use reachable from a resource through aliases. Unknown lines count against it.
@@ -127,25 +173,39 @@ function judgeTextures(configs) {
   function judgeResource(config, resource) {
     const start = resolveName(resource.name, config.namespace, config.file);
     const seen = new Set([start.key]), queue = [start];
-    let sampled = 0, other = 0;
+    let sampled = 0, other = 0, uncertain = config.uncertain;
     while (queue.length) {
       const current = queue.shift();
       const uses = [...(usesByKey.get(current.key) || []), ...(unresolvedByBare.get(current.bare) || [])];
+      if (definitions.get(current.key) > 1 || (!uses.length && current !== start)) uncertain = true;
       for (const use of uses) {
         const verdict = classifyUse(use);
-        if (verdict.kind === "sampled") sampled += 1;
-        else if (verdict.kind === "other") other += 1;
+        // A framework slot normally ends the chain. Follow it too when the
+        // framework's own consumer is present in the same loader.
+        const slot = use.key.replace(/^(pre|post)\s+/, "");
+        if (verdict.kind === "sampled" && SAMPLED_SLOTS.test(slot) &&
+            usesByKey.has(resolveName(slot, use.config.namespace, use.config.file).key)) {
+          verdict.kind = "alias";
+          verdict.target = slot;
+        }
+        if (use.unresolved || use.config.uncertain) uncertain = true;
+        const inactive = use.config.active === false || (config.enabled && use.config.enabled === false);
+        if (verdict.kind === "sampled") {
+          if (!inactive) sampled += 1;
+        } else if (verdict.kind === "other") other += 1;
         else {
+          if (inactive) uncertain = true;
           const next = resolveName(verdict.target, use.config.namespace, use.config.file);
           if (!seen.has(next.key)) {
             seen.add(next.key);
             queue.push(next);
-          }
+          } else uncertain = true;
         }
       }
     }
     if (resource.pinned) return "pinned";
     if (other) return "dataUse";
+    if (uncertain) return "uncertain";
     if (!sampled) return "unused";
     return null;
   }
@@ -161,10 +221,11 @@ function judgeTextures(configs) {
   };
   for (const config of configs) {
     const dir = path.dirname(config.file);
+    const asset = name => path.resolve(dir, name.replaceAll("\\", path.sep));
     for (const resource of config.resources) {
-      record(path.resolve(dir, resource.filename), config.active !== false, judgeResource(config, resource));
+      record(asset(resource.filename), config.active !== false, judgeResource(config, resource));
     }
-    for (const texture of config.textures) record(path.resolve(dir, texture.filename), config.active !== false, "replacementPackage");
+    for (const texture of config.textures) record(asset(texture.filename), config.active !== false, "replacementPackage");
   }
   for (const [file, verdict] of verdicts) {
     if (verdict.eligible && DATA_NAME.test(path.basename(file, path.extname(file)))) {

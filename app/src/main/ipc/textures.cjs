@@ -15,6 +15,8 @@ const { scanLibrary, selectForRun } = require("../textures/scan.cjs");
 const { createOptimizer } = require("../textures/optimize.cjs");
 const { jobs } = require("../core/jobs.cjs");
 const { createTexconvBackend } = require("../textures/texconv.cjs");
+const { readGpuMemory, enumerate } = require("../textures/gpu-memory.cjs");
+const { runtimeBackend } = require("../install/mi-forks.cjs");
 
 const MAX_ITEMS = 500;
 const scans = new Map();
@@ -34,7 +36,7 @@ function optimizerFor(gameId) {
 const anyBusy = () => [...optimizers.values()].some(optimizer => optimizer.busy());
 
 // Dedicated memory of the largest display adapter, from the driver's registry entry (exact past 4 GB).
-function readGpuMemory() {
+function registryCapacity() {
   if (gpuMemory) return gpuMemory;
   const key = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
   const query = value => new Promise(resolve => childProcess.execFile("reg", ["query", key, "/s", "/v", value], { windowsHide: true, timeout: 10000 }, (error, stdout) => resolve(error ? "" : String(stdout))));
@@ -62,10 +64,20 @@ function parseGpuMemory(sizes, names) {
   return best;
 }
 
+// Read the configured importer once, and only for scans that encounter a Vulkan variant.
+async function efmiBackend() {
+  const { miRoot } = require("../install/xxmi.cjs").resolveInstallation("endfield") || {};
+  if (!miRoot) return null;
+  const bytes = await fs.promises.readFile(path.join(miRoot, "d3d11.dll"));
+  return bytes.length ? runtimeBackend(bytes) : null;
+}
+
 // Every Mod of every loader the game shows, with whether it loads at the next launch.
 function gameMods(gameId) {
   const loaders = require("../mods/loaders.cjs");
   const roots = [], mods = [];
+  let backend;
+  const readBackend = () => backend ??= efmiBackend().catch(() => null);
   for (const described of loaders.describe(gameId)) {
     const loader = definitions.getGameLoader(gameId, described.id);
     const root = loader && loaders.loaderModsRoot(gameId, loader);
@@ -85,7 +97,8 @@ function gameMods(gameId) {
         if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
         const dir = path.join(root, character.name, entry.name);
         const on = modState.kind === "marker-file" ? fs.existsSync(path.join(dir, modState.file)) : !entry.name.toUpperCase().startsWith(modState.prefix.toUpperCase());
-        mods.push({ loader: loader.id, loaderLabel: loader.label, character: character.name, name: entry.name, dir, enabled: described.enabled && on });
+        mods.push({ loader: loader.id, loaderLabel: loader.label, character: character.name, name: entry.name, dir,
+          enabled: described.enabled && on, readBackend: loader.id === "efmi" ? readBackend : undefined });
       }
     }
   }
@@ -119,7 +132,11 @@ async function scan({ gameId, scope }) {
   const { roots, mods } = gameMods(gameId);
   const [result, gpu, backend, runs] = await Promise.all([
     scanLibrary({ mods, scope: scope === "all" ? "all" : "enabled" }),
-    readGpuMemory(),
+    readGpuMemory({
+      enumerate,
+      activeDevices: async () => (await electron.app.getGPUInfo("basic")).gpuDevice || [],
+      registry: registryCapacity
+    }),
     optimizer.status(),
     optimizer.listRuns()
   ]);

@@ -19,6 +19,20 @@ function formatBytes(value) {
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${bytes} B`;
 }
+function memoryReference(gpu) {
+  if (!gpu) return t("settings.textures.gpuUnknown");
+  const mib = value => Math.round(value / (1024 ** 2));
+  if (gpu.source === "dxgiRange") {
+    const low = mib(gpu.minBudget), high = mib(gpu.maxBudget);
+    const size = low === high ? `${low} MiB` : `${low}–${high} MiB`;
+    return [gpu.name, t("settings.textures.adapterBudgets", { count: gpu.count, sampled: gpu.sampled, size })]
+      .filter(Boolean).join(" · ");
+  }
+  if (gpu.source === "dxgi") return t("settings.textures.processBudget", { name: gpu.name, size: `${mib(gpu.budget)} MiB` });
+  return t(gpu.source === "capacity" ? "settings.textures.capacity" : "settings.textures.gpu", {
+    name: gpu.name, size: formatBytes(gpu.bytes),
+  });
+}
 const FLAGS = ["huge", "noMips", "uncompressed", "oversized"];
 // The kinds of change the user can switch off, in the order of the plan keys the main process sends ("101").
 const STEPS = ["compress", "downscale", "mips"];
@@ -182,8 +196,12 @@ function TextureMemorySettings({ gameId, notify }) {
     }
   }
   const totals = data?.totals;
-  const gpuBytes = data?.gpu?.bytes || 0;
+  const gpu = data?.gpu;
+  const gpuBytes = gpu?.minBudget || gpu?.budget || gpu?.bytes || 0;
   const share = gpuBytes && totals ? totals.vram / gpuBytes : 0;
+  const shareLabel = t(gpu?.minBudget ? "settings.textures.rangeShare" : "settings.textures.share", {
+    percent: (share * 100).toFixed(1),
+  });
   const pickedChange = picked.reduce((sum, item) => sum + item.saving, 0);
   return (
     <React.Fragment>
@@ -222,14 +240,10 @@ function TextureMemorySettings({ gameId, notify }) {
       {data && (
         <React.Fragment>
           <Section id="texture-budget" title={t("settings.textures.budgetTitle")}>
-            <div className="texture-budget" data-over={share > 1 || undefined}>
+            <div className="texture-budget" data-source={gpu?.source} data-over={share > 1 || undefined}>
               <div className="texture-budget-figures">
                 <strong>{t("settings.textures.estimate", { size: formatBytes(totals.vram) })}</strong>
-                <span>
-                  {data.gpu
-                    ? t("settings.textures.gpu", { name: data.gpu.name, size: formatBytes(gpuBytes) })
-                    : t("settings.textures.gpuUnknown")}
-                </span>
+                <span>{memoryReference(gpu)}</span>
               </div>
               {gpuBytes > 0 && (
                 <div
@@ -238,10 +252,16 @@ function TextureMemorySettings({ gameId, notify }) {
                   aria-valuemin={0}
                   aria-valuemax={gpuBytes}
                   aria-valuenow={Math.min(totals.vram, gpuBytes)}
+                  aria-valuetext={shareLabel}
                   aria-label={t("settings.textures.budgetTitle")}
                 >
                   <div className="progress-fill" style={{ width: `${Math.min(100, share * 100)}%` }} />
                 </div>
+              )}
+              {gpuBytes > 0 && (
+                <p className="settings-footnote">
+                  {shareLabel} · {t(gpu.budget || gpu.minBudget ? "settings.textures.processHint" : "settings.textures.capacityHint")}
+                </p>
               )}
               {share > 1 && <p className="settings-footnote">{t("settings.textures.overBudget")}</p>}
               <p className="settings-footnote">

@@ -6,9 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const formats = require("./formats.cjs");
 const references = require("./references.cjs");
+const { scriptsFor } = require("./entries.cjs");
 
 const MiB = 1024 * 1024;
-const CONFIG = /\.(ini|efvk)$/i;
 const PREVIEW = /^(preview|cover|thumb|thumbnail|icon|screenshot)/i;
 const LARGE_EDGE = 8192;
 const ROLE_LIMIT = 4096;
@@ -19,22 +19,22 @@ const MIN_MIP_EDGE = 64;
 // those starting with "DISABLED" are kept but marked, since loaders skip them.
 async function listFiles(root) {
   const files = [];
-  const walk = async (dir, disabled) => {
+  const walk = async (dir, disabled, owner) => {
     let entries;
     try {
       entries = await fs.promises.readdir(dir, { withFileTypes: true });
     } catch {
       return;
     }
-    const nested = [];
+    const manifest = entries.find(entry => entry.isFile() && entry.name.toLowerCase() === "ef-vulkan.mod");
+    if (manifest) owner = path.join(dir, manifest.name);
     for (const entry of entries) {
       if (entry.name.startsWith(".")) continue;
       const full = path.join(dir, entry.name);
       const off = disabled || /^disabled/i.test(entry.name);
-      if (entry.isDirectory()) nested.push(walk(full, off));
-      else if (entry.isFile()) files.push({ path: full, disabled: off });
+      if (entry.isDirectory()) await walk(full, off, owner);
+      else if (entry.isFile()) files.push({ path: full, disabled: off, owner });
     }
-    await Promise.all(nested);
   };
   await walk(root, false);
   return files;
@@ -134,28 +134,30 @@ function estimate(info) {
 
 // mods: [{ loader, loaderLabel, character, name, dir, enabled }] for every Mod of the game, whatever the scope.
 // Configuration files of every Mod are read so a texture shared with a Mod that is off is still judged by all uses.
-async function scanLibrary({ mods, scope = "enabled", concurrency = 48, now = Date.now }) {
+async function scanLibrary({ mods, scope = "enabled", concurrency = 16, now = Date.now }) {
   const started = now();
   const inScope = mod => scope === "all" || mod.enabled;
-  const listed = await Promise.all(mods.map(async mod => ({ mod, files: await listFiles(mod.dir) })));
-  const configs = [], images = [];
-  for (const { mod, files } of listed) {
-    mod.hasConfig = false;
-    for (const file of files) {
-      if (CONFIG.test(file.path)) {
-        configs.push({ file: file.path, mod, active: inScope(mod) && !file.disabled });
-        mod.hasConfig = true;
-      } else if (formats.kindOf(file.path) && inScope(mod)) images.push({ ...file, mod });
+  const configs = new Map(), images = [];
+  let configCount = 0;
+  const loaders = new Set(mods.filter(inScope).map(mod => mod.loader));
+  await eachLimited(mods, Math.min(concurrency, 8), async mod => {
+    if (!loaders.has(mod.loader)) return;
+    const files = await listFiles(mod.dir);
+    const { parsed, hasConfig, uncertain } = await scriptsFor(mod, files);
+    if (!configs.has(mod.loader)) configs.set(mod.loader, []);
+    for (const config of parsed) {
+      config.active = inScope(mod);
+      config.enabled = mod.enabled;
+      config.uncertain ||= uncertain;
+      configs.get(mod.loader).push(config);
     }
-  }
-  const parsed = [];
-  await eachLimited(configs, concurrency, async item => {
-    try {
-      const text = await fs.promises.readFile(item.file, "utf8");
-      parsed.push({ ...references.parseConfig(text, item.file), active: item.active });
-    } catch { /* An unreadable file names nothing. */ }
+    configCount += parsed.length;
+    if (!inScope(mod)) return;
+    for (const file of files) if (formats.kindOf(file.path)) images.push({ ...file, mod, hasConfig, uncertain });
   });
-  const verdicts = references.judgeTextures(parsed);
+  // Equal namespaces in different loaders never share a resource graph.
+  const verdicts = new Map();
+  for (const [id, group] of configs) verdicts.set(id, references.judgeTextures(group));
   const textures = [], problems = { unreadable: 0, malformed: 0, unsupported: 0 };
   await eachLimited(images, concurrency, async image => {
     let stat, info;
@@ -171,10 +173,10 @@ async function scanLibrary({ mods, scope = "enabled", concurrency = 48, now = Da
       else problems.unsupported += 1;
       return;
     }
-    const verdict = verdicts.get(path.resolve(image.path).toLowerCase());
+    const verdict = verdicts.get(image.mod.loader).get(path.resolve(image.path).toLowerCase());
     const name = path.basename(image.path);
     // A Mod without any configuration is counted whole, its preview pictures aside.
-    const counted = verdict ? verdict.active && !image.disabled : !image.mod.hasConfig && !image.disabled && !PREVIEW.test(name);
+    const counted = !image.disabled && (verdict ? verdict.active : !image.hasConfig && !PREVIEW.test(name));
     const role = roleOf(path.basename(name, path.extname(name)));
     const vram = info.error ? 0 : estimate(info);
     const entry = {
@@ -208,7 +210,7 @@ async function scanLibrary({ mods, scope = "enabled", concurrency = 48, now = Da
       problems[info.error === "truncated" ? "malformed" : "unsupported"] += 1;
     } else {
       entry.flags = assess({ ...info, vram }, role);
-      entry.blocked = !verdict ? "unreferenced" : verdict.eligible ? null : verdict.reason;
+      entry.blocked = image.uncertain ? "uncertain" : !counted || !verdict ? "unreferenced" : verdict.eligible ? null : verdict.reason;
       // Every combination of steps, so the page can follow its switches without another scan.
       if (entry.flags.length) entry.plans = Object.fromEntries(STEP_KEYS.map(key => [key, planFor(entry, stepsOf(key))]));
       Object.assign(entry, planFor(entry));
@@ -216,7 +218,7 @@ async function scanLibrary({ mods, scope = "enabled", concurrency = 48, now = Da
     textures.push(entry);
   });
   textures.sort((a, b) => b.vram - a.vram || a.path.localeCompare(b.path));
-  return { ...summarize(textures, problems), scope, durationMs: now() - started, configCount: parsed.length };
+  return { ...summarize(textures, problems), scope, durationMs: now() - started, configCount };
 }
 
 function summarize(textures, problems) {

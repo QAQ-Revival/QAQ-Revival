@@ -182,6 +182,19 @@ test('namespaced resources are judged by their uses in every file, and EFF textu
   assert.equal(verdict(verdicts, path.join(library, 'Loose', 'Decal.dds')).reason, 'dataUse', 'an unresolved qualified name still counts against a resource of that name');
 });
 
+test('indirect custom shader and framework data reads veto an otherwise sampled texture', () => {
+  const dir = path.resolve('fixture-shared-commands');
+  const result = judge({
+    [path.join(dir, 'provider.ini')]: [
+      'namespace=Materials', '[ResourceA]', 'filename=a.dds', '[ResourceB]', 'filename=b.dds',
+      '[CommandListBind]', 'ps-t0=ResourceA', '[TextureOverrideBody]', 'Resource\\RabbitFX\\Diffuse=ref ResourceB'
+    ].join('\n'),
+    [path.join(dir, 'consumer.ini')]: '[CustomShaderX]\nrun=CommandListLocal\n[CommandListLocal]\nrun=CommandList\\Materials\\Bind',
+    [path.join(dir, 'framework.ini')]: 'namespace=RabbitFX\n[CommandListBlend]\ncs-t0=ResourceDiffuse'
+  });
+  for (const name of ['a.dds', 'b.dds']) assert.equal(verdict(result, path.join(dir, name)).reason, 'dataUse');
+});
+
 test('the scan counts referenced textures, marks those worth converting and plans each change', async t => {
   const root = scratch(t, 'textures-scan-');
   const mod = path.join(root, 'Alice', 'Dress');
@@ -244,6 +257,80 @@ test('the scan counts referenced textures, marks those worth converting and plan
   assert.equal(result.byCharacter[0].character, 'Alice');
   const all = await scanLibrary({ mods: mods.map(item => ({ ...item })), scope: 'all' });
   assert.equal(all.textures.find(texture => texture.path.endsWith('old.dds')).counted, true);
+});
+
+test('EFMR selects a whole manifest, assembles parts at their entry and falls back per package', async t => {
+  const root = scratch(t, 'textures-native-');
+  const file = (name, text) => write(path.join(root, name), text);
+  const texture = dds({ width: 64, height: 64, format: 'R8G8B8A8_UNORM' });
+  const script = name => '[ResourceA]\nfilename=' + name + '.dds\n[TextureOverrideA]\nps-t1=ResourceA';
+  for (const name of ['entry/native.dds', 'pieces/native.dds', 'entry/ini.dds', 'entry/vk.dds',
+    'stray.dds', 'off.dds', 'child/vk.dds', 'child/native.dds']) file(name, texture);
+  const manifest = 'version=1\nrequires=base-textures,entry-parts\nentry=entry/main.ini\npart=pieces/body.efpart\npart=pieces/use.efpart';
+  file('ef-vulkan.mod', manifest);
+  file('entry/main.ini', script('ini'));
+  file('entry/MAIN.vkini', script('vk'));
+  file('entry/main.efvk', 'namespace=Shared\n[ResourceA]');
+  file('pieces/body.efpart', '\ufefffilename="native.dds" ; path relative to main.efvk');
+  file('pieces/use.efpart', '[CommandListUse]\nmaterial.diffuse=ref ResourceA');
+  file('stray.efpart', script('stray'));
+  file('loose.efvk', script('stray'));
+  file('disabled-old.ini', '[CommandListUnsafe]\ncs-t0=Resource\\Shared\\A');
+  file('off.ini', 'condition=0\n' + script('off'));
+  file('DISABLED_saved/script.ini', '[CommandListUnsafe]\ncs-t0=Resource\\Shared\\A');
+  file('child/ef-vulkan.mod', 'version=1\nrequires=base-textures\nentry=c.ini\nentry=missing.ini');
+  file('child/c.efvk', script('native'));
+  file('child/c.vkini', script('vk'));
+  const mods = [{ dir: root, enabled: true, loader: 'efmr', name: 'Mod' }];
+  const result = async () => (await scanLibrary({ mods })).textures;
+  const counted = rows => rows.filter(row => row.counted).map(row => row.relative.replaceAll('\\', '/')).sort();
+  const selected = await result();
+  assert.deepEqual(counted(selected), ['child/vk.dds', 'entry/native.dds']);
+  assert.deepEqual(counted(selected.filter(row => row.plan)), counted(selected));
+  assert.ok(selected.filter(row => !row.counted).every(row => !row.plan));
+  file('ef-vulkan.mod', manifest + '\nentry=child/c.ini');
+  assert.deepEqual(counted(await result()), ['child/vk.dds', 'entry/vk.dds'], 'the nearer package owns c.efvk');
+  file('ef-vulkan.mod', manifest + '\npart=missing.efpart');
+  assert.deepEqual(counted(await result()), ['child/vk.dds', 'entry/vk.dds']);
+});
+
+test('EFMI backend picks one sibling and a disabled script cannot authorize conversion', async t => {
+  const root = scratch(t, 'textures-bridge-');
+  const file = (name, text) => write(path.join(root, name), text);
+  for (const name of ['legacy', 'bridge', 'idle']) file(name + '.dds', dds({ width: 64, height: 64, format: 'R8G8B8A8_UNORM' }));
+  const script = name => '[ResourceTex]\nfilename=' + name + '.dds\n[TextureOverrideDraw]\nthis=ResourceTex';
+  file('a.ini', script('legacy'));
+  file('a.vkini', Buffer.from('\ufeff' + script('bridge'), 'utf16le'));
+  file('idle.ini', 'namespace=Store\n[ResourceIdle]\nfilename=idle.dds');
+  file('DISABLED_old.ini', '[TextureOverrideX]\nthis=Resource\\Store\\Idle');
+  const scan = backend => scanLibrary({ mods: [{ loader: 'efmi', backend, dir: root, enabled: true }] });
+  for (const [backend, expected] of [['dx11', 'legacy.dds'], ['vulkan', 'bridge.dds']]) {
+    const { textures } = await scan(backend);
+    assert.deepEqual(textures.filter(row => row.plan).map(row => row.relative), [expected]);
+    assert.equal(textures.find(row => row.relative === 'idle.dds').reason, 'unused');
+  }
+  assert.equal((await scan(null)).totals.optimizable, 0);
+});
+
+test('shared names, competing resource declarations and unknown consumers cannot prove a safe binding', async t => {
+  const root = scratch(t, 'textures-shared-');
+  const file = (name, text) => write(path.join(root, name), text);
+  const img = dds({ width: 64, height: 64, format: 'R8G8B8A8_UNORM' });
+  file('library/color.dds', img);
+  file('library/res.ini', 'namespace=Store\n[ResourceTex]\nfilename=color.dds');
+  file('draw/use.ini', '[TextureOverrideA]\nps-t0=Resource\\Store\\Tex');
+  file('extra/script.ini', '[CommandListX]\ncs-t1=Resource\\Store\\Tex');
+  const mods = ['library', 'draw', 'extra'].map(name => ({ dir: path.join(root, name), name, enabled: true, loader: 'efmr' }));
+  const scan = async () => (await scanLibrary({ mods })).textures[0];
+  assert.equal((await scan()).reason, 'dataUse');
+  mods[2].loader = 'efmi';
+  assert.ok((await scan()).plan, 'other loaders cannot consume the shared resource');
+  file('draw/use.ini', '[TextureOverrideA]\nps-t0=Resource\\Unknown\\Tex');
+  assert.equal((await scan()).reason, 'uncertain');
+  file('draw/use.ini', '[TextureOverrideA]\nps-t0=Resource\\Store\\Tex\n[ResourceB]\nfilename=../library/color.dds\n[CommandListY]\ncs-t2=ResourceB');
+  assert.equal((await scan()).reason, 'dataUse');
+  file('draw/use.ini', 'namespace=Store\n[ResourceTex]\nfilename=../library/color.dds\n[TextureOverrideA]\nps-t0=ResourceTex');
+  assert.equal((await scan()).reason, 'uncertain');
 });
 
 // A backend that writes a DDS of exactly the requested shape, or misbehaves on request.
