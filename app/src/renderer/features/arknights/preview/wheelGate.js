@@ -1,38 +1,29 @@
-// A wheel turned over a picture zooms it only when the pointer was put there on purpose: the
-// last place the pointer was moved to has to be inside the picture. A page scrolled from its
-// title carries pictures under a resting pointer; they must not take the wheel over half way,
-// and the rest of that turn of the wheel keeps scrolling the page too.
-const QUIET = 250;
-const HOVER = 500;
-let place = null;
-let turned = -Infinity;
-let zooming = null;
-
-window.addEventListener("pointermove", event => {
-  // Content that scrolls under a resting pointer reports a move at the same place.
-  if (place && place.x === event.clientX && place.y === event.clientY) return;
-  place = { x: event.clientX, y: event.clientY, target: event.target, since: event.timeStamp };
-  zooming = null;
-}, { capture: true, passive: true });
-
-function resetHover() {
-  place = null;
-  zooming = null;
-}
-window.addEventListener("blur", resetHover);
-document.addEventListener("pointerleave", resetHover);
-document.addEventListener("fullscreenchange", resetHover);
-
-// Whether this wheel event zooms `element`. Decided when a turn of the wheel begins and kept
-// until the wheel has rested.
-export function wheelZooms(event, element) {
-  const fresh = event.timeStamp - turned > QUIET;
-  turned = event.timeStamp;
-  // A pinch, and a picture that fills the screen, have nothing else to move.
-  if (event.ctrlKey || document.fullscreenElement?.contains(element)) return true;
-  // A continuous page scroll never starts zooming halfway through the gesture.
-  // Movement inside the same preview restarts the dwell time as well.
-  if (fresh) zooming = place && event.timeStamp - place.since >= HOVER &&
-    element.contains(place.target) ? element : null;
-  return zooming === element;
+// One latch per stage. A drag, a scroll passing over it, and a double click
+// (handled by the fullscreen control) must not arm a different preview.
+export function bindWheelZoom(element, zoom) {
+  let armed = false, start = null;
+  function reset() { armed = false; start = null; }
+  function down(event) {
+    start = event.button === 0 && event.isPrimary !== false ? [event.clientX, event.clientY] : null;
+  }
+  function move(event) {
+    if (start && Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) start = null;
+  }
+  function click(event) {
+    move(event);
+    if (start && event.detail === 1) armed = !armed;
+    start = null;
+  }
+  function wheel(event) {
+    if (armed || event.ctrlKey || document.fullscreenElement?.contains(element)) zoom(event);
+  }
+  const events = { pointerdown: down, pointermove: move, click, pointerleave: reset, pointercancel: reset, wheel };
+  for (const [name, handler] of Object.entries(events)) element.addEventListener(name, handler, { passive: name !== "wheel" });
+  window.addEventListener("blur", reset);
+  document.addEventListener("fullscreenchange", reset);
+  return () => {
+    for (const [name, handler] of Object.entries(events)) element.removeEventListener(name, handler);
+    window.removeEventListener("blur", reset);
+    document.removeEventListener("fullscreenchange", reset);
+  };
 }

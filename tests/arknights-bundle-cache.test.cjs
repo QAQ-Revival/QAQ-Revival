@@ -14,6 +14,14 @@ test('a rebuilt tools package keeps the bundle cache', () => {
   assert.deepEqual([state.bundleCount, state.resourceCount], [2409, 28458]);
 });
 
+test('the HD setting changes the manifest but keeps compatible packages available', () => {
+  const v3 = current('v3', ['incremental-bundle-build-v3']);
+  const enabled = { ...v3, generation: v3.generation + '+stock' };
+  for (const [a, b] of [[v3, enabled], [enabled, v3]]) {
+    assert.deepEqual(evaluate(record(a, {}), b), { reusable: true, unchanged: false });
+  }
+});
+
 test('changed resources rebuild from the cache instead of from nothing', () => {
   const state = record(current('aaaa'), { bundleCount: 1, resourceCount: 1 });
   assert.deepEqual(evaluate(state, { ...current('bbbb'), resourceFingerprint: 'edited' }), { reusable: true, unchanged: false });

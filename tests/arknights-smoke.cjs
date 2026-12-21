@@ -194,6 +194,10 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && !!document.querySelector('${samplePart}')`, 'loose PC skin listed by part');
     assert.equal(await evaluate(`!!document.querySelector('[data-ak-whole="PC sample"]')`), false);
     await click(samplePart);
+    await waitFor(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].some(b => b.textContent === '与此版比较')`, 'part comparison is available');
+    await evaluate(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].find(b => b.textContent === '与此版比较').click()`);
+    await waitFor(`document.querySelector('[data-ak-version$="/conflict"] .ak-part-hint')?.textContent.includes("1 个像素不同")`, 'one original pixel differs in the other Mod');
+    passed('Part comparison reads full-resolution inactive and active Mod resources through the packaged worker');
     assert.equal(await evaluate(`!document.querySelector('.mod-row [role="switch"]') && !document.querySelector('.mod-detail-panel:not(.ak-part-detail)')`), true);
     await captureUI('arknights-parts-without-game.png');
     await click('[data-ak-version$="/PC sample"] .link-btn');
@@ -408,6 +412,14 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   passed('Arknights high polling rate mouse switch sits in the mouse section, toggles through real IPC, persists only its own field, and never launches the game');
   await click('[data-section="arknights-tools"]');
   await waitFor(`!!document.querySelector('#settings-arknights-tools')`, 'M4A settings');
+  const hd = '#settings-arknights-tools [role="switch"][aria-label="增强游戏原版小人"]';
+  await waitFor(`document.querySelector('${hd}')?.disabled === false`, 'texture enhancement available');
+  for (const enabled of [true, false]) {
+    await click(hd);
+    await waitFor(`document.querySelector('${hd}').checked === ${enabled} && !document.querySelector('${hd}').disabled`, 'texture setting updated');
+    assert.equal((await call('arknights:hd-status')).enabled, enabled);
+  }
+  passed('Original chibi enhancement can be enabled and disabled independently of installed Mods');
   assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="arknights-tools"] .settings-page-title').textContent`), '加载器');
   await captureUI('arknights-settings.png');
   await call('game:update', { gameId: 'arknights', updates: { gamePath: game.gamePath || '' } });

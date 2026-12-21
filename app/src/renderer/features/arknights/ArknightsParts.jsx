@@ -138,7 +138,18 @@ function PartPreview({ source, title, filter, retained, listing }) {
   </div>;
 }
 
-export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod, retained, compact }) {
+function comparisonText(diff) {
+  if (!diff.different) return label("identicalPart");
+  const text = [label("changedFiles", { changed: diff.different, total: diff.files })];
+  if (diff.samePlate) text.push(label("samePlate"));
+  if (diff.sizes) text.push(diff.sizes.map(size => size.join("×")).join(" → "));
+  if (diff.changed) text.push(label("changedPixels", { count: diff.changed.toLocaleString(), peak: diff.peak, local: diff.peakTileMean }));
+  if (diff.at) text.push(label("localEdit", { x: diff.at[0], y: diff.at[1] }));
+  if (diff.noise) text.push(label("scattered"));
+  return text.join(" · ");
+}
+
+export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod, retained, compact, compare, comparison }) {
   const used = version ? version.enabled : !part.active.length;
   const contested = used && part.active.length > 1;
   const title = version ? modTitle(version.mod) : label("gameVersion");
@@ -153,12 +164,18 @@ export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod,
       {version?.conflict && !contested && <span className="ak-part-tag is-conflict">{label("conflict")}</span>}
       <span className="ak-part-card-actions">
         {version && !compact && <button type="button" className="link-btn" onClick={() => onOpenMod(version.mod, part)}>{label("openMod")}</button>}
+        {version && compare && <button type="button" className="link-btn" disabled={comparison?.pending}
+          onClick={() => compare(version)}>{label(comparison?.base === version.id ? "stopCompare" : "compare")}</button>}
         {(!used || contested) && <button type="button" className="btn btn-sm btn-primary" disabled={busy}
           data-ak-use={version ? version.id : ""} onClick={() => onUse(version ? version.id : null)}>
           {label(contested ? "onlyThis" : "use")}
         </button>}
       </span>
     </div>
+    {version && comparison?.base === version.id && <p className="ak-part-hint" role="status">{label(comparison.pending ? "comparing" : "reference")}</p>}
+    {version && comparison?.results?.has(version.id) && <p className="ak-part-hint" title={comparison.results.get(version.id).texture}>
+      {comparisonText(comparison.results.get(version.id))}
+    </p>}
     <PartPreview source={source} filter={filter} retained={retained} listing={!version ? scope.listing : undefined}
       title={part.owner + " · " + part.title + " · " + title} />
   </section>;
@@ -168,6 +185,25 @@ function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
   const pane = React.useRef(null);
   const retained = React.useMemo(() => new Map(), []);
   const ids = part.versions.map(version => version.id).sort().join("\n");
+  const [comparison, setComparison] = React.useState(null);
+  const ticket = React.useRef(0);
+  React.useEffect(() => {
+    setComparison(null);
+    return () => { ticket.current++; };
+  }, [part.key, ids]);
+  async function compare(version) {
+    const id = ++ticket.current;
+    if (comparison?.base === version.id) { setComparison(null); return; }
+    const others = part.versions.filter(v => v.id !== version.id);
+    setComparison({ base: version.id, pending: true });
+    try {
+      const response = await window.api.arknightsCompareParts({ key: part.key, versions: [version, ...others].map(v => v.owner) });
+      if (!response.success) throw Error(response.error);
+      if (id === ticket.current) setComparison({ base: version.id, results: new Map(others.map((v, i) => [v.id, response.results[i]])) });
+    } catch (e) {
+      if (id === ticket.current) setComparison({ error: e.message });
+    }
+  }
   const cards = React.useMemo(() => partCards(part), [part.key, ids]);
   const filter = React.useMemo(() => scope.preview(part), [scope, part.key]);
   React.useLayoutEffect(() => { if (pane.current) pane.current.scrollTop = 0; }, [part.key]);
@@ -182,10 +218,12 @@ function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
       {part.conflict && <p className="ak-part-hint is-conflict" role="alert"><Icon name="alert" size={14} />{label("conflictHint", { count: part.active.length })}</p>}
       {!part.versions.length && <p className="ak-part-hint">{label("noneHint")}</p>}
       {error && <p className="ak-part-hint is-conflict" role="alert">{error}</p>}
+      {comparison?.error && <p className="ak-part-hint" role="alert">{comparison.error}</p>}
       {cards.map(id => {
         const version = id === null ? null : part.versions.find(item => item.id === id);
         if (id !== null && !version) return null;
-        return <PartCard key={id ?? ""} retained={retained} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} onOpenMod={onOpenMod} />;
+        return <PartCard key={id ?? ""} retained={retained} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} onOpenMod={onOpenMod}
+          compare={part.versions.length > 1 ? compare : null} comparison={comparison} />;
       })}
     </div>
   </aside>;

@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon.jsx";
 import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
-import { wheelZooms } from "./preview/wheelGate.js";
+import { bindWheelZoom } from "./preview/wheelGate.js";
 import { buildTree, initialPath, itemReplacements, musicPair, replacementConflict, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
@@ -168,7 +168,6 @@ function ZoomStage({ children, toolbar, memoryKey, onReady, onFileError }) {
   React.useEffect(() => {
     const element = stage.current;
     const wheel = event => {
-      if (!wheelZooms(event, element)) return;
       event.preventDefault();
       const box = element.getBoundingClientRect();
       const px = event.clientX - box.left - box.width / 2, py = event.clientY - box.top - box.height / 2;
@@ -189,12 +188,12 @@ function ZoomStage({ children, toolbar, memoryKey, onReady, onFileError }) {
       setView(current => ({ ...current, x: current.x + dx, y: current.y + dy }));
     };
     const up = () => { drag = null; };
-    element.addEventListener("wheel", wheel, { passive: false });
+    const unbind = bindWheelZoom(element, wheel);
     element.addEventListener("pointerdown", down);
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
     return () => {
-      element.removeEventListener("wheel", wheel);
+      unbind();
       element.removeEventListener("pointerdown", down);
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);
@@ -317,7 +316,6 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
     };
     const up = () => { drag = null; };
     const wheel = event => {
-      if (!wheelZooms(event, canvas)) return;
       event.preventDefault();
       if (!view) return;
       const ratio = window.devicePixelRatio || 1, box = canvas.getBoundingClientRect();
@@ -328,7 +326,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
     canvas.addEventListener("pointerdown", down);
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("wheel", wheel, { passive: false });
+    const unbind = bindWheelZoom(canvas, wheel);
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
@@ -337,7 +335,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
-      canvas.removeEventListener("wheel", wheel);
+      unbind();
       if (view) remember(result.base, view.snapshot());
       view?.dispose();
       viewRef.current = null;

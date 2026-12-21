@@ -61,6 +61,16 @@
     }
   },
   "parts": {
+    "compare": "与此版比较",
+    "stopCompare": "结束比较",
+    "comparing": "正在比对原始资源…",
+    "reference": "当前比对基准",
+    "identicalPart": "此部位的像素和数据完全一致",
+    "changedFiles": "{{total}} 个文件中有 {{changed}} 个不同",
+    "samePlate": "主图相同，附属资源不同",
+    "localEdit": "集中差异在 ({{x}}, {{y}}) 附近",
+    "scattered": "差异分散，可能来自压缩或缩放",
+    "changedPixels": "首张差异贴图有 {{count}} 个像素不同，最大通道差 {{peak}}/255，12×12 分块最大平均差 {{local}}/255",
     "portrait": "剧情立绘 {{number}}",
     "renewed": "新版",
     "sections": {
@@ -248,6 +258,14 @@
     "gameRunning": "先退出明日方舟再切换",
     "unsupported": "当前加载器不支持窗口缩放，请更新明日方舟组件。"
   },
+  "originalHD": {
+    "label": "增强游戏原版小人",
+    "hint": "低清 Mod 图集会自动增强。开启后也增强原版干员的战斗和基建小人。首次通过 Mod 启动需额外构建缓存，耗时较长并占用更多磁盘空间，游戏原文件保持不变。",
+    "enabled": "已开启原版小人增强，下次 Mod 启动生效",
+    "disabled": "已关闭原版小人增强，下次启动生效",
+    "gameRunning": "先退出明日方舟再切换",
+    "unsupported": "请更新明日方舟工具组件以使用贴图增强。"
+  },
   "mouse": {
     "label": "高回报率鼠标优化",
     "hint": "合并每帧内的鼠标位移，缓解 4000Hz、8000Hz 鼠标移动时的掉帧，不影响指针和点击。退出游戏后切换，下次通过 QAQR 启动生效。",
@@ -285,6 +303,7 @@
   "comparisonTitle": "与 PC 资源比较",
   "comparison": {
     "identical": "内容相同",
+    "androidStock": "安卓原版",
     "different": "内容不同",
     "unknown": "未验证"
   },
@@ -403,7 +422,7 @@
     "pause": "暂停",
     "progress": "播放进度",
     "resetView": "复位视图",
-    "viewHint": "滚轮缩放，拖动平移",
+    "viewHint": "单击后滚轮缩放，移出恢复列表滚动，拖动平移，双击全屏",
     "borrowed": "这个 Mod 只替换了部分文件，其余取自当前游戏。",
     "missingRegions": "有 {{count}} 个图块在图集里找不到，未绘制。",
     "faces": "表情",

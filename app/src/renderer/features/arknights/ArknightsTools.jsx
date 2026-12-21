@@ -57,6 +57,7 @@ export function ArknightsSettings({ notify, gamePath }) {
         description={t("arknights.settings.readOnly")}
       />
       <Section id="arknights-tools">
+        <ArknightsLaunchOption key={gamePath || ""} name="originalHD" notify={notify} />
         {state?.migrationError && (
           <Notice kind="warning" role="alert">
             {t("settings.mi.legacyMigrationDeferred", {
@@ -195,7 +196,7 @@ export function ArknightsToolsDialog({ characterName, mod, onClose, onCreated })
               result.plans
                 .filter(
                   (plan) =>
-                    result.kind !== "bundle" ||
+                    (!plan.androidStock && result.kind !== "bundle") ||
                     (scopes.size === 1 &&
                       plan.matched &&
                       plan.comparison !== "identical" &&
@@ -439,7 +440,7 @@ export function ArknightsToolsDialog({ characterName, mod, onClose, onCreated })
                         {plan.bundle && <small>{plan.bundle}</small>}
                       </td>
                       <td>
-                        {t(`arknights.comparison.${plan.comparison || "unknown"}`)}
+                        {t(`arknights.comparison.${plan.androidStock ? "androidStock" : plan.comparison || "unknown"}`)}
                       </td>
                     </tr>
                   ))}

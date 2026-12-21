@@ -1,0 +1,14 @@
+# Arknights texture comparisons
+
+The desktop part comparison reads source pixels before enhancement. A matching primary illustration can still have a different small picture, mask, or skeleton. The interface reports these separately. Comparing versions does not change either one.
+
+The optional maintenance tools use Python 3.12 with Pillow and the stock reference in the pinned Arknights tools checkout. Similarity analysis also needs NumPy and OpenCV. The local regression run used numpy 2.2.6 and opencv-python-headless 4.12.0.88. Set QAQR_PYTHON to the interpreter path when the default cached interpreter is unavailable. Use UTF-8 for JSON and JSONL.
+
+1. Run `tools/arknights-visual.py scan <Mods>` and capture stdout in a new JSONL file outside the library. This records each file digest and its decoded RGBA digest with dimensions. Non-images retain their file digest.
+2. Use `tools/arknights-dedup.ps1` with DataRoot, ProfileRoot, a new Plan path and Pixels pointing to the scan. Audit is the default. The stock check requires every resource in a group to match the reference for its logical bundle and target. A partial trim of an active Mod is limited to original groups and requires a remaining edit. Explicit selections and competing active versions are protected.
+3. For a separate similarity pass, add Pairs pointing at a new file during an audit. Feed that file as UTF-8 stdin to `tools/arknights-similarity.py`. Save stdout as JSONL. Audit again with Pixels and Similar pointing to those two indexes and a new Plan path. Only equal targets and binding hints are compared. Keepers have at least the resolution of the outgoing files. Each outgoing group must directly match its keeper across every file. Only disabled, unprotected candidates can be archived this way.
+4. Inspect the plan. Apply uses the same options as the final audit plus `-Mode Apply -Backup <new-directory>` on the library volume. It checks hashes, recomputes image comparisons and requires an unchanged plan. Keep each plan with its backup. Rollback uses `-Mode Rollback` with the corresponding Plan, Backup, DataRoot and ProfileRoot, in reverse order of application.
+
+Similarity is a heuristic. Full-resolution channel residuals are examined in sliding windows of 4, 8, 16 and 32 pixels. Concentrated edits, incompatible dimensions, changed scripts or different masks can prevent a match. Uniform mild rescaling and spatially dispersed recompression can qualify. The archive remains necessary because no image score can prove an author's intent.
+
+Previews and game preparation reconstruct small pages in memory. The atlas retains its logical coordinates. Fixed sprite rectangles constrain game texture sizing. The optional original chibi switch includes stock operator bundles in the generated PC cache. Changing the switch invalidates the launch manifest while retaining reusable packages. No runtime frame reconstruction is involved.

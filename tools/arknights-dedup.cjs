@@ -98,7 +98,8 @@ function inventory(plan, dirMap, db) {
   const source = bySource(plan);
   return plan.changes.map((change) => {
     const dir = dirMap.get(change.name);
-    if (!dir || !files.DISABLED.test(path.basename(dir)) || change.owner !== store.owner(dir, plan.data))
+    const trimStock = change.type === "trim" && change.retained > 0 && source.get(change.name).every(u => u.stock);
+    if (!dir || (!files.DISABLED.test(path.basename(dir)) && !trimStock) || change.owner !== store.owner(dir, plan.data))
       fail("待迁出目录不匹配 " + change.name);
     const before = store.get(change.owner, bindingField) ?? null;
     if ((before && digest(before)) !== change.before) fail("绑定已更改 " + change.name);
@@ -193,11 +194,14 @@ function updateOwners(db, plan, records, undo) {
 function verifyKeepers(plan) {
   const checked = new Set();
   for (const unit of plan.chosen) {
+    if (unit.stock) continue;
     const dir = child(plan.library, unit.to);
     if (unit.keepKey !== unit.key || unit.retain.length !== unit.remove.length) fail("不等价的选择键");
     for (const [i, item] of unit.retain.entries()) {
       const source = unit.remove[i];
-      if (item.sha256 !== source.sha256 || item.target.toLowerCase() !== source.target.toLowerCase())
+      if ((item.sha256 !== source.sha256 && !(item.pixels && item.pixels === source.pixels) &&
+          !unit.proof?.some(match => match.index === i)) ||
+          item.target.toLowerCase() !== source.target.toLowerCase())
         fail("不等价的替代资源");
       const file = child(dir, item.file);
       if (!checked.has(file)) {
@@ -260,7 +264,7 @@ function rollbackState(ctx, db, plan, records) {
     }
     const dir = child(ctx.library, change.name);
     const enabled = path.join(path.dirname(dir), path.basename(dir).replace(files.DISABLED, ""));
-    if (fs.existsSync(enabled)) fail("待恢复包已启用或已被替换 " + change.name);
+    if (enabled !== dir && fs.existsSync(enabled)) fail("待恢复包已启用或已被替换 " + change.name);
     if (change.type === "trim" && !fs.existsSync(dir)) fail("原目录已不存在 " + change.name);
   }
   if (modes.size > 1) fail("数据库状态不一致，保留归档");
@@ -318,6 +322,32 @@ function transfer(ctx, db, plan, records, backup, options, undo) {
     checksum: plan.checksum,
   };
 }
+function provePixels(plan) {
+  const near = plan.chosen.flatMap(u => (u.proof || []).map(p => ({
+    pair: [child(child(plan.library, u.from), u.remove[p.index].file), child(child(plan.library, u.to), u.retain[p.index].file), u.plate],
+    left: u.remove[p.index].sha256, right: u.retain[p.index].sha256, stats: p.stats
+  })));
+  const rows = plan.chosen.flatMap(u => [
+    ...u.remove.map(r => [child(child(plan.library, u.from), r.file), r, u.stock]),
+    ...u.retain.map(r => [child(child(plan.library, u.to), r.file), r]),
+  ]).filter(([, r, stock]) => r.pixels || stock);
+  if (!rows.length) return;
+  const python = process.env.QAQR_PYTHON || path.resolve(__dirname, "../.cache/python312/python.exe");
+  if (near.length) {
+    const result = require("node:child_process").spawnSync(python, [path.join(__dirname, "arknights-similarity.py")], {
+      input: JSON.stringify(near.map(r => r.pair)), encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024
+    });
+    if (result.status !== 0) fail(result.stderr || "局部差异复核不通过");
+    const checked = result.stdout.trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
+    if (checked.length !== near.length || near.some((r, i) => checked[i][0] !== r.left || checked[i][1] !== r.right ||
+      hash(checked[i][4]) !== hash(r.stats))) fail("局部差异复核不通过");
+  }
+  const result = require("node:child_process").spawnSync(python, [path.join(__dirname, "arknights-visual.py"), "verify"], {
+    input: JSON.stringify(rows), encoding: "utf8", windowsHide: true,
+  });
+  if (result.status !== 0 || result.stdout.trim() !== String(rows.length))
+    fail(result.stderr || result.error?.message || "像素复核不通过");
+}
 function maintain(options, undo) {
   const ctx = context(options);
   if (!fs.existsSync(ctx.db)) fail("未找到管理器数据库");
@@ -329,6 +359,7 @@ function maintain(options, undo) {
   if (!plan.changes.length) return { changes: 0 };
   if (fs.statSync(path.dirname(backup)).dev !== fs.statSync(ctx.library).dev) fail("归档与 Mod 库必须位于同一卷");
   if (!undo && fs.existsSync(backup)) fail("必须指定全新的归档目录");
+  if (!undo) provePixels(plan);
   return withStore(ctx, (db) => {
     if (!undo) {
       const fresh = analyze(ctx, db, options);
@@ -357,7 +388,7 @@ function sources(plan, name, key) {
       archive: "packages/" + digest(index.get(item.from).owner),
       keeper: item.to,
       keepKey: item.keepKey,
-      retained: index.get(item.to).provenance,
+      retained: item.stock ? { original: item.stock } : index.get(item.to).provenance,
     })),
   };
 }
@@ -366,10 +397,11 @@ function main(args) {
   const { values } = parseArgs({
     args: rest,
     options: Object.fromEntries(
-      ["data", "library", "profile", "labels", "plan", "backup", "name", "key"].map((k) => [k, { type: "string" }]),
+      ["data", "library", "profile", "labels", "plan", "backup", "name", "key", "pixels", "similar", "pairs"].map((k) => [k, { type: "string" }]),
     ),
   });
   if (mode === "audit") {
+    if (values.pairs) location(context(values), values, values.pairs);
     const plan = audit(values);
     if (values.plan) fs.writeFileSync(location(plan, values, values.plan), JSON.stringify(plan), { flag: "wx" });
     console.log(JSON.stringify({ ...plan.summary, checksum: plan.checksum }, null, 2));

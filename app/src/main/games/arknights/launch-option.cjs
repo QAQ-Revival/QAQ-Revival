@@ -8,6 +8,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // Switches the loader applies when QAQR starts the game. Each one is stored
 // on the Arknights game entry and only needs the matching loader capability.
 const OPTIONS = {
+  originalHD: { field: "arknightsOriginalHD", capability: "texture-hd-v1" },
   window: { field: "arknightsResizableWindow", capability: "aspect-window-resize-v1", argument: "--resizable-window" },
   mouse: { field: "arknightsCoalesceMouse", capability: "raw-mouse-coalesce-v1", argument: "--coalesce-mouse" }
 };
@@ -45,7 +46,7 @@ function createLaunchOption(name, { getGame, saveEnabled, component }) {
   function launchArguments() {
     if (getGame()?.[option.field] !== true) return [];
     if (!supported()) throw Error(i18n.t(`arknights.${name}.unsupported`));
-    return [option.argument];
+    return option.argument ? [option.argument] : [];
   }
   return { status, setEnabled, launchArguments };
 }

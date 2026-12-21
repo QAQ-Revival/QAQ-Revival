@@ -9,6 +9,9 @@ param(
     [string]$ProfileRoot,
     [string]$Library,
     [string]$Labels,
+    [string]$Pixels,
+    [string]$Pairs,
+    [string]$Similar,
     [string]$Backup,
     [string]$Name,
     [string]$Key
@@ -19,6 +22,11 @@ if ($Mode -in 'Apply','Rollback' -and !$Backup) { throw 'Supply -Backup' }
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $electron = Join-Path $project '.cache\electron-44.6.0-win32-x64\electron.exe'
 $arguments = @('tools/arknights-dedup.cjs', $Mode.ToLowerInvariant())
+if (($Pairs -or $Similar) -and !$Pixels) { throw 'Supply -Pixels with -Pairs or -Similar' }
+if ($Pairs -and ($Mode -ne 'Audit' -or $Similar)) { throw 'Supply -Pairs only for candidate discovery' }
+foreach ($option in @(@('--pixels',$Pixels),@('--pairs',$Pairs),@('--similar',$Similar))) {
+    if ($option[1]) { $arguments += $option[0], ('"' + $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($option[1]) + '"') }
+}
 foreach ($pair in @(@('--plan',$Plan),@('--data',$DataRoot),@('--profile',$ProfileRoot),@('--library',$Library),@('--labels',$Labels),@('--backup',$Backup),@('--name',$Name),@('--key',$Key))) {
     if (!$pair[1]) { continue }
     $value = $pair[1]

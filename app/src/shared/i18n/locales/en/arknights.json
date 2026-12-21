@@ -61,6 +61,16 @@
     }
   },
   "parts": {
+    "compare": "Compare with this",
+    "stopCompare": "End comparison",
+    "comparing": "Comparing original files…",
+    "reference": "Reference version",
+    "identicalPart": "Identical pixels and data for this part",
+    "changedFiles": "{{changed}} of {{total}} files differ",
+    "samePlate": "Same main image, different companions",
+    "localEdit": "Concentrated difference near ({{x}}, {{y}})",
+    "scattered": "Scattered differences, possibly compression or resizing",
+    "changedPixels": "First differing texture has {{count}} changed pixels, peak difference {{peak}}/255, largest 12×12 block average {{local}}/255",
     "portrait": "Story portrait {{number}}",
     "renewed": "Renewed",
     "sections": {
@@ -248,6 +258,14 @@
     "gameRunning": "Close Arknights before switching window resizing.",
     "unsupported": "This loader does not support window resizing. Update the Arknights component."
   },
+  "originalHD": {
+    "label": "Enhance original chibis",
+    "hint": "Small Mod atlas pages are enhanced automatically. Include original operator battle and base models as well. The first Mod launch can take several minutes and uses additional disk space. Original game files stay intact.",
+    "enabled": "Original chibi enhancement will take effect on the next Mod launch",
+    "disabled": "Original chibi enhancement disabled for the next launch",
+    "gameRunning": "Close Arknights before changing this option",
+    "unsupported": "Update the Arknights tools to enable texture enhancement."
+  },
   "mouse": {
     "label": "High polling rate mouse fix",
     "hint": "Merges mouse movement within each frame to stop frame drops with 4000 Hz and 8000 Hz mice. Pointer and clicks are unaffected. Switch while the game is closed; takes effect next launch through QAQR.",
@@ -285,6 +303,7 @@
   "comparisonTitle": "Compared with current PC resources",
   "comparison": {
     "identical": "Identical content",
+    "androidStock": "Android original",
     "different": "Different content",
     "unknown": "Unverified"
   },
@@ -402,7 +421,7 @@
     "pause": "Pause",
     "progress": "Playback position",
     "resetView": "Reset view",
-    "viewHint": "Scroll to zoom, drag to pan",
+    "viewHint": "Click for wheel zoom. Move outside to scroll the list. Drag to pan or double-click for full screen.",
     "borrowed": "This Mod replaces only some files; the rest come from the current game.",
     "missingRegions": "{{count}} atlas regions could not be found and are not drawn.",
     "faces": "Expression",

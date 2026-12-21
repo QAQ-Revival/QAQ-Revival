@@ -31,7 +31,11 @@ function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersio
   const same = !!generation && previous === generation;
   // v2 explicitly rechecks the texture layout of v1 bundles before reuse.
   // The index may be migrated in place, but its old manifest cannot launch.
-  const reusable = same || (previous === SCHEMA_2_GENERATION && generation === "incremental-bundle-build-v2");
+  // v3 verifies the HD flag per rebuilt package. Switching the stock option
+  // must not wipe the entire on-disk cache, including unrelated audio and UI.
+  const v3 = /^incremental-bundle-build-v3(?:\+stock)?$/;
+  const reusable = same || (previous === SCHEMA_2_GENERATION && generation === "incremental-bundle-build-v2") ||
+    (v3.test(generation) && (previous === "incremental-bundle-build-v2" || v3.test(previous)));
   const settled = !state?.skippedMods?.length || (!!gameVersion && state.gameVersion === gameVersion);
   return { reusable, unchanged: same && settled && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
 }

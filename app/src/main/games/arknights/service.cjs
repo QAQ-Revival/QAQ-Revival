@@ -182,7 +182,8 @@ function generatedFingerprint(root) {
   return deployment.fingerprint(root);
 }
 function buildGeneration() {
-  return bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
+  const base = bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
+  return base + (settings.getGameById(GAME)?.arknightsOriginalHD ? "+stock" : "");
 }
 // Mods the last build left out because the current game has no unambiguous place for them.
 function skippedNotice(skipped, key = "arknights.skippedMods", entries) {
@@ -392,7 +393,8 @@ function runWorker(payload, job = null) {
   const executable = workerPath();
   if (!executable) return Promise.reject(Error(i18n.t("arknights.errors.workerMissing")));
   // Every build compares files by content and reads only those it has not met in this state.
-  if (payload.action === "build-bundles") payload = { hashStore: path.join(paths().root, HASH_STORE), ...payload };
+  if (payload.action === "build-bundles") payload = { hashStore: path.join(paths().root, HASH_STORE),
+    originalHD: settings.getGameById(GAME)?.arknightsOriginalHD === true, ...payload };
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { windowsHide: true, shell: false, cwd: path.dirname(executable), stdio: ["pipe", "pipe", "pipe"] });
     const chunks = [];
@@ -540,7 +542,7 @@ const thumbnails = require("./thumbnails.cjs").createThumbnails({
 });
 const cursorService = require("./cursor.cjs").createCursorService({ getGamePath: () => paths().gamePath, getStateRoot: () => path.join(paths().root, "SystemCursor") });
 const launchOptions = require("./launch-option.cjs");
-const [windowService, mouseService] = ["window", "mouse"].map(name => launchOptions.createLaunchOption(name, {
+const [windowService, mouseService, hdService] = ["window", "mouse", "originalHD"].map(name => launchOptions.createLaunchOption(name, {
   getGame: () => settings.getGameById(GAME),
   saveEnabled: enabled => settings.updateActiveGameConfig({ [launchOptions.OPTIONS[name].field]: enabled }, GAME),
   component: sourceComponent
@@ -851,10 +853,30 @@ async function createCopy({ token, selectedIds }) {
     if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true });
   }
 }
+async function compareParts({ key, versions }) {
+  const part = selection.selectionKey(key);
+  if (!part || !Array.isArray(versions) || versions.length < 2 || versions.length > 64)
+    throw Error(i18n.t("arknights.errors.invalidPath"));
+  const { groupResources } = require("./resource-groups.cjs");
+  const { library } = paths();
+  const inputs = [];
+  for (const { characterName, modName } of versions) {
+    const modPath = resolveMod(characterName, modName);
+    const { request } = await require("./appearance.cjs").previewTask("mod", { modPath, library, gamePath: "", version: "" });
+    const group = groupResources(request.bindings).find(entry => entry.key === part);
+    if (!group) throw Error(i18n.t("arknights.errors.changed"));
+    inputs.push({ source: modPath, bindings: group.resources });
+  }
+  return runWorker({ action: "compare-parts", versions: inputs });
+}
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
   electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); originalWorker.stop(); });
-  for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService]]) electron.ipcMain.handle(channel, async () => {
+  electron.ipcMain.handle("arknights:compare-parts", async (_, args) => {
+    try { return await compareParts(args); }
+    catch (error) { return { success: false, error: error.message }; }
+  });
+  for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService], ["arknights:hd-status", hdService]]) electron.ipcMain.handle(channel, async () => {
     try { return await service.status(); }
     catch (error) { return { success: false, error: error.message }; }
   });
@@ -919,6 +941,7 @@ function registerIpc() {
     "arknights:set-system-cursor": args => cursorService.setEnabled(args),
     "arknights:set-resizable-window": args => windowService.setEnabled(args),
     "arknights:set-mouse-coalescing": args => mouseService.setEnabled(args),
+    "arknights:set-original-hd": args => hdService.setEnabled(args),
     "arknights:analyze": analyze,
     "arknights:create-copy": createCopy
   })) electron.ipcMain.handle(channel, async (_, args) => {

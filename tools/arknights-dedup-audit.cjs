@@ -417,7 +417,8 @@ function project(raw, paths) {
   return JSON.stringify({ ...value, documents });
 }
 function listedFile(row) {
-  return { file: row.file, target: row.target, sha256: row.sha256, size: row.info.size };
+  return { file: row.file, target: row.target, sha256: row.sha256, size: row.info.size,
+    ...(row.pixels ? { pixels: row.pixels } : {}) };
 }
 function equivalent(g) {
   return g.map((u) => ({ name: u.mod.name, unit: u.unit, reasons: u.mod.reasons }));
@@ -487,6 +488,127 @@ function rawGroups(mods) {
 function count(items) {
   return Object.fromEntries(groups(items, (x) => x).map((g) => [g[0], g.length]));
 }
+// The scan is a candidate index, never authority to change a file. Recheck
+// the file hashes here and decode every proposed transfer again before apply.
+function pixelIndex(indexFile) {
+  const scans = new Map();
+  for (const line of fs.readFileSync(indexFile, "utf8").split(/\r?\n/)) {
+    if (!line) continue;
+    const [file, sha, pixels] = JSON.parse(line);
+    if (/^[a-f0-9]{64}$/.test(sha)) scans.set(lower(file), { sha, pixels });
+  }
+  return scans;
+}
+// A match is strictly between two complete groups. Do not union chains:
+// a low-detail intermediary could be similar to two distinct edits.
+function nearChoices(mods, options) {
+  const scans = pixelIndex(options.pixels);
+  const sets = duplicates(mods.flatMap(m => m.units).filter(u => u.safe && u.mod.eligible && u.kind !== "raw"),
+    u => u.key + ":" + u.hints);
+  const tasks = new Map(), evidence = new Map();
+  const pairKey = (a, b, plate) => [a, b].sort().join(":") + ":" + plate;
+  if (options.similar) {
+    for (const line of fs.readFileSync(options.similar, "utf8").split(/\r?\n/)) {
+      if (!line) continue;
+      const [a, b, , , stats, plate = false] = JSON.parse(line);
+      evidence.set(pairKey(a, b, plate), stats);
+    }
+  }
+  const result = { source: new Set(), keep: new Set(), chosen: [], excluded: [] };
+  const protectedUnit = u => u.mod.reasons.length > 0;
+  for (const set of sets) {
+    const candidates = set.filter(u => u.rows.every(r => {
+      const hint = scans.get(lower(child(u.mod.dir, r.file)));
+      if (!hint) return false;
+      r.pixels = hint.pixels;
+      r.hashHint = hint.sha;
+      return true;
+    }));
+    const plate = set[0].kind === "illustration" && set[0].rows.every(r => /^(?:sp_)?illust_char_.*\.png$/i.test(r.target) && !/alpha|alphe/i.test(r.target));
+    const area = r => {
+      const size = /^(\d+)x(\d+):/.exec(r.pixels);
+      return size ? +size[1] * +size[2] : 0;
+    };
+    for (const u of candidates) u.area = u.rows.reduce((n, r) => n + area(r), 0);
+    candidates.sort((a,b) => Number(a.mod.disabled) - Number(b.mod.disabled) ||
+      Number(protectedUnit(b)) - Number(protectedUnit(a)) || b.area - a.area || compare(a.mod.owner, b.mod.owner));
+    for (const [i, keep] of candidates.entries()) {
+      if (result.source.has(keep)) continue;
+      for (const drop of candidates.slice(i + 1)) {
+        if (protectedUnit(drop) || result.source.has(drop) || result.keep.has(drop) || keep.mod === drop.mod) continue;
+        const proof = [];
+        let ok = true;
+        for (const [j, r] of drop.rows.entries()) {
+          const other = keep.rows[j];
+          if (r.pixels === other.pixels) continue;
+          if (!area(r) || !area(other) || area(r) > area(other)) { ok = false; break; }
+          const k = pairKey(r.hashHint, other.hashHint, plate);
+          if (options.pairs) tasks.set(k, [child(drop.mod.dir, r.file), child(keep.mod.dir, other.file), plate]);
+          if (!evidence.has(k)) ok = false;
+          else proof.push({ index: j, stats: evidence.get(k) });
+        }
+        if (!ok || options.pairs) continue;
+        for (const unit of [drop, keep]) for (const row of unit.rows) {
+          const file = child(unit.mod.dir, row.file);
+          row.info ||= stat(file);
+          row.sha256 ||= fileDigest(file, row.info);
+          if (row.sha256 !== row.hashHint) fail("候选资源已改变 " + file);
+        }
+        result.keep.add(keep);
+        result.source.add(drop);
+        result.chosen.push({ from: drop.mod.name, to: keep.mod.name, key: drop.unit, keepKey: keep.unit,
+          kind: drop.kind, signature: hash(drop.rows.map(r => r.pixels)), plate, proof,
+          remove: drop.rows.map(listedFile), retain: keep.rows.map(listedFile) });
+      }
+    }
+  }
+  if (options.pairs) fs.writeFileSync(options.pairs, JSON.stringify([...tasks.values()]), {flag: "wx"});
+  return result;
+}
+function pixelChoices(mods, indexFile, exact) {
+  const scans = pixelIndex(indexFile);
+  const stock = fs.readFileSync(path.join(__dirname, "../native/arknights-tools/python/android_stock.bin"));
+  const keys = new Set();
+  for (let i = 0; i + 16 <= stock.length; i += 16) keys.add(stock.toString("hex", i, i + 16));
+  const units = mods.flatMap(m => m.units);
+  for (const u of units) {
+    if (!u.safe || !u.mod.eligible) continue;
+    const entries = u.rows.map(row => scans.get(lower(child(u.mod.dir, row.file))));
+    if (entries.some(e => !e)) continue;
+    u.stock = u.rows.every((r, i) => keys.has(digest([u.ab, files.resourceKey(r.target), entries[i].pixels].join("\0")).slice(0, 32)));
+    u.decoded = hash([u.key, u.hints, entries.map(e => e.pixels)]);
+  }
+  const groups = duplicates(units.filter(u => u.decoded && !u.stock), u => u.decoded);
+  const candidates = new Set(groups.flat());
+  for (const u of units) {
+    if (!u.stock && !candidates.has(u)) continue;
+    for (const r of u.rows) {
+      const file = child(u.mod.dir, r.file);
+      const hint = scans.get(lower(file));
+      r.info ||= stat(file);
+      r.sha256 ||= fileDigest(file, r.info);
+      if (r.sha256 !== hint.sha) fail("资源在扫描后更改 " + file);
+      r.pixels = hint.pixels;
+    }
+    u.signature = u.decoded;
+  }
+  const result = choose([...groups, ...exact.filter(g => g.every(u => !u.stock && !candidates.has(u)))]);
+  const active = new Set(units.filter(u => !u.mod.disabled && !u.stock).map(u => u.unit));
+  for (const m of mods) {
+    const stock = m.units.filter(u => u.stock && !result.keep.has(u) && !result.source.has(u));
+    if (!stock.length || !m.eligible || m.reasons.some(r => !["enabled", "user-cover"].includes(r))) continue;
+    // Preserve switches, preset references, and the currently effective choice.
+    // An active or personalised Mod must keep at least one real change.
+    if (m.reasons.length && m.units.every(u => u.stock || result.source.has(u))) continue;
+    for (const u of stock) {
+      if (!m.disabled && active.has(u.unit)) continue;
+      result.source.add(u);
+      result.chosen.push({ from: m.name, to: null, key: u.unit, kind: u.kind, stock: u.ab,
+        signature: u.signature, remove: u.rows.map(listedFile), retain: [] });
+    }
+  }
+  return result;
+}
 function analyze(ctx, db, options) {
   if (!db) fail("没有可核对的管理器数据库");
   const profile = profileState(ctx, options),
@@ -529,7 +651,9 @@ function analyze(ctx, db, options) {
     originals.flatMap((m) => m.units),
     (u) => u.signature,
   );
-  const { chosen, source, keep, excluded } = choose([...fine.exact, ...rawEqual]);
+  const exact = [...fine.exact, ...rawEqual];
+  const { chosen, source, keep, excluded } = options.similar || options.pairs ? nearChoices(mods, options)
+    : options.pixels ? pixelChoices(mods, options.pixels, exact) : choose(exact);
   const changes = [];
   for (const mod of mods) {
     const removed = mod.units.filter((u) => source.has(u));
@@ -584,6 +708,7 @@ function analyze(ctx, db, options) {
     labelsPending: mods.filter((m) => m.pendingLabels).length,
     actions: count(changes.map((c) => c.type)),
     remove: chosen.length,
+    ...(options.pixels ? { stock: chosen.filter(g => g.stock).length } : {}),
     byKind: count(chosen.map((g) => g.kind)),
     removeFiles: chosen.reduce((n, g) => n + g.remove.length, 0),
     bytes: chosen.flatMap((g) => g.remove).reduce((n, r) => n + r.size, 0),

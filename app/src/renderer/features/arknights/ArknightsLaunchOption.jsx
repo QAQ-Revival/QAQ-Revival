@@ -4,6 +4,7 @@ import { Button, Row, Switch, check } from "../settings/SettingsControls.jsx";
 
 // Loader switches applied when QAQR starts the game; copy lives under arknights.<name>.
 const OPTIONS = {
+  originalHD: { status: () => window.api.arknightsHDStatus(), save: (payload) => window.api.arknightsSetOriginalHD(payload) },
   window: { status: () => window.api.arknightsWindowStatus(), save: (payload) => window.api.arknightsSetResizableWindow(payload) },
   mouse: { status: () => window.api.arknightsMouseStatus(), save: (payload) => window.api.arknightsSetMouseCoalescing(payload) },
 };
