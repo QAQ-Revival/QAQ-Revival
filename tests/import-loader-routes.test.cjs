@@ -16,7 +16,7 @@ function fixture(t, active = "efmr") {
   const old = [process.env.QAQR_USER_DATA, process.env.QAQR_DATA_DIR];
   process.env.QAQR_USER_DATA = profile;
   process.env.QAQR_DATA_DIR = data;
-  const handlers = new Map(), persisted = [], links = [];
+  const handlers = new Map(), persisted = [], links = [], events = [];
   const electron = { app: { getPath: () => profile, getAppPath: () => root, isPackaged: false },
     ipcMain: { handle: (id, fn) => handlers.set(id, fn) }, BrowserWindow: { getAllWindows: () => [] } };
   const roots = { efmr: path.join(data, "EFMR/Mods"), efmi: path.join(data, "CustomEFMI/Mods"), eff: path.join(data, "EFF/Mods") };
@@ -50,7 +50,7 @@ function fixture(t, active = "efmr") {
     "../persist/tracking.cjs": { isPersistBridgeEnabled: () => true },
     "../desktop/notifications.cjs": { notifyCharacterListChanged() {}, notifyAllModWindowsChanged() {} },
     "../desktop/windows.cjs": {}, "../install/managed.cjs": {}, "../install/paths.cjs": {},
-    "../core/logger.cjs": { logger: { info() {}, warn() {}, error() {} } }
+    "../core/logger.cjs": { logger: { info() {}, warn() {}, error() {}, event(...data) { events.push(data); } } }
   };
   Module._load = function(name, ...args) {
     if (name === "electron") return electron;
@@ -82,7 +82,7 @@ function fixture(t, active = "efmr") {
     items: items.map(item => ({ characterName: "Operator", modName: path.basename(item.filePath), ...item }))
   })).results;
   const source = name => path.join(root, name);
-  return { write, roots, game, batch, local, persisted, links, source };
+  return { write, roots, game, batch, local, persisted, links, source, events };
 }
 
 test("multi-Mod imports and shared controllers follow the chosen parked primary", async t => {
@@ -249,4 +249,6 @@ test("ordinary imports on a single-loader game keep its normal library and enabl
   assert(results.every(r => r.success), JSON.stringify(results));
   assert.deepEqual(fs.readdirSync(path.join(f.roots.gimi, "Operator")).sort(), ["A", "B"]);
   assert.deepEqual(f.persisted, ["A", "B"].map(name => path.join(f.roots.gimi, "Operator", name)));
+  assert.deepEqual(f.events.map(([, , detail]) => detail.original), [f.source("A"), f.source("B")]);
+  assert.deepEqual(f.events.flatMap(([, , detail]) => detail.destinations), f.persisted);
 });

@@ -295,6 +295,26 @@ function registerIpc() {
   handle("maintenance:export-diagnostics", exportDiagnostics);
   handle("maintenance:list-caches", async () => ({ buckets: view(await scan()) }));
   handle("maintenance:clear-cache", clean);
+  handle("logs:list", filter => coreLogger.history.list(filter));
+  handle("logs:skipped-archives", async paths => {
+    for (const file of paths) {
+      if (typeof file === "string") coreLogger.logger.event("import", i18n.t("settings.logs.skipped") + " · " + path.basename(file), { file }, "WARN");
+    }
+  });
+  handle("logs:retention", async days => {
+    const result = await coreLogger.history.setRetention(days);
+    coreLogger.logger.event("settings", i18n.t("settings.logs.retention"), { days });
+    return result;
+  });
+  handle("logs:clear", async () => { await coreLogger.history.clear(); });
+  handle("logs:export", async filter => {
+    const choice = await electron.dialog.showSaveDialog({
+      defaultPath: path.join(electron.app.getPath("downloads"), `QAQR-${new Date().toISOString().slice(0, 10)}.txt`),
+      filters: [{ name: "Text", extensions: ["txt"] }]
+    });
+    if (choice.canceled || !choice.filePath) return { canceled: true };
+    return coreLogger.history.export(filter, choice.filePath);
+  });
 }
 
 module.exports = { registerIpc };

@@ -35,6 +35,36 @@ const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
 const preparedFolders = new Set();
+const unlocked = new Map();
+async function extractBatchArchive(file, folder, password) {
+  const extract = value => archivesExtract.extractArchiveWithExternalTool(file, folder, { purpose: "batch", password: value });
+  let used = password;
+  try {
+    await extract(password);
+  } catch (error) {
+    if (password || error.code !== "ARCHIVE_PASSWORD") throw error;
+    const hints = await require("../archives/hints.cjs").supplied(file).catch(() => []);
+    for (const hint of hints) {
+      try {
+        // Never carry files from a partially extracted attempt into a retry.
+        await fs.promises.rm(folder, { recursive: true, force: true });
+        await extract(hint);
+        used = hint;
+        break;
+      } catch (retry) {
+        if (retry.code !== "ARCHIVE_PASSWORD") throw retry;
+      }
+    }
+    if (!used) throw error;
+  }
+  coreLogger.logger.event("import", i18n.t("settings.logs.unlock") + " · " + path.basename(file), {
+    file, folder, password: used || undefined, supplied: used ? (password ? "manual" : "hint") : undefined,
+  });
+  if (used) {
+    unlocked.set(folder, { file, password: used });
+    setTimeout(() => unlocked.delete(folder), 3600000).unref();
+  }
+}
 function registerIpc() {
   electron.ipcMain.handle("batch:scan-folder", async () => {
     try {
@@ -303,7 +333,7 @@ function registerIpc() {
             stage: "extract-zip",
             message: i18n.t("backend.imports.batch.extractingZip")
           });
-          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir, { purpose: "batch", password });
+          await extractBatchArchive(filePath, tmpDir, password);
         } else if ([".rar", ".7z", ".exe"].includes(ext)) {
           event.sender.send("batch:decrypt-progress", {
             idx,
@@ -312,7 +342,7 @@ function registerIpc() {
             stage: "extract-archive",
             message: i18n.t("backend.imports.batch.extractingArchive")
           });
-          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir, { purpose: "batch", password });
+          await extractBatchArchive(filePath, tmpDir, password);
         } else {
           throw new Error(i18n.t("backend.imports.batch.unsupportedFileFormat"));
         }
@@ -367,6 +397,9 @@ function registerIpc() {
         });
       } catch (e) {
         const needsPassword = e.code === "ARCHIVE_PASSWORD";
+        unlocked.delete(tmpDir);
+        coreLogger.logger.event("import", (needsPassword && password ? i18n.t("settings.logs.wrong") : e.message) + " · " + item.name,
+          { path: item.path, error: e.message, stack: needsPassword ? undefined : e.stack }, needsPassword ? "WARN" : "ERROR");
         if (!needsPassword) coreLogger.logger.warn(`[batch:decrypt-all] Failed for ${item.path}: ${e.message}`);
         if (tmpDir) try {
           fs.rmSync(tmpDir, {
@@ -532,6 +565,7 @@ function registerIpc() {
       let characterName = String(item.characterName || "").trim();
       let modName = String(item.modName || (item.expectedIntegratedPackage ? "整合包" : "")).replace(/^DISABLED_/i, "").trim();
       let targetPath = null, work, sourceDirs = [];
+      const firstResult = results.length;
       try {
         const route = targets.resolve(gameId2, item.loader);
         const failure = typeof item.importPlanRoot === "string" && item.importPlanRoot && rejected.get(groupKey(item.importPlanRoot, item.loader));
@@ -815,6 +849,20 @@ function registerIpc() {
         });
       } finally {
         work?.close();
+        const archive = unlocked.get(item.tempPath);
+        unlocked.delete(item.tempPath);
+        const outcome = results.slice(firstResult);
+        coreLogger.logger.event("import", `${characterName} / ${modName}`, {
+          game: gameId2, original: filePath, destinations: sourceDirs,
+          results: outcome.map(r => ({ success: r.success, modName: r.modName, skipped: r.skipped, error: r.error, targetPath: r.targetPath })),
+        }, outcome.some(r => r.error || r.success === false) ? "ERROR" : sourceDirs.length ? "INFO" : "WARN");
+        if (sourceDirs.length && preparedFolders.has(item.tempPath)) {
+          const store = require("../mods/store.cjs");
+          for (const dir of sourceDirs) if (dir) {
+            try { store.set(store.owner(dir), "archive-info", archive && archive.file === filePath ? JSON.stringify(archive) : null); }
+            catch (error) { coreLogger.logger.warn("Archive metadata", error.message); }
+          }
+        }
         if (preparedFolders.delete(item.tempPath)) {
           await fs.promises.rm(item.tempPath, { recursive: true, force: true }).catch(() => {});
         }

@@ -106,8 +106,13 @@ async function listMods(characterName, { overlay = false } = {}) {
             }
           }
         } catch (_2) {}
+        const store = require("../mods/store.cjs");
+        let archiveInfo;
+        try {
+          const saved = store.get(store.owner(modPath), "archive-info");
+          if (saved) archiveInfo = JSON.parse(saved);
+        } catch { /* Older libraries have no archive details. */ }
         if (resourceScopes?.[index]) {
-          const store = require("../mods/store.cjs");
           const issue = store.get(store.owner(modPath), "arknights-import-issue");
           if (issue) resourceScopes[index].importIssue = issue;
         }
@@ -137,6 +142,7 @@ async function listMods(characterName, { overlay = false } = {}) {
           notes,
           hotkeyAliases,
           sourceUrl: modsSourceLinks.readSourceUrl(modMeta),
+          ...(archiveInfo && { archiveInfo }),
           ...loaderFields,
           ...(resourceScopes ? { arknightsScope: resourceScopes[index], customDisplayName: !!modMeta.displayName } : {}),
           appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
@@ -242,6 +248,9 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
       const record = persistTracking.isPersistBridgeEnabled(gameId2);
       if (record && !enable) await persistService.prepare(gameId2, { publish: false });
       const renameResult = await systemFiles.renameModDirectoryWithRetry(currentPath, newPath);
+      coreLogger.logger.event("mod", `${enable ? "ON" : "OFF"} · ${characterName} / ${modName}`, {
+        game: gameId2, from: currentPath, to: newPath, error: renameResult.error,
+      }, renameResult.success ? "INFO" : "ERROR");
       if (!renameResult.success) {
         return {
           error: renameResult.error || i18n.t("backend.ipc.mods.renameFailedAfterRetries")

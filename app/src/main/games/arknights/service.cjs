@@ -608,6 +608,9 @@ async function commitToggles(staged, { preset = false } = {}) {
   }
   for (const item of staged) {
     require("../../mods/conflicts.cjs").clearConflictCache(item.characterName, GAME);
+    require("../../core/logger.cjs").logger.event("mod", `${item.enable ? "ON" : "OFF"} · ${item.characterName} / ${item.cleanName}`, {
+      game: GAME, from: item.current, path: item.target, previous: item.previous, selection: item.next, reload: item.reload
+    }, item.reload?.reloadError ? "WARN" : "INFO");
     Object.assign(item.result, { success: true, persistRestored: false, ...(item.reload || { autoReloaded: false }) });
   }
 }

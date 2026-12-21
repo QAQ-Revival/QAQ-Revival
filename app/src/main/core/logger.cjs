@@ -2,15 +2,10 @@
 
 const electron = require("electron");
 const path = require("path");
-const fs = require("fs");
 const LOGS_DIR = path.join(electron.app.getPath("userData"), "logs");
-function getLogFileName() {
-  const now = new Date();
-  const dateStr = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
-  return `manager-${dateStr}.log`;
-}
+const history = require("./history.cjs").createHistory(LOGS_DIR);
 function formatMessage(level, message, ...args) {
-  const timestamp = new Date().toISOString().replace("T", " ").split(".")[0];
+  const timestamp = new Date().toISOString().replace("T", " ").slice(0, -1);
   let formattedArgs = args.map(arg => {
     if (arg instanceof Error) return arg.stack || arg.message;
     if (typeof arg === "object") return JSON.stringify(arg);
@@ -22,14 +17,19 @@ function formatMessage(level, message, ...args) {
   return `[${timestamp}] [${level}] ${message}`;
 }
 function writeToFile(text) {
-  try {
-    const filePath = path.join(LOGS_DIR, getLogFileName());
-    fs.appendFileSync(filePath, text + "\n", "utf8");
-  } catch (e) {
-    console.error("Write log failed:", e);
-  }
+  history.append(text);
 }
 const logger = {
+  // Operation details (including local archive passwords) stay in the user's
+  // journal. They must not get mirrored to the console or renderer events.
+  event(area, title, detail = "", level = "INFO") {
+    try {
+      const body = typeof detail === "string" ? detail : JSON.stringify(detail, null, 2);
+      writeToFile(formatMessage(level, `[${area}] ${String(title).replace(/[\r\n]+/g, " ")}` + (body ? "\n" + body : "")));
+    } catch (error) {
+      console.error("Operation log:", error.message);
+    }
+  },
   info(message, ...args) {
     const text = formatMessage("INFO", message, ...args);
     console.log(text);
@@ -50,18 +50,28 @@ const logger = {
   }
 };
 function initialize() {
-  if (!fs.existsSync(LOGS_DIR)) {
-    try {
-      fs.mkdirSync(LOGS_DIR, {
-        recursive: true
+  try {
+    history.initialize();
+    const app = electron.app;
+    logger.event("system", "QAQR " + app.getVersion?.(), { platform: process.platform, arch: process.arch, electron: process.versions.electron });
+    app.on?.("render-process-gone", (_e, _contents, details) => logger.event("system", "render-process-gone", details, "ERROR"));
+    app.on?.("child-process-gone", (_e, details) => logger.event("system", "child-process-gone", details, "ERROR"));
+    app.on?.("web-contents-created", (_e, contents) => {
+      contents.on("console-message", event => {
+        if (!["warning", "error"].includes(event.level) || !contents.getURL().startsWith("file:")) return;
+        logger.event("system", String(event.message).slice(0, 320), {
+          message: String(event.message).slice(0, 8192),
+          source: event.sourceId?.split("?")[0], line: event.lineNumber,
+        }, event.level === "error" ? "ERROR" : "WARN");
       });
-      console.log(`[Logger] Created logs directory at: ${LOGS_DIR}`);
-    } catch (e) {
-      console.error("[Logger] Failed to create logs directory:", e);
-    }
+    });
+    app.on?.("before-quit", () => { void history.flush(); });
+  } catch (error) {
+    console.error("[Logger] Cannot open logs", error.message);
   }
 }
 module.exports = {
   initialize,
+  history,
   logger
 };

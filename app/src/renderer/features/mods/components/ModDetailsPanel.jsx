@@ -240,6 +240,13 @@ export function ModDetailsPanel({
         })}
             </div>}
           {activeGameId !== "arknights" && !companion && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
+          {selectedMod.archiveInfo && <div className="mod-detail-notes">
+            {["file", "password"].map(field => <button type="button" className="btn archive-detail" key={field}
+              title={t("settings.logs.copy")} onClick={() => navigator.clipboard.writeText(selectedMod.archiveInfo[field])}>
+              <span>{t(field === "file" ? "settings.logs.from" : "settings.logs.password")}</span>
+              <strong>{selectedMod.archiveInfo[field]}</strong><Icon name="copy" size={14} />
+            </button>)}
+          </div>}
           {selectedMod.sourceUrl && <div className="mod-detail-notes">
               <div className="mod-detail-section-head">
                 <span>{t("mods.source.title")}</span>

@@ -51,7 +51,8 @@ function registerContract(ipcMain, register, registry = contract, scopeOf = wind
             throw Error("Invalid IPC request: " + channel);
           }
         }
-        return action.call(this, event, ...args);
+        if (method !== "handle" || channel.startsWith("logs:") || registry !== contract) return action.call(this, event, ...args);
+        return require("../core/operation-log.cjs").observe(channel, args, () => action.call(this, event, ...args));
       });
     };
   }

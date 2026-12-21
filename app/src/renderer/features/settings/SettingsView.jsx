@@ -6,6 +6,7 @@ import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { GameSettingsPanel } from "./GameSettingsPanel.jsx";
 import { GeneralSettings, getCategories } from "./SystemSettings.jsx";
 import { LoaderCapabilities } from "./LoaderCapabilities.jsx";
+import OperationLogs from "./OperationLogs.jsx";
 import { getGameModules, resolveGamePage } from "./gamePages.js";
 import {
   CATEGORY_KEY,
@@ -173,8 +174,10 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
           </div>
         )}
         {opened.current.general && (
-          <div className="settings-content" hidden={isGame}>
-            {category.id === "capabilities" ? (
+          <div className={category.id === "logs" ? "settings-content settings-logs" : "settings-content"} hidden={isGame}>
+            {category.id === "logs" ? (
+              !isGame && <OperationLogs notify={notify} />
+            ) : category.id === "capabilities" ? (
               !isGame && <LoaderCapabilities key={gameId} activeGameId={gameId} />
             ) : (
               <GeneralSettings

@@ -128,6 +128,7 @@ function loadConfig() {
   return defaults;
 }
 function saveConfig(config) {
+  let previous;
   try {
     managedPaths.remapManagedPaths(config, managedPaths.readManagedPathMappings(getDataRoot()));
     const payload = JSON.stringify(config, null, 2);
@@ -143,7 +144,7 @@ function saveConfig(config) {
     if (fs.existsSync(CONFIG_PATH)) {
       try {
         const current = fs.readFileSync(CONFIG_PATH, "utf-8");
-        const previous = JSON.parse(current);
+        previous = JSON.parse(current);
         managedPaths.remapManagedPaths(previous, managedPaths.readManagedPathMappings(getDataRoot()));
         fs.writeFileSync(CONFIG_BAK_PATH, JSON.stringify(previous, null, 2));
       } catch (_) {}
@@ -154,8 +155,15 @@ function saveConfig(config) {
       if (error.code !== "EXDEV") throw error;
       writeJsonFileSync(CONFIG_PATH, config);
     }
+    if (previous) {
+      try {
+        const changes = require("../core/operation-log.cjs").configurationDiff(previous, config);
+        if (changes.length) require("../core/logger.cjs").logger.event("settings", changes[0].field, changes);
+      } catch { /* a journal problem never invalidates saved settings */ }
+    }
     return true;
   } catch (e) {
+    require("../core/logger.cjs").logger.event("settings", "config.json", e.stack || e.message, "ERROR");
     console.error("Failed to save config:", e);
     try {
       if (fs.existsSync(CONFIG_TMP_PATH)) fs.unlinkSync(CONFIG_TMP_PATH);

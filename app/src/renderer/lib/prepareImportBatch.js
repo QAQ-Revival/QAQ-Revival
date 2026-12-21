@@ -51,6 +51,8 @@ export async function prepareImportBatch(items, setReview, api = window.api) {
     }));
     update({ passwordPrompt: null });
     indices = locked.filter(index => answers[index]);
+    const skipped = locked.filter(index => !answers[index]).map(index => items[index].path);
+    if (skipped.length) api.noteSkippedArchives?.(skipped)?.catch(() => {});
     for (const index of locked) {
       if (!answers[index]) {
         results[index] = { ...results[index], needsPassword: false, error: t("characters.import.passwordSkipped") };

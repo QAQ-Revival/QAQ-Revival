@@ -57,6 +57,11 @@ function getCategories() {
       label: t("capabilities.title"),
     },
     {
+      id: "logs",
+      icon: "history",
+      label: t("settings.logs.title"),
+    },
+    {
       id: "maintenance",
       icon: "wrench",
       label: t("settings.categories.maintenance"),

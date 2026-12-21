@@ -118,4 +118,19 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, setSelecti
   await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(b => b.textContent.trim() === '取消').click()`);
   await waitFor("!document.querySelector('.batch-import-overlay')", 'archive password review dismissed');
   passed('Deferred passwords keep successful archives, allow blanks and retry only the wrong password');
+  if (process.env.QAQR_SMOKE_SCOPE === 'imports') {
+    await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'settings' } }))`);
+    await waitFor("!!document.querySelector('.settings-category[data-category=logs]')", 'manager log navigation');
+    await evaluate("document.querySelector('.settings-category[data-category=logs]').click()");
+    await waitFor("!!document.querySelector('.journal-entry')", 'log history');
+    await evaluate("document.querySelector('.journal-tabs button:nth-child(3)').click()");
+    await waitFor("Array.from(document.querySelectorAll('.journal-area')).some(el => el.textContent === '导入')", 'import log filter');
+    await captureUI('operation-logs.png');
+    const rows = await evaluate("window.api.managerLogs({ area: 'import', query: 'one.zip' })");
+    assert.ok(rows.success && rows.rows.some(entry => entry.detail.includes('fixture1')));
+    await evaluate("document.querySelector('.operation-logs .settings-page-actions button:last-child').click()");
+    await waitFor("document.body.innerText.includes('清空全部操作日志')", 'clear confirmation');
+    assert.ok(await evaluate("window.api.managerLogs({}).then(response => response.rows.length > 0)"));
+    passed('The desktop log page filters imports, preserves archive details and requires confirmation to clear');
+  }
 };
