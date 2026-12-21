@@ -5,15 +5,16 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const files = require("./files.cjs");
+const { looseBinding } = require("./resource-groups.cjs");
 const { cardPart, compareArt, homeThemeId } = require("../../../shared/arknights-art.mjs");
 const i18n = require("../../../shared/i18n/core.cjs");
 
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
-// Generation 7 excludes masks owned by other resources even when the battle
-// skeleton is missing. Generated library cards are independent.
-const GENERATION = 7;
+// Generation 8 resolves loose parts, page-only Spine replacements and
+// straight-alpha atlases with transparent black padding.
+const GENERATION = 8;
 // A part's page has a source in every row and in every version of the open part.
 const KEEP = 64;
 const KEEP_STILLS = 1500;
@@ -35,6 +36,11 @@ function modSource({ modPath, library, gamePath, version }) {
   const directoryEntries = new Map();
   const resources = files.walk(modPath, { directoryEntries });
   const { manifests, bindings } = files.readBindings(modPath, { directoryEntries });
+  for (const file of resources) {
+    if (bindings.has(file.path.toLowerCase())) continue;
+    const inferred = looseBinding(file.name);
+    if (inferred) bindings.set(file.path.toLowerCase(), inferred);
+  }
   const entries = [...resources, ...manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs]).sort((a, b) => a[0].localeCompare(b[0]));
   const request = { source: modPath, gamePath, bindings: [...bindings].map(([file, binding]) => ({ file: path.relative(modPath, file).split(path.sep).join("/"), bundle: binding.bundle, target: binding.target })) };
   // Rebuild old picture lists and stills only for sources with separate masks.

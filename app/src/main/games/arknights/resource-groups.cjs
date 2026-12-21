@@ -33,20 +33,49 @@ function mergedKey(key) {
   return staged ? [parts[0], parts[1], staged[1]].join("::") : "";
 }
 
-// The worker names bound Spine pages after their skeleton. Front and back
-// remain one battle model. Only the bound target is authoritative here.
+// The PC loader treats #, @ and _ as equivalent in outfit numbers.
+function outfitName(target) {
+  return target.toLowerCase().replaceAll("@", "#")
+    .replace(/(char_\d+_[a-z0-9]+_[a-z0-9]+)_(\d+)(?=b?(?:[._\[]|$))/, "$1#$2");
+}
+
+// Older loose M4A folders have the same exported names as converted copies
+// but no manifest. Infer a selection route only for recognizable resources,
+// without changing their filenames or the loader's binding rules.
+function looseBinding(target) {
+  if (typeof target !== "string" || !/\.(?:png|skel|atlas|json)$/i.test(target)) return null;
+  const name = outfitName(target);
+  const dynamic = /^(?:sp_|entry_)?dyn_(?:illust|portrait|entrance)_(char_\d+_[a-z0-9]+_(?:[12]|[a-z0-9]+#\d+))(?:_start)?(?:__(?:page|atlas)\d+)?(?:\[alph[ae]\]|_alpha)?\./.exec(name);
+  if (dynamic) return { bundle: "arts/dynchars/" + dynamic[1] + ".ab", target };
+  const match = /^(?:(?:sp_)?illust_|front_|back_|build_)?(char_\d+_[a-z0-9]+)(?=_|\.|\[)/.exec(name);
+  if (!match) return null;
+  const character = match[1];
+  const skin = /_[a-z0-9]+#\d+/.test(name) && !name.startsWith(character + "__texture_atlas#");
+  if (!identify({ target }, character, skin)) return null;
+  return { bundle: (skin ? "skinpack/" : "chararts/") + character + ".ab", target };
+}
+
+// Front and back remain one battle model. A real binding always overrides
+// the loose naming convention, including reused models in reserve operators.
 function identify(entry, character, isSkin) {
-  const target = String(entry.target || entry.resource || "").toLowerCase().replaceAll("@", "#")
+  const target = outfitName(String(entry.target || entry.resource || ""))
     .replace(/(?:\[alphe\]|_alpha)(?=\.png$)/, "[alpha]");
   const stem = target.replace(/\.(?:png|skel|atlas|json)$/, "")
     .replace(/__binding_[a-f0-9]{12}$/, "").replace(/\[alpha\]$/, "")
-    .replace(/__(?:page|atlas)\d+$/, "");
+    .replace(/(?:__atlas\d+)?__page\d+$|__atlas\d+$/, "");
   let kind, name;
   const model = /^(front|back|build)_(.+)$/.exec(stem);
-  if (model) {
+  const owner = entry.appearanceAliases?.length === 1 && entry.appearanceAliases[0].toLowerCase().replaceAll("@", "#");
+  if (owner && stem.startsWith(character + "__texture_") && target.endsWith(".png") &&
+      (isSkin ? owner.startsWith(character + "_") && OUTFIT.test(owner) : STAGED.exec(owner)?.[1] === character)) {
+    // The original prefab owns this sheet, even if the filename only
+    // identifies the material. Never use another operator's alias.
+    kind = "illustration";
+    name = owner;
+  } else if (model) {
     kind = model[1] === "build" ? "base" : "battle";
     name = model[2];
-  } else if (/^(?:sp_)?illust_/.test(stem)) {
+  } else if (/^(?:sp_)?illust_/.test(stem) || /^char_\d+_[a-z0-9]+_(?:[12]\+?|[a-z0-9]+#\d+)b?$/.test(stem)) {
     kind = "illustration";
     name = stem.replace(/^(?:sp_)?illust_/, "");
   } else if (stem.startsWith(character + "__texture_") && target.endsWith(".png") &&
@@ -55,6 +84,14 @@ function identify(entry, character, isSkin) {
     // exported as material textures. A shared atlas cannot be split by name.
     kind = "illustration";
     name = stem.slice((character + "__texture_").length);
+  } else if (!isSkin && stem === character && /\.(skel|atlas|png|json)$/.test(target)) {
+    // Single-facing operators can use the bare name for their Spine skeleton.
+    kind = "battle";
+    name = character;
+  } else if (!isSkin && /^char_1028_texas2__texture_atlas#0a?$/.test(stem) && character === "char_1028_texas2") {
+    // Pre-metadata conversions of these two E2 pages have no owner recorded.
+    kind = "illustration";
+    name = character + "_2";
   } else return null;
   // The cropped copy of a picture (…_2b, …#8b) is that picture again.
   if (kind === "illustration") name = name.replace(/_spb?$/, "").replace(/(\d\+?)b$/, "$1");
@@ -64,10 +101,11 @@ function identify(entry, character, isSkin) {
     name = staged[1];
     if (kind === "illustration") stage = staged[2];
   }
+  if (model && !isSkin && /^char_\d+_[a-z0-9]+$/.test(name)) name = character;
   if (!OUTFIT.test(name) || (isSkin ? !name.startsWith(character + "_") : name !== character)) return null;
   if (entry.appearanceAliases?.length) {
     const aliases = new Set(entry.appearanceAliases.map(value => value.toLowerCase().replaceAll("@", "#")));
-    if (aliases.size !== 1 || !aliases.has(name)) return null;
+    if (aliases.size !== 1 || !(aliases.has(name) || (stage && aliases.has(name + "_" + stage)))) return null;
   }
   return { kind, skin: name, stage };
 }
@@ -111,4 +149,4 @@ function groupResources(resources) {
   return result;
 }
 
-module.exports = { logicalKey, selectionKey, bundleOf, mergedKey, groupResources };
+module.exports = { logicalKey, selectionKey, bundleOf, mergedKey, groupResources, looseBinding };

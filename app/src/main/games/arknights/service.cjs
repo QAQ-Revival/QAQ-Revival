@@ -478,8 +478,9 @@ function previewBundles(wanted) {
     const report = lastReports?.entries.get(entry.path);
     let groups;
     try {
-      const bindings = report ? selection.describeBundles(entry.path, report.identities.filter(item => item.bundle && (!wanted || wanted.has(item.bundle)))
-        .map(item => ({ ...item, ext: path.extname(item.path) }))) : selection.available(entry.path, wanted).bundles;
+      const bindings = report ? selection.describeBundles(entry.path, report.identities
+        .map(item => ({ ...item, ext: path.extname(item.path) }))).filter(item => !wanted || wanted.has(item.bundle))
+        : selection.available(entry.path, wanted).bundles;
       groups = bindings.filter(item => item.enabled);
     } catch { continue; }
     if (!groups.length) continue;

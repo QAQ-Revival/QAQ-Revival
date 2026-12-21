@@ -1,9 +1,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { groupResources, logicalKey, selectionKey, bundleOf } = require('../app/src/main/games/arknights/resource-groups.cjs');
+const { groupResources, logicalKey, selectionKey, bundleOf, looseBinding } = require('../app/src/main/games/arknights/resource-groups.cjs');
 
 const operator = 'char_377_gdglow';
 const bundle = 'skinpack/' + operator + '.ab';
+test('a loose page follows the exported skin or outfit, while a bound reused skeleton follows its owner', () => {
+  const targets = ['front_' + operator + '_boc@4.png', 'back_' + operator + '_boc#4.skel', 'build_' + operator + '_boc#4.png'];
+  const groups = groupResources(targets.map(looseBinding));
+  assert.deepEqual(groups.map(g => [g.bundle, g.kind, g.skin, g.resources.length]), [
+    [bundle, 'battle', operator + '_boc#4', 2], [bundle, 'base', operator + '_boc#4', 1]
+  ]);
+  assert.equal(looseBinding('dyn_illust_' + operator + '_2.skel').bundle, 'arts/dynchars/' + operator + '_2.ab');
+  assert.equal(looseBinding('cover.png'), null);
+  const owner = 'chararts/char_008_owl.ab';
+  const [reused] = groupResources([{ bundle: owner, target: 'front_char_502_nblade.skel' }]);
+  assert.equal(reused.key, owner + '::battle::char_008_owl');
+});
+test('an unnamed sheet follows its unique illustration prefab without relying on the material name', () => {
+  const entry = { bundle: 'chararts/' + operator + '.ab', target: operator + '__texture_sheet.png' };
+  const [group] = groupResources([{ ...entry, appearanceAliases: [operator + '_1+'] }]);
+  assert.equal(group.key, entry.bundle + '::illustration::' + operator + '_1+');
+  assert.equal(groupResources([{ ...entry, appearanceAliases: [operator + '_1', operator + '_2'] }])[0].kind, 'bundle');
+});
 test('legacy alpha suffixes follow the selected elite stage', () => {
   for (const suffix of ['[alphe]', '_alpha']) {
     const targets = ['illust_' + operator + '_2.png', operator + '__texture_' + operator + '_2' + suffix + '.png'];

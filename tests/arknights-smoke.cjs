@@ -188,12 +188,15 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     // Without a game path the game's own resources explain what is missing.
     await click('[data-ak-view="game"]');
     await waitFor(`document.querySelector('.ak-game-view .ak-preview .ak-preview-empty')?.textContent.includes('游戏路径')`, 'game resources need the game');
-    // By part without a game: the parts the Mods name, and the Mods that only switch whole.
+    // A loose PC skin with a flattened outfit number is selectable without a game.
     await click('[data-ak-view="parts"]');
-    await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && document.querySelectorAll('.ak-parts [data-ak-whole]').length > 0`, 'whole Mods stay listed by part');
+    const samplePart = '[data-ak-part="skinpack/char_4215_buddy.ab::illustration::char_4215_buddy_mh#2"]';
+    await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && !!document.querySelector('${samplePart}')`, 'loose PC skin listed by part');
+    assert.equal(await evaluate(`!!document.querySelector('[data-ak-whole="PC sample"]')`), false);
+    await click(samplePart);
     assert.equal(await evaluate(`!document.querySelector('.mod-row [role="switch"]') && !document.querySelector('.mod-detail-panel:not(.ak-part-detail)')`), true);
     await captureUI('arknights-parts-without-game.png');
-    await evaluate(`document.querySelector('.ak-parts [data-ak-whole="PC sample"]').click()`);
+    await click('[data-ak-version$="/PC sample"] .link-btn');
     await waitFor(`document.querySelector('.ak-view-switch [aria-pressed="true"]')?.dataset.akView === 'whole' && document.querySelector('.mod-row.selected')?.textContent.includes('PC sample')`, 'a whole Mod opens in the list of Mods');
     assert.equal(await evaluate(`localStorage.getItem('qaqr.arknights.operatorView')`), 'parts', 'only a click on the switch changes the remembered view');
     await evaluate(`localStorage.setItem('qaqr.arknights.operatorView', 'whole')`);

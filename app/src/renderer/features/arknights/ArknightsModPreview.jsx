@@ -265,7 +265,7 @@ function SpinePlayer({ result, role, onReady, onFileError }) {
       let model, pages;
       try {
         model = await (await fetch(new URL(result.model, result.base))).json();
-        pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
+        pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base), page.straight)));
       } catch {
         if (!disposed) onFileError();
         return;

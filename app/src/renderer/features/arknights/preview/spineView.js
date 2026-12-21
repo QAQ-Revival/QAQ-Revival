@@ -1,7 +1,6 @@
 // Draws a posed Spine skeleton with WebGL 2: two-color tint, slot blend modes and
-// clipping (through the stencil buffer). Page colours are premultiplied unless the page
-// says straight (the tools tell from its pixels); the texture keeps them as stored, so
-// filtering never mixes in the colour of transparent texels a second time. Like Spine,
+// clipping (through the stencil buffer). Convert straight-alpha pages before mipmap
+// generation so transparent padding cannot bleed into a neighbouring sprite. Like Spine,
 // it draws without multisampling, which would let the background through between parts.
 import { Skeleton, SkeletonData, createAtlas } from "./spine.js";
 
@@ -35,10 +34,15 @@ function compile(gl, type, source) {
   return shader;
 }
 
-export async function loadImage(url) {
+const premultiplied = new WeakSet();
+export async function loadImage(url, straight = false) {
   const response = await fetch(url);
   if (!response.ok) throw Error(`HTTP ${response.status}`);
-  return createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const image = await createImageBitmap(await response.blob(), {
+    premultiplyAlpha: straight ? "premultiply" : "none", colorSpaceConversion: "none",
+  });
+  if (straight) premultiplied.add(image);
+  return image;
 }
 
 // The setup pose comes first in the list. Start on a moving pose when the
@@ -108,7 +112,8 @@ export class SpineView {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return texture;
     });
-    this.straight = model.atlas.pages.map(page => page.straight === true);
+    // Raw inputs supplied directly to the view still use the shader conversion.
+    this.straight = model.atlas.pages.map((page, i) => page.straight === true && !premultiplied.has(pages[i]));
     const atlas = createAtlas({ pages: model.atlas.pages.map((page, index) => ({ ...page, imageWidth: pages[index]?.width, imageHeight: pages[index]?.height })), regions: model.atlas.regions });
     this.data = new SkeletonData(model.skeleton, atlas);
     // What the game's camera shows of a dynamic illustration (minX, minY, maxX, maxY), when the bundle says.

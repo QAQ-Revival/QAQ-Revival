@@ -24,7 +24,7 @@ async function shrink(url) {
 
 async function pose(result, role) {
   const model = await (await fetch(new URL(result.model, result.base))).json();
-  const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base))));
+  const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, result.base), page.straight)));
   canvas ||= new OffscreenCanvas(1, 1);
   const view = new SpineView(sized(canvas, 1, 1));
   try {

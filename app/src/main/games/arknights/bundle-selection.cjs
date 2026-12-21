@@ -3,7 +3,7 @@
 const path = require("node:path");
 const store = require("../../mods/store.cjs");
 const i18n = require("../../../shared/i18n/core.cjs");
-const { groupResources, logicalKey, selectionKey, bundleOf, mergedKey } = require("./resource-groups.cjs");
+const { groupResources, logicalKey, selectionKey, bundleOf, mergedKey, looseBinding } = require("./resource-groups.cjs");
 
 const FIELD = "arknights-bundles";
 const DISABLED = /^DISABLED?_/i;
@@ -44,7 +44,7 @@ function boundResources(entries, bindings) {
   const resources = [];
   for (const file of entries) {
     if (!LOADABLE.has(file.ext)) continue;
-    const binding = bindings.get(file.path.toLowerCase());
+    const binding = bindings.get(file.path.toLowerCase()) || looseBinding(file.name);
     if (binding) resources.push({ ...binding, relative: file.relative, ext: file.ext, file });
   }
   return resources;
@@ -80,7 +80,12 @@ function describeBundles(dir, resources, enabled = !DISABLED.test(path.basename(
   for (const item of resources) {
     const ext = (item.ext || path.extname(item.relative || item.target || item.resource || "")).toLowerCase();
     if ([".ab", ".bundle", ".unity3d"].includes(ext)) return [];
-    if (LOADABLE.has(ext) && logicalKey(item.bundle)) eligible.push(item);
+    if (!LOADABLE.has(ext)) continue;
+    if (logicalKey(item.bundle)) eligible.push(item);
+    else if (!item.bundle) {
+      const inferred = looseBinding(item.target || item.resource);
+      if (inferred) eligible.push({ ...item, ...inferred });
+    }
   }
   if (!eligible.length) return [];
   const selected = enabled && getSelection(dir);
@@ -150,7 +155,7 @@ function replacements(index, enabledBundles) {
 function change(dir, keys, enable) {
   if (typeof enable !== "boolean") throw Error(i18n.t("arknights.errors.invalidPath"));
   const { bundles, loose } = available(dir);
-  // An unbound PC Mod has one folder switch and no selectable AB keys.
+  // An unrecognized resource still has a folder switch until it can be bound.
   // The normal deployment still validates the files before enabling.
   if (!bundles.length && loose && keys === null) return { enabled: enable, bundleKeys: undefined, bundles };
   if (!bundles.length) throw Error(i18n.t("arknights.errors.noResources"));

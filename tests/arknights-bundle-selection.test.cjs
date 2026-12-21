@@ -84,6 +84,7 @@ function fixture(t) {
     '../../characters/hidden.cjs': { assertCharacterVisible() {}, isCharacterHidden: () => false },
     '../../characters/skins.cjs': { assertSafeAppearancePathSegment: value => value },
     '../../config/store.cjs': config, './component.cjs': component,
+    '../../core/logger.cjs': { logger: { event() {} } },
     '../../desktop/notifications.cjs': { notifyCharacterListChanged: (...args) => notices.push(args) },
     '../../mods/conflicts.cjs': { clearConflictCache() {} },
     './preview.cjs': { createModPreview: ({ enabledBundles }) => { controls.enabledBundles = enabledBundles; return {}; } }
@@ -132,7 +133,7 @@ function fixture(t) {
   return { dir, add, change, use, start, service, root, library, destination, bundleRoot, deployed, patches, runtime, controls, config, notices, routes };
 }
 
-test('a bound import starts disabled and lists logical keys, while raw ABs and unbound files have no split switch', async t => {
+test('a bound import starts disabled and lists logical keys, while raw ABs still require conversion', async t => {
   const f = fixture(t);
   const bound = f.add('PC', { sub: [['portrait.png', 'Avg/Characters/Demo.123ABC.ab'], ['other.png', cg]] });
   const parts = [];
@@ -152,6 +153,29 @@ test('a bound import starts disabled and lists logical keys, while raw ABs and u
   assert.equal((await f.change('Loose', null, false)).success, true);
   assert.equal((await f.service.toggleMod({ characterName: name, modName: 'Loose', enable: true })).success, true);
   assert.equal(fs.existsSync(path.join(f.deployed('Loose'), 'illust_char_377_gdglow.png')), true);
+  await new Promise(setImmediate);
+});
+
+test('legacy loose artwork and Spine files switch independently without writing a manifest', async t => {
+  const f = fixture(t);
+  const dir = f.dir('Legacy');
+  fs.mkdirSync(dir, { recursive: true });
+  const id = 'char_4152_morphs';
+  const art = ['illust_' + id + '_1.png', 'illust_' + id + '_2.png'];
+  const battle = ['front_', 'back_'].flatMap(side => ['.skel', '.atlas', '.png'].map(ext => side + id + ext));
+  for (const file of [...art, ...battle]) fs.writeFileSync(path.join(dir, file), file);
+  const groups = selection.available(dir).bundles;
+  assert.deepEqual(groups.map(g => [g.kind, g.stage, g.targets.length]), [
+    ['battle', undefined, 6], ['illustration', '1', 1], ['illustration', '2', 1]
+  ]);
+  assert.equal((await f.change('Legacy', [groups[0].key], false)).success, true);
+  const deployed = () => files.walk(f.deployed('Legacy')).map(file => file.name).sort();
+  assert.deepEqual(deployed(), art);
+  assert.equal((await f.change('Legacy', [groups[1].key], false)).success, true);
+  assert.deepEqual(deployed(), [art[1]]);
+  assert.equal((await f.change('Legacy', [groups[0].key], true)).success, true);
+  assert.deepEqual(deployed(), [...battle, art[1]].sort());
+  assert.equal(files.readBindings(dir).bindings.size, 0);
   await new Promise(setImmediate);
 });
 

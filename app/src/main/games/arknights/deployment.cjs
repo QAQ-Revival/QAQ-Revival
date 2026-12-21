@@ -148,7 +148,8 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   if (unchanged && !replaced.length) return old;
   const write = (directory, data) => {
     fs.writeFileSync(path.join(directory, MARKER + ".new"), JSON.stringify(data));
-    fs.renameSync(path.join(directory, MARKER + ".new"), path.join(directory, MARKER));
+    // Rapid part switches can briefly leave the marker locked on Windows.
+    files.renameDirectory(path.join(directory, MARKER + ".new"), path.join(directory, MARKER));
   };
   const stage = path.join(parent, `DISABLE_QAQR_stage_${crypto.randomUUID()}`);
   try {

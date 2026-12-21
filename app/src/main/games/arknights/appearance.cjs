@@ -3,6 +3,7 @@
 const path = require("node:path");
 const files = require("./files.cjs");
 const selection = require("./bundle-selection.cjs");
+const { looseBinding } = require("./resource-groups.cjs");
 const { classifyContentTypes, classifySubjects } = require("./content-types.cjs");
 const SHARED_SECTION = "arknights:shared";
 const normalize = value => String(value || "").toLowerCase().replace(/[@#]/g, "_");
@@ -64,7 +65,7 @@ function readResources(modDir, checkedRoots, directoryEntries = new Map()) {
   const entries = files.walk(modDir, { includeStats: false, directoryEntries, checkedRoots });
   const { bindings } = files.readBindings(modDir, { directoryEntries });
   return entries.map(file => {
-    const binding = bindings.get(file.path.toLowerCase());
+    const binding = bindings.get(file.path.toLowerCase()) || looseBinding(file.name);
     return { resource: binding?.target || file.name, bundle: binding?.bundle || "", relative: file.relative, ext: file.ext, appearanceAliases: binding?.appearanceAliases };
   });
 }

@@ -7,7 +7,7 @@ const LONG_SIDE = 960;
 
 window.renderThumbnail = async ({ model: modelUrl, base }) => {
   const model = await (await fetch(modelUrl)).json();
-  const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, base))));
+  const pages = await Promise.all(model.atlas.pages.map(page => loadImage(new URL(page.image, base), page.straight)));
   const canvas = document.getElementById("thumbnail");
   const view = new SpineView(canvas);
   try {
