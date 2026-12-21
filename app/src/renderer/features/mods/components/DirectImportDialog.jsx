@@ -43,6 +43,7 @@ export function DirectImportDialog({
   return ReactDOM.createPortal(
     <ImportFrame
       className="direct-import-card"
+      passwordPrompt={directImportReview.passwordPrompt}
       title={
         directImportHasManagedInstall
           ? t("characters.import.installManagedPackage")

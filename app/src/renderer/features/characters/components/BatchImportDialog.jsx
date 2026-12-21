@@ -169,7 +169,7 @@ export function BatchImportDialog({
   const close = () => setBatchImport(null);
   const { phase } = batchImport;
   return (
-    <ImportFrame title={batchImportTitle} phase={phase} onClose={close}>
+    <ImportFrame title={batchImportTitle} phase={phase} onClose={close} passwordPrompt={batchImport.passwordPrompt}>
       {phase === "scan" && (
         <ScanPhase
           batchImport={batchImport}

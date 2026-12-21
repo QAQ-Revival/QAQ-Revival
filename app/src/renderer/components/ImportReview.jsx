@@ -35,25 +35,26 @@ export function isImportBusy(phase) {
   return BUSY_PHASES.includes(phase);
 }
 
-export function ImportFrame({ title, phase, onClose, className = "", children }) {
-  const busy = isImportBusy(phase);
+export function ImportFrame({ title, phase, onClose, className = "", children, passwordPrompt }) {
+  const busy = isImportBusy(phase) && !passwordPrompt;
+  const close = passwordPrompt ? () => passwordPrompt.submit({}) : onClose;
   const current = STEP_BY_PHASE[phase] ?? 0;
   React.useEffect(() => {
     function onKeyDown(event) {
-      if (event.key === "Escape" && !event.defaultPrevented && !busy) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !busy) close();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
+  }, [busy, close]);
   return (
     <div
       className="batch-import-overlay"
       onClick={() => {
-        if (!busy) onClose();
+        if (!busy) close();
       }}
     >
       <div
-        className={`batch-import-card ${className}`.trim()}
+        className={`batch-import-card ${className} ${passwordPrompt ? "archive-passwords" : ""}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="batch-import-title"
@@ -61,9 +62,9 @@ export function ImportFrame({ title, phase, onClose, className = "", children })
       >
         <header className="batch-import-header">
           <h2 id="batch-import-title" className="batch-import-title">
-            {title}
+            {passwordPrompt ? t("characters.import.passwordRequired") : title}
           </h2>
-          <ol className="batch-import-steps">
+          {!passwordPrompt && <ol className="batch-import-steps">
             {STEPS.map((step, index) => (
               <li
                 className={
@@ -74,21 +75,50 @@ export function ImportFrame({ title, phase, onClose, className = "", children })
                 {t(`characters.import.${step}`)}
               </li>
             ))}
-          </ol>
+          </ol>}
           <button
             type="button"
             className="icon-btn icon-btn-sm"
             aria-label={t("common.actions.close")}
             title={t("common.actions.close")}
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             <Icon name="x" size={15} />
           </button>
         </header>
-        {children}
+        {passwordPrompt ? <ArchivePasswords prompt={passwordPrompt} /> : children}
       </div>
     </div>
+  );
+}
+
+function ArchivePasswords({ prompt }) {
+  const [filled, setFilled] = React.useState(false);
+  return (
+    <form
+      autoComplete="off"
+      onInput={event => setFilled(Array.from(event.currentTarget.elements).some(el => el.type === "password" && el.value))}
+      onSubmit={event => {
+        event.preventDefault();
+        if (filled) prompt.submit(Object.fromEntries(new FormData(event.currentTarget)));
+      }}
+    >
+      <p>{t("characters.import.passwordHelp", { ready: prompt.ready, count: prompt.entries.length })}</p>
+      <div className="batch-import-body">
+        {prompt.entries.map(({ index, name, wrong }, i) => (
+          <label key={index}>
+            <span>{i + 1}. {name}</span>
+            <input type="password" name={String(index)} autoFocus={i === 0} autoComplete="new-password" />
+            {wrong && <span className="batch-import-item-error">{t("characters.import.passwordWrong")}</span>}
+          </label>
+        ))}
+      </div>
+      <ImportFooter>
+        <button type="button" className="btn" onClick={() => prompt.submit({})}>{t("characters.import.passwordSkip")}</button>
+        <button type="submit" className="btn btn-primary" disabled={!filled}>{t("characters.import.passwordContinue")}</button>
+      </ImportFooter>
+    </form>
   );
 }
 

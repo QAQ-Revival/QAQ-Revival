@@ -47,6 +47,12 @@
     "saved": "已保存修复器：{{fileName}}"
   },
   "import": {
+    "passwordRequired": "需要解压密码",
+    "passwordHelp": "已准备好 {{ready}} 项。请为以下 {{count}} 个压缩包填写密码，留空可跳过。",
+    "passwordWrong": "密码不正确，请重新输入或留空跳过",
+    "passwordSkip": "跳过剩余",
+    "passwordSkipped": "已跳过加密包",
+    "passwordContinue": "继续分析",
     "configureBeforeDrop": "先在游戏设置中选择 Mods 文件夹",
     "noSupportedFiles": "未找到可导入的 Mod，支持文件夹、压缩包及加密视频",
     "scanDroppedFailed": "扫描拖入文件失败",

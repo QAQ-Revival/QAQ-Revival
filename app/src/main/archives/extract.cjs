@@ -48,13 +48,19 @@ function flattenSingleSubfolder(targetPath) {
     }
   } catch (_) {}
 }
-function spawnExtract(exePath, args) {
+function spawnExtract(exePath, args, { password, utf8 = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = child_process.spawn(exePath, args, {
       windowsHide: true
     });
     const stdoutChunks = [];
     const stderrChunks = [];
+    // Close the pipe on the discovery pass. An encrypted archive must not
+    // leave the whole queue waiting for an interactive console.
+    child.stdin?.on("error", error => {
+      if (error.code !== "EPIPE" && error.code !== "EOF") reject(error);
+    });
+    child.stdin?.end(password ? password + "\n" : undefined);
     child.stdout.on("data", d => {
       stdoutChunks.push(d);
     });
@@ -63,10 +69,15 @@ function spawnExtract(exePath, args) {
     });
     child.on("error", reject);
     child.on("close", code => {
-      const stdout = iconv.decode(Buffer.concat(stdoutChunks), "gbk");
-      const stderr = iconv.decode(Buffer.concat(stderrChunks), "gbk");
-      if (stdout) coreLogger.logger.info(`stdout: ${stdout}`);
-      if (stderr) coreLogger.logger.error(`stderr: ${stderr}`);
+      const decode = chunks => {
+        const bytes = Buffer.concat(chunks);
+        const text = bytes.toString("utf8");
+        return utf8 || !text.includes("\ufffd") ? text : iconv.decode(bytes, "gbk");
+      };
+      const stdout = decode(stdoutChunks);
+      const stderr = decode(stderrChunks);
+      if (!password && stdout) coreLogger.logger.info(`stdout: ${stdout}`);
+      if (!password && stderr) coreLogger.logger.error(`stderr: ${stderr}`);
       resolve({
         code,
         stdout,
@@ -75,7 +86,13 @@ function spawnExtract(exePath, args) {
     });
   });
 }
-async function extractArchiveWithExternalTool(archivePath, targetPath, { flatten = true, purpose = "mod" } = {}) {
+function checkPassword(result, purpose) {
+  if (purpose !== "batch" || result.code === 0) return;
+  if (result.code === 11 || /enter password\s*\(|wrong password|incorrect password|输入密码|密码不正确|密碼不正確|輸入密碼/i.test(result.stdout + "\n" + result.stderr)) {
+    throw Object.assign(new Error(i18n.t("characters.import.passwordRequired")), { code: "ARCHIVE_PASSWORD" });
+  }
+}
+async function extractArchiveWithExternalTool(archivePath, targetPath, { flatten = true, purpose = "mod", password } = {}) {
   const update = purpose === "update";
   if (!fs.existsSync(targetPath)) {
     fs.mkdirSync(targetPath, {
@@ -91,8 +108,9 @@ async function extractArchiveWithExternalTool(archivePath, targetPath, { flatten
     const unrarExe = getUnrarPath();
     if (unrarExe) {
       coreLogger.logger.info(`RAR/SFX archive detected, using UnRAR: ${unrarExe}`);
-      const argsUnrar = ["x", "-y", "-o+", "-p-", archivePath, targetPath + path.sep];
-      const resultUnrar = await spawnExtract(unrarExe, argsUnrar);
+      const argsUnrar = ["x", "-y", "-o+", ...(purpose === "batch" ? [] : ["-p-"]), archivePath, targetPath + path.sep];
+      const resultUnrar = await spawnExtract(unrarExe, argsUnrar, { password });
+      checkPassword(resultUnrar, purpose);
       coreLogger.logger.info(`UnRAR exit code: ${resultUnrar.code}`);
       if (resultUnrar.code === 0) {
         if (flatten) flattenSingleSubfolder(targetPath);
@@ -108,9 +126,10 @@ async function extractArchiveWithExternalTool(archivePath, targetPath, { flatten
       label: ext === ".rar" ? i18n.t("backend.archives.extract.rarArchive") : i18n.t("backend.archives.extract.selfExtractingArchive")
     }));
   }
-  const args7z = ["x", archivePath, `-o${targetPath}`, "-y", "-aoa"];
+  const args7z = ["x", archivePath, `-o${targetPath}`, "-y", "-aoa", "-sccUTF-8"];
   coreLogger.logger.info(`Trying 7zip: ${sevenZipPath}`);
-  const result7z = await spawnExtract(sevenZipPath, args7z);
+  const result7z = await spawnExtract(sevenZipPath, args7z, { password, utf8: true });
+  checkPassword(result7z, purpose);
   coreLogger.logger.info(`7z exit code: ${result7z.code}`);
   if (result7z.code === 0) {
     if (flatten) flattenSingleSubfolder(targetPath);

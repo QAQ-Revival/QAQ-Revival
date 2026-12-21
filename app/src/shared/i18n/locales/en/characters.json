@@ -34,6 +34,12 @@
     "title": "Fixer"
   },
   "import": {
+    "passwordRequired": "Archive password required",
+    "passwordHelp": "{{ready}} ready. Enter passwords for the following archives ({{count}}). Leave a field blank to skip it.",
+    "passwordWrong": "Incorrect password. Try again or leave blank to skip.",
+    "passwordSkip": "Skip remaining",
+    "passwordSkipped": "Skipped encrypted archive",
+    "passwordContinue": "Continue analysis",
     "globalDropHint": "Drop a Mod, package, update, or fixer",
     "sharedSettings": "Settings shared by the other Mods from this package; keep it enabled"
   },

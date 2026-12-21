@@ -12,7 +12,7 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, setSelecti
     try {
       for (const type of ['dragEnter', 'dragOver', 'drop']) {
         await window.webContents.debugger.sendCommand('Input.dispatchDragEvent', {
-          type, ...position, data: { items: [], files: [importPath], dragOperationsMask: 1 }
+          type, ...position, data: { items: [], files: [importPath].flat(), dragOperationsMask: 1 }
         });
       }
     } finally {
@@ -89,4 +89,33 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, setSelecti
   await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(button => button.textContent.trim() === '取消').click()`);
   await waitFor(`!document.querySelector('.batch-import-overlay')`, 'invalid RAR dismissed');
   passed('An invalid RAR reports the extraction failure without labeling it a decryption failure');
+  const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
+  const files = ['open.zip', 'one.zip', 'two.7z', 'three.zip'].map((name, index) => {
+    const archive = path.join(root, name);
+    execFileSync(runtimeRequire('7zip-bin').path7za, [
+      'a', ...(index ? ['-pfixture' + index] : []), archive, 'UnmappedImportAlpha',
+    ], { cwd: path.join(root, 'manual-group-import'), windowsHide: true, stdio: 'pipe' });
+    return archive;
+  });
+  await dropArchive(files);
+  await waitFor("document.querySelectorAll('.batch-import-item-primary').length === 4", 'four selected archives');
+  await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(b => b.textContent.includes('开始分析')).click()`);
+  await waitFor("document.querySelectorAll('.archive-passwords input').length === 3", 'deferred archive passwords');
+  await evaluate(`(() => {
+    const set = (name, value) => {
+      const input = [...document.querySelectorAll('.archive-passwords label')].find(el => el.textContent.includes(name)).querySelector('input');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    set('one', 'fixture1');
+    set('two', 'wrong');
+  })()`);
+  await waitFor("document.querySelector('.archive-passwords [type=submit]')?.disabled === false", 'password submission');
+  await evaluate("document.querySelector('.archive-passwords [type=submit]').click()");
+  await waitFor("document.querySelectorAll('.archive-passwords input').length === 1 && document.querySelector('.archive-passwords label').textContent.includes('two')", 'only incorrect password remains');
+  await evaluate("document.querySelector('.archive-passwords footer button').click()");
+  await waitFor("document.querySelectorAll('[aria-label=导入目标分组]').length === 2", 'unlocked and ordinary archives kept');
+  await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(b => b.textContent.trim() === '取消').click()`);
+  await waitFor("!document.querySelector('.batch-import-overlay')", 'archive password review dismissed');
+  passed('Deferred passwords keep successful archives, allow blanks and retry only the wrong password');
 };

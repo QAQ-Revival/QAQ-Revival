@@ -141,12 +141,13 @@ function registerIpc() {
     }
   });
   electron.ipcMain.handle("batch:decrypt-all", async (event, {
-    items
+    items, passwords
   }) => {
     const results = [];
     const total = Array.isArray(items) ? items.length : 0;
     for (let idx = 0; idx < total; idx++) {
       const item = items[idx];
+      const password = typeof passwords?.[idx] === "string" ? passwords[idx] : undefined;
       let tmpDir = null;
       try {
         const filePath = item.path;
@@ -302,7 +303,7 @@ function registerIpc() {
             stage: "extract-zip",
             message: i18n.t("backend.imports.batch.extractingZip")
           });
-          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir);
+          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir, { purpose: "batch", password });
         } else if ([".rar", ".7z", ".exe"].includes(ext)) {
           event.sender.send("batch:decrypt-progress", {
             idx,
@@ -311,7 +312,7 @@ function registerIpc() {
             stage: "extract-archive",
             message: i18n.t("backend.imports.batch.extractingArchive")
           });
-          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir);
+          await archivesExtract.extractArchiveWithExternalTool(filePath, tmpDir, { purpose: "batch", password });
         } else {
           throw new Error(i18n.t("backend.imports.batch.unsupportedFileFormat"));
         }
@@ -365,7 +366,8 @@ function registerIpc() {
           multiModNames: multiModStats.names || []
         });
       } catch (e) {
-        coreLogger.logger.warn(`[batch:decrypt-all] Failed for ${item.path}: ${e.message}`);
+        const needsPassword = e.code === "ARCHIVE_PASSWORD";
+        if (!needsPassword) coreLogger.logger.warn(`[batch:decrypt-all] Failed for ${item.path}: ${e.message}`);
         if (tmpDir) try {
           fs.rmSync(tmpDir, {
             recursive: true,
@@ -383,6 +385,7 @@ function registerIpc() {
           tempPath: null,
           realName: item.name,
           success: false,
+          needsPassword,
           error: e.message
         });
       }

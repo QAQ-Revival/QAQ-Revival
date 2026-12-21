@@ -31,6 +31,36 @@
   width: 760px;
 }
 
+.batch-import-card.archive-passwords {
+  width: 480px;
+}
+.archive-passwords form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.archive-passwords form p {
+  margin: 14px 20px;
+}
+.archive-passwords .batch-import-body {
+  max-height: 48vh;
+  padding: 0 20px;
+}
+.archive-passwords label {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.archive-passwords input {
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
 .batch-import-header {
   display: flex;
   flex: none;

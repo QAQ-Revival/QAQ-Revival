@@ -1,4 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
+import { prepareImportBatch } from "../../../lib/prepareImportBatch.js";
 import {
   isBatchFolderPlanItem,
   expandBatchPlanItems,
@@ -294,49 +295,14 @@ export function useCharacterImport({
       (i) => i.selected,
     );
     if (!selected.length) return;
-    const decryptProgress = selected.map((i) => ({
-      name: i.name,
-      importDisplayPath: getBatchImportDisplayPath(i),
-      status: "pending",
-      realName: null,
-      error: null,
-    }));
-    setBatchImport((prev) => ({
-      ...prev,
-      phase: "decrypting",
-      decryptProgress,
-    }));
-    const cleanup = window.api.onBatchDecryptProgress?.((data) => {
-      setBatchImport((prev) => ({
-        ...prev,
-        decryptProgress: prev.decryptProgress.map((item, i) =>
-          i === data.idx
-            ? {
-                ...item,
-                status: data.status,
-                stage: data.stage || item.stage || "",
-                message: data.message || item.message || "",
-                realName: data.realName || null,
-                error: data.error || null,
-                integratedPackageCandidate: !!data.integratedPackageCandidate,
-                integratedPackageAmbiguous: !!data.integratedPackageAmbiguous,
-                integratedPackageTotalItems:
-                  data.integratedPackageTotalItems || 0,
-                integratedPackageModCount: data.integratedPackageModCount || 0,
-                integratedPackageCharacterCount:
-                  data.integratedPackageCharacterCount || 0,
-                multiModCandidate: !!data.multiModCandidate,
-                multiModCount: data.multiModCount || 0,
-                multiModNames: data.multiModNames || [],
-              }
-            : item,
-        ),
-      }));
-    });
-    const result = await window.api.batchDecryptAll({
-      items: selected,
-    });
-    if (cleanup) cleanup();
+    let result;
+    try {
+      result = await prepareImportBatch(selected, setBatchImport);
+    } catch (error) {
+      setBatchImport(null);
+      setToast({ type: "error", message: t("mods.import.analysisFailed", { message: error.message }) });
+      return;
+    }
     const preferredCharacter =
       batchImport.preferredCharacter &&
       characters.some((char) => char.name === batchImport.preferredCharacter)

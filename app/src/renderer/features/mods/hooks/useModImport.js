@@ -1,4 +1,5 @@
 import { t } from "../../../../shared/i18n/index.mjs";
+import { prepareImportBatch } from "../../../lib/prepareImportBatch.js";
 import {
   expandBatchPlanItems,
   getBatchImportDisplayPath,
@@ -141,50 +142,8 @@ export function useModImport({
       (item) => item.selected,
     );
     if (!selected.length) return;
-    const decryptProgress = selected.map((item) => ({
-      name: item.name,
-      importDisplayPath: getBatchImportDisplayPath(item),
-      status: "pending",
-      realName: null,
-      error: null,
-    }));
-    setDirectImportReview((prev) => ({
-      ...prev,
-      phase: "decrypting",
-      decryptProgress,
-    }));
-    const cleanup = window.api.onBatchDecryptProgress?.((data) => {
-      setDirectImportReview((prev) =>
-        prev?.decryptProgress
-          ? {
-              ...prev,
-              decryptProgress: prev.decryptProgress.map((item, i) =>
-                i === data.idx
-                  ? {
-                      ...item,
-                      status: data.status,
-                      stage: data.stage || item.stage || "",
-                      message: data.message || item.message || "",
-                      realName: data.realName || null,
-                      error: data.error || null,
-                      integratedPackageCandidate:
-                        !!data.integratedPackageCandidate,
-                      integratedPackageAmbiguous:
-                        !!data.integratedPackageAmbiguous,
-                      multiModCandidate: !!data.multiModCandidate,
-                      multiModCount: data.multiModCount || 0,
-                      multiModNames: data.multiModNames || [],
-                    }
-                  : item,
-              ),
-            }
-          : prev,
-      );
-    });
     try {
-      const result = await window.api.batchDecryptAll({
-        items: selected,
-      });
+      const result = await prepareImportBatch(selected, setDirectImportReview);
       const classifyItems = (result?.results || []).map((r, i) => {
         const sourceItem = selected[i] || {};
         const candidateName = stripDisabledPrefix(
@@ -263,8 +222,6 @@ export function useModImport({
           message: err?.message || String(err),
         }),
       });
-    } finally {
-      if (cleanup) cleanup();
     }
   }
   async function handleStartDirectImportInstall() {
