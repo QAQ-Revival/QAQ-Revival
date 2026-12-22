@@ -40,7 +40,7 @@ class Folders {
     this.taken = new Map();
     // Parts and items that have a folder on disk, apart from those only planned.
     this.settled = new Set();
-    for (const character of layout.characterFolders(library)) for (const version of layout.versions(character.root)) {
+    for (const version of layout.allVersions(library)) {
       const owner = store.owner(version.path);
       const key = store.get(owner, PART);
       if (key) this.learn(version.path, key, store.get(owner, ITEM));

@@ -137,7 +137,7 @@ function readCharacterInventory(modsPath, gameId) {
   if (reading.has(key)) return reading.get(key);
   const task = (async () => {
     if (byPart(gameId)) {
-      const found = await layout.inventory(modsPath, folders => require("./inventory.cjs").scanFolders(folders));
+      const found = await layout.inventory(modsPath);
       return { entries: characterEntries(modsPath, gameId, found.characters, found.listings, true), ...found };
     }
     const root = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId);
@@ -159,7 +159,11 @@ function readCharacterInventory(modsPath, gameId) {
 function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGameScopeId(), directoryEntries) {
   const characterBasePath = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId2);
   if (!characterBasePath || !fs.existsSync(characterBasePath)) return [];
-  if (byPart(gameId2)) return characterEntries(characterBasePath, gameId2, layout.characterFolders(modsPath), directoryEntries, false);
+  if (byPart(gameId2)) {
+    const { characters, listings } = layout.snapshot(modsPath);
+    if (directoryEntries) for (const [root, versions] of listings) directoryEntries.set(root, versions);
+    return characterEntries(characterBasePath, gameId2, characters, listings, true);
+  }
   const entries = fs.readdirSync(characterBasePath, {
     withFileTypes: true
   });

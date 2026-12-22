@@ -45,7 +45,7 @@ function library(t) {
     return dir;
   }
   const names = () => layout.characterFolders(mods).flatMap(entry => layout.versions(entry.root).map(version => entry.name + "/" + version.name)).sort();
-  const check = async () => upkeep(mods, { inventory: await layout.inventory(mods, () => null), context });
+  const check = async () => upkeep(mods, { inventory: await layout.inventory(mods), context });
   return { data, mods, root: path.join(data, "Arknights"), add, names, check };
 }
 const outfit = [["illust_char_249_mlyss_boc#8.png", skinpack], ["front_char_249_mlyss_boc#8.png", skinpack], ["front_char_249_mlyss_boc#8.skel", skinpack], ["build_char_249_mlyss_boc#8.png", skinpack]];

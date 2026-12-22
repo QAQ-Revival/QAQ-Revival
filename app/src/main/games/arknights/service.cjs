@@ -134,13 +134,12 @@ function tend(found) {
   return tended = tended.then(async () => {
     const { library } = paths();
     if (processing || !layout.current(library)) return null;
-    const list = () => layout.inventory(library, folders => require("../../characters/inventory.cjs").scanFolders(folders));
-    found ||= await list();
+    found ||= await layout.inventory(library);
     if (!upkeep(library, { inventory: found, dry: true }) || processing) return null;
     // Names are only needed to file something new.
     const context = await names();
     let changed = upkeep(library, { inventory: found, context });
-    if (changed?.renamed) changed = upkeep(library, { inventory: await list(), context }) || { failed: [] };
+    if (changed?.renamed) changed = upkeep(library, { inventory: await layout.inventory(library), context }) || { failed: [] };
     if (changed) {
       for (const { name, error } of changed.failed) require("../../core/logger.cjs").logger.warn(`Arknights library: ${name}: ${error}`);
       directories.CHARACTER_DIRECTORY_STATS_CACHE?.clear();
@@ -164,7 +163,19 @@ function enabledEntries() {
       entries.push({ path: mod.path, name: `${character.displayName}/${mod.modName}`, characterIds: ids });
     }
   }
-  return entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+  return inOrder(entries);
+}
+const collator = new Intl.Collator("zh-CN");
+const inOrder = entries => entries.sort((a, b) => collator.compare(a.name, b.name));
+// The same list after some switches, without going through the library's folders for it again.
+function switchedEntries(entries, staged) {
+  const known = new Map(entries.map(entry => [entry.path, entry]));
+  for (const item of staged) {
+    known.delete(item.current);
+    known.delete(item.target);
+    if (item.enable) known.set(item.target, { path: item.target, name: `${item.characterName}/${item.cleanName}`, characterIds: characterIds(item.characterName) });
+  }
+  return inOrder([...known.values()]);
 }
 // Parts do not overlap and each has one version in use. Should two versions name the same
 // resource after all, the later one by name is laid over the other, as the game shows it.
@@ -173,15 +184,15 @@ function sync({ force = false, changedModPath = "", staged, recheck = false } = 
   initialize();
   if (!layout.current(p.library)) return lastSync;
   try {
-    const entries = enabledEntries();
-    const changes = staged && new Set(staged.flatMap(item => [item.current, item.target]));
-    // Consecutive switches can reuse the other Mods' reports. A normal sync or launch
-    // always checks the library again, including edits made outside the manager.
-    const reuse = changes && !recheck && !pendingSync && lastReports?.library === p.library ? new Map(lastReports.entries) : null;
-    if (reuse) for (const dir of changes) reuse.delete(dir);
+    // Consecutive switches can reuse the list and the other Mods' reports. A normal sync or
+    // launch always checks the library again, including edits made outside the manager.
+    const known = staged && !recheck && !pendingSync && lastReports?.library === p.library ? lastReports : null;
+    const entries = known ? switchedEntries(known.list, staged) : enabledEntries();
+    const reuse = known && new Map(known.entries);
+    if (reuse) for (const dir of staged.flatMap(item => [item.current, item.target])) reuse.delete(dir);
     const plan = deployment.prepareDeployment(entries, { reuse });
     const signature = JSON.stringify([p.library, p.destination, ...plan.planned.map(entry => [entry.path, ...[...entry.resources, ...entry.manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs])])]);
-    lastReports = { library: p.library, entries: plan.reports };
+    lastReports = { library: p.library, entries: plan.reports, list: entries };
     if (!force && !changedModPath && lastSync?.success && signature === lastSignature && fs.existsSync(p.destination)) return lastSync;
     const { sources: _sources, approvedResourcePairs: _pairs, modOrder: _order, ...summary } = deployment.deploy({ ...p, entries, plan, force, changedModPath });
     lastSync = { success: true, ...summary };

@@ -129,7 +129,7 @@ function upkeep(library, { inventory, context, dry = false }) {
     }
     put(version.path, hint);
   }
-  result.switchedOff = exclusive(result.filed || result.recognised ? layout.characterFolders(library).flatMap(entry => layout.versions(entry.root)) : listed);
+  result.switchedOff = exclusive(result.filed || result.recognised ? layout.allVersions(library) : listed);
   return result.recognised || result.filed || result.switchedOff || result.failed.length ? result : null;
 }
 

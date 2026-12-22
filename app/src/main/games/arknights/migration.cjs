@@ -96,8 +96,7 @@ function migrate({ library, root, destination, context, progress = () => {} }) {
   queue.push(...waiting);
   const index = new filing.Folders(library);
   const active = new Map();
-  for (const character of layout.characterFolders(library)) for (const version of layout.versions(character.root))
-    if (version.enabled) active.set(lower(layout.partFolder(version.path)), version.path);
+  for (const version of layout.allVersions(library)) if (version.enabled) active.set(lower(layout.partFolder(version.path)), version.path);
   const log = fs.openSync(path.join(backup, JOURNAL), "a");
   const write = value => fs.writeSync(log, JSON.stringify(value) + "\n");
   const failed = [];

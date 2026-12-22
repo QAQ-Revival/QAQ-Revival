@@ -65,38 +65,56 @@ function characterFolders(library) {
   return [...own, ...rest].map(entry => ({ ...entry, isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false }));
 }
 
-// The versions of every character, read with as few round trips as the levels need.
-// `scan(folders)` lists many folders at once off the main thread, or returns null. `containers`
-// are the folders above the versions with what lies in each, for upkeep.cjs.
-async function inventory(library, scan) {
-  const list = async folders => {
-    const native = folders.length ? await scan(folders) : new Map();
-    if (native) return native;
-    const result = new Map();
-    for (let at = 0; at < folders.length; at += 64) {
-      await Promise.all(folders.slice(at, at + 64).map(async folder =>
-        result.set(folder, await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []))));
-    }
-    return result;
-  };
+// The versions of every character, and for upkeep.cjs the folders above them with what lies in
+// each. What lies beside an operator's parts, such as a cover, is listed with the versions.
+function collector(library) {
   const characters = characterFolders(library);
   const listings = new Map(characters.map(entry => [entry.root, []])), containers = [];
-  let level = characters.map(entry => ({ directory: entry.root, root: entry.root, name: entry.name, depth: depthOf(entry.root), levels: [] }));
-  while (level.length) {
-    const children = await list(level.map(item => item.directory));
-    const next = [];
-    // What lies beside an operator's parts, such as a cover of the operator, is listed with them.
-    for (const item of level) if (!item.levels.length) listings.get(item.root).push(...(children.get(item.directory) || []).filter(entry => entry.isFile()));
-    for (const item of level) containers.push({ directory: item.directory, name: item.name, level: item.levels.length, children: children.get(item.directory) || [] });
-    for (const item of level) for (const entry of children.get(item.directory) || []) {
-      if (!shown(entry)) continue;
-      if (item.levels.length + 1 === item.depth) listings.get(item.root).push(new Version(item.directory, item.levels, entry.name));
-      else next.push({ ...item, directory: path.join(item.directory, entry.name), levels: [...item.levels, entry.name] });
-    }
-    level = next;
+  const roots = characters.map(({ name, root }) => ({ path: root, name, depth: depthOf(root) }));
+  const open = new Map();
+  for (const root of roots) {
+    const container = { directory: root.path, name: root.name, level: 0, children: [] };
+    containers.push(container);
+    open.set(root, [container]);
   }
-  return { characters, listings, containers };
+  function visit(root, level, kind, name) {
+    const stack = open.get(root);
+    stack.length = level;
+    const parent = stack[level - 1];
+    const entry = { name, isDirectory: () => kind === "D", isFile: () => kind === "F", isSymbolicLink: () => kind === "X" };
+    parent.children.push(entry);
+    if (level === 1 && kind === "F") listings.get(root.path).push(entry);
+    if (kind !== "D" || name.startsWith(".")) return;
+    const levels = stack.slice(1).map(container => container.folder);
+    if (level === root.depth) { listings.get(root.path).push(new Version(parent.directory, levels, name)); return; }
+    const container = { directory: path.join(parent.directory, name), folder: name, name: root.name, level, children: [] };
+    containers.push(container);
+    stack.push(container);
+  }
+  return { roots, visit, result: { characters, listings, containers } };
 }
+function walkTree(roots, visit) {
+  for (const root of roots) (function descend(directory, level) {
+    for (const entry of read(directory)) {
+      visit(root, level, entry.isDirectory() ? "D" : entry.isFile() ? "F" : "X", entry.name);
+      if (level < root.depth && shown(entry)) descend(path.join(directory, entry.name), level + 1);
+    }
+  })(root.path, 1);
+}
+async function inventory(library) {
+  const { roots, visit, result } = collector(library);
+  if (!(await native().scanTree(roots, visit))) walkTree(roots, visit);
+  return result;
+}
+// The same where the caller cannot wait, such as a switch that is about to deploy.
+function snapshot(library) {
+  const { roots, visit, result } = collector(library);
+  if (!native().scanTreeSync(roots, visit)) walkTree(roots, visit);
+  return result;
+}
+// Every version in the library.
+const allVersions = library => [...snapshot(library).listings.values()].flat().filter(entry => entry.isDirectory());
+const native = () => require("../../characters/inventory.cjs");
 
 // A Mod name below its character's folder. `name` may carry the prefix.
 function folderPath(root, name) {
@@ -156,4 +174,4 @@ function mark(library, state) {
 }
 
 module.exports = { MARKER, VERSION, INCOMING, PENDING, PREFIX, DISABLED, SEPARATOR, operators, isCategory, operatorBase, characterRoot, depthOf,
-  versions, characterFolders, inventory, folderPath, resolveMod, identify, itemVersions, versionLabel, partLabel, partFolder, prune, state, current, mark };
+  versions, characterFolders, inventory, snapshot, allVersions, folderPath, resolveMod, identify, itemVersions, versionLabel, partLabel, partFolder, prune, state, current, mark };
