@@ -12,7 +12,7 @@ function context(value) {
 function category(channel) {
   if (/^batch:|^add-mod|^import-|^import:|^(mega|attachment|market):.*(download|import|install)/i.test(channel) && !channel.includes(":get-")) return "import";
   if (/^(fix:run|persist-bridge-reset|ini-backup:restore|.*:.*-mod-)/.test(channel)) return "mod";
-  if (/^(overlay-)?(toggle|rename|delete|move|set|edit|update|save|apply|remove|disable|enable|add)-.*(mod|character)|^arknights:(use-part|reload-mod|set-bundles|create-copy|analyze)|^(preset|presets|mods-root|character-section)[:\-](?!list|get)/.test(channel)) return "mod";
+  if (/^(overlay-)?(toggle|rename|delete|move|set|edit|update|save|apply|remove|disable|enable|add)-.*(mod|character)|^arknights:(use-part|reload-mod|use-versions|create-copy|analyze)|^(preset|presets|mods-root|character-section)[:\-](?!list|get)/.test(channel)) return "mod";
   if (/^(settings:|set-|config:|i18n:set|appearance:import|maintenance:clear)/.test(channel)) return "settings";
   if (/^launch-game|launch-loader|^game:(set-|switch|activate|update|add|delete|remove)|^select-(game|mods|loader)|^arknights:set-/.test(channel)) return "game";
   return null;
@@ -44,7 +44,7 @@ function observe(channel, args, invoke) {
       const action = {
         "batch:scan-folder": "scan", "batch:scan-paths": "scan", "batch:select-files": "scan",
         "batch:decrypt-all": "analyze", "batch:add-mods": "install",
-        "arknights:use-part": "part", "arknights:set-bundles": "part", "launch-game": "launch", "game:switch": "switch",
+        "arknights:use-part": "part", "arknights:use-versions": "part", "launch-game": "launch", "game:switch": "switch",
         "toggle-mod": "toggle", "overlay-toggle-mod": "toggle", "delete-mod": "remove", "rename-mod": "rename", "add-mod": "install",
       }[channel];
       const title = [action ? t("settings.logs." + action) : channel, who, counts && t("settings.logs.counts", counts),

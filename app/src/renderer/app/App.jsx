@@ -276,6 +276,7 @@ function App() {
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
+  const revealRef = React.useRef(null);
   const openManagerTarget = React.useCallback(
     async (payload) => {
       if (!payload?.characterName) return;
@@ -295,6 +296,8 @@ function App() {
         }
       }
       setActiveTab("characters");
+      // An Arknights version that is of no operator is shown on the page of what it is of.
+      if (revealRef.current?.(payload)) return;
       setSelectedCharacter(payload.characterName);
       setManagerTarget({
         ...payload,
@@ -812,6 +815,7 @@ function App() {
     characterViewCache[characterCacheKey]?.characters,
     setSelectedCharacter,
   );
+  revealRef.current = activeGame?.id === "arknights" ? arknightsCategories?.reveal : null;
   function handleGoHome() {
     if (arknightsCategories?.detail) arknightsCategories.back();
     setSelectedCharacter(null);

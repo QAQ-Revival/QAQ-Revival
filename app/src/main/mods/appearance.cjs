@@ -212,10 +212,5 @@ function listModDirectoryRecordsForCharacter(characterName, gameId2 = gamesSetti
   }
   const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
   if (!charPath || !fs.existsSync(charPath)) return [];
-  return fs.readdirSync(charPath, {
-    withFileTypes: true
-  }).filter(entry => entry.isDirectory()).map(entry => ({
-    modName: entry.name.replace(/^DISABLED_/i, ""),
-    modDir: path.join(charPath, entry.name)
-  }));
+  return charactersDirectories.modFolders(charPath, gameId2).map(entry => ({ modName: entry.modName, modDir: entry.path }));
 }

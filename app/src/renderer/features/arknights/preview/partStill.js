@@ -20,17 +20,15 @@ function inPart(index, item, part) {
 // A name card's own pictures are filed with the effects. Elsewhere an effect is no one's picture.
 const effect = item => Number(item.category === "effect" && !cardPart(item));
 
-function representative(index, part, prefer) {
+function representative(index, part) {
   const items = index.items.filter(item => (!item.bundleObject || item.type === "Sprite") && inPart(index, item, part));
   const theme = homeThemeId(part);
   if (theme) return items.find(item => item.category === "themeIcon" && item.name === theme) ||
     items.filter(item => item.kind === "image").sort(compareThemeArt)[0];
   const rank = (list, value) => (list.indexOf(value) + list.length + 1) % (list.length + 1);
-  // Masks are never the picture. A story's row prefers a picture that story shows, a name card
-  // shows its main picture, and effect textures come last.
+  // Masks are never the picture. A name card shows its main picture, and effect textures come last.
   const images = items.filter(item => item.kind === "image" && !/(?:\[alph[ae]\]|_alpha)(?:\.png)?$/i.test(item.name))
-    .sort((a, b) => Number(!!prefer?.test(b)) - Number(!!prefer?.test(a)) || rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage) ||
-      effect(a) - effect(b) || compareArt(a, b));
+    .sort((a, b) => rank(STAGE_ORDER, a.stage) - rank(STAGE_ORDER, b.stage) || effect(a) - effect(b) || compareArt(a, b));
   const models = items.filter(item => item.kind === "spine").sort((a, b) => rank(ROLE_ORDER, a.role) - rank(ROLE_ORDER, b.role));
   // Animated artwork is the model; the pictures beside it are its effects.
   return (part.includes("::dynamic::") ? models[0] : null) || images[0] || items.find(item => item.kind === "portrait") || models[0] || null;
@@ -53,7 +51,7 @@ async function load(place) {
   if (!kept?.success || kept.url) return kept?.url || null;
   if (!wanted()) return null;
   const { index } = kept;
-  const item = representative(index, part, place.test && { test: place.test });
+  const item = representative(index, part);
   if (!item) return null;
   const reply = await window.api.arknightsPreviewExtract({ source, key: index.key, ids: [item.id], priority: "prefetch" });
   const result = reply?.success && reply.results?.[item.id];
@@ -78,14 +76,14 @@ function pump() {
   }
 }
 
-export function partStill(source, part, prefer, signal) {
-  if (homeThemeId(part)) prefer = { id: "theme-emblem" };
-  const id = JSON.stringify([source, part, prefer?.id || ""]);
+export function partStill(source, part, signal) {
+  const prefer = homeThemeId(part) ? "theme-emblem" : "";
+  const id = JSON.stringify([source, part]);
   let entry = asked.get(id);
   if (!entry) {
     const viewers = new Set();
     const wanted = () => [...viewers].some(viewer => !viewer?.aborted);
-    entry = { ...Promise.withResolvers(), source, part, prefer: prefer?.id || "", test: prefer?.test, viewers, wanted };
+    entry = { ...Promise.withResolvers(), source, part, prefer, viewers, wanted };
     asked.set(id, entry);
     waiting.push(entry);
     const forget = () => { if (asked.get(id) === entry) asked.delete(id); };

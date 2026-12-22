@@ -4,10 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const store = require('../app/src/main/mods/store.cjs');
-const selection = require('../app/src/main/games/arknights/bundle-selection.cjs');
 const files = require('../app/src/main/games/arknights/files.cjs');
 const { createLibraryCache } = require('../app/src/main/games/arknights/library-cache.cjs');
-const { inspectSubjectEntries, inspectAppearance, displayCandidates } = require('../app/src/main/games/arknights/appearance.cjs');
+const { inspectSubjectEntries, inspectAppearance } = require('../app/src/main/games/arknights/appearance.cjs');
 
 function setup(t) {
   const temp = fs.realpathSync(os.tmpdir());
@@ -81,8 +80,8 @@ test('managed bindings, labels and switches invalidate a single row, while thumb
   assert.equal(changed.stats.scanned, 1);
   store.set(owner, 'metadata', JSON.stringify({ displayName: 'new name' }));
   assert.equal(scan().result[0].displayName, 'new name');
-  selection.setSelection(dir, ['avg/characters/a.ab']);
-  assert.deepEqual(scan().result[0].bundleKeys, ['avg/characters/a.ab']);
+  store.set(owner, 'arknights-split', JSON.stringify({ source: '原来的包' }));
+  assert.equal(scan().result[0].packageName, '原来的包');
   entries[0].enabled = false;
   assert.equal(scan(true).result[0].bundles[0].enabled, false);
 });
@@ -94,21 +93,4 @@ test('operator appearance cache matches fresh classification and respects the cu
   assert.deepEqual(run('catalogue').result, inspectAppearance(dir, []));
   assert.equal(run('catalogue').stats.scanned, 0);
   assert.equal(run('other').stats.scanned, 1);
-});
-
-test('the warm conflict index keeps overlaps and loose files across characters', t => {
-  const { cache, entries, scan } = setup(t);
-  for (const [idx, dir] of entries.entries()) {
-    store.set(store.owner(dir.directory), files.BINDING_FIELD, manifest('avg/characters/' + idx + '.ab'));
-  }
-  const first = scan().result[0];
-  const other = entries.map(entry => ({ path: entry.directory, name: 'Other/' + entry.modName }));
-  const local = { path: 'opening', name: 'Open/Current' };
-  const loose = { path: 'unbound', name: 'Loose/Unknown' };
-  const candidates = [local, ...other, loose];
-  const routes = new Map(cache.routes());
-  const m = { name: 'Current', arknightsScope: first, enabled: true };
-  assert.deepEqual(displayCandidates(candidates, 'Open/', [m], [], routes), [local, other[0], loose]);
-  assert.deepEqual(displayCandidates(candidates, 'Open/', [{ ...m, enabled: false }], ['Current'], routes), [local, other[0], loose]);
-  assert.deepEqual(displayCandidates(candidates, 'Open/', [{ enabled: true }], [], routes), candidates);
 });

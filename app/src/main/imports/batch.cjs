@@ -693,7 +693,8 @@ function registerIpc() {
             const parts = [];
             if (gameId2 === "arknights") await require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts);
             if (parts.length) {
-              for (const targetPath of parts) installed.push({ ...entry, targetPath, modName: path.basename(targetPath).replace(/^DISABLED_/i, "") });
+              const versions = require("../games/arknights/service.cjs").describeVersions(parts);
+              parts.forEach((targetPath, i) => installed.push({ ...entry, targetPath, ...versions[i] }));
             } else installed.push(entry);
             modsConflicts.clearConflictCache(characterName, gameId2);
             installedPaths.push(...(parts.length ? parts : [entry.targetPath]));
@@ -707,6 +708,7 @@ function registerIpc() {
             multipleMods: true,
             modCount: installed.length,
             installedMods: installed.map(entry => entry.modName),
+            ...(gameId2 === "arknights" ? { versions: installed.map(({ characterName, modName }) => ({ characterName, modName })) } : {}),
             installedModDetails: installed.map(entry => ({
               modName: entry.modName,
               framework: entry.framework,

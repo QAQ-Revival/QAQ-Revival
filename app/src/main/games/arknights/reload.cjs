@@ -13,10 +13,9 @@ const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toL
 // Scope files tell the worker which ABs to revisit. It always takes their actual inputs
 // from the complete, filtered deployment (including other Mods sharing the same AB).
 function selectedSnapshot(source) {
-  const keys = selection.getSelection(source);
-  const report = files.DISABLED.test(path.basename(source)) ? null : files.assertLoadable(source, undefined, keys);
+  const report = files.DISABLED.test(path.basename(source)) ? null : files.assertLoadable(source);
   const records = report ? [...report.resources, ...report.manifests] : [];
-  const fingerprint = JSON.stringify([keys, ...records.map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs])]);
+  const fingerprint = JSON.stringify([...records.map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs])]);
   return { fingerprint, report };
 }
 function patchScope(scope, index, destination, directory, affected) {
@@ -93,7 +92,7 @@ function createModReloader({ paths, resolveMod, characterIds, sync, runNative, r
     const scopes = targets.map(target => {
       const source = resolveMod(target.characterName, target.modName);
       const delta = synced && target.delta === true;
-      const projected = delta || files.DISABLED.test(path.basename(source)) || selection.getSelection(source) !== null;
+      const projected = delta || files.DISABLED.test(path.basename(source));
       return { source, id: modId(path.join(path.dirname(source), path.basename(source).replace(files.DISABLED, ""))),
         projected, delta, ...(projected ? selectedSnapshot(source) : files.sourceSnapshot(source)), characterIds: characterIds(target.characterName) };
     });

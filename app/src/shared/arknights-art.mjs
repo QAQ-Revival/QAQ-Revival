@@ -5,6 +5,12 @@ export function textureName(value) {
     .split("__texture_").at(-1).replace(/\.png$/, "").replace(/__binding_[0-9a-f]{12}$/, "");
 }
 
+// What a story picture is called: the game names it by a number inside its album.
+export function pictureTitle(name) {
+  const cg = /^(?:pic_rogue_\d+_|\d+_(?:i|mini)|(?:avg_)?(?:ac)?\d+_)(\d+)(?:_(\d+))?(?:_([a-z]))?$/.exec(name);
+  return cg ? "CG " + cg.slice(1).filter(Boolean).join(" · ") : name;
+}
+
 export function imageStories(images, value) {
   const key = textureName(value);
   const name = Object.hasOwn(images, key) ? key : key.replace(/(?:\[alph[ae]\]|_alpha)$/, "");

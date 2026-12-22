@@ -110,11 +110,9 @@ function normalizePresetMods(mods, gameId2 = gamesSettings.getActiveGameScopeId(
 }
 function snapshotEnabledPresetMods(gameId2 = gamesSettings.getActiveGameScopeId()) {
   if (gameId2 === "arknights") {
-    const { getSelection } = require("../games/arknights/bundle-selection.cjs");
     return require("../games/arknights/service.cjs").enabledEntries().map(entry => {
       const [characterName, modName] = entry.name.split("/");
-      // Explicit null records the whole Mod. Old presets have no selection field.
-      return { characterName, modName, enabled: true, bundleKeys: getSelection(entry.path) };
+      return { characterName, modName, enabled: true };
     });
   }
   const presetMods = [];
@@ -168,28 +166,16 @@ async function applyArknightsPreset(mods) {
   if (!modsPath || !fs.existsSync(modsPath)) {
     return { success: false, error: i18n.t("backend.presets.service.modsDirectoryMissing") };
   }
-  const { DISABLED } = require("../games/arknights/files.cjs");
-  const selection = require("../games/arknights/bundle-selection.cjs");
-  const { isDeepStrictEqual } = require("node:util");
+  await require("../games/arknights/service.cjs").ready();
   const wanted = new Map(mods.map(mod => [`${mod.characterName}/${mod.modName}`, mod]));
   const results = { enabled: 0, disabled: 0, missing: 0, errors: [] };
   const requests = [];
-  const listings = new Map();
-  for (const { displayName: characterName, characterRootPath } of charactersDirectories.listCharacterDirectories(modsPath, gameId, listings)) {
-    for (const dir of listings.get(characterRootPath) || fs.readdirSync(characterRootPath, { withFileTypes: true })) {
-      if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
-      const modName = dir.name.replace(DISABLED, "");
-      const key = `${characterName}/${modName}`;
-      const target = wanted.get(key);
-      wanted.delete(key);
-      const enabled = dir.name === modName;
-      // Disabling or replaying a parent-only preset keeps its remembered subset.
-      const bundleKeys = target && Object.hasOwn(target, "bundleKeys") ? selection.normalize(target.bundleKeys) : undefined;
-      if (enabled === !!target) {
-        if (bundleKeys === undefined || isDeepStrictEqual(selection.getSelection(path.join(characterRootPath, dir.name)), bundleKeys)) continue;
-      } else if (target) results.enabled++;
-      else results.disabled++;
-      requests.push({ characterName, modName, enable: !!target, autoReload: false, ...(bundleKeys === undefined ? {} : { bundleKeys }) });
+  for (const { displayName: characterName, characterRootPath } of charactersDirectories.listCharacterDirectories(modsPath, gameId)) {
+    for (const { modName, enabled } of charactersDirectories.modFolders(characterRootPath, gameId)) {
+      const enable = wanted.delete(`${characterName}/${modName}`);
+      if (enabled === enable) continue;
+      if (enable) results.enabled++; else results.disabled++;
+      requests.push({ characterName, modName, enable });
     }
   }
   results.missing = wanted.size;

@@ -34,7 +34,7 @@ export function buildDirectory(characters, favorites, view) {
       favorite: favorites.has(character.name), search: normalizeSearchValue([title, character.name, en, ...character.searchTerms].join(" ")) };
   });
   roster.sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.modCount - a.modCount || (b.rarity || 0) - (a.rarity || 0));
-  const stories = view.storyIndex?.ready ? orderSubjects(buildStoryGroups(view.storyIndex, characters, view.conflicts, true)) : [];
+  const stories = view.storyIndex?.ready ? orderSubjects(buildStoryGroups(view.storyIndex, characters, true)) : [];
   const items = orderSubjects(categoryItems({ category: "all", listings: view.listings, mods: view.mods || [], names: view.storyIndex?.names, refs: view.storyIndex?.refs }));
   const result = { operators: roster, story: stories };
   for (const kind of ["namecards", "interface", "audio", "other"]) result[kind] = items.filter(item => item.kind === kind);
@@ -141,7 +141,7 @@ export function Categories() {
   const count = list.filter(entry => operator ? entry.modCount : entry.mods.length).length;
   const filter = chosen ?? (count ? "with" : "all");
   const needle = normalizeSearchValue(React.useDeferredValue(query));
-  const status = { with: "all", all: "game", on: "enabled", conflict: "overlap" }[filter];
+  const status = { with: "all", all: "game", on: "enabled" }[filter];
   const groups = React.useMemo(() => {
     if (operator) return [{ id: "", rows: list.filter(op => (!needle || op.search.includes(needle)) &&
       (section === "all" || op.profession === section) && (filter === "all" || (filter === "with" && op.modCount) ||
@@ -162,13 +162,12 @@ export function Categories() {
   };
   const row = entry => <button key={entry.id} className="amr-row amr-paper" data-entry={entry.id}
     onClick={() => { rememberSubject(entry.id); push({ type: story ? "story" : "subject", id: entry.id, category }); }}>
-    {story ? entry.bare ? <GameCover bundle={entry.coverKey} storyId={entry.id} albums={view.storyIndex.albums} /> :
+    {story ? entry.bare ? <GameCover part={entry.coverKey} /> :
       <SubjectCover card={entry.cover} storyId={entry.id} /> : <FileCover item={entry} view={view} />}
     <span className="amr-copy"><strong>{entry.title}</strong>
       <small>{story && entry.cg > 0 && <em>{label("cg", { count: entry.cg })}</em>}
         {story && entry.portraits > 0 && <em>{label("portraits", { count: entry.portraits })}</em>}
         {!entry.mods.length ? <em>{label("empty")}</em> : !story && <em>{label("count", { count: entry.mods.length })}</em>}
-        {entry.overlap && <em className="warning">{label("conflict")}</em>}
       </small>
     </span>
   </button>;
@@ -179,7 +178,7 @@ export function Categories() {
       actions={<Action title={label("search")} icon="search" active={query !== null} onClick={() => setQuery(query === null ? "" : null)} />}>
       {query !== null && <input type="search" autoFocus value={query} placeholder={t("arknights.categories.search")}
         onChange={event => setQuery(event.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setQuery(null); } }} />}
-      <Chips entries={["with", "all", "on", operator ? "favorites" : "conflict"].map(key => [key, label(key)])}
+      <Chips entries={["with", "all", "on", ...(operator ? ["favorites"] : [])].map(key => [key, label(key)])}
         value={filter} onChange={setFilter}>
         <button className="amr-sort" onClick={() => setMenu("section")}><Icon name="filter" size={16} />
           {section === "all" ? label(operator ? "profession" : "type") : groupName(section)}<Icon name="chevron-down" size={15} /></button>

@@ -1,5 +1,5 @@
 import { t } from "../../../shared/i18n/index.mjs";
-import { imageStories } from "../../../shared/arknights-art.mjs";
+import { pictureTitle } from "../../../shared/arknights-art.mjs";
 import { subjectName } from "../characters/model/arknightsCategories.js";
 import { resourceParts } from "./modLibrary.js";
 
@@ -14,12 +14,19 @@ const bare = skin => /^char_\d+_[a-z0-9]+$/.test(skin);
 const normalized = value => value.toLowerCase().replace(/[@#]/g, "_");
 export const modTitle = mod => mod.displayName || mod.importDisplayName || mod.name || mod.modName;
 
-// Enabled Mods are laid over the game in the order of their folders, operator
-// then Mod name, so of several on one part the last is the one the game shows.
+// A part has at most one version in use; without one the game shows its own.
 export function settle(entry) {
-  entry.active = entry.versions.filter(version => version.enabled);
-  entry.conflict = entry.active.length > 1 || entry.active.some(version => version.conflict);
-  entry.effective = [...entry.active].sort((a, b) => a.id.localeCompare(b.id, "zh-CN")).at(-1) || null;
+  entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
+  entry.effective = entry.versions.find(version => version.enabled) || null;
+}
+// A version of a kind the PC client cannot load, or that is still the author's file: it is
+// listed with its part and can be looked at, but not used. Its name says which part it is of.
+const levels = mod => String(mod.name || mod.modName || "").split("›");
+function blockedPart(part, mod, owner, kind) {
+  const title = levels(mod).slice(0, -1).at(-1) || modTitle(mod);
+  const entry = part("raw:" + title, { kind, title, blocked: true });
+  entry.versions.push({ id: owner.characterName + "/" + owner.modName, owner, mod, group: null, enabled: false, blocked: true });
+  return entry;
 }
 
 function family(bundle) {
@@ -54,8 +61,8 @@ function bundleTitle(part) {
 // has them, `sections` the operator's outfits in the game's order.
 export function operatorParts({ index, mods = [], sections = [], characterName = "" }) {
   const parts = new Map();
-  const part = key => {
-    if (!parts.has(key)) parts.set(key, { ...describe(key), items: [], versions: [] });
+  const part = (key, extra) => {
+    if (!parts.has(key)) parts.set(key, { ...(extra ? { key, bundle: "", skin: "", ...extra } : describe(key)), items: [], versions: [] });
     return parts.get(key);
   };
   for (const item of index?.items || []) {
@@ -69,32 +76,30 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
   const split = new Set([...parts.values()].filter(entry => ROLES.includes(entry.kind)).map(entry => entry.bundle));
   for (const [key, entry] of parts) if (!ROLES.includes(entry.kind) && split.has(entry.bundle)) parts.delete(key);
 
-  const whole = [];
   for (const mod of mods) {
     const groups = mod.arknightsScope?.bundles || mod.bundles || [];
     const owner = { characterName: mod.characterName || characterName, modName: mod.name || mod.modName };
-    let loose = !groups.length;
-    for (const group of resourceParts(groups, sections, mod.conflicts || [])) {
-      // A Mod's own split part is listed even where the game's listing is
-      // missing. A bundle it holds whole is a part only as a story portrait:
-      // an outfit bundle that could not be split stays with the whole Mod.
-      if (!parts.has(group.key) && group.kind === "bundle" && family(group.bundle) !== "story") {
-        loose = true;
-        continue;
-      }
-      part(group.key).versions.push({ id: owner.characterName + "/" + owner.modName, owner, mod, group, enabled: !!group.enabled, conflict: !!group.conflict });
+    if (!groups.length) {
+      if (!mod.elsewhere) blockedPart(part, mod, owner, mod.arknightsScope?.contentTypes?.includes("voice") ? "voice" : "other");
+      continue;
     }
-    // A Mod filed elsewhere is listed for the portraits it holds of this operator, and only for them.
-    if (loose && !mod.elsewhere) whole.push(mod);
+    for (const group of resourceParts(groups, sections))
+      part(group.key).versions.push({ id: owner.characterName + "/" + owner.modName, owner, mod, group, enabled: !!group.enabled });
   }
 
   const outfits = new Map();
   for (const entry of parts.values()) {
+    if (entry.blocked) {
+      entry.owner = t("arknights.parts.sections." + entry.kind);
+      settle(entry);
+      if (!outfits.has(entry.kind)) outfits.set(entry.kind, { id: entry.kind, title: entry.owner, skin: "", kind: entry.kind, parts: [] });
+      outfits.get(entry.kind).parts.push(entry);
+      continue;
+    }
     const [named] = resourceParts([{ key: entry.key, bundle: entry.bundle, kind: entry.kind, skin: entry.skin, stage: entry.stage }], sections);
     const outfit = ROLES.includes(entry.kind) ? "outfit:" + entry.skin : entry.kind;
     entry.title = named.name || bundleTitle(entry);
     entry.owner = ROLES.includes(entry.kind) ? named.group : t("arknights.parts.sections." + entry.kind);
-    entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
     settle(entry);
     if (!outfits.has(outfit)) outfits.set(outfit, { id: outfit, title: entry.owner, skin: entry.skin, kind: entry.kind, parts: [] });
     outfits.get(outfit).parts.push(entry);
@@ -102,7 +107,7 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
   // The default look first, then the outfits as the game lists them, then
   // what belongs to no outfit.
   const rank = section => {
-    if (!ROLES.includes(section.kind)) return 100000 + ["story", "cg", "other"].indexOf(section.kind);
+    if (!ROLES.includes(section.kind)) return 100000 + ["story", "cg", "other", "voice"].indexOf(section.kind);
     if (bare(section.skin)) return -1;
     const at = sections.findIndex(item => item.aliases?.some(alias => normalized(alias) === normalized(section.skin)));
     return at < 0 ? 99999 : at;
@@ -110,21 +115,21 @@ export function operatorParts({ index, mods = [], sections = [], characterName =
   const list = [...outfits.values()].sort((a, b) => rank(a) - rank(b) || order.compare(a.title, b.title));
   for (const section of list) {
     section.parts.sort((a, b) => ROLES.indexOf(a.kind) - ROLES.indexOf(b.kind) || order.compare(a.key, b.key));
-    section.modded = section.parts.filter(entry => entry.active.length).length;
+    section.modded = section.parts.filter(entry => entry.effective).length;
   }
   const all = list.flatMap(section => section.parts);
-  return { sections: list, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
+  return { sections: list, parts: all };
 }
 
-// A story by part: every picture album, background and portrait the game
-// shows in it, taken from the game's own story catalogue, so a part without a
-// Mod is listed too. The switch of a story resource is its whole bundle;
-// `story.mods` are the Mods that change something this story shows.
+// A story by part: every picture, background and portrait the game shows in it, taken from the
+// game's own story catalogue, so a part without a Mod is listed too. An album holds many
+// pictures and each is a part; the album is named beside it.
 const STORY_KINDS = ["cg", "background", "story"];
-function storyKind(bundle) {
+function storyKind(bundle, picture = "") {
   if (bundle.startsWith("avg/characters/")) return "story";
-  return /^avg\/(?:bg|backgrounds)\//.test(bundle) ? "background" : "cg";
+  return /^avg\/(?:bg|backgrounds)\//.test(bundle) || picture.startsWith("bg_") ? "background" : "cg";
 }
+const pictureOf = key => key.split("::picture::")[1] || "";
 
 // Background albums and the chapter title pictures are numbered files with no
 // name of their own in the game. They are called what they are, with their number.
@@ -136,101 +141,83 @@ function albumTitle(key) {
   return titles ? t("arknights.parts.chapterTitles", { part: Number(titles[1]) + 1 }) : "";
 }
 
-export function storyParts({ story, index, conflicts = {}, operators = new Map() }) {
+export function storyParts({ story, index, operators = new Map() }) {
   const parts = new Map();
-  const part = key => {
-    if (!parts.has(key)) parts.set(key, { key, bundle: key, kind: storyKind(key), skin: "", items: [], versions: [], pictures: 0 });
+  const part = (key, extra) => {
+    const bundle = bundleOf(key), picture = pictureOf(key);
+    if (!parts.has(key)) parts.set(key, { key, bundle, picture, kind: storyKind(bundle, picture), skin: "", ...extra, items: [], versions: [] });
     return parts.get(key);
   };
+  const albums = index?.albums || {};
   if (story.id !== "unassigned") {
-    for (const [key, images] of Object.entries(index?.albums || {})) {
-      const count = Object.values(images).filter(ids => ids.includes(story.id)).length;
-      if (count) part(key).pictures = count;
-    }
-    for (const [key, ref] of Object.entries(index?.refs || {})) if (ref.storyIds?.includes(story.id)) part(key);
+    for (const [bundle, images] of Object.entries(albums)) for (const [picture, ids] of Object.entries(images))
+      if (ids.includes(story.id)) part(/^avg\/(?:imgs|bg)\//.test(bundle) ? bundle + "::picture::" + picture : bundle);
+    for (const [key, ref] of Object.entries(index?.refs || {})) if (!albums[key] && ref.storyIds?.includes(story.id)) part(key);
   }
-  const whole = [];
   for (const mod of story.mods || []) {
     const owner = { characterName: mod.characterName, modName: mod.modName };
     const id = owner.characterName + "/" + owner.modName;
-    let loose = false;
-    for (const subject of mod.subjects) {
-      const groups = (mod.bundles || []).filter(group => (group.bundle || group.key) === subject.key);
-      if (!groups.length) { loose = true; continue; }
-      const enabled = groups.some(group => group.enabled);
-      const group = groups.find(item => item.key === subject.key) || groups[0];
-      part(subject.key).versions.push({ id, owner, mod, group, enabled,
-        conflict: groups.some(item => item.enabled && conflicts[item.key]?.includes(id)) });
-    }
-    if (loose) whole.push(mod);
+    const wanted = new Set(mod.subjects.map(subject => subject.key));
+    const groups = (mod.bundles || []).filter(group => wanted.has(group.bundle || group.key));
+    if (!groups.length) blockedPart(part, mod, owner, mod.subjects.some(subject => subject.category === "cg") ? "cg" : "story");
+    for (const group of groups) part(group.key).versions.push({ id, owner, mod, group, enabled: !!group.enabled });
   }
   const sections = STORY_KINDS.map(kind => ({ id: kind, kind, skin: "", title: t("arknights.parts.sections." + kind), parts: [] }));
   for (const entry of parts.values()) {
-    const ref = index?.refs?.[entry.key] || {};
-    entry.title = albumTitle(entry.key) || subjectName(entry.key, entry.kind === "story" ? "story" : "cg", operators, ref);
     entry.owner = t("arknights.parts.sections." + entry.kind);
-    if (entry.pictures) entry.note = t("arknights.parts.pictures", { count: entry.pictures });
-    entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
+    if (!entry.blocked) {
+      const ref = index?.refs?.[entry.bundle] || {};
+      const whole = albumTitle(entry.bundle) || subjectName(entry.bundle, entry.kind === "story" ? "story" : "cg", operators, ref);
+      entry.title = entry.picture ? pictureTitle(entry.picture) : whole;
+      if (entry.picture) entry.note = whole;
+    }
     settle(entry);
     sections[STORY_KINDS.indexOf(entry.kind)].parts.push(entry);
   }
   const list = sections.filter(section => section.parts.length);
   for (const section of list) {
-    section.parts.sort((a, b) => order.compare(a.key, b.key));
-    section.modded = section.parts.filter(entry => entry.active.length).length;
+    section.parts.sort((a, b) => order.compare(a.bundle, b.bundle) || order.compare(a.picture || "", b.picture || ""));
+    section.modded = section.parts.filter(entry => entry.effective).length;
   }
-  const all = list.flatMap(section => section.parts);
-  return { sections: list, parts: all, whole, conflicts: all.filter(entry => entry.conflict).length };
+  return { sections: list, parts: list.flatMap(section => section.parts) };
 }
 
 // A category whose every object is one bundle of its own, such as the name
 // cards: each bundle the game lists is a part, and a Mod that holds the bundle
 // is a version of it. `bundles` is the game's list, empty when it cannot be read.
-export function bundleParts({ bundles = [], mods = [], conflicts = {}, kind, title, sections: kinds, sectionOf, names }) {
+export function bundleParts({ bundles = [], mods = [], kind, title, sections: kinds, sectionOf, names }) {
   const parts = new Map();
   const part = key => {
-    if (!parts.has(key)) parts.set(key, { key, bundle: key, kind, skin: "", items: [], versions: [] });
+    // Resources the game's files could not be told for have no original to go back to.
+    if (!parts.has(key)) parts.set(key, { key, bundle: key, kind, skin: "", ...(key.startsWith("?") ? { blocked: true } : {}), items: [], versions: [] });
     return parts.get(key);
   };
   for (const key of bundles) part(key);
-  const whole = [];
   for (const mod of mods) {
     const owner = { characterName: mod.characterName, modName: mod.modName };
     const id = owner.characterName + "/" + owner.modName;
-    let loose = false;
     for (const subject of mod.subjects) {
-      const groups = (mod.bundles || []).filter(group => (group.bundle || group.key) === subject.key);
-      if (!groups.length) { loose = true; continue; }
-      part(subject.key).versions.push({ id, owner, mod, group: groups.find(item => item.key === subject.key) || groups[0],
-        enabled: groups.some(group => group.enabled), conflict: groups.some(group => group.enabled && conflicts[group.key]?.includes(id)) });
+      const group = (mod.bundles || []).find(item => (item.bundle || item.key) === subject.key) || null;
+      part(subject.key).versions.push({ id, owner, mod, group, enabled: !!group?.enabled, blocked: !group });
     }
-    if (loose) whole.push(mod);
   }
   const all = [...parts.values()];
   for (const entry of all) {
     entry.title = subjectName(entry.key, "other", new Map(), {}, names);
     entry.owner = title;
-    entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
     settle(entry);
   }
   // What has a Mod comes first: it is what the page is opened for. The rest follows by name.
   all.sort((a, b) => Number(!!b.versions.length) - Number(!!a.versions.length) || order.compare(a.key, b.key));
   const sections = (kinds || [kind]).map(id => ({ id, kind, skin: "", title: kinds ? t("arknights.parts.sections." + id) : title,
     parts: all.filter(entry => !sectionOf || sectionOf(entry.key) === id) })).filter(section => section.parts.length);
-  for (const section of sections) section.modded = section.parts.filter(entry => entry.active.length).length;
-  const listed = sections.flatMap(section => section.parts);
-  return { sections, parts: listed, whole, conflicts: listed.filter(entry => entry.conflict).length };
-}
-
-// The picture a story's row shows for an album: one this story uses.
-export function storyPicture(index, story, entry) {
-  const images = index?.albums?.[entry.key];
-  if (!images || story.id === "unassigned") return undefined;
-  return { id: story.id, test: item => imageStories(images, item.name).includes(story.id) };
+  for (const section of sections) section.modded = section.parts.filter(entry => entry.effective).length;
+  return { sections, parts: sections.flatMap(section => section.parts) };
 }
 
 // What a list row says under the part's name.
 export function partSummary(entry) {
+  if (entry.blocked) return t("arknights.library.previewOnly");
   const state = entry.effective ? modTitle(entry.effective.mod) :
     t(entry.versions.length ? "arknights.parts.original" : "arknights.parts.none");
   return entry.note ? state + " · " + entry.note : state;
@@ -242,11 +229,10 @@ export function partSummary(entry) {
 export function partCards(entry) {
   const used = entry.versions.filter(version => version.enabled);
   const rest = entry.versions.filter(version => !version.enabled);
-  return [...used.map(version => version.id), null, ...rest.map(version => version.id)];
+  return [...used.map(version => version.id), ...(entry.blocked ? [] : [null]), ...rest.map(version => version.id)];
 }
 
-// The window appends the game after all Mods. Resolve both sides from this
-// part's effective selection, including the winner of an overlapping choice.
+// The window appends the game after all Mods. The version in use is on the left.
 export function comparisonSides(part, candidate) {
   const index = version => version ? part.versions.indexOf(version) : part.versions.length;
   return [index(part.effective), index(candidate)];
@@ -259,13 +245,13 @@ export function partRequest(entry, chosen) {
   const others = entry.versions.map(version => version.owner);
   const expected = Object.fromEntries(entry.versions.map(version => [version.id, version.enabled]));
   const choice = chosen == null ? null : entry.versions.find(version => version.id === chosen)?.owner || null;
-  return { key: entry.key, choice, others, expected };
+  return { choice, others, expected };
 }
 
 // The switches a request stands for, in the shape the shared-story question
 // reads: the chosen version goes on and every other version in use goes off.
 export function partChanges(entry, chosen) {
   return entry.versions.filter(version => version.enabled !== (version.id === chosen)).map(version => ({
-    ...version.owner, bundles: [version.group], keys: [version.group.key], enable: version.id === chosen,
+    ...version.owner, bundles: version.group ? [version.group] : [], keys: version.group ? [version.group.key] : [], enable: version.id === chosen,
   }));
 }

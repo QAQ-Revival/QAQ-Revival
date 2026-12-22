@@ -8,11 +8,12 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   const png = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
   const cover = Buffer.concat([png, Buffer.alloc(64 * 1024)]);
   for (let index = 0; index < 600; index++) {
-    const char = path.join(library, `Perf${String(index).padStart(3, '0')}`);
-    fs.mkdirSync(path.join(char, 'DISABLED_fixture'), { recursive: true });
+    const char = path.join(library, '干员', `Perf${String(index).padStart(3, '0')}`);
+    fs.mkdirSync(path.join(char, '原皮 · 动态立绘/DISABLED_fixture'), { recursive: true });
     fs.writeFileSync(path.join(char, '_cover.png'), cover);
   }
-  const large = path.join(library, 'Perf000/DISABLED_fixture');
+  const large = path.join(library, '干员/阿米娅/近卫原皮 · 动态立绘/DISABLED_fixture');
+  fs.mkdirSync(large, { recursive: true });
   const resources = Array.from({ length: 1200 }, (_, i) => {
     const file = `char_1001_amiya2_2__page${i}.png`;
     fs.writeFileSync(path.join(large, file), png);
@@ -37,11 +38,11 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   beats = 0;
   const detailStart = performance.now();
   let details;
-  try { details = await call('get-mods', 'Perf000'); }
+  try { details = await call('get-mods', '阿米娅'); }
   finally { clearInterval(timer); }
   const detailMs = Math.round(performance.now() - detailStart);
   assert.equal(details.success, true, details.error);
-  assert.equal(details.mods[0].appearanceSectionId, 'base');
+  assert.equal(details.mods[0].name, '近卫原皮 · 动态立绘›fixture');
   assert(beats > 0, `No event-loop heartbeat during the ${detailMs} ms detail read`);
   // These synthetic characters stand in for operators, not folders such as NPC.
   const originals = new Map();
@@ -95,8 +96,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   await captureUI('library-performance.png');
   electron.ipcMain.removeHandler('get-characters');
   electron.ipcMain.handle('get-characters', original);
-  await evaluate(`document.querySelector('.character-card[aria-label^="Perf000，"]').click()`);
-  await waitFor(`!!document.querySelector('[data-mod-name="fixture"]')`, 'large Mod detail rendered');
+  await evaluate(`document.querySelector('.character-card[aria-label^="阿米娅，"]').click()`);
+  await waitFor(`!!document.querySelector('[data-ak-version$="›fixture"]')`, 'large version rendered');
   let modReads = 0;
   const originalMods = handlers.get('get-mods');
   electron.ipcMain.removeHandler('get-mods');
@@ -106,7 +107,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     return originalMods(...args);
   });
   for (let index = 0; index < 100; index++) for (const window of electron.BrowserWindow.getAllWindows()) {
-    window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'Perf000' });
+    window.webContents.send('mods-changed', { gameId: 'arknights', characterName: '阿米娅' });
   }
   await new Promise(resolve => setTimeout(resolve, 1200));
   assert(modReads > 0 && modReads <= 2, `${modReads} scans for a burst of 100 notifications`);
@@ -120,9 +121,9 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     electron.ipcMain.removeHandler(channel);
     electron.ipcMain.handle(channel, read);
   }
-  // Two packages affect one NPC, one of them also affects a second NPC.
+  // Two packages dropped into the category's folder by hand. Reading the library files them by person.
   for (const name of ['npc-one', 'npc-two']) {
-    const mod = path.join(library, 'NPC', `DISABLED_${name}`);
+    const mod = path.join(library, 'NPC', name);
     fs.mkdirSync(mod, { recursive: true });
     // Synthetic IDs remain unassigned even with a real local story index.
     const resources = (name === 'npc-one' ? ['9999001', '9999002'] : ['9999001']).map(number => {
@@ -132,63 +133,27 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
     });
     fs.writeFileSync(path.join(mod, '.qaqr-resources.json'), JSON.stringify({ schemaVersion: 1, resources }));
   }
-  await call('character:refresh');
-  // Direct fixture writes bypass the importer's notification. The rail and
-  // grid deliberately keep the same subject index across navigation.
-  for (const window of electron.BrowserWindow.getAllWindows()) {
-    window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'NPC' });
-  }
+  for (const window of electron.BrowserWindow.getAllWindows()) window.webContents.send('mods-changed', { gameId: 'arknights', characterName: '__all__', fullRefresh: true });
   await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
   await waitFor(`!!document.querySelector('[data-arknights-category="story"]')`, 'operator and story categories');
   assert.equal(await evaluate(`!!document.querySelector('.character-card[aria-label^="NPC，"]')`), false);
   assert.equal(await evaluate(`!!document.querySelector('[data-arknights-category="cg"]')`), false);
   await evaluate(`document.querySelector('[data-arknights-category="story"]').click()`);
-  const card = '.ak-workspace [data-subject-mod="npc-one"]';
   await waitFor(`!!document.querySelector('[data-story="unassigned"]')`, 'unassigned story');
-  assert.equal(await evaluate(`!!document.querySelector('${card}')`), false, 'Mods appear only inside a story');
   await evaluate(`document.querySelector('[data-story="unassigned"]').click()`);
-  await waitFor(`document.querySelectorAll('${card}').length === 1 && !!document.querySelector('[data-subject-mod="npc-two"]')`, 'one card per story Mod');
-  const pack = '.ak-work-detail .ak-work-controls';
-  await evaluate(`document.querySelector('${card}').click()`);
-  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle]').length === 2 && !!document.querySelector('.character-rail [data-story="unassigned"][aria-current]')`, 'two independent resources in story details');
-  assert.equal(await evaluate(`new Set([...document.querySelectorAll('.ak-work-row')].map(row => row.getBoundingClientRect().height)).size`), 1, 'single and multiple resources have equal-height rows');
-  await evaluate(`document.querySelector('.ak-work-pager > button:last-of-type').click()`);
-  await waitFor(`document.querySelector('.ak-work-pager small')?.textContent === '2 / 2'`, 'preview advances without changing selection');
-  await evaluate(`document.querySelector('${pack} [data-ak-bundle]').click()`);
-  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle][aria-checked="true"]').length === 1`, 'partial package');
-  await captureUI('arknights-story-selection.png');
-  await evaluate(`document.querySelector('${pack} .ak-bundle-actions button:last-child').click()`);
-  await waitFor(`document.querySelectorAll('${pack} [data-ak-bundle][aria-checked="false"]').length === 2`, 'all resources disabled');
-  let releaseRead, refreshStarted, npcReads = 0;
-  const pendingRead = new Promise(resolve => { releaseRead = resolve; });
-  const nextRefresh = new Promise(resolve => { refreshStarted = resolve; });
-  electron.ipcMain.removeHandler('get-mods');
-  electron.ipcMain.handle('get-mods', async (event, name) => {
-    if (name === 'NPC') { if (++npcReads >= 2) refreshStarted(); await pendingRead; }
-    return originalMods(event, name);
-  });
-  try {
-    await evaluate(`document.querySelector('.ak-work-detail [data-open-package]').click()`);
-    await waitFor(`!!document.querySelector('.appearance-section-loading')`, 'pending Mod read shows loading');
-    assert.equal(await evaluate(`!!document.querySelector('.appearance-section-empty-state')`), false);
-    await evaluate(`document.querySelector('.view-mode-toggle').click()`);
-    assert.equal(await evaluate(`!!document.querySelector('.appearance-section-empty-state')`), false, 'Neither list nor gallery reports an empty library during loading');
-    releaseRead();
-    await waitFor(`document.querySelectorAll('[data-mod-name]').length === 2 && !document.querySelector('.appearance-section-loading')`, 'shared NPC Mods appear on entry');
-    await evaluate(`document.querySelector('[data-ak-type="story"]').click()`);
-    for (const window of electron.BrowserWindow.getAllWindows()) window.webContents.send('mods-changed', { gameId: 'arknights', characterName: 'NPC' });
-    await nextRefresh;
-    await waitFor(`!!document.querySelector('[data-ak-type="story"][aria-pressed="true"]') && document.querySelector('.mod-library-panel')?.getAttribute('aria-busy') === 'false'`, 'refresh preserves content selection');
-    assert(npcReads >= 2);
-    assert.equal(await evaluate(`document.querySelectorAll('[data-mod-name]').length`), 2);
-    assert.equal(await evaluate(`!!document.querySelector('.mod-appearance-assignment')`), false);
-    await captureUI('npc-sections.png');
-    await evaluate(`document.querySelector('.mod-view-back-btn').click()`);
-    await waitFor(`!!document.querySelector('${card}[aria-current="true"]') && document.querySelectorAll('${pack} [data-ak-bundle]').length === 2`, 'return to selected story Mod');
-  } finally {
-    releaseRead();
-    electron.ipcMain.removeHandler('get-mods');
-    electron.ipcMain.handle('get-mods', originalMods);
-  }
-  passed('Story cards deduplicate Mods, support partial and bulk selection, and keep the content tab on refresh');
+  const person = number => `[data-ak-part="avg/characters/avg_npc_${number}.ab"]`;
+  await waitFor(`!!document.querySelector('${person('9999001')}') && !!document.querySelector('${person('9999002')}') && !!document.querySelector('.character-rail [data-story="unassigned"][aria-current]')`, 'each person is a part of the story');
+  const people = path.join(library, 'NPC');
+  assert.deepEqual(fs.readdirSync(people).sort(), ['NPC 9999001', 'NPC 9999002']);
+  assert.deepEqual(fs.readdirSync(path.join(people, 'NPC 9999001/立绘 1')).sort(), ['DISABLED_npc-one', 'DISABLED_npc-two']);
+  await evaluate(`document.querySelector('${person('9999001')}').click()`);
+  const card = version => `.ak-part-card[data-ak-version$="›${version}"]`;
+  await waitFor(`!!document.querySelector('${card('npc-one')} [data-ak-use]') && !!document.querySelector('${card('npc-two')} [data-ak-use]')`, 'both versions');
+  await evaluate(`document.querySelector('${card('npc-one')} [data-ak-use]').click()`);
+  await waitFor(`!!document.querySelector('${card('npc-one')}.is-used')`, 'one in use');
+  await evaluate(`document.querySelector('${card('npc-two')} [data-ak-use]').click()`);
+  await waitFor(`!!document.querySelector('${card('npc-two')}.is-used') && !document.querySelector('${card('npc-one')}.is-used')`, 'the other takes over');
+  assert.deepEqual(fs.readdirSync(path.join(people, 'NPC 9999001/立绘 1')).sort(), ['DISABLED_npc-one', 'npc-two']);
+  await captureUI('arknights-story-parts.png');
+  passed('Packages dropped into the library are filed by what they hold, and a story is managed part by part');
 };

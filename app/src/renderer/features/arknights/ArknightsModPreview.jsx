@@ -6,7 +6,7 @@ import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
 import { bindWheelZoom } from "./preview/wheelGate.js";
-import { buildTree, initialPath, itemReplacements, musicPair, replacementConflict, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
+import { buildTree, initialPath, itemReplacements, musicPair, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
 // audio files; names come from Mod authors and are shown as text only. One player,
@@ -531,11 +531,11 @@ export function Viewer({ item, result, onReady, request }) {
 // The rows of tabs a tree of items is browsed with. A row of sounds becomes the audio list; the
 // deepest row of a long list (a bundle's own objects) scrolls as a list, where dozens of tabs in a
 // row would not be readable.
-function useTreePath(tree, initialId, initialAlbum) {
+function useTreePath(tree, initialId) {
   const [path, setPath] = React.useState(null);
   // Resolve the initial selection before requesting any files. A second render
   // would briefly open the first tab and put its extraction ahead of this one.
-  const start = React.useMemo(() => initialAlbum ? [initialAlbum, initialId] : initialPath(tree, initialId), [tree, initialId, initialAlbum]);
+  const start = React.useMemo(() => initialPath(tree, initialId), [tree, initialId]);
   const resolved = tree ? resolvePath(tree, path ?? start) : { rows: [], item: null };
   // Audio is listed, not chosen one by one with tabs.
   const last = resolved.rows.at(-1);
@@ -562,7 +562,7 @@ function TreeRows({ rows, onChoose, replacements }) {
     }
     const options = row.options.map(option => {
       const status = replacementStatus(option, replacements);
-      const notice = status ? t(status === "conflict" ? "arknights.preview.conflictTab" : "arknights.preview.moddedTab") : undefined;
+      const notice = status ? t("arknights.preview.moddedTab") : undefined;
       return { id: option.id, label: option.label, title: option.item?.name, notice };
     });
     if (options.length > 24 && depth === rows.length - 1) {
@@ -583,36 +583,34 @@ function Replacements({ mods, onChanged, onClose, onOpenMod }) {
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   if (!mods?.length) return null;
-  const conflict = replacementConflict(mods);
   async function disable({ characterName, modName, key }) {
     setBusy(true);
     setError("");
     try {
       if (!(await impact.confirm([{ characterName, modName, keys: key ? [key] : undefined, enable: false }]))) return;
-      const result = key ? await window.api.arknightsSetBundles({ characterName, modName, keys: [key], enable: false }) :
-        await window.api.toggleMod(characterName, modName, false);
+      const result = await window.api.arknightsUseVersions({ release: [{ characterName, modName }] });
       if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
       onChanged();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
-  return <div className={`ak-preview-replaced ${conflict ? "is-conflict" : ""}`} role="note">
+  return <div className="ak-preview-replaced" role="note">
       {impact.dialog}
-      <span>{conflict ? t("arknights.preview.replacedTwice", { count: mods.length }) : t("arknights.preview.replaced")}</span>
+      <span>{t("arknights.preview.replaced")}</span>
       {mods.map(mod => <span className="ak-preview-replaced-mod" key={`${mod.characterName}/${mod.modName}`}>
           <button type="button" className="link-btn" onClick={() => {
             onClose();
             onOpenMod?.(mod);
             window.dispatchEvent(new CustomEvent("qaqm-open-manager-target", { detail: { gameId: "arknights", characterName: mod.characterName, modName: mod.modName } }));
-          }}>{mod.modName}</button>
+          }}>{mod.modName.split("›").at(-1)}</button>
           <button type="button" role="switch" aria-checked={true} disabled={busy} aria-label={`${t("common.actions.disable")} ${mod.modName}`} className="toggle-switch-refined active" onClick={() => disable(mod)} />
         </span>)}
       {error && <span role="alert" className="ak-bundle-error">{error}</span>}
     </div>;
 }
 
-function useContent({ tree, index, results, request, initialId = null, initialAlbum, onReady, fetchItems, suspendAudio }) {
-  const { rows, item, audio, choose } = useTreePath(tree, initialId, initialAlbum);
+function useContent({ tree, index, results, request, initialId = null, onReady, fetchItems, suspendAudio }) {
+  const { rows, item, audio, choose } = useTreePath(tree, initialId);
   React.useEffect(() => { if (item) request(item); else if (audio) onReady?.(); }, [item, audio, request]);
   return { rows, item, audio, choose, body: audio ? <AudioList items={audio} all={index.items} results={results} fetchItems={fetchItems} onReady={onReady} key={audio[0].id} suspended={suspendAudio} />
       : item ? <Viewer item={item} result={results[item.id]} key={item.id} onReady={onReady} request={request} /> : null };
@@ -625,18 +623,18 @@ export const inPart = (index, item, part) => {
 };
 
 // The large window: every item of a source in rows of tabs.
-function usePreviewTree(index, includeItem, fullAlbum, raw, partKey) {
+function usePreviewTree(index, includeItem, raw, partKey) {
   return React.useMemo(() => {
     if (!index) return null;
-    const scope = partKey ? item => inPart(index, item, partKey) : fullAlbum || includeItem;
-    return buildTree(scope ? index.items.filter(scope) : index.items, { raw: raw && !partKey, chapter: !partKey && fullAlbum && includeItem });
-  }, [index, includeItem, fullAlbum, raw, partKey]);
+    const scope = partKey ? item => inPart(index, item, partKey) : includeItem;
+    return buildTree(scope ? index.items.filter(scope) : index.items, { raw: raw && !partKey });
+  }, [index, includeItem, raw, partKey]);
 }
 
-export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem, fullAlbum, initialAlbum, partKey }) {
+export function ArknightsPreviewWindow({ source, title, initialId = null, onClose, includeItem, partKey }) {
   const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = usePreviewTree(index, includeItem, fullAlbum, true, partKey);
-  const content = useContent({ tree, index, results, request, initialId, initialAlbum, fetchItems });
+  const tree = usePreviewTree(index, includeItem, true, partKey);
+  const content = useContent({ tree, index, results, request, initialId, fetchItems });
   React.useEffect(() => {
     const key = event => { if (event.key === "Escape" && !document.fullscreenElement) onClose(); };
     window.addEventListener("keydown", key);
@@ -670,18 +668,18 @@ export function previewHeight() {
 
 // Reserve the space while the listing arrives. Only an empty or unsupported
 // source needs the ordinary Mod picture; never mount it over a starting player.
-export function ArknightsInlinePreview({ source, title, cover, includeItem, fullAlbum, partKey, eager = true, listing }) {
+export function ArknightsInlinePreview({ source, title, cover, includeItem, partKey, eager = true, listing }) {
   const { index, error, results, request, prefetch, fetchItems } = usePreview(source, listing);
-  const tree = usePreviewTree(index, includeItem, fullAlbum, false, partKey);
+  const tree = usePreviewTree(index, includeItem, false, partKey);
   const [ready, setReady] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(previewHeight);
-  const content = useContent({ tree, index, results, request, initialId: fullAlbum ? null : index?.cardItems?.[0], onReady: () => setReady(true), fetchItems, suspendAudio: expanded });
+  const content = useContent({ tree, index, results, request, initialId: index?.cardItems?.[0], onReady: () => setReady(true), fetchItems, suspendAudio: expanded });
   // A pack may contain a hundred NPCs. Don't decode every figure, face and
   // voice just because the user opened one item.
   React.useEffect(() => {
     // Beside other versions of one part only what is on screen is prepared.
-    if (ready && tree && !fullAlbum && eager) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
+    if (ready && tree && eager) prefetch(treeItems(tree).filter(entry => entry.kind !== "audio" && entry.kind !== "portrait").slice(0, 3));
   }, [ready, tree]);
   const saveHeight = value => {
     const next = clampHeight(value);
@@ -721,7 +719,7 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, full
         onPointerDown={startResize} onDoubleClick={() => saveHeight(DEFAULT_HEIGHT)}
         onKeyDown={event => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); saveHeight(height + (event.key === "ArrowUp" ? -20 : 20)); } }} />
       {expanded && <ArknightsPreviewWindow source={source} title={title} initialId={content.item?.id ?? content.audio?.[0]?.id}
-        initialAlbum={fullAlbum && content.rows[0]?.chosen.id} fullAlbum={fullAlbum} onClose={() => setExpanded(false)} includeItem={includeItem} partKey={partKey} />}
+        onClose={() => setExpanded(false)} includeItem={includeItem} partKey={partKey} />}
     </div>;
 }
 
@@ -729,7 +727,7 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, full
 // operator, with the Mods that replace what is on screen.
 export function ArknightsPreviewPane({ source, onOpenMod }) {
   const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = usePreviewTree(index, null, null, true);
+  const tree = usePreviewTree(index, null, true);
   const content = useContent({ tree, index, results, request, fetchItems });
   React.useEffect(() => window.api.onModsChanged?.(data => {
     if (!data?.gameId || data.gameId === "arknights") refresh();

@@ -118,10 +118,11 @@ test('the game catalogue survives restarts but not a changed manifest or a broke
   assert.deepEqual(require('../app/src/main/games/arknights/story-index.cjs').catalogue(metadata, []).names, metadata.names);
 });
 
-test('character IPC joins the existing subject scan by Mod, keeps saved keys, and refreshes only the requested character', async t => {
+test('character IPC joins the existing subject scan by Mod and refreshes only the requested character', async t => {
   const f = fixture(t), handlers = new Map();
   const character = { characterRootPath: path.join(f.temp, 'Mods', 'Demo'), displayName: 'Demo' };
-  for (const mod of ['One', 'DISABLED_Two']) fs.mkdirSync(path.join(character.characterRootPath, mod), { recursive: true });
+  const versions = ['One', 'DISABLED_Two'].map(name => ({ name, modName: name.replace('DISABLED_', ''), enabled: !name.startsWith('DISABLED_'), path: path.join(character.characterRootPath, name), isDirectory: () => true }));
+  for (const { path: folder } of versions) fs.mkdirSync(folder, { recursive: true });
   let scans = 0, workers = 0;
   const entry = require.resolve('../app/src/main/ipc/characters.cjs');
   const mocks = {
@@ -129,18 +130,15 @@ test('character IPC joins the existing subject scan by Mod, keeps saved keys, an
     '../games/settings.cjs': { getActiveGameScopeId: () => 'arknights', getModsPathStatus: () => ({ ok: true, modsPath: path.join(f.temp, 'Mods') }) },
     '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
     '../characters/catalog.cjs': { getCharacterAliasCandidates: () => [] },
-    '../characters/directories.cjs': { readCharacterInventory: async () => { scans++; return { entries: [character], listings: new Map() }; }, resolveCharacterEntry: () => character },
+    '../characters/directories.cjs': { readCharacterInventory: async () => { scans++; return { entries: [character], listings: new Map() }; }, resolveCharacterEntry: () => character, modFolders: () => versions },
     '../characters/hidden.cjs': { isCharacterHidden: () => false },
-    '../games/arknights/service.cjs': { validateLibrary() {}, paths: () => f, runWorker: async () => { workers++; return metadata; } },
+    '../games/arknights/service.cjs': { ready: async () => {}, tend: async () => null, paths: () => f, runWorker: async () => { workers++; return metadata; } },
     '../games/arknights/appearance.cjs': {
       inspectLibrarySubjects: async entries => entries.map(({ characterName, modName, enabled }) => ({
         characterName, modName, enabled, subjects: [{ category: 'cg', key: album }, { category: 'story', key: portrait }],
         bundles: [{ key: album, enabled, targets: [target(modName === 'One' ? '20_i00' : '20_i03')] }]
-      })),
-      subjectConflicts: async () => ({}),
-      inspectResourceConflicts: async entries => require('../app/src/main/games/arknights/deployment.cjs').findConflicts(entries)
+      }))
     },
-    '../games/arknights/bundle-selection.cjs': { getSelection: dir => dir.endsWith('Two') ? [album] : null },
     '../mods/metadata.cjs': { readModMetadataFromDir: () => ({}) }
   };
   const load = Module._load;
@@ -164,30 +162,10 @@ test('character IPC joins the existing subject scan by Mod, keeps saved keys, an
   const detail = await invoke({ storyRefs: true, characterName: 'Demo' });
   assert.equal(detail.success, true, detail.error);
   const mod = detail.mods.find(item => item.modName === 'Two');
-  assert.deepEqual(mod.bundleKeys, [album]);
   assert.deepEqual(mod.subjects[0].storyIds, ['act12side', 'story_chen2_set_1']);
   assert.equal(mod.subjects[1].operatorId, 'char_1013_chen2');
   assert.equal(workers, 1);
   assert.equal(scans, 1);
-  const add = (dir, targetName, contents) => {
-    const folder = path.join(character.characterRootPath, dir);
-    fs.mkdirSync(folder, { recursive: true });
-    fs.writeFileSync(path.join(folder, 'same.png'), contents);
-    fs.writeFileSync(path.join(folder, '.qaqr-resources.json'), JSON.stringify({
-      schemaVersion: 1, resources: [{ file: 'same.png', bundle: album, target: target(targetName) }]
-    }));
-  };
-  add('One', '20_i00', 'different');
-  add('DISABLED_Two', '20_i00', 'replacement');
-  add('Disabled_other', '20_i00', 'different');
-  add('Identical', '20_i00', 'replacement');
-  add('SameAlbum', '20_i01', 'different');
-  const preview = await invoke({ characterName: 'Demo', displaceFor: 'Two' });
-  assert.deepEqual(preview, { success: true, displaced: ['One'] });
-  assert.equal(fs.existsSync(path.join(character.characterRootPath, 'DISABLED_Two')), true);
-  assert.equal(fs.existsSync(path.join(character.characterRootPath, 'One')), true);
-  assert.equal(scans, 1);
-  assert.equal(workers, 1);
   // The library overview carries the whole catalogue, the game's names included: a page that has
   // it asks for nothing more.
   const overview = await invoke({ overview: true });

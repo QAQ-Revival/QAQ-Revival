@@ -154,7 +154,8 @@ async function buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2 = g
   for (const characterDir of characterDirs) {
     const canonicalCharacterName = charactersDirectories.getCanonicalCharacterConfigKey(characterDir.name, gameId2);
     const sourceCharacterDir = path.join(sourceModsDir, characterDir.name);
-    const targetCharacterDir = path.join(targetModsDir, canonicalCharacterName);
+    // Arknights packages are unpacked beside the library and filed by what they hold.
+    const targetCharacterDir = gameId2 === "arknights" ? path.join(targetModsDir, require("../games/arknights/layout.cjs").INCOMING, canonicalCharacterName) : path.join(targetModsDir, canonicalCharacterName);
     const childEntries = await fs.promises.readdir(sourceCharacterDir, {
       withFileTypes: true
     });
@@ -343,6 +344,7 @@ async function installIntegratedModsPackageIfPresent(sourceRoot, {
     moveResult.modCount += installed.length - moveResult.primaryModDirs.length;
     moveResult.primaryModDirs = installed;
     moveResult.installedModDirs = installed;
+    moveResult.versions = require("../games/arknights/service.cjs").describeVersions(installed);
   }
   modsConflicts.clearConflictCache();
   desktopNotifications.notifyAllModWindowsChanged("__all__", { gameId: gameId2 });

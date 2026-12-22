@@ -118,13 +118,7 @@ function registerIpc() {
         };
       }
       charactersDirectories.trackCharacterUsage(characterName, gameId2);
-      let modPath = path.join(charPath, modName);
-      if (!fs.existsSync(modPath)) {
-        const disabledPath = path.join(charPath, `DISABLED_${modName}`);
-        if (fs.existsSync(disabledPath)) {
-          modPath = disabledPath;
-        }
-      }
+      const modPath = [modName, `DISABLED_${modName}`].map(name => charactersDirectories.modFolderPath(charPath, name, gameId2)).find(folder => fs.existsSync(folder)) || "";
       if (fs.existsSync(modPath)) {
         const openError = await electron.shell.openPath(modPath);
         if (openError) {

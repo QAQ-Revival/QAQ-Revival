@@ -118,11 +118,11 @@ function inspectSubjectEntries(entries, cached, routes) {
         row.subjectCount = subjects.length;
       }
       if (cached && visible.length) {
-        row.bundleKeys = row.bundles.length ? selection.getSelection(directory) : null;
         const meta = require("../../mods/metadata.cjs").readModMetadataFromDir(directory);
-        for (const key of ["displayName", "importDisplayName"]) {
-          if (typeof meta[key] === "string" && meta[key].trim()) row[key] = meta[key];
-        }
+        const label = require("./layout.cjs").versionLabel(modName);
+        row.displayName = typeof meta.displayName === "string" && meta.displayName.trim() || label;
+        const store = require("../../mods/store.cjs");
+        try { row.packageName = JSON.parse(store.get(store.owner(directory), "arknights-split")).source; } catch { /* Made by hand. */ }
       }
       return row;
     }
@@ -155,53 +155,12 @@ async function inspectLibrarySubjects(entries, options) {
   return reply;
 }
 
-// Only narrow display reads. Actual toggles, approvals and deployment always
-// resolve the complete live set. Unbound resources may affect any bundle.
-function displayCandidates(entries, prefix, mods, selected, routes = knownBundles) {
-  const wanted = new Set();
-  for (const mod of mods) {
-    if (!mod.enabled && !selected.includes(mod.name)) continue;
-    const scope = mod.arknightsScope;
-    if (scope?.unbound || !scope?.bundles?.length) return entries;
-    for (const group of scope.bundles) wanted.add(group.bundle || group.key);
-  }
-  return bundleCandidates(entries, wanted, prefix, routes);
-}
-function bundleCandidates(entries, wanted, prefix, routes = knownBundles) {
+// Only narrow display reads. Deployment always resolves the complete live set.
+function bundleCandidates(entries, wanted, routes = knownBundles) {
   return entries.filter(entry => {
-    if (prefix && entry.name.startsWith(prefix)) return true;
     const bundles = routes.get(entry.path);
     return !bundles || bundles.some(key => wanted.has(key));
   });
-}
-
-// A shared AB alone is not a conflict: different objects can coexist.
-// Reuse deployment's exact content check only for overlapping active targets.
-async function subjectConflicts(folders, inspect = inspectResourceConflicts) {
-  const owners = new Map(), candidates = new Set();
-  for (const [name, { bundles }] of folders) for (const bundle of bundles) {
-    if (!bundle.enabled) continue;
-    for (const target of bundle.targets) {
-      const id = (bundle.bundle || bundle.key) + "/" + target;
-      const previous = owners.get(id);
-      if (previous && previous !== name) candidates.add(previous).add(name);
-      else owners.set(id, name);
-    }
-  }
-  if (!candidates.size) return {};
-  const entries = [...candidates].map(name => ({ name, path: folders.get(name).directory }));
-  const result = {};
-  for (const conflict of await inspect(entries)) {
-    const sets = conflict.mods.map(name => folders.get(name)?.bundles.filter(b => b.enabled && b.targets.includes(conflict.hash)) || []);
-    for (const group of sets.flat()) {
-      const key = group.bundle || group.key;
-      if (conflict.bundle && key !== conflict.bundle) continue;
-      if (!sets.every(set => set.some(bundle => (bundle.bundle || bundle.key) === key))) continue;
-      const names = result[group.key] ||= [];
-      for (const name of conflict.mods) if (!names.includes(name)) names.push(name);
-    }
-  }
-  return result;
 }
 
 const workers = new Map();
@@ -209,10 +168,6 @@ let nextRequestId = 0;
 function inspectAppearances(modDirs, sections) {
   if (!modDirs.length) return Promise.resolve([]);
   return requestWorker({ modDirs, sections });
-}
-function inspectResourceConflicts(entries) {
-  if (entries.length < 2) return Promise.resolve([]);
-  return requestWorker({ action: "conflicts", entries });
 }
 function previewTask(task, options) {
   return requestWorker({ action: "preview", task, options });
@@ -261,4 +216,4 @@ function requestWorker(payload) {
   });
 }
 
-module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectResourceConflicts, inspectLibrarySubjects, inspectSubjectEntries, subjectConflicts, displayCandidates, bundleCandidates, previewTask };
+module.exports = { SHARED_SECTION, classifyResources, inspectAppearance, inspectAppearances, inspectLibrarySubjects, inspectSubjectEntries, bundleCandidates, previewTask };

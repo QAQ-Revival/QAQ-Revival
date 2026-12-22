@@ -11,6 +11,7 @@ const os = require("node:os");
 const { DatabaseSync } = require("node:sqlite");
 const files = require("../app/src/main/games/arknights/files.cjs");
 const store = require("../app/src/main/mods/store.cjs");
+const layout = require("../app/src/main/games/arknights/layout.cjs");
 const { digest } = store;
 const crypto = require("node:crypto");
 const key = files.BINDING_FIELD;
@@ -93,7 +94,15 @@ function packageList(ctx) {
     if (e.isSymbolicLink()) invalid("拒绝目录链接 " + e.name);
     return e.isDirectory() && !e.name.startsWith(".");
   });
-  for (const character of folders(ctx.library)) {
+  // `name` is the folder below the library, `id` how presets and lists name the Mod.
+  if (layout.current(ctx.library)) {
+    for (const character of layout.characterFolders(ctx.library)) for (const version of layout.versions(character.root)) {
+      const name = relative(ctx.library, version.path), dir = safeFile(ctx.library, name), owner = store.owner(dir, ctx.data);
+      if (owners.has(owner)) duplicates.add(owner);
+      owners.add(owner);
+      packages.push({ name, id: character.name + "/" + version.modName, dir, owner, disabled: !version.enabled });
+    }
+  } else for (const character of folders(ctx.library)) {
     for (const entry of folders(path.join(ctx.library, character.name))) {
       const name = character.name + "/" + entry.name;
       const dir = safeFile(ctx.library, name);

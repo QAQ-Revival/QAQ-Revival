@@ -1,11 +1,11 @@
 import React from "react";
 import { getLanguage, t } from "../../../../shared/i18n/index.mjs";
 import { useCoalescedRefresh } from "../../../hooks/useCoalescedRefresh.js";
-import { createCategorySelection, installedTabs, subjectTarget, withCategories } from "../model/arknightsCategories.js";
+import { createCategorySelection, installedTabs, withCategories } from "../model/arknightsCategories.js";
 import { bareStory, buildStoryGroups, operatorNames, storyDetail, storyIndexFor, storyListing } from "../model/arknightsStories.js";
-import { resourceDetail } from "../model/arknightsResources.js";
-import { categoryItems, itemCategory, itemGroup, itemKey, itemListing, itemSection, itemListedKind, orderSubjects, rememberSubject } from "../model/arknightsItems.js";
-import { withResourceNames } from "../../arknights/listed.js";
+import { categoryItems, itemCategory, itemGroup, itemId, itemKey, itemListing, itemSection, itemListedKind, orderSubjects, rememberSubject } from "../model/arknightsItems.js";
+import { fileCategory, withResourceNames } from "../../arknights/listed.js";
+import { CATEGORIES, isCategoryFolder } from "../../../../shared/arknights-library.mjs";
 
 const noListings = {};
 // Keep one index across the grid and rail. Opening a Mod must not queue a
@@ -109,12 +109,10 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       if (result.catalogue) setCatalogue({ scope, storyVersion: result.storyVersion, data: result.catalogue });
       if (verify && result.cache?.scanned === 0 && result.storyVersion === verify.storyVersion &&
           verify.mods.length === result.mods.length && verify.mods.every((m, i) => m.characterName === result.mods[i].characterName &&
-            m.modName === result.mods[i].modName && m.enabled === result.mods[i].enabled) &&
-          JSON.stringify(verify.conflicts) === JSON.stringify(result.conflicts)) return true;
+            m.modName === result.mods[i].modName && m.enabled === result.mods[i].enabled)) return true;
       setIndex(previous => ({
         scope,
         storyVersion: result.storyVersion,
-        conflicts: result.conflicts,
         mods: characterName && !versionChanged && previous.scope === scope && previous.mods
           ? previous.mods.filter(mod => mod.characterName !== characterName).concat(result.mods)
           : result.mods,
@@ -158,7 +156,6 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
     storyIndex,
     listings: listingScope.data,
     listingsReady: listingScope.data !== noListings,
-    conflicts: index.scope === scope ? index.conflicts : undefined,
     detail: !!(selection.storyId || selection.resourceId),
     select: next => setSelection(tab(next)),
     back: () => setSelection(current => current.parent || tab("story")),
@@ -175,7 +172,6 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
       });
       setSelectedCharacter?.(null);
     },
-    choose: (selected, previewKey = "") => setSelection(current => ({ ...current, selected, previewKey })),
     refresh(characterName = "") {
       if (scope) {
         clearTimeout(timer.current);
@@ -183,8 +179,23 @@ export function useArknightsCategories(scope, openManagerTarget, characters, set
         return refresh();
       }
     },
-    open(mod, key) {
-      openManagerTarget({ ...subjectTarget(mod), subjectKey: key, storyId: selection.storyId });
+    // Shows a version on the page of what it is of. False when it is of an operator, whose page is another.
+    reveal({ characterName, modName }) {
+      if (!isCategoryFolder(characterName)) return false;
+      const mod = mods?.find(item => item.characterName === characterName && item.modName === modName);
+      const subject = mod?.subjects[0];
+      const focusPart = mod?.bundles?.[0]?.key || "";
+      if (subject && (subject.category === "story" || subject.category === "cg")) {
+        const storyId = (storyIndex.modRefs[characterName + "/" + modName]?.[subject.key] || storyIndex.refs?.[subject.key] || subject).storyIds?.find(id => storyIndex.stories[id]);
+        setSelection({ ...createCategorySelection("story"), parent: tab("story"), storyId: storyId || "unassigned", focusPart });
+      } else if (subject) {
+        const key = subject.key || "?" + characterName + "/" + modName;
+        const kind = fileCategory(key, subject.category, storyIndex.refs);
+        setSelection({ ...createCategorySelection(kind), parent: tab(kind), resourceId: itemId(key.toLowerCase()), focusPart });
+      } else setSelection(tab(characterName === CATEGORIES.namecards.folder ? "namecards" : characterName === CATEGORIES.interface.folder ? "interface" :
+        characterName === CATEGORIES.audio.folder ? "audio" : characterName === CATEGORIES.other.folder ? "other" : "story"));
+      setSelectedCharacter?.(null);
+      return true;
     },
   };
 }
@@ -197,24 +208,24 @@ function LISTED_FOR(key, category) {
 export { LISTED_FOR as listedKindOf };
 
 export function useSubjectFilter(view, characters, query, rail = false) {
-  const { browsing, mods, category, storyIndex, section, status, conflicts, storyId, resourceId, listings } = view || {};
+  const { browsing, mods, category, storyIndex, section, status, storyId, resourceId, listings } = view || {};
   const showStories = category === "all" || category === "story";
   const everything = status === "game";
   const sort = view?.sort || "common";
   const groups = React.useMemo(() => showStories && storyIndex?.ready
-    ? orderSubjects(buildStoryGroups(storyIndex, characters, conflicts, everything), sort) : [], [showStories, storyIndex, characters, conflicts, everything, sort]);
+    ? orderSubjects(buildStoryGroups(storyIndex, characters, everything), sort) : [], [showStories, storyIndex, characters, everything, sort]);
   // Every thing of a category listed one by one, the ones no Mod holds included.
   const items = React.useMemo(() => browsing && mods && (category === "all" || itemCategory(category))
     ? orderSubjects(categoryItems({ category, listings, mods, names: storyIndex?.names, refs: storyIndex?.refs }), sort) : [], [browsing, mods, category, listings, storyIndex?.names, storyIndex?.refs, sort]);
   const result = React.useMemo(() => {
-    const empty = { subjects: [], cards: [], sections: [], stories: [], items: [], itemSections: [], modCount: 0 };
+    const empty = { sections: [], stories: [], items: [], itemSections: [], modCount: 0 };
     if (!browsing || !mods) return empty;
     const opened = itemKey(resourceId);
     if (opened && !rail) {
       const entry = items.find(item => item.key === opened) ||
         categoryItems({ category, listings: {}, mods, names: storyIndex?.names }).find(item => item.key === opened) ||
         { id: resourceId, key: opened, kind: category, title: opened.split("/").at(-1).replace(/\.ab$/, ""), mods: [], bare: true };
-      return { ...resourceDetail(itemGroup(entry), characters, query, status, conflicts, storyIndex?.names), item: entry };
+      return { ...empty, item: itemGroup(entry), modCount: entry.mods.length };
     }
     if (itemCategory(category)) {
       const list = itemListing(items, query, rail ? "all" : section, rail && status !== "game" ? "all" : status);
@@ -224,7 +235,7 @@ export function useSubjectFilter(view, characters, query, rail = false) {
     // A story without a Mod is opened from the list of everything, and stays open when that list is left.
     const story = storyId && (groups.find(group => group.id === storyId) || (storyIndex.ready && bareStory(storyIndex, storyId)));
     const pending = !storyIndex.ready;
-    if (story && !rail) return storyDetail(story, characters, query, section, status, conflicts);
+    if (story && !rail) return { ...empty, ...storyDetail(story) };
     const list = storyListing(groups, query, rail && storyId ? "all" : section, rail && storyId ? "all" : status);
     if (category === "story") return { ...empty, ...list, loading: pending, missingStory: !rail && storyId && !pending };
     // The list of everything shows each category's things; the groups of the others stay groups.
@@ -233,6 +244,6 @@ export function useSubjectFilter(view, characters, query, rail = false) {
     if (pending && !query) for (const mod of mods) packages.set(mod.characterName + "/" + mod.modName, mod);
     for (const [id, mod] of things.packages) packages.set(id, mod);
     return { ...empty, items: things.items, stories: list.stories, packages, loadingStories: pending };
-  }, [browsing, mods, category, characters, query, section, status, conflicts, showStories, storyId, storyIndex, groups, rail, resourceId, items, view?.listingsReady]);
+  }, [browsing, mods, category, query, section, status, showStories, storyId, storyIndex, groups, rail, resourceId, items, view?.listingsReady]);
   return view && { ...view, ...result };
 }

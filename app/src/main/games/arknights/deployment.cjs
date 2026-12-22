@@ -27,7 +27,7 @@ function inspectEntries(entries, reuse) {
   const planned = entries.map(entry => {
     const cached = reuse?.get(entry.path);
     if (cached) reused.add(entry.path);
-    const report = cached || files.assertLoadable(entry.path, checkedRoots, entry.bundleKeys);
+    const report = cached || files.assertLoadable(entry.path, checkedRoots);
     reports.set(entry.path, { resources: report.resources, manifests: report.manifests, identities: report.identities });
     for (const identity of report.identities) {
       const previous = keys.get(identity.key) || [];
@@ -47,23 +47,9 @@ function inspectEntries(entries, reuse) {
   return { planned, conflicts, reports, reused };
 }
 function findConflicts(entries) { return inspectEntries(entries).conflicts; }
-function validatePlan({ planned, conflicts }, approvedConflictIds) {
-  const approved = new Set(approvedConflictIds);
-  const pending = conflicts.filter(conflict => !approved.has(conflict.id));
-  const blocked = pending[0];
-  if (blocked) throw Object.assign(Error(i18n.t("arknights.errors.conflict", { name: blocked.hash, mods: blocked.mods.join(" / ") })), {
-    conflicts: pending.map(({ id, hash, bundle, mods }) => ({ id, hash, bundle, mods }))
-  });
-  return planned;
-}
-function planDeployment(entries, { approvedConflictIds = [] } = {}) {
-  return prepareDeployment(entries, { approvedConflictIds }).planned;
-}
-function prepareDeployment(entries, { approvedConflictIds = [], reuse } = {}) {
-  const inspected = inspectEntries(entries, reuse);
-  validatePlan(inspected, approvedConflictIds);
-  return inspected;
-}
+// Parts do not overlap and each has one version in use, so the same resource twice is the
+// exception. The later Mod by name is then laid over the earlier, and the builder is told so.
+const prepareDeployment = (entries, { reuse } = {}) => inspectEntries(entries, reuse);
 // A build needs the deployed copies. Check them by directory, once per listing,
 // instead of asking Windows about every file in the deployment separately.
 function present(root, entry) {
@@ -83,11 +69,11 @@ function present(root, entry) {
   }
   return true;
 }
-function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, approvedConflictIds = [], plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync, selectionChanges, checkOnly = false }) {
+function deploy({ entries, library, destination, gamePath, changedModPath = "", force = false, plan, canReuseBuild, copy = fs.copyFileSync, rename = fs.renameSync, checkOnly = false }) {
   files.assertOutsideGame(destination, gamePath);
   files.assertOutsideGame(library, gamePath);
   if (files.inside(destination, library) || files.inside(library, destination)) throw Error(i18n.t("arknights.errors.overlap"));
-  const inspected = plan || prepareDeployment(entries, { approvedConflictIds });
+  const inspected = plan || prepareDeployment(entries);
   const { planned } = inspected;
   const approvedResourcePairs = inspected.conflicts.map(conflict => conflict.files.map(file => ({ file: path.join(modId(file.modPath), path.relative(file.modPath, file.path)).split(path.sep).join("/"), sha256: file.sha256 })));
   const parent = path.dirname(destination);
@@ -153,21 +139,8 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
   };
   const stage = path.join(parent, `DISABLE_QAQR_stage_${crypto.randomUUID()}`);
   try {
-    // A selection edit in a collection must not touch the other ABs of that same Mod.
     // Stage additions first, then invalidate the marker before removing any old file.
-    const edits = new Map();
-    for (const [id, { entry }] of replaced) {
-      const previous = oldMods.get(id);
-      if (!force && previous && selectionChanges?.has(entry.path)) {
-        const retained = [...entry.resources, ...entry.manifests].filter(file => {
-          const key = path.join(id, file.relative);
-          return JSON.stringify(previous[key]) === JSON.stringify(sources[key]);
-        });
-        if (present(path.join(destination, id), { resources: retained, manifests: [] })) edits.set(id, new Set(retained));
-      }
-    }
     for (const [id, { entry }] of replaced) for (const file of [...entry.resources, ...entry.manifests]) {
-      if (edits.get(id)?.has(file)) continue;
       const target = path.join(stage, id, file.relative);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       if (file.content) fs.writeFileSync(target, file.content);
@@ -185,29 +158,8 @@ function deploy({ entries, library, destination, gamePath, changedModPath = "", 
     // Until the new marker is written, the old one lists only the Mods left as they were, so a
     // deployment that stops halfway brings the others in again.
     if (leaving.size) write(destination, { ...old, owner: OWNER, sources: Object.fromEntries(Object.entries(oldSources).filter(([relative]) => !leaving.has(folder(relative)))) });
-    for (const name of leaving) if (!edits.has(name)) remove(path.join(destination, name));
-    for (const [id, { entry, own }] of replaced) {
-      if (!edits.has(id)) {
-        files.renameDirectory(path.join(stage, id), path.join(destination, id), rename);
-        continue;
-      }
-      const root = path.join(destination, id);
-      const checked = new Set();
-      for (const relative of Object.keys(oldMods.get(id))) {
-        if (Object.hasOwn(own, relative)) continue;
-        const file = path.join(destination, relative);
-        if (!files.inside(file, root)) throw Error(i18n.t("arknights.errors.invalidPath"));
-        files.assertNoLinks(file, checked);
-        fs.rmSync(file, { force: true });
-      }
-      for (const file of [...entry.resources, ...entry.manifests]) {
-        if (edits.get(id).has(file)) continue;
-        const target = path.join(root, file.relative);
-        files.assertNoLinks(target, checked);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        files.renameDirectory(path.join(stage, id, file.relative), target, rename);
-      }
-    }
+    for (const name of leaving) remove(path.join(destination, name));
+    for (const [id] of replaced) files.renameDirectory(path.join(stage, id), path.join(destination, id), rename);
     const summary = { owner: OWNER, modCount: planned.length, fileCount: count, updatedAt: new Date().toISOString(), sources, approvedResourcePairs, modOrder };
     write(destination, summary);
     return summary;
@@ -228,4 +180,4 @@ function markerFingerprint(marker) {
   return crypto.createHash("sha256").update(JSON.stringify([marker.sources, marker.modOrder, marker.approvedResourcePairs])).digest("hex");
 }
 
-module.exports = { planDeployment, prepareDeployment, findConflicts, deploy, fingerprint, markerFingerprint, MARKER };
+module.exports = { prepareDeployment, findConflicts, deploy, fingerprint, markerFingerprint, MARKER };

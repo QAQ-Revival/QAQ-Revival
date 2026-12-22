@@ -7,6 +7,11 @@ const OUTFIT = /^char_\d+_[a-z0-9]+(?:_[a-z0-9]+#\d+)?$/;
 // is a choice of its own; a key without a stage is the older spelling for all of them.
 const STAGED = /^(char_\d+_[a-z0-9]+)_(1\+?|2)$/;
 const ROLES = new Set(["illustration", "battle", "base", "dynamic"]);
+// An album is one bundle with many story pictures. Each picture is a choice of its own, named by
+// its texture; a picture that has a bundle to itself is that bundle.
+const ALBUM = /^avg\/(?:imgs|bg)\/[^/]+\.ab$/;
+const PICTURE = /^[^:/\\\x00-\x1f]{1,200}$/;
+const { textureName } = require("../../../shared/arknights-art.mjs");
 function logicalKey(bundle) {
   if (typeof bundle !== "string" || /[:\x00-\x1f]/.test(bundle)) return "";
   const key = bundle.replaceAll("\\", "/").toLowerCase();
@@ -19,6 +24,7 @@ function selectionKey(value) {
   const parts = value.toLowerCase().split("::");
   const bundle = logicalKey(parts[0]);
   if (!bundle || parts.length === 1) return bundle;
+  if (parts.length === 3 && parts[1] === "picture") return ALBUM.test(bundle) && PICTURE.test(parts[2]) ? parts.join("::").replace(parts[0], bundle) : "";
   if (parts.length !== 3 || !ROLES.has(parts[1]) || !(OUTFIT.test(parts[2]) || (parts[1] === "illustration" && STAGED.test(parts[2])))) return "";
   return [bundle, parts[1], parts[2]].join("::");
 }
@@ -37,6 +43,11 @@ function mergedKey(key) {
 function outfitName(target) {
   return target.toLowerCase().replaceAll("@", "#")
     .replace(/(char_\d+_[a-z0-9]+_[a-z0-9]+)_(\d+)(?=b?(?:[._\[]|$))/, "$1#$2");
+}
+
+// The picture of an album a texture belongs to. Its mask is part of the same picture.
+function pictureName(target) {
+  return textureName(target).replace(/(?:\[alph[ae]\]|_alpha)$/, "");
 }
 
 // Older loose M4A folders have the same exported names as converted copies
@@ -127,6 +138,17 @@ function groupResources(resources) {
       result.push({ key: bundle + "::dynamic::" + skin, bundle, kind: "dynamic", skin, resources: entries });
       continue;
     }
+    if (ALBUM.test(bundle)) {
+      const pictures = new Map();
+      for (const entry of entries) {
+        const name = pictureName(String(entry.target || entry.resource || ""));
+        if (!PICTURE.test(name)) { pictures.clear(); break; }
+        const key = bundle + "::picture::" + name;
+        if (!pictures.has(key)) pictures.set(key, { key, bundle, kind: "picture", skin: "", picture: name, resources: [] });
+        pictures.get(key).resources.push(entry);
+      }
+      if (pictures.size) { result.push(...pictures.values()); continue; }
+    }
     const pack = /^(skinpack|chararts)\/(char_\d+_[a-z0-9]+)\.ab$/.exec(bundle);
     const groups = new Map();
     if (pack) {
@@ -149,4 +171,4 @@ function groupResources(resources) {
   return result;
 }
 
-module.exports = { logicalKey, selectionKey, bundleOf, mergedKey, groupResources, looseBinding };
+module.exports = { ALBUM, pictureName, logicalKey, selectionKey, bundleOf, mergedKey, groupResources, looseBinding };

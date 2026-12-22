@@ -212,20 +212,8 @@ function shared() {
     conflicts: async (context, selected, displayMods) => {
       const root = directories.resolveCharacterPath(context.characterName, context.gameId);
       if (!root || !fs.existsSync(root)) return [];
-      if (context.gameId === "arknights") {
-        const service = require("../games/arknights/service.cjs");
-        const canonicalName = directories.resolveCharacterEntry(context.characterName, context.gameId)?.displayName || context.characterName;
-        const entries = service.enabledEntries();
-        for (const name of new Set(selected)) {
-          const modPath = directories.resolveExistingStandardModDirectory(context.characterName, name, context.gameId)?.modPath;
-          if (modPath && !entries.some(entry => path.resolve(entry.path).toLowerCase() === path.resolve(modPath).toLowerCase())) entries.push({ path: modPath, name: `${canonicalName}/${name}` });
-        }
-        const prefix = canonicalName + "/";
-        const appearance = require("../games/arknights/appearance.cjs");
-        const candidates = displayMods ? appearance.displayCandidates(entries, prefix, displayMods, selected) : entries;
-        const found = await appearance.inspectResourceConflicts(candidates);
-        return found.map(({ id, hash, mods, bundle }) => ({ id, hash, bundle, mods: mods.map(name => name.startsWith(prefix) ? name.slice(prefix.length) : name) }));
-      }
+      // An Arknights version takes its part from the one that had it; nothing is left to ask.
+      if (context.gameId === "arknights") return [];
       return detect.detectConflictsForCharacter(root, { includeDisabledNames: selected });
     },
     apply: (context, session) => require("../ipc/mods.cjs").applyModToggle({ ...context, batch: session }),

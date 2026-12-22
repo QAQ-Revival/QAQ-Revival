@@ -196,7 +196,7 @@ function scanLooseRootModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     characterLooseItemCount: 0,
     targetCharacterName: charactersDirectories.getCanonicalCharacterConfigKey("其他", gameId2)
   };
-  if (!modsPath || !fs.existsSync(modsPath)) return result;
+  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) return result;
   let entries = [];
   try {
     entries = fs.readdirSync(modsPath, {
@@ -275,7 +275,7 @@ function scanMisplacedModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     characterCount: 0,
     groups: []
   };
-  if (!modsPath || !fs.existsSync(modsPath)) return result;
+  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) return result;
   const groupsByTarget = new Map();
   const addItem = (target, item) => {
     if (!target?.characterName || !item?.path) return;

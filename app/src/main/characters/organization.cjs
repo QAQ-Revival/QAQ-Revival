@@ -91,7 +91,8 @@ function analyzeImportSourceDirectory(sourceRootPath, modsPath, gameId2 = gamesS
   };
 }
 function scanImportCandidates(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  if (!modsPath || !fs.existsSync(modsPath)) {
+  // Arknights files its library by itself, see games/arknights/upkeep.cjs.
+  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) {
     return {
       modsPath,
       gameId: gameId2,

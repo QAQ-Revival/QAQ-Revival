@@ -95,3 +95,14 @@ test('the default look offers its artwork by elite stage, with the cropped copy 
   assert.equal(selectionKey(base + '::battle::' + operator + '_2'), '', 'only artwork has stages');
   assert.equal(mergedKey(bundle + '::illustration::' + operator + '_snow#5'), '');
 });
+
+test('each picture of an album is a part of its own with its mask; a picture with a bundle to itself is the bundle', () => {
+  const album = 'avg/imgs/avg_img_40_0.ab', single = 'avg/images/75_i02.ab';
+  const groups = groupResources([
+    { bundle: album, target: 'avg_img_40_0__texture_40_i01.png' }, { bundle: album, target: 'avg_img_40_0__texture_40_i02.png' },
+    { bundle: album, target: 'avg_img_40_0__texture_40_i02[alpha].png' }, { bundle: single, target: '75_i02__texture_75_i02.png' }
+  ]);
+  assert.deepEqual(groups.map(group => [group.key, group.resources.length]), [[album + '::picture::40_i01', 1], [album + '::picture::40_i02', 2], [single, 1]]);
+  for (const { key } of groups) assert.equal(selectionKey(key), key);
+  assert.equal(selectionKey(single + '::picture::75_i02'), '');
+});

@@ -11,34 +11,10 @@ import {
   LocalCollectionGalleryDropdown,
 } from "./LocalCollectionVariants.jsx";
 import { collectModTags, getModTypeLabels } from "../../../lib/modPresentation.js";
-import { ArknightsContentHeading, ArknightsContentTabs } from "../../arknights/ArknightsContent.jsx";
-import { contentSummary, previewOnly, conversionHint } from "../../arknights/modLibrary.js";
-import { bundleSummary } from "../../arknights/ArknightsBundles.jsx";
-
-function ModContentTypes({ mod, sections }) {
-  if (!mod.arknightsScope) return null;
-  const labels = getModTypeLabels(mod);
-  const bundles = mod.arknightsScope.bundles || [];
-  return labels.length > 0 ? (
-    <div className="mod-content-types" aria-label={t("mods.types.label")}>
-      {sections && <span className="ak-row-scope">{contentSummary(mod, sections)}</span>}
-      {bundles.length > 1 && <span className="ak-row-scope">{bundleSummary(bundles)}</span>}
-      {labels.map((label) => (
-        <span className="mod-type-badge" key={label}>
-          {label}
-        </span>
-      ))}
-      {(previewOnly(mod) || mod.arknightsScope.importIssue) && <span className="ak-preview-only" title={mod.arknightsScope.importIssue || conversionHint(mod)}>
-        {t(previewOnly(mod) ? "arknights.library.previewOnly" : "arknights.library.partial")}
-      </span>}
-    </div>
-  ) : null;
-}
 
 // As tall as the row and as wide as the picture; a Mod without one leaves the space to its name.
-function ModThumb({ mod, characterName }) {
+function ModThumb({ mod }) {
   const [failedUrl, setFailedUrl] = React.useState(null);
-  if (mod.deferredCover) return <DeferredCover mod={mod} characterName={characterName} />;
   if (!mod.previewUrl || failedUrl === mod.previewUrl) return null;
   return (
     <img
@@ -50,49 +26,6 @@ function ModThumb({ mod, characterName }) {
       onError={() => setFailedUrl(mod.previewUrl)}
     />
   );
-}
-
-let coverObserver;
-const coverRows = new WeakMap();
-function DeferredCover({ mod, characterName, gallery }) {
-  const ref = React.useRef(null);
-  const [image, setImage] = React.useState(null);
-  React.useEffect(() => {
-    const node = ref.current;
-    let revision = 0;
-    const update = ({ detail }) => {
-      if (detail.characterName === characterName && detail.modName === mod.name) {
-        revision++;
-        setImage(detail.previewUrl);
-      }
-    };
-    coverObserver ||= new IntersectionObserver(entries => {
-      for (const entry of entries) coverRows.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: "160px 0px" });
-    coverRows.set(node, visible => {
-      const request = ++revision;
-      if (!visible) {
-        window.removeEventListener("arknights-cover-changed", update);
-        setImage(null);
-        return;
-      }
-      window.addEventListener("arknights-cover-changed", update);
-      window.api.arknightsPreviewPrioritize({ characterName, modName: mod.name }).then(result => {
-        if (request === revision) setImage(result?.url || null);
-      }).catch(() => {});
-    });
-    coverObserver.observe(node);
-    return () => {
-      revision++;
-      window.removeEventListener("arknights-cover-changed", update);
-      coverObserver.unobserve(node);
-      coverRows.delete(node);
-    };
-  }, [characterName, mod.name]);
-  return <span ref={ref} className={gallery ? "deferred-gallery-cover" : "deferred-row-cover"}>
-    {image ? <img className={gallery ? undefined : "mod-row-thumb"} src={image} draggable={false} alt="" /> :
-      gallery && <div className="mod-gallery-card-placeholder"><Icon name="image" size={24} /></div>}
-  </span>;
 }
 
 function ImportDropZone({
@@ -146,7 +79,6 @@ function ImportDropZone({
 }
 
 export function ModLibraryPanel({
-  arkMenu,
   initialCounts,
   mods,
   collectionByPath,
@@ -211,7 +143,6 @@ export function ModLibraryPanel({
   selectLocalCollectionVariant,
   markModeUnlocked,
   markedMods,
-  titleActions,
   activeGameId,
   handleMarkMod,
   handleToggle,
@@ -292,22 +223,22 @@ export function ModLibraryPanel({
   }
   const emptyState = displayMods.length === 0 && !modsLoading && !modsLoadError && (
     <div className="appearance-section-empty-state empty-state">
-      {!arkMenu && <SectionCover
+      <SectionCover
         section={activeAppearanceSection}
         className="appearance-section-empty-cover"
         decorative={true}
-      />}
+      />
       <div className="empty-title">
         {appearanceFilterHasNoMatches
           ? t("mods.library.noMatchingMods")
-          : arkMenu ? t("arknights.categories.empty") : t("mods.library.emptySection", {
+          : t("mods.library.emptySection", {
               activeAppearanceSectionName,
             })}
       </div>
       <div className="empty-text">
         {appearanceFilterHasNoMatches
           ? t("mods.library.clearFiltersHint")
-          : arkMenu ? t("arknights.library.drop") : activeAppearanceEmptyHint}
+          : activeAppearanceEmptyHint}
       </div>
       {appearanceFilterHasNoMatches && (
         <button
@@ -357,8 +288,7 @@ export function ModLibraryPanel({
           </span>
         )}
         <div className="mod-view-titlebar-actions">
-          {titleActions}
-          <details className="mod-tag-filter mod-exclusive-mode">
+                    <details className="mod-tag-filter mod-exclusive-mode">
             <summary
               className={`chip sort-option ${exclusiveMode !== "off" ? "active" : ""}`}
               title={t("mods.library.singleSelectHint")}
@@ -421,7 +351,7 @@ export function ModLibraryPanel({
           </button>
         </div>
       </div>
-      {arkMenu ? <ArknightsContentTabs menu={arkMenu} /> : <CharacterSectionNavigator
+      <CharacterSectionNavigator
         characterName={characterName}
         sections={appearanceSectionsWithStats}
         activeSectionId={activeAppearanceSectionId}
@@ -429,7 +359,7 @@ export function ModLibraryPanel({
         onSelect={selectAppearanceSection}
         onSaveCustomSection={handleSaveCustomAppearanceSection}
         onDeleteCustomSection={handleDeleteCustomAppearanceSection}
-      />}
+      />
       <div className="mod-sort-bar">
         <div className="search-field mod-search-field">
           <Icon name="search" size={15} />
@@ -699,7 +629,7 @@ export function ModLibraryPanel({
               const lit = queued ?? (mod.enabled || mod.pendingEnabled);
               return (
                 <React.Fragment key={mod.path}>
-                {arkMenu && <ArknightsContentHeading heading={arkMenu.headings.get(mod.path)} />}
+                
                 <div
                   data-mod-name={mod.name}
                   className={`mod-gallery-card ${lit ? "is-lit" : "is-off"} ${mod._localCollection ? "local-collection-card" : ""} ${openLocalCollectionGalleryMenu === mod.path ? "local-collection-menu-open" : ""} ${selectedMod?.path === mod.path && !detailCollapsed ? "selected" : ""} ${focusPulseModName === mod.name ? "mod-focus-pulse" : ""}`}
@@ -717,7 +647,7 @@ export function ModLibraryPanel({
                   key={mod.path}
                 >
                   <div className="mod-gallery-card-image">
-                    {mod.deferredCover ? <DeferredCover mod={mod} characterName={characterName} gallery /> : mod.previewUrl ? (
+                    {mod.previewUrl ? (
                       <img
                         src={mod.previewUrl}
                         alt={mod.name}
@@ -782,8 +712,7 @@ export function ModLibraryPanel({
                             : mod.name
                         }
                       >
-                        {!mod.arknightsScope &&
-                          getModTypeLabels(mod).length > 0 && (
+                        {getModTypeLabels(mod).length > 0 && (
                             <span className="mod-type-badge">
                               {getModTypeLabels(mod).join(" · ")}
                             </span>
@@ -803,8 +732,7 @@ export function ModLibraryPanel({
                       type="button"
                       role="switch"
                       aria-checked={!!lit}
-                      disabled={previewOnly(mod) || undefined}
-                      aria-disabled={queued !== undefined || mod.dormant || previewOnly(mod) || undefined}
+                      aria-disabled={queued !== undefined || mod.dormant || undefined}
                       aria-label={`${queued !== undefined ? queuedLabel(queued) : mod.enabled ? t("common.actions.disable") : t("common.actions.enable")} ${mod.name}`}
                       className={`toggle-switch-refined ${lit ? "active" : ""} ${mod.pendingEnabled && queued === undefined ? "pending" : ""} ${queued !== undefined ? "queued" : ""} ${mod.dormant ? "dormant" : ""} mod-gallery-card-toggle`}
                       onClick={(e) => handleToggle(mod.name, mod.enabled, e)}
@@ -818,7 +746,6 @@ export function ModLibraryPanel({
                               : t("mods.library.enableHint")
                       }
                     />
-                    <ModContentTypes mod={mod} sections={appearanceSectionsWithStats} />
                   </div>
                 </div>
                 </React.Fragment>
@@ -829,7 +756,7 @@ export function ModLibraryPanel({
             <div className="mod-import-hint">
               <Icon name="plus" size={15} />
               <span>
-                {arkMenu ? t("arknights.library.drop") : t("mods.library.dropIntoSection", {
+                {t("mods.library.dropIntoSection", {
                   activeAppearanceImportTargetName,
                 })}
               </span>
@@ -850,7 +777,7 @@ export function ModLibraryPanel({
             const lit = queued ?? (mod.enabled || mod.pendingEnabled);
             return (
               <React.Fragment key={mod.path}>
-              {arkMenu && <ArknightsContentHeading heading={arkMenu.headings.get(mod.path)} />}
+              
               <div
                 data-mod-name={mod.name}
                 className={`mod-row ${lit ? "is-lit" : ""} ${mod._localCollection ? "local-collection-row" : ""} ${selectedMod?.path === mod.path ? "selected" : ""} ${!mod.enabled ? "disabled" : ""} ${draggedMod?.name === mod.name ? "dragging" : ""} ${dragOverMod?.name === mod.name ? "drag-target" : ""} ${focusPulseModName === mod.name ? "mod-focus-pulse" : ""}`}
@@ -894,8 +821,7 @@ export function ModLibraryPanel({
                     type="button"
                     role="switch"
                     aria-checked={!!lit}
-                    disabled={previewOnly(mod) || undefined}
-                      aria-disabled={queued !== undefined || mod.dormant || previewOnly(mod) || undefined}
+                      aria-disabled={queued !== undefined || mod.dormant || undefined}
                     title={
                       queued !== undefined
                         ? queuedLabel(queued)
@@ -968,7 +894,6 @@ export function ModLibraryPanel({
                       <div className="mod-original-name">{mod.originalName}</div>
                     )
                   )}
-                  <ModContentTypes mod={mod} sections={appearanceSectionsWithStats} />
                 </div>
                 {renderVersionMenu(mod, true)}
                 {markModeUnlocked && (
@@ -984,7 +909,7 @@ export function ModLibraryPanel({
                     <Icon name="bookmark" size={14} />
                   </button>
                 )}
-                <ModThumb mod={mod} characterName={characterName} />
+                <ModThumb mod={mod} />
                 {!batchMode && (
                   <button
                     type="button"
@@ -1014,7 +939,7 @@ export function ModLibraryPanel({
               <div>
                 <strong>{t("mods.library.dropFolderHint")}</strong>
                 <span>
-                  {arkMenu ? t("arknights.library.drop") : t("mods.library.supportedTypesHint", {
+                  {t("mods.library.supportedTypesHint", {
                     activeAppearanceImportTargetName,
                   })}
                 </span>

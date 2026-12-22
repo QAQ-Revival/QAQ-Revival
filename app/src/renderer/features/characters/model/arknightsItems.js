@@ -92,9 +92,8 @@ export function categoryItems({ category, listings = {}, mods = [], names, refs 
   for (const entry of items.values()) {
     entry.enabled = entry.mods.filter(mod => gives(mod, entry.key)).length;
     entry.bare = !entry.mods.length;
-    entry.state = entry.bare ? "none" : !entry.enabled ? "disabled" : entry.enabled === entry.mods.length ? "enabled" : "partial";
-    entry.overlap = entry.enabled > 1;
-    entry.search = normalizeSearchValue([...entry.search, ...entry.mods.flatMap(mod => [mod.modName, mod.displayName, mod.importDisplayName])].filter(Boolean).join("\n"));
+    entry.state = entry.bare ? "none" : entry.enabled ? "enabled" : "disabled";
+    entry.search = normalizeSearchValue([...entry.search, ...entry.mods.flatMap(mod => [mod.modName, mod.displayName, mod.packageName])].filter(Boolean).join("\n"));
   }
   const order = new Intl.Collator("zh", { numeric: true });
   const rank = entry => ITEM_SECTIONS[entry.kind].indexOf(entry.section);
@@ -108,7 +107,6 @@ export function categoryItems({ category, listings = {}, mods = [], names, refs 
 function matchesStatus(entry, status) {
   if (status === "game") return true;
   if (entry.bare) return false;
-  if (status === "overlap") return entry.overlap;
   if (status === "enabled") return entry.state !== "disabled";
   return status === "all" || entry.state === status;
 }
@@ -125,13 +123,13 @@ export function itemListing(items, query, section = "all", status = "all") {
   return { items: shown, itemSections: sections, packages };
 }
 
-// The page of one thing lists the Mods that hold it, each for that thing alone.
+// The page of one thing lists the versions of it, each for that thing alone.
 export function itemGroup(entry) {
   return {
     id: entry.id, kind: entry.kind, title: entry.title, item: entry,
     mods: entry.mods.map(mod => ({ ...mod, subjects: mod.subjects
       .filter(subject => (subject.key || "?" + mod.characterName + "/" + mod.modName).toLowerCase() === entry.key)
-      .map(subject => ({ ...subject, category: entry.kind })) })),
+      .map(subject => ({ ...subject, key: entry.key, category: entry.kind })) })),
   };
 }
 

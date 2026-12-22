@@ -488,14 +488,10 @@ test('same-language recordings stay with their own outfit, form and replacement 
   assert.equal(replacementStatus(guard.children[1], replacements), 'modded');
   replacements[clips[1].source] = [{ modName: 'Guard voice' }];
   assert.equal(replacementStatus(guard, replacements), 'modded');
-  replacements[clips[2].source].push({ modName: 'Skin voice 2' });
-  assert.equal(replacementStatus(guard, replacements), 'conflict');
   replacements.s = [];
   assert.equal(replacementStatus(guard.children[1], replacements), null, 'an explicitly untouched group takes precedence over its bundle');
   replacements.s = [{ modName: 'Only this skin' }];
   assert.equal(replacementStatus(guard.children[1], replacements), 'modded');
-  replacements.s = [{ modName: 'First', conflict: false }, { modName: 'Second', conflict: false }];
-  assert.equal(replacementStatus(guard.children[1], replacements), 'modded', 'different objects may be supplied by two Mods');
   const normal = buildTree([clip('a', 'char_1041_angel2'), { ...clip('b', 'char_1041_angel2_iteration#6'), skin: '寻翼之歌' },
     clip('d', 'char_1041_angel2_topolect', 'voice_cn'), clip('e', 'char_1041_angel2', 'voice_en')]);
   assert.deepEqual(names(normal.children), ['日语', '日语 · 寻翼之歌', '方言', '英语']);

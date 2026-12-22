@@ -5,36 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const store = require("../../mods/store.cjs");
 const files = require("./files.cjs");
-const split = require("./split.cjs");
 const { t } = require("../../../shared/i18n/core.cjs");
-
-// Only freshly imported, disabled items from a catch-all folder may be
-// redirected. An explicit character choice always takes precedence.
-function relocate(source, destination, library) {
-  if (!destination || path.dirname(source) === destination) return source;
-  if (path.dirname(destination) !== library || !files.DISABLED.test(path.basename(source))) throw Error(t("arknights.errors.invalidPath"));
-  files.assertNoLinks(destination);
-  fs.mkdirSync(destination, { recursive: true });
-  const name = split.cleanName(path.basename(source));
-  for (let i = 1; i <= 1000; i++) {
-    const title = i === 1 ? name : name + " (" + i + ")";
-    const target = path.join(destination, "DISABLED_" + title);
-    if (fs.existsSync(target) || fs.existsSync(path.join(destination, title)) || split.occupied(store.database(), store.owner(target))) continue;
-    let moved = false;
-    try {
-      store.transaction(() => {
-        store.move(source, target);
-        files.renameDirectory(source, target);
-        moved = true;
-      });
-      return target;
-    } catch (error) {
-      if (moved) files.renameDirectory(target, source);
-      throw error;
-    }
-  }
-  throw Error(t("arknights.errors.tooLarge"));
-}
 
 // Run the normal analyzer and exporter against the same PC baseline. Keep
 // the original AB outside Mods and retain the Mod's identity and metadata.
@@ -95,4 +66,4 @@ async function convert(source, { root, gamePath, characterIds, runWorker }) {
   }
 }
 
-module.exports = { convert, relocate };
+module.exports = { convert };

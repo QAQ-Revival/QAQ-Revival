@@ -49,11 +49,9 @@
   "views": {
     "label": "View",
     "parts": "By part",
-    "whole": "By Mod",
     "game": "Game resources",
     "hints": {
       "parts": "List every part the game has for this operator and choose a version for each",
-      "whole": "Browse and switch whole Mods",
       "game": "Browse the game's own art, models, animated art and voices",
       "storyParts": "List every picture, background and portrait this story shows and choose a version for each",
       "listedParts": "List every one the game has, with or without a Mod, and choose a version for each",
@@ -120,44 +118,35 @@
       "operatorSounds": "Operator sounds",
       "enemySounds": "Enemy sounds",
       "activitySounds": "Event sounds",
-      "generalSounds": "General sounds"
+      "generalSounds": "General sounds",
+      "voice": "Voice"
     },
     "original": "Game original",
     "gameVersion": "Game original",
     "none": "No Mods yet",
     "versions": "{{count}} versions",
-    "conflict": "Conflict",
     "inUse": "In use",
     "use": "Use",
-    "onlyThis": "Use only this",
-    "openMod": "Open Mod",
-    "conflictHint": "{{count}} Mods are enabled for this part and the game shows the one marked “In effect”. Choose “Use only this” to keep one; the others give up only this part.",
     "noneHint": "No Mod replaces this part yet. The game's original is shown below.",
-    "conflictNotice": "{{count}} parts have more than one Mod enabled",
-    "review": "Review",
     "filter": "Filter parts",
     "filters": {
       "all": "All",
-      "modded": "With Mods",
-      "conflict": "Conflicts"
+      "modded": "With Mods"
     },
     "noGame": "The game's resources cannot be read. Only parts found in Mods are listed.",
     "empty": "Nothing of this operator can be managed by part yet",
     "sectionCount": "{{count}} parts, {{modded}} using a Mod",
-    "wholeMods": "Unmatched parts",
-    "wholeHint": "Some resources could not be matched to game parts. Open the Mod to inspect its files or convert it for PC.",
     "unreadable": "The game's original of this part cannot be read",
     "noMedia": "The original bundle contains no standalone image, model or sound to preview.",
     "particleTextures": "The game generates this effect with a particle system. These are the original effect textures. Particle animation is unavailable in the viewer.",
     "nothing": "This Mod has nothing to preview for this part",
-    "pictures": "{{count}} in this chapter",
     "storyEmpty": "Nothing in this story can be managed by part",
     "backgroundAlbum": "Background album {{name}} · {{part}}",
     "chapterTitles": "Chapter title pictures · {{part}}",
-    "effective": "In effect",
-    "overridden": "Enabled, overridden",
     "categoryEmpty": "The game's own list cannot be read and there are no Mods yet",
-    "search": "Search names or Mods"
+    "search": "Search names or Mods",
+    "voiceHint": "The PC client cannot replace voices. This version can only be listened to.",
+    "convertHint": "Not converted to PC resources yet. The conversion tools are in the menu on the right."
   },
   "storyRelations": {
     "operators": "Related operators",
@@ -476,9 +465,7 @@
     "warnings": "{{count}} bundles could not be read and are not listed.",
     "resizeHeight": "Resize the preview",
     "moddedTab": "An enabled Mod replaces a resource here",
-    "conflictTab": "Multiple enabled Mods replace the same resource here",
     "replaced": "Enabled Mods replace this resource:",
-    "replacedTwice": "{{count}} enabled Mods replace this resource at once:",
     "errors": {
       "invalid": "Invalid preview request.",
       "noGame": "Set the Arknights game path in settings to see game resources.",
@@ -522,6 +509,35 @@
     "launchMode": "Arknights PC uses the source-built QAQR Arknights Loader.",
     "approvalSave": "Could not save the conflict confirmation. The previous enabled state was restored.",
     "workerDependencyMissing": "The offline analyzer is missing {{name}}. Redeploy the complete Arknights tools.",
-    "workerExited": "The offline analyzer could not start (exit code {{code}}). Check that the Arknights tools are complete."
+    "workerExited": "The offline analyzer could not start (exit code {{code}}). Check that the Arknights tools are complete.",
+    "layout": "The Arknights library has not been brought into the new folder layout yet: {{error}}",
+    "filedByContent": "This version is kept with the part it is of and cannot be moved elsewhere"
+  },
+  "version": {
+    "rename": "Rename",
+    "notes": "Notes",
+    "folder": "Open folder",
+    "source": "Open source page",
+    "more": "More actions",
+    "package": "From {{name}}",
+    "remove": "Delete “{{name}}”?",
+    "useAll": "Use all ({{count}})",
+    "allUsed": "All in use",
+    "archive": {
+      "file": "Archive: {{value}}",
+      "password": "Password: {{value}}"
+    }
+  },
+  "layout": {
+    "backup": "Backup of the older folders",
+    "backupHint": "Where {{count}} Mods were before they were filed by part, {{size}}. For going back to an older QAQR.",
+    "restore": "Restore",
+    "remove": "Delete backup",
+    "removeTitle": "Delete the backup of the older folders?",
+    "removeQuestion": "The older folder layout cannot be restored afterwards. Your Mods are not affected.",
+    "restoreTitle": "Restore the older folder layout?",
+    "restoreQuestion": "QAQR closes when it is done. Open the older version then; this version would file the library again.",
+    "removed": "Backup deleted",
+    "restored": "Restored. QAQR is closing"
   }
 }

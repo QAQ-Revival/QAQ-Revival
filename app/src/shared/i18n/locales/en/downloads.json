@@ -55,7 +55,8 @@
       "xxmiInstall": "Install XXMI Launcher",
       "officialUpdate": "Update official {{name}} components",
       "textureConvert": "Texture conversion",
-      "textureRestore": "Restore textures from before conversion"
+      "textureRestore": "Restore textures from before conversion",
+      "arknightsLayout": "Filing Arknights Mods by part"
     },
     "phases": {
       "scan": "Checking original bundles",
@@ -64,7 +65,8 @@
       "download": "Downloading",
       "install": "Verifying and installing",
       "convert": "Converting textures",
-      "thumbnail": "Drawing animated model previews"
+      "thumbnail": "Drawing animated model previews",
+      "layout": "Filing Mod folders"
     },
     "status": {
       "running": "Running"

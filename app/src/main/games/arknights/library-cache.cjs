@@ -12,7 +12,7 @@ const labels = require("../../mods/arknights-import-labels.cjs");
 const files = require("./files.cjs");
 
 const hash = value => createHash("sha256").update(value).digest("hex");
-const fields = [files.BINDING_FIELD, "arknights-bundles", "tagsSource", labels.FIELD, "metadata"];
+const fields = [files.BINDING_FIELD, "arknights-split", "tagsSource", labels.FIELD, "metadata"];
 
 // Bound resource classification depends on names and paths, not pixels.
 // A directory changes when an entry appears, disappears or is renamed.
@@ -45,8 +45,8 @@ function watched(root, listing) {
 function createLibraryCache(folder, lane) {
   let db, read, write;
   try {
-    // v4 groups loose resources and legacy aliases by their playable part.
-    const file = path.join(folder, lane + "-v4.sqlite");
+    // v5 lists versions of parts, the pictures of an album among them.
+    const file = path.join(folder, lane + "-v5.sqlite");
     files.assertNoLinks(file);
     fs.mkdirSync(folder, { recursive: true });
     db = new DatabaseSync(file);

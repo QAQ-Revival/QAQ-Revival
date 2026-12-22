@@ -3,14 +3,13 @@ import { ThemeProvider } from "./ThemeProvider.jsx";
 import { t } from "../../shared/i18n/index.mjs";
 import { useArknightsCategories } from "../features/characters/hooks/useArknightsCategories.js";
 import { getCharacterPinnedStorageKey, readCharacterPinnedSet, writeCharacterPinnedSet } from "../features/characters/model/characterHelpers.js";
-import { Action, Categories, Library, buildDirectory, idOf, ownerOf } from "../features/arknights/overlay/Library.jsx";
-import { ModPage, OperatorPage, StoryPage, SubjectPage, useOperations } from "../features/arknights/overlay/Pages.jsx";
+import { Action, Categories, Library, buildDirectory } from "../features/arknights/overlay/Library.jsx";
+import { OperatorPage, StoryPage, SubjectPage, useOperations } from "../features/arknights/overlay/Pages.jsx";
 import { useCoalescedRefresh } from "../hooks/useCoalescedRefresh.js";
 import "./overlay-app.css";
 
 const OPACITY_KEY = "qaqr.overlay.libraryOpacity";
-const PARTS_KEY = "qaqr.overlay.byPart";
-const pages = { operator: OperatorPage, story: StoryPage, mod: ModPage, subject: SubjectPage };
+const pages = { operator: OperatorPage, story: StoryPage, subject: SubjectPage };
 const empty = [];
 
 function Browser({ controls }) {
@@ -24,7 +23,6 @@ function Browser({ controls }) {
     timer.current = setTimeout(bump, 80);
   }, []);
   const [favorites, setFavorites] = React.useState(() => readCharacterPinnedSet("arknights"));
-  const [parts, changeParts] = React.useState(() => localStorage.getItem(PARTS_KEY) !== "whole");
   const push = React.useCallback(route => setStack(previous => {
     const at = previous.findIndex(item => item.type === route.type && item.id === route.id);
     return at < 0 ? [...previous, route] : [...previous.slice(0, at), route];
@@ -50,7 +48,7 @@ function Browser({ controls }) {
     return () => { off?.(); clearTimeout(timer.current); window.removeEventListener("storage", storage); };
   }, [refresh]);
   const data = React.useMemo(() => buildDirectory(characters || empty, favorites, view),
-    [characters, favorites, view.storyIndex, view.mods, view.conflicts, view.listings]);
+    [characters, favorites, view.storyIndex, view.mods, view.listings]);
   // Opening a Mod below an operator reuses the operator's in-flight read.
   // A library change starts a new set of reads for the pages still open.
   const readOperator = React.useMemo(() => {
@@ -80,9 +78,7 @@ function Browser({ controls }) {
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
   }, [stack, pop]);
-  const context = { data, view, ops, controls, characters, push, go, pop, openOperator, readOperator, parts,
-    setParts(value) { changeParts(value); localStorage.setItem(PARTS_KEY, value ? "parts" : "whole"); },
-    openMod(mod) { push({ type: "mod", id: idOf(mod), ...ownerOf(mod), mod }); },
+  const context = { data, view, ops, controls, characters, push, go, pop, openOperator, readOperator, refresh,
     toggleFavorite(name) {
       const next = new Set(favorites);
       if (next.has(name)) next.delete(name); else next.add(name);

@@ -136,7 +136,7 @@ function profileState(ctx, options) {
     approvals: approvals.length,
     signature: hash([presets, [...refs].map(([id, set]) => [id, [...set]]), [...hidden], approvals]),
     reasons(mod) {
-      const [c, m] = mod.name.split("/");
+      const [c, m] = (mod.id || mod.name).split("/");
       return [...(refs.get(identity(c, m)) || []), ...(hidden.has(character(c)) ? ["hidden"] : [])];
     },
   };
@@ -380,9 +380,9 @@ function checkedGroups(mod, resources, remaining) {
   const key = (u) => hash([u.unit, u.key, u.hints, u.rows.map((r) => r.file)]);
   if (hash(after.map(key).sort()) !== hash(remaining.map(key).sort())) fail("裁剪改变了独有分组 " + mod.name);
   const entries = resources.map((r) => ({ path: child(mod.dir, r.file), ext: path.extname(r.file).toLowerCase() }));
-  const bindings = new Map(entries.map((f, i) => [f.path.toLowerCase(), resources[i]]));
   for (const u of after) {
-    const selected = selection.selectFiles(entries, bindings, [u.unit]);
+    const group = groupResources(entries.map((file, i) => ({ ...resources[i], file }))).find((g) => g.key === u.unit);
+    const selected = (group?.resources || []).map((r) => r.file);
     const expected = new Set(u.rows.map((r) => child(mod.dir, r.file)));
     if (selected.length !== expected.size || !selected.every((item) => expected.has(item.path)))
       fail("不能单独启用 " + mod.name);

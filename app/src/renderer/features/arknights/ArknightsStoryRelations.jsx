@@ -53,7 +53,7 @@ export function BundleQuestion({ title, description, items, action, onAnswer }) 
     onClick={event => event.stopPropagation()}>
     <h2 className="dialog-title">{title}</h2>
     {description && <p className="dialog-desc">{description}</p>}
-    <ul className="dialog-body">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+    {items.length > 0 && <ul className="dialog-body">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
     <div className="dialog-actions">
       <button type="button" className="btn" onClick={() => onAnswer(false)}>{t("common.actions.cancel")}</button>
       <button type="button" className="btn btn-primary" onClick={() => onAnswer(true)}>{action}</button>

@@ -26,6 +26,7 @@ const modPreviews = require("../mods/preview-gallery.cjs");
 const clipboardPreview = require("../mods/clipboard-preview.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const modLoaders = require("../mods/loaders.cjs");
+const arknightsLayout = require("../games/arknights/layout.cjs");
 // The Mod of another loader an action on the Mods page addresses, if that is what it names.
 const loaderRoute = (gameId, characterName, modName) => modLoaders.route(gameId, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId));
 const overlayWindow = require("../overlay/window.cjs");
@@ -33,6 +34,12 @@ const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
+// The package a version was cut from, as it was called when it was imported.
+function arknightsPackage(modPath) {
+  const store = require("../mods/store.cjs");
+  try { return { packageName: JSON.parse(store.get(store.owner(modPath), "arknights-split") || "{}").source || "" }; }
+  catch { return {}; }
+}
 function resolvePreviewMod(characterName, modName, gameId = gamesSettings.getActiveGameScopeId()) {
   charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
   charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
@@ -58,6 +65,7 @@ function notifyPreviewChanged(characterName, modName, gameId, file, imageId, gal
 async function listMods(characterName, { overlay = false } = {}) {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
+      if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
         return modsNevernessPaks.getNevernessDx12Mods(characterName);
       }
@@ -68,11 +76,8 @@ async function listMods(characterName, { overlay = false } = {}) {
           error: i18n.t("backend.ipc.characters.characterNotFound")
         };
       }
-      const files = fs.readdirSync(charPath, {
-        withFileTypes: true
-      });
       const addedAtAccessor = gamesSettings.createModAddedAtAccessor();
-      const modDirectories = files.filter(dirent => dirent.isDirectory());
+      const modDirectories = charactersDirectories.modFolders(charPath, gameId2);
       // Never put thousands of embedded PNGs in one IPC reply. Covers in
       // these lists are requested only for rows near the viewport.
       const largeGroup = gameId2 === "arknights" &&
@@ -80,12 +85,12 @@ async function listMods(characterName, { overlay = false } = {}) {
       const deferCovers = largeGroup && !overlay;
       const definitions = charactersSkins.getMergedAppearanceSectionDefinitions(characterName, gameId2);
       const loaderFields = modLoaders.primaryFields(gameId2);
-      const resourceScopes = gameId2 === "arknights" ? await require("../games/arknights/appearance.cjs").inspectAppearances(modDirectories.map(dirent => path.join(charPath, dirent.name)), definitions) : null;
+      const resourceScopes = gameId2 === "arknights" ? await require("../games/arknights/appearance.cjs").inspectAppearances(modDirectories.map(dirent => dirent.path), definitions) : null;
       let mods = modDirectories.map((dirent, index) => {
         const originalName = dirent.name;
         const isDisabled = originalName.startsWith("DISABLED_");
         const displayName = isDisabled ? originalName.replace("DISABLED_", "") : originalName;
-        const modPath = path.join(charPath, originalName);
+        const modPath = dirent.path;
         const {
           addedAt,
           addedAtMs
@@ -130,12 +135,11 @@ async function listMods(characterName, { overlay = false } = {}) {
         }
         return {
           name: displayName,
-          displayName: modMeta.displayName || (gameId2 === "arknights" && modMeta.importDisplayName) || displayName,
+          displayName: modMeta.displayName || (gameId2 === "arknights" ? arknightsLayout.versionLabel(displayName) : displayName),
           originalName,
           enabled: !isDisabled,
           path: modPath,
           previewUrl,
-          ...(deferCovers ? { deferredCover: true } : {}),
           addedAt,
           addedAtMs,
           tags,
@@ -144,7 +148,7 @@ async function listMods(characterName, { overlay = false } = {}) {
           sourceUrl: modsSourceLinks.readSourceUrl(modMeta),
           ...(archiveInfo && { archiveInfo }),
           ...loaderFields,
-          ...(resourceScopes ? { arknightsScope: resourceScopes[index], customDisplayName: !!modMeta.displayName } : {}),
+          ...(resourceScopes ? { arknightsScope: resourceScopes[index], customDisplayName: !!modMeta.displayName, ...arknightsPackage(modPath) } : {}),
           appearanceSectionId: modsAppearance.resolveModAppearanceSectionId({
             characterName,
             modName: displayName,
@@ -222,7 +226,7 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
       if (enable) charactersHidden.assertCharacterVisible(characterName, gameId2);
-      if (gameId2 === "arknights") return require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable, autoReload, confirmedConflictIds, batch });
+      if (gameId2 === "arknights") return require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable, autoReload, batch });
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
         const result = modsNevernessPaks.toggleNevernessDx12PakMod(characterName, modName, enable, { notify: !batch });
         if (batch && result.success) (batch.changed ||= []).push({ gameId: gameId2, characterName, modName });
@@ -549,6 +553,8 @@ function registerIpc() {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       const sourceContext = modsAppearance.resolveAppearanceCharacterContext(sourceCharacterName, gameId2);
       const targetContext = modsAppearance.resolveAppearanceCharacterContext(targetCharacterName, gameId2);
+      // What an Arknights version is of decides where it is kept.
+      if (gameId2 === "arknights") return { error: i18n.t("arknights.errors.filedByContent") };
       const sourceName = sourceContext.characterName;
       const targetName = targetContext.characterName;
       charactersHidden.assertCharacterVisible(targetName, gameId2);
@@ -680,27 +686,20 @@ function registerIpc() {
           error: i18n.t("backend.imports.local.characterFolderNotFound")
         };
       }
-      let modPath = path.join(charPath, modName);
-      if (!fs.existsSync(modPath)) {
-        const disabledPath = path.join(charPath, `DISABLED_${modName}`);
-        if (fs.existsSync(disabledPath)) {
-          modPath = disabledPath;
-        } else {
-          return {
-            error: i18n.t("backend.ipc.mods.modFolderNotFound")
-          };
-        }
-      }
+      const folderOf = name => charactersDirectories.modFolderPath(charPath, name, gameId2);
+      let modPath = [modName, `DISABLED_${modName}`].map(folderOf).find(folder => fs.existsSync(folder));
+      if (!modPath) return { error: i18n.t("backend.ipc.mods.modFolderNotFound") };
       // An Arknights Mod leaves the loader's files and the running game first, as one
       // operation with every other switch. It stays where it is when that cannot be done,
       // so nothing in the game is left over from a Mod that no longer exists.
       if (gameId2 === "arknights") {
         const released = await require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable: false });
         if (!released.success) return { error: released.error };
-        if (!fs.existsSync(modPath)) modPath = path.join(charPath, `DISABLED_${modName}`);
+        if (!fs.existsSync(modPath)) modPath = folderOf(`DISABLED_${modName}`);
       }
       if (persistTracking.isPersistBridgeEnabled(gameId2)) await persistService.prepare(gameId2, { publish: false });
       await systemFiles.movePathToRecycleBin(modPath, "delete mod");
+      if (gameId2 === "arknights") arknightsLayout.prune(gamesSettings.getModsPath(gameId2), path.dirname(modPath));
       const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
       if (currentPinned.includes(modName)) {
         modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.filter(name => name !== modName));

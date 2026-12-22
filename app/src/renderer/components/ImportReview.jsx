@@ -482,6 +482,14 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
   const failedCount = list.filter((item) => !item.success).length;
   // Failures come first: they are the only rows that still need attention.
   const ordered = [...list].sort((a, b) => Number(!!a.success) - Number(!!b.success));
+  // Arknights versions arrive switched off, each filed with its part. What came in together can be used together, once.
+  const versions = list.flatMap((item) => (item.success && item.versions) || []);
+  const [using, setUsing] = React.useState("");
+  async function useAll() {
+    setUsing("busy");
+    const result = await window.api.arknightsUseVersions({ use: versions }).catch((error) => ({ error: error.message }));
+    setUsing(result?.success ? (result.reloadError ? t("arknights.reloadToggleFailed", { error: result.reloadError }) : "done") : result?.error || t("common.errors.unknown"));
+  }
   return (
     <React.Fragment>
       <div className={`batch-import-done-summary ${failedCount ? "has-failures" : ""}`}>
@@ -518,6 +526,10 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
         ))}
       </div>
       <ImportFooter>
+        {using && !["busy", "done"].includes(using) && <span className="batch-import-item-error" role="alert">{using}</span>}
+        {versions.length > 0 && <button type="button" className="btn" data-ak-use-all="" disabled={!!using} onClick={useAll}>
+          {t(using === "done" ? "arknights.version.allUsed" : "arknights.version.useAll", { count: versions.length })}
+        </button>}
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {t("common.actions.finish")}
         </button>

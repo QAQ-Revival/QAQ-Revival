@@ -10,6 +10,10 @@ const i18n = require("../../../shared/i18n/core.cjs");
 const files = require("./files.cjs");
 const deployment = require("./deployment.cjs");
 const selection = require("./bundle-selection.cjs");
+const layout = require("./layout.cjs");
+const filing = require("./filing.cjs");
+const migration = require("./migration.cjs");
+const { upkeep, rivals } = require("./upkeep.cjs");
 const bundleCache = require("./bundle-cache.cjs");
 const { modId } = require("./reload.cjs");
 const settings = require("../settings.cjs");
@@ -61,66 +65,128 @@ function initialize() {
   const p = paths();
   try {
     validateLibrary(p.library);
+    // A library of the older layout is brought over before anything reads it.
+    if (migration.needed(p.library)) { bringOver(); return; }
     fs.mkdirSync(p.library, { recursive: true });
+    if (!layout.current(p.library)) layout.mark(p.library);
     if (!initializedLibraries.has(p.library)) {
       directories.ensureDefaultCharacterFolders(p.library, GAME);
       initializedLibraries.add(p.library);
     }
   } catch (error) { lastSync = { success: false, error: error.message }; }
 }
-function enabledEntries(extra = null) {
+// The names folders are given. The game's own tables come from its files, read once per game version.
+async function names() {
+  let index = null;
+  try { index = await require("../../ipc/characters.cjs").storyCatalogue(); } catch { /* The files' own names are used. */ }
+  return require("./names.cjs").context(index?.stories && Object.keys(index.stories).length ? index : null);
+}
+// Runs once for a library of the older layout, off the main thread and shown in the task list.
+// Everything that reads or changes the library waits for it through ready().
+let bringing = null, bringError = "", bringFailed = 0;
+function bringOver() {
+  if (bringing) return bringing;
+  const p = paths();
+  processing = true;
+  bringError = "";
+  bringing = jobs.track({ kind: "arknights-layout", title: "downloads.jobs.kinds.arknightsLayout" }, async job => {
+    const context = await names();
+    const result = await new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, "migration-worker.cjs"), { workerData: { dataRoot: getDataRoot(), library: p.library, root: p.root, destination: p.destination, context } });
+      worker.on("message", message => {
+        if (message.total) job.progress({ phase: "downloads.jobs.phases.layout", done: message.done, total: message.total });
+        else if (message.error) reject(Error(message.error));
+        else resolve(message.result);
+      });
+      worker.once("error", reject);
+      worker.once("exit", code => { if (code) reject(Error(i18n.t("arknights.errors.workerExited", { code }))); });
+    });
+    for (const { name, error } of result.failed) job.log(name + ": " + error);
+    // Presets and other lists follow the new names. The library counts as brought over only after that.
+    require("./settings-migration.cjs").convert(result.packages, p);
+    layout.mark(p.library);
+    return result;
+  }).catch(error => {
+    bringError = error.message;
+    bringFailed = Date.now();
+    lastSync = { success: false, error: i18n.t("arknights.errors.layout", { error: error.message }) };
+  }).finally(() => {
+    bringing = null;
+    processing = false;
+    lastSignature = "";
+    lastReports = null;
+    initializedLibraries.delete(p.library);
+    if (!bringError) initialize();
+    require("../../desktop/notifications.cjs").notifyAllModWindowsChanged("__all__", { gameId: GAME, reason: "arknights-layout", fullRefresh: true });
+  });
+  return bringing;
+}
+// Resolves when the library can be read. A migration that failed is tried again by whoever asks next.
+async function ready() {
+  const { library } = paths();
+  if (!bringing && migration.needed(library) && Date.now() - bringFailed > 15000) initialize();
+  if (bringing) await bringing;
+  if (migration.needed(library)) throw Error(i18n.t("arknights.errors.layout", { error: bringError }));
+}
+// What was changed in Explorer since the library was last read. `found` is a fresh inventory.
+let tended = Promise.resolve();
+function tend(found) {
+  return tended = tended.then(async () => {
+    const { library } = paths();
+    if (processing || !layout.current(library)) return null;
+    const list = () => layout.inventory(library, folders => require("../../characters/inventory.cjs").scanFolders(folders));
+    found ||= await list();
+    if (!upkeep(library, { inventory: found, dry: true }) || processing) return null;
+    // Names are only needed to file something new.
+    const context = await names();
+    let changed = upkeep(library, { inventory: found, context });
+    if (changed?.renamed) changed = upkeep(library, { inventory: await list(), context }) || { failed: [] };
+    if (changed) {
+      for (const { name, error } of changed.failed) require("../../core/logger.cjs").logger.warn(`Arknights library: ${name}: ${error}`);
+      directories.CHARACTER_DIRECTORY_STATS_CACHE?.clear();
+      try { sync(); } catch { /* lastSync says why. */ }
+    }
+    return changed;
+  }).catch(error => { require("../../core/logger.cjs").logger.warn("Arknights library: " + error.message); return null; });
+}
+function enabledEntries() {
   const p = paths();
   validateLibrary(p.library);
-  if (!fs.existsSync(p.library)) return [];
+  if (!layout.current(p.library)) return [];
   const entries = [];
   const listings = new Map(), checkedRoots = new Set();
   for (const character of directories.listCharacterDirectories(p.library, GAME, listings)) {
     if (hidden.isCharacterHidden(character.displayName, GAME)) continue;
     files.assertNoLinks(character.characterRootPath, checkedRoots);
     const ids = characterIds(character.displayName);
-    for (const mod of listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true })) {
-      if (!mod.isDirectory() || files.DISABLED.test(mod.name) || mod.name.startsWith(".")) continue;
-      entries.push({ path: path.join(character.characterRootPath, mod.name), name: `${character.displayName}/${mod.name}`, characterIds: ids });
+    for (const mod of listings.get(character.characterRootPath) || layout.versions(character.characterRootPath)) {
+      if (!mod.isDirectory() || !mod.enabled) continue;
+      entries.push({ path: mod.path, name: `${character.displayName}/${mod.modName}`, characterIds: ids });
     }
   }
-  if (extra && !entries.some(entry => entry.path === extra.path)) entries.push(extra);
   return entries.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
 }
-function conflictApprovals(extra = []) {
-  const key = crypto.createHash("sha256").update(path.resolve(paths().library).toLowerCase()).digest("hex");
-  const stored = configStore.currentConfig.arknightsConflictApprovals?.[key];
-  return { key, ids: [...new Set([...(Array.isArray(stored) ? stored : []), ...extra])] };
-}
-function sync({ force = false, changedModPath = "", confirmedConflictIds = [], staged, confirmed, recheck = false } = {}) {
+// Parts do not overlap and each has one version in use. Should two versions name the same
+// resource after all, the later one by name is laid over the other, as the game shows it.
+function sync({ force = false, changedModPath = "", staged, recheck = false } = {}) {
   const p = paths();
   initialize();
+  if (!layout.current(p.library)) return lastSync;
   try {
     const entries = enabledEntries();
-    const selectionChanges = staged && new Set();
-    if (staged) {
-      const choices = new Map(staged.map(item => [item.target.toLowerCase(), item.next]));
-      for (const entry of entries) {
-        const key = entry.path.toLowerCase();
-        if (!choices.has(key)) continue;
-        selectionChanges.add(entry.path);
-        entry.bundleKeys = choices.get(key);
-      }
-    }
-    const approvedConflictIds = conflictApprovals(confirmedConflictIds).ids;
+    const changes = staged && new Set(staged.flatMap(item => [item.current, item.target]));
     // Consecutive switches can reuse the other Mods' reports. A normal sync or launch
     // always checks the library again, including edits made outside the manager.
-    const reuse = selectionChanges && !recheck && !pendingSync && lastReports?.library === p.library ? new Map(lastReports.entries) : null;
-    if (reuse) for (const dir of selectionChanges) reuse.delete(dir);
-    const plan = deployment.prepareDeployment(entries, { approvedConflictIds, reuse });
-    if (confirmed) for (const conflict of plan.conflicts) if (confirmedConflictIds.includes(conflict.id)) confirmed.add(conflict.id);
-    const signature = JSON.stringify([p.library, p.destination, approvedConflictIds, ...plan.planned.map(entry => [entry.path, ...[...entry.resources, ...entry.manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs])])]);
-    lastReports = { library: p.library, entries: plan.reports, conflicts: plan.conflicts };
+    const reuse = changes && !recheck && !pendingSync && lastReports?.library === p.library ? new Map(lastReports.entries) : null;
+    if (reuse) for (const dir of changes) reuse.delete(dir);
+    const plan = deployment.prepareDeployment(entries, { reuse });
+    const signature = JSON.stringify([p.library, p.destination, ...plan.planned.map(entry => [entry.path, ...[...entry.resources, ...entry.manifests].map(file => [file.relative, file.size, file.mtimeMs, file.ctimeMs])])]);
+    lastReports = { library: p.library, entries: plan.reports };
     if (!force && !changedModPath && lastSync?.success && signature === lastSignature && fs.existsSync(p.destination)) return lastSync;
-    const { sources: _sources, approvedResourcePairs: _pairs, modOrder: _order, ...summary } = deployment.deploy({ ...p, entries, plan, force, changedModPath, approvedConflictIds, selectionChanges });
+    const { sources: _sources, approvedResourcePairs: _pairs, modOrder: _order, ...summary } = deployment.deploy({ ...p, entries, plan, force, changedModPath });
     lastSync = { success: true, ...summary };
     lastSignature = signature;
   } catch (error) {
-    if (staged && error.conflicts) throw error;
     lastReports = null;
     lastSync = { success: false, error: error.message };
     throw error;
@@ -132,56 +198,87 @@ function onModsChanged(gameId) {
   if (processing) { pendingSync = true; return lastSync; }
   try { return sync(); } catch { return lastSync; }
 }
-function assertCanEnable(modPath, { characterName = "", confirmedConflictIds = [] } = {}) {
-  characterName = directories.resolveCharacterEntry(characterName, GAME)?.displayName || characterName;
-  deployment.planDeployment(enabledEntries({ path: modPath, name: (characterName ? characterName + "/" : "") + path.basename(modPath).replace(files.DISABLED, "") }), { approvedConflictIds: conflictApprovals(confirmedConflictIds).ids });
-}
+// Files an unpacked package: each part of it becomes a version, switched off. `installed` collects them.
 async function prepareImportedMod(modPath, installed = []) {
+  try { return await fileImported(modPath, installed); }
+  catch (error) {
+    // What cannot be filed is a copy of the user's file. It must not stay where nobody sees it.
+    if (files.inside(modPath, path.join(paths().library, layout.INCOMING))) fs.rmSync(modPath, { recursive: true, force: true });
+    throw error;
+  }
+}
+// The names versions are addressed by, for the lists an import answers with.
+function describeVersions(directoriesOfVersions) {
+  const { library } = paths();
+  return directoriesOfVersions.map(directory => {
+    const { characterName, modName } = layout.identify(library, directory);
+    return { characterName: directories.resolveCharacterEntry(characterName, GAME, false)?.displayName || characterName, modName };
+  });
+}
+async function fileImported(modPath, installed) {
+  await ready();
   const p = paths();
   validateLibrary(p.library);
   if (!files.inside(modPath, p.library)) throw Error(i18n.t("arknights.errors.invalidPath"));
-  const report = files.inspect(modPath);
-  if (report.kind === "unknown") throw Error(i18n.t("arknights.errors.noResources"));
-  // Import into the normal QAQR library; only explicit enabling deploys resources.
-  const destination = path.join(path.dirname(modPath), `DISABLED_${path.basename(modPath).replace(files.DISABLED, "")}`);
-  if (destination !== modPath) files.renameDirectory(modPath, destination);
-  const parts = require("./split.cjs").splitImported(destination);
+  if (files.inspect(modPath).kind === "unknown") throw Error(i18n.t("arknights.errors.noResources"));
+  const context = await names();
+  const folders = importFolders(p.library);
+  // The character it was imported for only decides about resources that do not say what they are.
+  const group = path.basename(path.dirname(modPath));
+  const hint = Object.values(context.operators).includes(group) ? group : "";
   const first = installed.length;
-  const folder = path.basename(path.dirname(destination));
-  const infer = folder === "其他" || /^char_\d+_[a-z0-9]+$/i.test(folder);
-  const importer = require("./import-pc.cjs");
-  for (let item of parts) {
-    const part = parts.length === 1 ? report : files.inspect(item);
-    if (infer) {
-      const name = require("./operators.cjs").operatorOf(part, id =>
-        require("../../characters/catalog.cjs").getCharacterMappingEntry(id, GAME)?.displayName,
-      bundle => require("../../ipc/characters.cjs").portraitOperator?.(bundle));
-      if (name && !hidden.isCharacterHidden(name, GAME)) {
-        const target = directories.resolveCanonicalCharacterInstallTarget(name, GAME);
-        item = importer.relocate(item, target.characterPath, p.library);
-      }
-    }
-    if (part.bundles.length) {
-      const store = require("../../mods/store.cjs");
-      const owner = store.owner(item);
+  const queue = filing.file(modPath, { folders, context, hint });
+  while (queue.length) {
+    const version = queue.shift();
+    let item = version.path;
+    if (version.raw) {
+      const owner = () => require("../../mods/store.cjs").owner(item);
       let issue;
       try {
-        const converted = await importer.convert(item, { ...p, characterIds: characterIds(path.basename(path.dirname(item))), runWorker });
+        const converted = await require("./import-pc.cjs").convert(item, { ...p, characterIds: characterIds(layout.identify(p.library, item)?.characterName || group), runWorker });
         if (converted?.unmatched) issue = i18n.t("arknights.errors.autoPartial", { count: converted.unmatched });
+        // Converted, the file says which parts it holds.
+        const store = require("../../mods/store.cjs");
+        store.set(owner(), "arknights-import-issue", issue || null);
+        queue.unshift(...filing.file(item, { folders, context, hint }).map(part => ({ ...part, raw: false })));
+        continue;
       } catch (error) {
         // An unreadable or unsupported AB remains a disabled, repairable import.
-        issue = error.message;
+        require("../../mods/store.cjs").set(owner(), "arknights-import-issue", error.message);
       }
-      store.set(owner, "arknights-import-issue", issue || null);
     }
     installed.push(item);
     scheduleCard(item);
   }
   return installed[first];
 }
+// One index of the library's folders serves a batch of imports.
+let sharedFolders = null;
+function importFolders(library) {
+  if (sharedFolders?.library !== library || Date.now() - sharedFolders.at > 60000) sharedFolders = { library, value: new filing.Folders(library) };
+  sharedFolders.at = Date.now();
+  return sharedFolders.value;
+}
 function status() {
   const p = paths();
-  return { success: true, ...p, ...sourceComponent.state(), sync: lastSync, migrationError: configStore.currentConfig.arknightsMigrationError || "" };
+  return { success: true, ...p, ...sourceComponent.state(), sync: lastSync, layout: { filing: !!bringing, error: bringError, backup: layoutBackup() }, migrationError: configStore.currentConfig.arknightsMigrationError || "" };
+}
+function layoutBackup() {
+  try { return migration.backupInfo(paths().root); } catch { return null; }
+}
+// The older layout is kept for going back to an older manager until the user removes it.
+async function changeLayoutBackup({ action } = {}) {
+  const p = paths();
+  if (action === "remove") migration.removeBackup(p.root);
+  else if (action === "restore") {
+    if ((await sourceComponent.runNative(["--status"]).catch(() => ({}))).running) throw Error(i18n.t("arknights.errors.gameRunning"));
+    const result = migration.restore({ library: p.library, root: p.root });
+    require("./settings-migration.cjs").restore(p);
+    // This manager would bring the library over again at its next start. It ends here.
+    setTimeout(() => electron.app.quit(), 500);
+    return { success: true, ...result };
+  } else throw Error(i18n.t("arknights.errors.invalidPath"));
+  return { success: true, backup: layoutBackup() };
 }
 function generatedFingerprint(root) {
   return deployment.fingerprint(root);
@@ -295,7 +392,7 @@ function writeJson(file, data) {
   fs.renameSync(file + ".new", file);
 }
 function inspectDeployment(p, entries, options) {
-  const workerData = { ...p, dataRoot: getDataRoot(), entries, approvedConflictIds: conflictApprovals().ids, ...options };
+  const workerData = { ...p, dataRoot: getDataRoot(), entries, ...options };
   return new Promise((resolve, reject) => {
     const worker = new Worker(path.join(__dirname, "deployment-worker.cjs"), { workerData });
     worker.once("message", resolve);
@@ -480,39 +577,19 @@ const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod
   sections: characterName => require("../../characters/skins.cjs").getOfficialAppearanceSections(characterName, GAME),
   // The bundles enabled Mods replace, from the bindings the deployment uses.
   enabledBundles: previewBundles });
+// The parts in use, for the pages that show the game's own files.
 function previewBundles(wanted) {
-  const mods = [], owners = new Map(), overlapping = new Map();
+  const mods = [];
   const entries = enabledEntries();
-  const candidates = wanted ? require("./appearance.cjs").bundleCandidates(entries, wanted) : entries;
-  for (const entry of candidates) {
+  for (const entry of wanted ? require("./appearance.cjs").bundleCandidates(entries, wanted) : entries) {
     const [characterName, ...rest] = entry.name.split("/");
     const report = lastReports?.entries.get(entry.path);
     let groups;
     try {
-      const bindings = report ? selection.describeBundles(entry.path, report.identities
-        .map(item => ({ ...item, ext: path.extname(item.path) }))).filter(item => !wanted || wanted.has(item.bundle))
-        : selection.available(entry.path, wanted).bundles;
-      groups = bindings.filter(item => item.enabled);
+      groups = (report ? selection.describeBundles(entry.path, report.identities.map(item => ({ ...item, ext: path.extname(item.path) })))
+        : selection.available(entry.path, wanted).bundles).filter(item => !wanted || wanted.has(item.bundle));
     } catch { continue; }
-    if (!groups.length) continue;
-    mods.push({ characterName, modName: rest.join("/"), groups, bundles: [...new Set(groups.map(item => item.bundle))] });
-    for (const group of groups) for (const target of group.targets) {
-      const key = group.bundle + "/" + target;
-      const previous = owners.get(key);
-      if (previous && previous.name !== entry.name) {
-        overlapping.set(previous.name, previous);
-        overlapping.set(entry.name, entry);
-      } else owners.set(key, entry);
-    }
-  }
-  // Two Mods on one AB may target entirely different objects. Only compare actual
-  // overlapping targets, reusing the deployment's byte-level decisions where possible.
-  if (overlapping.size) {
-    const conflicts = lastReports?.conflicts || deployment.findConflicts([...overlapping.values()]);
-    for (const mod of mods) for (const group of mod.groups) {
-      group.conflict = conflicts.some(item => item.bundle === group.bundle && group.targets.includes(item.hash) &&
-        item.mods.includes(mod.characterName + "/" + mod.modName));
-    }
+    if (groups.length) mods.push({ characterName, modName: rest.join("/"), groups, bundles: [...new Set(groups.map(item => item.bundle))] });
   }
   return mods;
 }
@@ -521,9 +598,9 @@ function scheduleCard(modPath) {
   setImmediate(() => {
     try {
       if (!supportsCapability("preview-serve-v1")) return;
-      const folder = path.basename(path.dirname(modPath));
+      const { characterName: folder, modName } = layout.identify(paths().library, modPath);
       const characterName = require("../../characters/catalog.cjs").getCharacterMappingEntry(folder, GAME)?.displayName || folder;
-      thumbnails.add({ path: modPath, characterName, modName: path.basename(modPath).replace(files.DISABLED, "") });
+      thumbnails.add({ path: modPath, characterName, modName });
     } catch { /* A later library sweep retries it. */ }
   });
 }
@@ -534,11 +611,8 @@ function cardMods(characterName) {
   const listings = new Map();
   const characters = characterName ? [directories.resolveCharacterEntry(characterName, GAME)].filter(Boolean) : directories.listCharacterDirectories(p.library, GAME, listings);
   for (const character of characters) {
-    let entries;
-    try { entries = listings.get(character.characterRootPath) || fs.readdirSync(character.characterRootPath, { withFileTypes: true }); } catch { continue; }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      mods.push({ path: path.join(character.characterRootPath, entry.name), characterName: character.displayName, modName: entry.name.replace(files.DISABLED, "") });
+    for (const entry of listings.get(character.characterRootPath) || layout.versions(character.characterRootPath)) {
+      if (entry.isDirectory()) mods.push({ path: entry.path, characterName: character.displayName, modName: entry.modName });
     }
   }
   return mods;
@@ -556,76 +630,59 @@ const [windowService, mouseService, hdService] = ["window", "mouse", "originalHD
   saveEnabled: enabled => settings.updateActiveGameConfig({ [launchOptions.OPTIONS[name].field]: enabled }, GAME),
   component: sourceComponent
 }));
-function stageToggle({ characterName, modName, enable, confirmedConflictIds = [], bundleKeys }) {
+// Switching a version on takes the part from the version that had it. Returns every folder that changed.
+function stageToggle({ characterName, modName, enable, scoped = false }) {
   if (typeof enable !== "boolean") throw Error(i18n.t("arknights.errors.invalidPath"));
+  const { library } = paths();
   const current = resolveMod(characterName, modName);
   if (enable) hidden.assertCharacterVisible(characterName, GAME);
-  const previous = selection.getSelection(current);
-  const next = bundleKeys === undefined ? previous : selection.normalize(bundleKeys);
-  const selectionChanged = JSON.stringify(previous) !== JSON.stringify(next);
-  const cleanName = path.basename(current).replace(files.DISABLED, "");
-  const target = path.join(path.dirname(current), enable ? cleanName : "DISABLED_" + cleanName);
-  if (current === target && !selectionChanged) return null;
-  if (current !== target) {
-    if (fs.existsSync(target)) throw Error(i18n.t("arknights.errors.invalidPath"));
-    files.renameDirectory(current, target);
+  if (enable && files.inspect(current).bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
+  const switched = [];
+  try {
+    for (const directory of enable ? rivals(library, current) : []) switched.push(rename(directory, false));
+    const own = rename(current, enable);
+    if (own) switched.push(own);
+  } catch (error) {
+    undoRenames(switched);
+    throw error;
   }
-  return { characterName, cleanName, enable, current, target, confirmedConflictIds, previous, next, selectionChanged,
-    scoped: bundleKeys !== undefined || previous !== null };
+  return switched;
+  function rename(directory, enabled) {
+    const target = filing.rename(directory, enabled);
+    if (target === directory) return null;
+    const id = layout.identify(library, target);
+    return { characterName: directories.resolveCharacterEntry(id.characterName, GAME, false)?.displayName || id.characterName, cleanName: id.modName, enable: enabled, current: directory, target, scoped };
+  }
 }
 function undoRenames(staged) {
-  for (const item of [...staged].reverse()) if (item.current !== item.target) files.renameDirectory(item.target, item.current);
-}
-function saveSelections(staged, field) {
-  const changed = staged.filter(item => item.selectionChanged);
-  if (!changed.length) return;
-  require("../../mods/store.cjs").transaction(() => {
-    for (const item of changed) selection.setSelection(item.target, item[field]);
-  });
+  for (const item of [...staged].reverse()) files.renameDirectory(item.target, item.current);
 }
 function failure(error) {
-  return { success: false, error: error.message, ...(error.conflicts ? { conflicts: error.conflicts } : {}) };
+  return { success: false, error: error.message };
 }
 // One deployment and one live reload cover every staged rename. A failed
 // deployment puts every folder back before the error reaches the caller.
 async function commitToggles(staged, { preset = false } = {}) {
-  const confirmedConflictIds = [...new Set(staged.filter(item => item.enable).flatMap(item => item.confirmedConflictIds))];
-  const previousApprovals = configStore.currentConfig.arknightsConflictApprovals;
-  const confirmed = new Set();
-  let savedApprovals = false;
-  let savedSelections = false;
   try {
     // Validate the final set (including swaps), never a temporary mix of two presets.
-    sync({ confirmedConflictIds, confirmed, staged, recheck: preset });
-    saveSelections(staged, "next");
-    savedSelections = true;
-    if (confirmed.size) {
-      const approvals = conflictApprovals(confirmed);
-      configStore.currentConfig.arknightsConflictApprovals = { ...previousApprovals, [approvals.key]: approvals.ids };
-      if (!configStore.saveConfig(configStore.currentConfig)) throw Error(i18n.t("arknights.errors.approvalSave"));
-      savedApprovals = true;
-    }
+    sync({ staged, recheck: preset });
     await reloadToggles(staged);
   } catch (error) {
-    if (previousApprovals === undefined) delete configStore.currentConfig.arknightsConflictApprovals;
-    else configStore.currentConfig.arknightsConflictApprovals = previousApprovals;
     undoRenames(staged);
-    if (savedSelections) saveSelections([...staged].reverse(), "previous");
-    if (savedApprovals) configStore.saveConfig(configStore.currentConfig);
-    // A conflict is rejected before any deployment or saved choice. Nothing to redeploy.
-    if (!error.conflicts) {
-      try { sync(); } catch { /* Preserve the original error and the user's library state. */ }
-    }
+    try { sync(); } catch { /* Preserve the original error and the user's library state. */ }
     throw error;
   }
   for (const item of staged) {
     require("../../mods/conflicts.cjs").clearConflictCache(item.characterName, GAME);
     require("../../core/logger.cjs").logger.event("mod", `${item.enable ? "ON" : "OFF"} · ${item.characterName} / ${item.cleanName}`, {
-      game: GAME, from: item.current, path: item.target, previous: item.previous, selection: item.next, reload: item.reload
+      game: GAME, from: item.current, path: item.target, reload: item.reload
     }, item.reload?.reloadError ? "WARN" : "INFO");
-    Object.assign(item.result, { success: true, persistRestored: false, ...(item.reload || { autoReloaded: false }) });
   }
 }
+const reloadOf = staged => {
+  const reload = staged.map(item => item.reload).filter(Boolean);
+  return reload.find(item => item.reloadError) || reload.at(-1) || { autoReloaded: false };
+};
 async function reloadToggles(staged) {
   const reloads = new Map();
   for (const item of staged) if (item.autoReload) reloads.set(path.join(path.dirname(item.target), item.cleanName).toLowerCase(), item);
@@ -655,78 +712,69 @@ function toolsStamp() {
   catch { return ""; }
 }
 function supportsMultiModReload() { return supportsCapability("multi-mod-reload-v1"); }
-async function toggleMod({ characterName, modName, enable, autoReload = true, confirmedConflictIds = [], batch = null, bundleKeys }) {
-  if (batch) return stageBatchToggle(batch, { characterName, modName, enable, autoReload, confirmedConflictIds, bundleKeys });
+const notify = staged => {
+  for (const item of staged) require("../../desktop/notifications.cjs").notifyCharacterListChanged(item.characterName, { gameId: GAME, modName: item.cleanName, reason: "toggle", resourcesChanged: false });
+};
+// The versions of `characterName` that were switched off to make room, for lists that show it.
+const displacedBy = (staged, characterName, modName) => staged.filter(item => !item.enable && item.cleanName !== modName && item.characterName === characterName).map(item => item.cleanName);
+async function toggleMod({ characterName, modName, enable, autoReload = true, batch = null }) {
+  if (batch) return stageBatchToggle(batch, { characterName, modName, enable, autoReload });
   if (processing) return { success: false, error: i18n.t("arknights.errors.busy") };
   processing = true;
   try {
-    const staged = stageToggle({ characterName, modName, enable, confirmedConflictIds, bundleKeys });
-    if (!staged) return { success: true, autoReloaded: false, alreadyInState: true };
-    const result = {};
-    await commitToggles([{ ...staged, autoReload, result }]);
-    require("../../desktop/notifications.cjs").notifyCharacterListChanged(characterName, { gameId: GAME, modName: staged.cleanName, reason: "toggle", resourcesChanged: false });
-    return result;
+    const staged = stageToggle({ characterName, modName, enable });
+    if (!staged.length) return { success: true, autoReloaded: false, alreadyInState: true };
+    for (const item of staged) item.autoReload = autoReload;
+    await commitToggles(staged);
+    notify(staged);
+    const displaced = displacedBy(staged, characterName, modName);
+    return { success: true, persistRestored: false, ...reloadOf(staged), ...(displaced.length ? { displaced } : {}) };
   } catch (error) { return failure(error); }
   finally { finishProcessing(); }
 }
-async function setBundles({ characterName, modName, keys, enable, autoReload = true, confirmedConflictIds = [] } = {}) {
-  if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
-  try {
-    if (typeof autoReload !== "boolean" || !Array.isArray(confirmedConflictIds) || confirmedConflictIds.some(id => typeof id !== "string")) throw Error(i18n.t("arknights.errors.invalidPath"));
-    const next = selection.change(resolveMod(characterName, modName), keys, enable);
-    const result = await toggleMod({ characterName, modName, enable: next.enabled, bundleKeys: next.bundleKeys, autoReload, confirmedConflictIds });
-    return result.success ? { ...result, enabled: next.enabled, bundles: next.bundles } : result;
-  } catch (error) { return failure(error); }
-}
-// One part of the game changes hands in a single deployment and reload: the
-// chosen Mod takes it, the other Mods named give up only that part, and with
-// no choice it goes back to the game. `expected` is what the page showed; a
-// switch made since then is reported instead of being overwritten.
-async function usePart({ key, choice = null, others = [], expected, confirmedConflictIds = [] } = {}) {
+// Several versions at once, in one deployment and one reload: what a page or an import asks to
+// use, and what it gives back to the game. `expected` is what the page showed; a switch made
+// since then is reported instead of being overwritten.
+async function useVersions({ use = [], release = [], expected } = {}) {
   if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
   processing = true;
   const staged = [];
   try {
     const named = value => value && typeof value.characterName === "string" && typeof value.modName === "string";
-    if (!Array.isArray(others) || others.length > 256 || !others.every(named) || (choice !== null && !named(choice)) ||
-        !Array.isArray(confirmedConflictIds) || confirmedConflictIds.some(id => typeof id !== "string")) throw Error(i18n.t("arknights.errors.invalidPath"));
-    const owners = new Map();
-    for (const mod of [...others, ...(choice ? [choice] : [])]) {
+    if (![use, release].every(list => Array.isArray(list) && list.length <= 5000 && list.every(named))) throw Error(i18n.t("arknights.errors.invalidPath"));
+    if (expected) for (const mod of [...use, ...release]) {
       const id = mod.characterName + "/" + mod.modName;
-      if (!owners.has(id)) owners.set(id, { characterName: mod.characterName, modName: mod.modName, directory: resolveMod(mod.characterName, mod.modName) });
+      if (Object.hasOwn(expected, id) && expected[id] !== !files.DISABLED.test(path.basename(resolveMod(mod.characterName, mod.modName)))) throw Error(i18n.t("arknights.errors.partChanged"));
     }
-    if (expected) for (const [id, mod] of owners) {
-      const active = selection.covering(selection.available(mod.directory).bundles, selection.selectionKey(key)).some(item => item.enabled);
-      if (Object.hasOwn(expected, id) && expected[id] !== active) throw Error(i18n.t("arknights.errors.partChanged"));
-    }
-    const chosen = choice && owners.get(choice.characterName + "/" + choice.modName);
-    const plan = selection.usePart([...owners.values()], key, chosen);
     try {
-      for (const { characterName, modName, enable, bundleKeys } of plan) {
-        const item = stageToggle({ characterName, modName, enable, bundleKeys, confirmedConflictIds });
-        if (item) staged.push({ ...item, autoReload: true, result: {} });
-      }
+      const chosen = new Set(use.map(mod => mod.characterName + "/" + mod.modName));
+      for (const mod of release) if (!chosen.has(mod.characterName + "/" + mod.modName)) staged.push(...stageToggle({ ...mod, enable: false, scoped: true }));
+      for (const mod of use) staged.push(...stageToggle({ ...mod, enable: true, scoped: true }));
     } catch (error) {
       undoRenames(staged);
       throw error;
     }
+    for (const item of staged) item.autoReload = true;
     if (staged.length) await commitToggles(staged);
-    for (const item of staged) require("../../desktop/notifications.cjs").notifyCharacterListChanged(item.characterName, { gameId: GAME, modName: item.cleanName, reason: "toggle", resourcesChanged: false });
-    const reloadError = staged.map(item => item.result.reloadError).find(Boolean);
+    notify(staged);
+    const { reloadError } = reloadOf(staged);
     return { success: true, changed: staged.map(item => ({ characterName: item.characterName, modName: item.cleanName, enabled: item.enable })), ...(reloadError ? { reloadError } : {}) };
   } catch (error) { return failure(error); }
   finally { finishProcessing(); }
 }
+// One part of the game changes hands: the chosen version takes it, and with no choice it goes
+// back to the game. `others` are the versions the page lists for it.
+function usePart({ choice = null, others = [], expected } = {}) {
+  return useVersions({ use: choice ? [choice] : [], release: Array.isArray(others) ? others : null, expected });
+}
+// A preset is a whole set: what it does not name goes off.
 async function applyPresetToggles(requests) {
   if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
   processing = true;
   const staged = [];
   try {
     try {
-      for (const request of requests) {
-        const item = stageToggle({ ...request, confirmedConflictIds: [] });
-        if (item) staged.push({ ...item, autoReload: false, result: {} });
-      }
+      for (const request of [...requests].sort((a, b) => Number(a.enable) - Number(b.enable))) staged.push(...stageToggle(request));
     } catch (error) {
       undoRenames(staged);
       throw error;
@@ -746,29 +794,36 @@ function stageBatchToggle(batch, request) {
   }
   try {
     const staged = stageToggle(request);
-    if (!staged) return { success: true, autoReloaded: false, alreadyInState: true };
-    const result = { success: true, persistRestored: false };
-    batch.arknights.push({ ...staged, autoReload: request.autoReload, request, result });
+    if (!staged.length) return { success: true, autoReloaded: false, alreadyInState: true };
+    const displaced = displacedBy(staged, request.characterName, request.modName);
+    const result = { success: true, persistRestored: false, ...(displaced.length ? { displaced } : {}) };
+    for (const item of staged) batch.arknights.push({ ...item, autoReload: request.autoReload, request, result });
     return result;
   } catch (error) { return { success: false, error: error.message }; }
 }
 async function commitToggleBatch(batch) {
   const staged = batch.arknights || [];
+  const requests = new Map(staged.map(item => [item.result, item.request]));
+  const settle = (result, items) => Object.assign(result, reloadOf(items));
   try {
     if (!staged.length) return;
-    try { await commitToggles(staged); }
-    catch (error) {
-      if (staged.length === 1 || error.patchSent) throw error;
+    try {
+      await commitToggles(staged);
+      for (const result of requests.keys()) settle(result, staged.filter(item => item.result === result));
+    } catch (error) {
+      if (requests.size === 1 || error.patchSent) throw error;
       // Every folder is back where it was; apply them one at a time to find the one that fails.
-      for (const item of staged) {
+      for (const [result, request] of requests) {
         try {
-          const again = stageToggle(item.request);
-          if (again) await commitToggles([{ ...again, autoReload: item.autoReload, result: item.result }]);
-        } catch (single) { Object.assign(item.result, failure(single)); }
+          const again = stageToggle(request);
+          for (const item of again) item.autoReload = request.autoReload;
+          if (again.length) await commitToggles(again);
+          settle(result, again);
+        } catch (single) { Object.assign(result, failure(single)); }
       }
     }
   } catch (error) {
-    for (const item of staged) Object.assign(item.result, failure(error));
+    for (const result of requests.keys()) Object.assign(result, failure(error));
   } finally {
     for (const item of staged) if (item.result.success) (batch.changed ||= []).push({ gameId: GAME, characterName: item.characterName, modName: item.cleanName });
     if (batch.arknights) finishProcessing();
@@ -804,19 +859,14 @@ async function createCopy({ token, selectedIds }) {
   hidden.assertCharacterVisible(report.characterName, GAME);
   files.assertNoLinks(path.join(source, "tags.json"));
   const metadata = require("../../mods/metadata.cjs");
-  const { tags, notes, importDisplayName } = metadata.readModMetadataFromDir(source);
+  const { tags, notes } = metadata.readModMetadataFromDir(source);
   // Only new copies use a verified shorter base. Existing directory identities
   // and user-supplied labels are never used as replacement path segments.
-  const copyBase = importDisplayName || report.modName;
+  const copyBase = layout.versionLabel(report.modName);
   const suffix = report.result.kind === "bundle" ? "PC" : "Repaired";
-  let target;
-  for (let index = 0; index < 1000; index++) {
-    const name = `${copyBase} (${suffix}${index ? ` ${index + 1}` : ""})`;
-    const enabled = path.join(path.dirname(source), name);
-    const disabled = path.join(path.dirname(source), `DISABLED_${name}`);
-    if (!fs.existsSync(enabled) && !fs.existsSync(disabled)) { target = disabled; break; }
-  }
-  if (!target) throw Error(i18n.t("arknights.errors.tooLarge"));
+  const incoming = path.join(paths().library, layout.INCOMING, layout.isCategory(report.characterName) ? "copy" : report.characterName);
+  const target = path.join(incoming, `DISABLED_${copyBase} (${suffix})`);
+  if (fs.existsSync(target)) throw Error(i18n.t("arknights.errors.busy"));
   const stage = path.join(paths().root, `conversion-${crypto.randomUUID()}`);
   files.assertOutsideGame(stage, paths().gamePath);
   try {
@@ -849,14 +899,15 @@ async function createCopy({ token, selectedIds }) {
       require("../../mods/preview-gallery.cjs").copySelectedImage(source, stage);
       require("../../mods/appearance.cjs").writeModAppearanceSectionMetadata(stage, report.characterName, scope.sectionId, { gameId: GAME, source: "arknights-resources" });
       store.move(stage, target);
+      fs.mkdirSync(incoming, { recursive: true });
       require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
     });
-    const installedModDirs = require("./split.cjs").splitImported(target);
+    const installedModDirs = [];
+    const first = await prepareImportedMod(target, installedModDirs);
     reports.delete(token);
-    for (const item of installedModDirs) scheduleCard(item);
-    target = installedModDirs[0];
-    require("../../desktop/notifications.cjs").notifyCharacterListChanged(report.characterName, { gameId: GAME, reason: "arknights-copy" });
-    return { success: true, modName: path.basename(target).replace(/^DISABLED_/, ""), path: target, installedModDirs,
+    const filed = layout.identify(paths().library, first);
+    require("../../desktop/notifications.cjs").notifyCharacterListChanged(filed.characterName, { gameId: GAME, reason: "arknights-copy" });
+    return { success: true, ...filed, path: first, installedModDirs,
       count: result.written, scope, warnings: result.warnings };
   } finally {
     if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true });
@@ -877,6 +928,19 @@ async function compareParts({ key, versions }) {
     inputs.push({ source: modPath, bindings: group.resources });
   }
   return runWorker({ action: "compare-parts", versions: inputs });
+}
+// What the manager knows about one version, for its menu. With `notes` they are saved first.
+function version({ characterName, modName, notes }) {
+  const directory = resolveMod(characterName, modName);
+  const metadata = require("../../mods/metadata.cjs"), store = require("../../mods/store.cjs");
+  if (typeof notes === "string") {
+    metadata.updateMetadata(directory, { notes: notes.slice(0, 4000) });
+    require("../../desktop/notifications.cjs").notifyAllModWindowsChanged(characterName, { gameId: GAME, modName, reason: "mod-label", resourcesChanged: false });
+  }
+  const meta = metadata.readModMetadataFromDir(directory), owner = store.owner(directory);
+  const read = field => { try { return JSON.parse(store.get(owner, field)); } catch { return null; } };
+  return { success: true, notes: typeof meta.notes === "string" ? meta.notes : "", tags: Array.isArray(meta.tags) ? meta.tags.map(tag => tag?.name || tag).filter(tag => typeof tag === "string") : [],
+    sourceUrl: require("../../mods/source-links.cjs").readSourceUrl(meta) || "", packageName: read(filing.ORIGIN)?.source || "", archiveInfo: read("archive-info") };
 }
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
@@ -900,7 +964,11 @@ function registerIpc() {
     catch (error) { return { success: false, error: error.message }; }
   });
   electron.ipcMain.handle("arknights:check-bindings", () => checkBindings());
-  electron.ipcMain.handle("arknights:set-bundles", (_, args) => setBundles(args || {}));
+  electron.ipcMain.handle("arknights:use-versions", (_, args) => useVersions(args || {}));
+  electron.ipcMain.handle("arknights:version", (_, args) => {
+    try { return version(args || {}); }
+    catch (error) { return { success: false, error: error.message }; }
+  });
   electron.ipcMain.handle("arknights:use-part", (_, args) => usePart(args || {}));
   // Previews only read, so they neither wait for nor hold the other operations.
   electron.ipcMain.handle("arknights:preview-open", async (_, source) => {
@@ -958,7 +1026,8 @@ function registerIpc() {
     "arknights:set-mouse-coalescing": args => mouseService.setEnabled(args),
     "arknights:set-original-hd": args => hdService.setEnabled(args),
     "arknights:analyze": analyze,
-    "arknights:create-copy": createCopy
+    "arknights:create-copy": createCopy,
+    "arknights:layout-backup": changeLayoutBackup
   })) electron.ipcMain.handle(channel, async (_, args) => {
     if (channel === "arknights:status") return status();
     if (processing) return { success: false, error: i18n.t("arknights.errors.busy") };
@@ -969,4 +1038,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, assertCanEnable, prepareImportedMod, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, setBundles, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, ready, tend, prepareImportedMod, describeVersions, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, useVersions, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };

@@ -11,6 +11,8 @@ module.exports = {
   resolveCanonicalCharacterInstallTarget,
   resolveCharacterModPath,
   resolveExistingStandardModDirectory,
+  modFolders,
+  modFolderPath,
   getCanonicalCharacterConfigKey,
   getCharacterStoreEntry,
   getCharacterConfigStoreValue,
@@ -37,6 +39,20 @@ const modLoaders = require("../mods/loaders.cjs");
 const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
+// Arknights keeps its library by category, item, part and version. There a character is an
+// operator or a category, and a Mod is a version: its name is the path below the character.
+const layout = require("../games/arknights/layout.cjs");
+const byPart = gameId => gameId === "arknights";
+// The Mods in a character's folder, as directory entries that also know their `path` and `modName`.
+function modFolders(characterRootPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
+  if (byPart(gameId2)) return layout.versions(characterRootPath);
+  return fs.readdirSync(characterRootPath, { withFileTypes: true }).filter(entry => entry.isDirectory())
+    .map(entry => Object.assign(entry, { path: path.join(characterRootPath, entry.name), modName: entry.name.replace(/^DISABLED_/i, "") }));
+}
+// The folder of a Mod by its name, which may carry the DISABLED_ prefix.
+function modFolderPath(characterRootPath, name, gameId2 = gamesSettings.getActiveGameScopeId()) {
+  return byPart(gameId2) ? layout.folderPath(characterRootPath, name) : path.join(characterRootPath, name);
+}
 function mergeCharacterDirectoryStats(primaryStats, secondaryStats) {
   return {
     modCount: Number(primaryStats?.modCount || 0) + Number(secondaryStats?.modCount || 0),
@@ -56,8 +72,13 @@ function directoryStats(entries, include = () => true) {
   }
   return { modCount, enabledCount, fileCount: entries.length, hasInfoJson };
 }
-function getCharacterDirectoryStats(characterRootPath, directoryEntries) {
+function getCharacterDirectoryStats(characterRootPath, directoryEntries, gameId = gamesSettings.getActiveGameScopeId()) {
   try {
+    if (byPart(gameId)) {
+      const versions = layout.versions(characterRootPath);
+      directoryEntries?.set(characterRootPath, versions);
+      return directoryStats(versions);
+    }
     const dx12 = gamesNevernessLoader.isNevernessDx12Mode();
     const cacheKey = gamesSettings.getActiveGameScopeId() + "|" + characterRootPath;
     // Nested Pak state is not reflected in the parent timestamp.
@@ -115,6 +136,10 @@ function readCharacterInventory(modsPath, gameId) {
   const key = gameId + "|" + modsPath;
   if (reading.has(key)) return reading.get(key);
   const task = (async () => {
+    if (byPart(gameId)) {
+      const found = await layout.inventory(modsPath, folders => require("./inventory.cjs").scanFolders(folders));
+      return { entries: characterEntries(modsPath, gameId, found.characters, found.listings, true), ...found };
+    }
     const root = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId);
     const entries = (await fs.promises.readdir(root, { withFileTypes: true }))
       .filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !charactersOrganization.isLegacyCharacterContainerName(entry.name));
@@ -134,6 +159,7 @@ function readCharacterInventory(modsPath, gameId) {
 function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGameScopeId(), directoryEntries) {
   const characterBasePath = modsNevernessPaks.getCharacterDirectoryBasePath(modsPath, gameId2);
   if (!characterBasePath || !fs.existsSync(characterBasePath)) return [];
+  if (byPart(gameId2)) return characterEntries(characterBasePath, gameId2, layout.characterFolders(modsPath), directoryEntries, false);
   const entries = fs.readdirSync(characterBasePath, {
     withFileTypes: true
   });
@@ -146,11 +172,11 @@ function characterEntries(characterBasePath, gameId2, entries, directoryEntries,
   entries.forEach(entry => {
     if (!scanned && (!entry.isDirectory() || entry.name.startsWith(".") || charactersOrganization.isLegacyCharacterContainerName(entry.name))) return;
     const mappingEntry = charactersCatalog.getCharacterMappingEntry(entry.name, gameId2);
-    const characterRootPath = path.join(characterBasePath, entry.name);
+    const characterRootPath = entry.root || path.join(characterBasePath, entry.name);
     const disabledCharacterPath = nevernessDx12Paths ? modsNevernessPaks.getNevernessDx12DisabledCharacterPath(mappingEntry?.displayName || entry.name, nevernessDx12Paths, {
       gameId: gameId2
     }) : "";
-    const primary = scanned ? directoryStats(directoryEntries.get(characterRootPath)) : getCharacterDirectoryStats(characterRootPath, directoryEntries);
+    const primary = scanned ? directoryStats(directoryEntries.get(characterRootPath)) : getCharacterDirectoryStats(characterRootPath, directoryEntries, gameId2);
     if (foreignDefaults.has(entry.name) && (scanned ? !primary.modCount && !primary.hasInfoJson :
         shouldHideForeignDefaultCharacterFolder(characterBasePath, entry.name, gameId2, foreignDefaults))) return;
     const stats = disabledCharacterPath && fs.existsSync(disabledCharacterPath) ? mergeCharacterDirectoryStats(primary, getCharacterDirectoryStats(disabledCharacterPath)) : primary;
@@ -207,7 +233,7 @@ function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getA
     const key = charactersCatalog.normalizeCharacterFolderKey(candidateName);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    const candidatePath = path.join(characterBasePath, candidateName);
+    const candidatePath = byPart(gameId2) ? layout.characterRoot(modsPath, candidateName) : path.join(characterBasePath, candidateName);
     try {
       if (!fs.existsSync(candidatePath) || !fs.statSync(candidatePath).isDirectory()) continue;
     } catch (_) {
@@ -220,7 +246,7 @@ function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getA
       canonicalEnName: candidateMapping?.canonicalEnName || null,
       mapped: !!candidateMapping,
       characterRootPath: candidatePath,
-      ...(withStats ? getCharacterDirectoryStats(candidatePath) : {})
+      ...(withStats ? getCharacterDirectoryStats(candidatePath, undefined, gameId2) : {})
     };
   }
   return null;
@@ -237,7 +263,7 @@ function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveG
   const entries = listCharacterDirectories(modsPath, gameId2);
   const resolved = entries.find(entry => aliasKeys.has(charactersCatalog.normalizeCharacterFolderKey(entry.displayName)) || aliasKeys.has(charactersCatalog.normalizeCharacterFolderKey(entry.diskName)));
   if (resolved) return resolved;
-  const directPath = path.join(characterBasePath, characterName);
+  const directPath = byPart(gameId2) ? layout.characterRoot(modsPath, characterName) : path.join(characterBasePath, characterName);
   if (fs.existsSync(directPath)) {
     const mappingEntry = charactersCatalog.getCharacterMappingEntry(characterName, gameId2);
     return {
@@ -246,7 +272,7 @@ function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveG
       canonicalEnName: mappingEntry?.canonicalEnName || null,
       mapped: !!mappingEntry,
       characterRootPath: directPath,
-      ...getCharacterDirectoryStats(directPath)
+      ...getCharacterDirectoryStats(directPath, undefined, gameId2)
     };
   }
   return null;
@@ -287,7 +313,9 @@ function resolveCanonicalCharacterInstallTarget(characterName, gameId2 = gamesSe
   }
   // GIMI collections commonly use aliases such as Ayaka or Raiden. Keep all
   // imports in the existing directory so detail/actions see the same Mods.
-  const characterPath = (gameId2 === "genshin-impact" ? resolveCharacterPath(rawName, gameId2) : null) || path.join(characterBasePath, canonicalCharacterName);
+  // An Arknights package is unpacked beside the library first. What it holds decides where it is filed.
+  const characterPath = byPart(gameId2) ? path.join(characterBasePath, layout.INCOMING, canonicalCharacterName)
+    : (gameId2 === "genshin-impact" ? resolveCharacterPath(rawName, gameId2) : null) || path.join(characterBasePath, canonicalCharacterName);
   if (!systemPaths.isPathInsideDirectory(characterPath, characterBasePath)) {
     throw new Error(i18n.t("backend.characters.directories.invalidCharacterPath"));
   }
@@ -305,6 +333,7 @@ function resolveCharacterModPath(characterName, modName, gameId2 = gamesSettings
   const safeModName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
   const charPath = resolveCharacterPath(characterName, gameId2);
   if (!charPath) return null;
+  if (byPart(gameId2)) return layout.resolveMod(charPath, safeModName)?.modPath || layout.folderPath(charPath, safeModName);
   const candidates = [path.join(charPath, safeModName), path.join(charPath, `DISABLED_${safeModName}`)];
   return candidates.find(candidate => fs.existsSync(candidate)) || candidates[0];
 }
@@ -313,6 +342,7 @@ function resolveExistingStandardModDirectory(characterName, modName, gameId2 = g
   charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
   const charPath = resolveCharacterPath(characterName, gameId2);
   if (!charPath) return null;
+  if (byPart(gameId2)) return layout.resolveMod(charPath, safeModName);
   const enabledPath = path.join(charPath, safeModName);
   if (fs.existsSync(enabledPath)) {
     return {
@@ -478,8 +508,10 @@ function ensureDefaultCharacterFolders(modsPath, gameId2 = gamesSettings.getActi
   let copiedCoverCount = 0;
   charactersCatalog.getDefaultCharactersForGame(gameId2).forEach(charName => {
     if (charactersHidden.isCharacterHidden(charName, gameId2)) return;
+    // The roster also names the older folders for what is no operator. Those have categories now.
+    if (byPart(gameId2) && (charName === "UI" || layout.isCategory(charName))) return;
     const existingEntry = existingByKey.get(charactersCatalog.normalizeCharacterFolderKey(charName));
-    const charDir = existingEntry?.characterRootPath || path.join(characterBasePath, charName);
+    const charDir = existingEntry?.characterRootPath || (byPart(gameId2) ? layout.characterRoot(modsPath, charName) : path.join(characterBasePath, charName));
     if (!fs.existsSync(charDir)) {
       fs.mkdirSync(charDir, {
         recursive: true

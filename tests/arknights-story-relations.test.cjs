@@ -20,11 +20,10 @@ test('an operator\'s story portraits are listed with the Mods for them that are 
   assert.deepEqual(portraitsElsewhere(index, '假日威龙陈').map(item => [item.modName, item.bundles.map(unit => unit.key)]), [['Pack', [renamed]]]);
   assert.deepEqual(portraitsElsewhere(index, 'NPC'), []);
   assert.deepEqual(portraitsElsewhere(null, '维什戴尔'), []);
-  // On her page each is a version of the portrait, switched as the Mod it is, and never one of her whole Mods.
+  // On her page each is a version of the portrait, switched as the Mod it is.
   const parts = operatorParts({ index: null, characterName: '维什戴尔', mods: [{ name: 'Hers', enabled: false, arknightsScope: { bundles: [group(own, false)] } }, ...found] });
   const portrait = parts.parts.find(part => part.key === own);
   assert.deepEqual(portrait.versions.map(version => [version.owner.characterName, version.owner.modName, version.enabled]), [['NPC', 'Pack', true], ['维什戴尔', 'Hers', false]]);
-  assert.deepEqual(parts.whole, []);
 });
 
 const portrait = 'avg/characters/avg_1013_spchen_1.ab';
@@ -113,7 +112,7 @@ test('single-select includes a displaced shared resource even when the requested
   assert.deepEqual(affectedStories(index, [enabled, { ...displaced, mod: { pendingEnabled: true } }]), []);
 });
 
-test('only lists longer than three fold, and a compact story row has exactly one switch', async t => {
+test('only lists longer than three fold, and an operator is linked by name', async t => {
   const { registerHooks, createRequire } = require('node:module');
   const { transformSync } = await import('rolldown/experimental');
   const hooks = registerHooks({
@@ -129,7 +128,6 @@ test('only lists longer than three fold, and a compact story row has exactly one
   const { createElement: h } = app('react');
   const { renderToStaticMarkup: render } = app('react-dom/server');
   const { ArknightsStoryContext, ArknightsStoryRelations } = await import('../app/src/renderer/features/arknights/ArknightsStoryRelations.jsx');
-  const { ArknightsBundles } = await import('../app/src/renderer/features/arknights/ArknightsBundles.jsx');
   const index = fixture();
   const details = () => render(h(ArknightsStoryContext.Provider, { value: index },
     h(ArknightsStoryRelations, { characterName: '其他', mod: { name: 'Pack' } })));
@@ -141,8 +139,4 @@ test('only lists longer than three fold, and a compact story row has exactly one
   const short = details();
   assert.equal(short.match(/data-ak-story-link=/g).length, 3);
   assert.doesNotMatch(short, /is-folded|aria-expanded/);
-  const row = render(h(ArknightsBundles, { ...target, storyIndex: index, compact: true,
-    bundles: [index.mods[0].bundles[0]], total: 3 }));
-  assert.equal(row.match(/role="switch"/g).length, 1);
-  assert.doesNotMatch(row, /ak-bundle-actions/);
 });

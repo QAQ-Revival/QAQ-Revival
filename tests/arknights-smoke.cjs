@@ -6,8 +6,6 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const preview = require('./arknights-preview-smoke.cjs')({ window, evaluate, waitFor, click, captureUI, call, root, passed });
-  // An operator's page opens by part. These checks start from its list of whole Mods.
-  await evaluate(`localStorage.setItem('qaqr.arknights.operatorView', 'whole')`);
   const png = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
   const game = (await call('game:list')).games.find(item => item.id === 'arknights');
   assert.equal(game.launchMode, 'ARKNIGHTS');
@@ -36,59 +34,65 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   });
   fs.writeFileSync(path.join(combined, ".qaqr-resources.json"), JSON.stringify({ schemaVersion: 1, resources: mapped }));
   const split = await call("add-mod", { characterName: "缪尔赛思", filePath: combined, modInfo: { name: "原皮 · 动态立绘＋小人" } });
-  assert.equal(split.modCount, 2, JSON.stringify(split));
+  // A package is only a container: each part it holds becomes a version in the folder of that part.
+  const mlyss = ["原皮 · 动态立绘", "原皮 · 基建小人", "原皮 · 立绘 · 默认"].map(part => part + "›版本 1");
+  assert.equal(split.modCount, 3, JSON.stringify(split));
+  assert.deepEqual(split.versions.map(item => item.characterName + "/" + item.modName).sort(), mlyss.map(name => "缪尔赛思/" + name).sort());
   const pieces = (await call("get-mods", "缪尔赛思")).mods;
-  assert.deepEqual(pieces.map(item => item.name).sort(), ["原皮 · 动态立绘", "原皮 · 立绘＋小人"].sort());
+  assert.deepEqual(pieces.map(item => item.name).sort(), mlyss.slice().sort());
   for (const item of pieces) {
     assert.equal(item.enabled, false);
-    assert.deepEqual([...new Set(item.arknightsScope.bundles.map(part => part.bundle))], [bundles[Number(item.name.endsWith("动态立绘"))]]);
+    assert.equal(item.arknightsScope.bundles.length, 1);
+    assert.ok(item.path.startsWith(path.join(root, "data/Arknights/Mods/干员/缪尔赛思") + path.sep), item.path);
   }
-  assert.equal((await call("toggle-mod", { characterName: "缪尔赛思", modName: "原皮 · 立绘＋小人", enable: true })).success, true);
-  assert.equal((await call("arknights:status")).sync.fileCount, 2);
-  assert.deepEqual((await call("get-mods", "缪尔赛思")).mods.filter(m => m.enabled).map(m => m.name), ["原皮 · 立绘＋小人"]);
-  assert.equal((await call("toggle-mod", { characterName: "缪尔赛思", modName: "原皮 · 立绘＋小人", enable: false })).success, true);
-  passed("Static art and chibis share one PC bundle while the dynamic illustration has an independent Mod entry");
+  const everything = await call("arknights:use-versions", { use: split.versions });
+  assert.equal(everything.success, true, JSON.stringify(everything));
+  assert.equal((await call("arknights:status")).sync.fileCount, 3);
+  assert.equal((await call("toggle-mod", { characterName: "缪尔赛思", modName: mlyss[0], enable: false })).success, true);
+  assert.deepEqual((await call("get-mods", "缪尔赛思")).mods.filter(m => m.enabled).map(m => m.name).sort(), mlyss.slice(1).sort());
+  assert.equal((await call("arknights:use-versions", { release: split.versions })).success, true);
+  assert.equal((await call("arknights:status")).sync.fileCount, 0);
+  passed("An import is cut by part into versions that are used together once and switched one by one");
+  const skinPart = '露营时间喵！ · 立绘', named = version => skinPart + '›' + version;
   const imported = await call('add-mod', { characterName: '艾露猫', filePath: source, modInfo: { name: 'PC sample' } });
   assert.equal(imported.success, true, JSON.stringify(imported));
+  assert.equal(imported.modName, named('PC sample'));
   let mods = await call('get-mods', '艾露猫');
   assert.equal(mods.mods[0].enabled, false);
   assert(mods.mods[0].previewUrl);
-  const toggle = await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: true });
+  const toggle = await call('toggle-mod', { characterName: '艾露猫', modName: named('PC sample'), enable: true });
   assert.equal(toggle.success, true, JSON.stringify(toggle));
   let state = await call('arknights:status');
   assert.equal(state.singleModReloadSupported, true);
   assert.equal(state.sync.modCount, 1);
   assert.equal(state.sync.fileCount, 1);
-  const conflictingSource = path.join(root, 'arknights-conflicting');
-  fs.mkdirSync(conflictingSource);
-  fs.writeFileSync(path.join(conflictingSource, 'illust_char_4215_buddy_mh_2.png'), electron.nativeImage.createFromBitmap(Buffer.from([0xff, 0x10, 0x20, 0xff]), { width: 1, height: 1 }).toPNG());
-  const second = await call('add-mod', { characterName: '艾露猫', filePath: conflictingSource, modInfo: { name: 'conflict' } });
+  const otherSource = path.join(root, 'arknights-other');
+  fs.mkdirSync(otherSource);
+  fs.writeFileSync(path.join(otherSource, 'illust_char_4215_buddy_mh_2.png'), electron.nativeImage.createFromBitmap(Buffer.from([0xff, 0x10, 0x20, 0xff]), { width: 1, height: 1 }).toPNG());
+  const second = await call('add-mod', { characterName: '艾露猫', filePath: otherSource, modInfo: { name: 'other look' } });
   assert.equal(second.success, true);
-  const conflict = await call('toggle-mod', { characterName: '艾露猫', modName: 'conflict', enable: true });
-  assert.equal(conflict.pending, true);
-  assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'conflict').enabled, false);
-  assert.equal((await call('overlay-get-mods', '艾露猫')).mods.find(mod => mod.name === 'conflict').pendingEnabled, true);
+  const swapped = await call('toggle-mod', { characterName: '艾露猫', modName: named('other look'), enable: true });
+  assert.equal(swapped.success, true, JSON.stringify(swapped));
+  assert.deepEqual(swapped.displaced, [named('PC sample')]);
+  assert.deepEqual((await call('get-mods', '艾露猫')).mods.filter(mod => mod.enabled).map(mod => mod.name), [named('other look')]);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'data/Arknights/Mods/干员/罗德岛隐秘队', skinPart)).sort(), ['DISABLED_PC sample', 'other look']);
   assert.equal((await call('arknights:status')).sync.modCount, 1);
-  const confirmed = await call('confirm-mod-conflicts', { characterName: '艾露猫', overlay: true });
-  assert.equal(confirmed.success, true, JSON.stringify(confirmed));
-  assert.equal((await call('arknights:status')).sync.modCount, 2);
-  assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'conflict', enable: false })).success, true);
-  passed('Arknights imports start disabled; main and overlay share pending conflicts, with no deployment until explicit confirmation');
+  assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: named('other look'), enable: false })).success, true);
+  passed('One version of a part is in use at a time, and only a version folder that is off carries the DISABLED_ prefix');
 
   const bundleSource = path.join(root, 'arknights-bundle');
   fs.mkdirSync(bundleSource);
   fs.writeFileSync(path.join(bundleSource, 'char_4215_buddy.ab'), 'UnityFS');
-  assert.equal((await call('add-mod', { characterName: '艾露猫', filePath: bundleSource, modInfo: { name: 'mobile pending' } })).success, true);
-  assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'mobile pending').appearanceSectionId, 'arknights:shared');
-  assert((await call('toggle-mod', { characterName: '艾露猫', modName: 'mobile pending', enable: true })).error);
-  assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: false })).success, true);
+  const { modName: pending } = await call('add-mod', { characterName: '艾露猫', filePath: bundleSource, modInfo: { name: 'mobile pending' } });
+  assert.equal(pending, '未识别›mobile pending');
+  assert((await call('toggle-mod', { characterName: '艾露猫', modName: pending, enable: true })).error);
   assert.equal((await call('arknights:status')).sync.modCount, 0);
-  assert.equal((await call('overlay-toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enabled: true })).success, true);
+  assert.equal((await call('overlay-toggle-mod', { characterName: '艾露猫', modName: named('PC sample'), enabled: true })).success, true);
   assert.equal((await call('arknights:status')).sync.modCount, 1);
-  assert.equal((await call('overlay-toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enabled: false })).success, true);
+  assert.equal((await call('overlay-toggle-mod', { characterName: '艾露猫', modName: named('PC sample'), enabled: false })).success, true);
   assert.equal((await call('arknights:status')).sync.modCount, 0);
   const presets = runtimeRequire('./out/main/presets/service.cjs');
-  const applied = await presets.applyPresetModsForGame({ mods: [{ characterName: '艾露猫', modName: 'PC sample' }] }, 'arknights');
+  const applied = await presets.applyPresetModsForGame({ mods: [{ characterName: '艾露猫', modName: named('PC sample') }] }, 'arknights');
   assert.equal(applied.success, true); presets.notifyPresetApplicationChanged('arknights');
   assert.equal((await call('arknights:status')).sync.modCount, 1);
   const hidden = await call('character:set-hidden', { characterName: '艾露猫', hidden: true, gameId: 'arknights' });
@@ -97,71 +101,47 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal((await call('character:set-hidden', { characterName: '艾露猫', hidden: false, gameId: 'arknights' })).success, true);
   passed('Raw bundles are blocked until conversion; disabling, applying a preset and hiding an operator update the external M4A directory');
 
-  const sampleEnabled = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC sample').enabled;
-  if (!sampleEnabled) assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: true })).success, true);
-  assert.equal((await call('pin-mod', { characterName: '艾露猫', modName: 'conflict', pinned: true })).success, true);
+  // Animated artwork and a voice pack: one more part, and one the PC client cannot replace.
+  const model = 'dyn_illust_char_4215_buddy_mh_2';
+  const modelSource = path.join(root, 'arknights-model');
+  fs.mkdirSync(modelSource);
+  const turn = (time, angle) => ({ bones: { root: { rotate: [{ time: 0, angle: 0 }, { time, angle }] } } });
+  fs.writeFileSync(path.join(modelSource, model + '.json'), JSON.stringify({
+    skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }],
+    skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }],
+    animations: { Attack: {}, Default: {}, Die: {}, Idle: turn(1, 90), Skill_1_Attack: {}, Skill_1_Begin: {}, Skill_1_End: {}, Skill_1_Loop: {}, Interact: turn(2, -90) }
+  }));
+  fs.writeFileSync(path.join(modelSource, model + '.atlas'), `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
+  fs.writeFileSync(path.join(modelSource, model + '.png'), electron.nativeImage.createFromBitmap(Buffer.alloc(64, 0xff), { width: 4, height: 4 }).toPNG());
+  const moving = await call('add-mod', { characterName: '艾露猫', filePath: modelSource, modInfo: { name: 'PC model' } });
+  assert.equal(moving.modName, '露营时间喵！ · 动态立绘›PC model', JSON.stringify(moving));
+  const voiceSource = path.join(root, 'arknights-voice', 'voice_cn');
+  fs.mkdirSync(voiceSource, { recursive: true });
+  fs.writeFileSync(path.join(voiceSource, 'char_4215_buddy.ab'), 'UnityFS');
+  preview.writeSounds(voiceSource);
+  const voice = await call('add-mod', { characterName: '艾露猫', filePath: path.dirname(voiceSource), modInfo: { name: '语音包' } });
+  assert.match(voice.modName, /^语音 · 中文›/, JSON.stringify(voice));
   await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters', characterName: '艾露猫' } }))`);
   // Open through the actual character card to exercise the normal manager route.
   await waitFor(`[...document.querySelectorAll('.character-card')].some(card => card.textContent.includes('罗德岛隐秘队'))`, 'operator card');
   await evaluate(`[...document.querySelectorAll('.character-card')].find(card => card.textContent.includes('罗德岛隐秘队')).click()`);
   await waitFor(`!!document.querySelector('.mod-view-container')`, 'M4A Mod library');
   assert.equal(await evaluate(`!!document.querySelector('.arknights-library-notice:not(.is-error)')`), false);
-  await waitFor(`!!document.querySelector('[data-ak-type="skins"]') && !!document.querySelector('[data-ak-type="other"]') && document.querySelectorAll('.mod-row').length === 3`, 'content types loaded');
-  assert.equal(await evaluate(`document.querySelectorAll('.mod-row').length`), 3);
-  assert.equal(await evaluate(`!!document.querySelector('.appearance-section-tab')`), false);
-  await evaluate(`[...document.querySelectorAll('[data-ak-detail]')].find(button => button.textContent.includes('露营时间喵')).click()`);
-  await waitFor(`!!document.querySelector('[data-mod-name="PC sample"]')`, 'skin-specific Mod');
-  assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar-actions button').classList.contains('active')`), false);
-  assert.equal(await evaluate(`document.querySelector('[data-mod-name="PC sample"] .mod-content-types .mod-type-badge').textContent`), '皮肤立绘');
-  assert.equal(await evaluate(`!!document.querySelector('[data-mod-name="PC sample"] .mod-row-name .mod-type-badge')`), false);
-  assert.equal(await evaluate(`document.querySelectorAll('[data-mod-name] .mod-row-tag-row').length`), 0);
-  assert.equal(await evaluate(`!!document.querySelector('.mod-sort-bar .mod-tag-filter')`), true);
-  await click('.mod-prioritize-enabled-btn');
-  await waitFor(`document.querySelector('[data-mod-name]')?.dataset.modName === 'conflict'`, 'disabled pinned Mod stays above enabled Mods');
-  assert.equal((await call('pin-mod', { characterName: '艾露猫', modName: 'conflict', pinned: false })).success, true);
-  if (!sampleEnabled) assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: false })).success, true);
-  passed('Enabled-first ordering keeps a disabled pinned Mod above an enabled Mod');
-  await click('[data-mod-name="conflict"]');
-  await waitFor(`document.querySelector('.mod-detail-name')?.textContent.trim() === 'conflict'`, 'switch away before adding new sample files');
-  // Content preview in the manager window: preload, IPC, the source-built worker and file:// reads together.
-  const sample = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC sample');
-  const model = 'dyn_illust_char_4215_buddy_mh_2';
-  const previewFiles = ['.json', '.atlas', '.png'].map(suffix => path.join(sample.path, model + suffix));
-  const turn = (time, angle) => ({ bones: { root: { rotate: [{ time: 0, angle: 0 }, { time, angle }] } } });
-  fs.writeFileSync(previewFiles[0], JSON.stringify({
-    skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }],
-    skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }],
-    animations: { Attack: {}, Default: {}, Die: {}, Idle: turn(1, 90), Skill_1_Attack: {}, Skill_1_Begin: {}, Skill_1_End: {}, Skill_1_Loop: {}, Interact: turn(2, -90) }
-  }));
-  fs.writeFileSync(previewFiles[1], `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
-  fs.writeFileSync(previewFiles[2], electron.nativeImage.createFromBitmap(Buffer.alloc(64, 0xff), { width: 4, height: 4 }).toPNG());
+  // An operator's page has its parts and what the game has now. Nothing lists or switches whole packages.
+  const partOf = role => `[data-ak-part="${role === 'dynamic' ? 'arts/dynchars/char_4215_buddy_mh#2.ab::dynamic' : 'skinpack/char_4215_buddy.ab::illustration'}::char_4215_buddy_mh#2"]`;
+  await waitFor(`!!document.querySelector('.ak-parts ${partOf('illustration')}') && !!document.querySelector('${partOf('dynamic')}') && [...document.querySelectorAll('[data-ak-part^="raw:"]')].length === 2`, 'every part with a version is listed');
+  assert.equal(await evaluate(`[...document.querySelectorAll('.ak-view-switch [data-ak-view]')].map(button => button.textContent).join()`), '按部位,游戏内资源');
+  assert.equal(await evaluate(`!!document.querySelector('.mod-row [role="switch"], [data-mod-name], .appearance-section-tab')`), false);
+  const sample = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === named('PC sample'));
   const canvasDrawn = `(() => { const canvas = document.querySelector('.ak-preview-canvas'); if (!canvas?.width) return false; const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height; const context = copy.getContext('2d'); context.drawImage(canvas, 0, 0); return context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0; })()`;
   try {
-    previewFiles.push(...preview.writeSounds(sample.path));
-    // The resource entries sit in the Mod list's title bar, not in a column of their own.
-    assert.equal(await evaluate(`[...document.querySelectorAll('.ak-view-switch [data-ak-view]')].map(button => button.textContent).join() === '按部位,按整包,游戏内资源' &&
-      document.querySelector('.ak-view-switch [aria-pressed="true"]').dataset.akView === 'whole' &&
-      [...document.querySelectorAll('.ak-view-switch, .ak-resource-entry')].every(node => node.closest('.mod-view-titlebar-actions'))`), true);
+    // The resource entries sit in the title bar, not in a column of their own.
+    assert.equal(await evaluate(`[...document.querySelectorAll('.ak-view-switch, .ak-resource-entry')].every(node => node.closest('.mod-view-titlebar-actions'))`), true);
     // Light theme, as the user runs it.
     await evaluate(`document.documentElement.setAttribute('data-theme', 'light')`);
     await evaluate(`localStorage.removeItem('qaqr.arknights.previewHeight')`);
-    // Even the lazy module's first mount must not flash the card picture.
-    await evaluate(`(() => {
-      window.akCoverFlashed = false;
-      window.akCoverObserver = new MutationObserver(changes => {
-        for (const change of changes) for (const node of change.addedNodes) {
-          if (node.matches?.('.mod-detail-preview') || node.querySelector?.('.mod-detail-preview')) window.akCoverFlashed = true;
-        }
-      });
-      akCoverObserver.observe(document.querySelector('.mod-view-container'), { childList: true, subtree: true });
-      document.querySelector('[data-mod-name="PC sample"]').click();
-    })()`);
-    try {
-      await waitFor(`document.querySelector('.ak-inline-preview')?.dataset.ready === 'true' && !!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`, 'preferred dynamic artwork opens directly');
-      assert.equal(await evaluate(`akCoverFlashed || [...document.querySelectorAll('.ak-inline-rows .ak-preview-tab')].some(tab => tab.textContent === '预览图')`), false);
-    } finally {
-      await evaluate('akCoverObserver.disconnect(); delete window.akCoverObserver; delete window.akCoverFlashed');
-    }
+    await click(partOf('dynamic'));
+    await waitFor(`document.querySelector('.ak-part-card[data-ak-version$="›PC model"] .ak-inline-preview')?.dataset.ready === 'true' && !!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`, 'the version of the part plays directly');
     // The white square the skeleton draws covers the middle of the canvas.
     await waitFor(canvasDrawn, 'inline skeleton drawn');
     // The controls start where the panel's other sections do; the default framing lies inside the canvas.
@@ -183,21 +163,22 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     await captureUI('arknights-inline-preview.png');
     await preview.layout();
-    await preview.recoverFiles();
+    await preview.recoverFiles({ named, animated: moving.modName, open: async role => click(partOf(role)) });
+    await evaluate(`[...document.querySelectorAll('[data-ak-part^="raw:"]')].find(row => row.textContent.includes('语音')).click()`);
+    await waitFor(`!!document.querySelector('.ak-part-card .ak-part-hint') && !document.querySelector('.ak-part-detail [data-ak-use]')`, 'a voice can be listened to and not used');
     await preview.audio();
     // Without a game path the game's own resources explain what is missing.
     await click('[data-ak-view="game"]');
     await waitFor(`document.querySelector('.ak-game-view .ak-preview .ak-preview-empty')?.textContent.includes('游戏路径')`, 'game resources need the game');
     // A loose PC skin with a flattened outfit number is selectable without a game.
     await click('[data-ak-view="parts"]');
-    const samplePart = '[data-ak-part="skinpack/char_4215_buddy.ab::illustration::char_4215_buddy_mh#2"]';
+    const samplePart = partOf('illustration');
     await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && !!document.querySelector('${samplePart}')`, 'loose PC skin listed by part');
-    assert.equal(await evaluate(`!!document.querySelector('[data-ak-whole="PC sample"]')`), false);
     await click(samplePart);
-    await waitFor(`!!document.querySelector('[data-ak-version$="/conflict"] [data-ak-compare]')`, 'part comparison is available');
+    await waitFor(`!!document.querySelector('[data-ak-version$="›other look"] [data-ak-compare]')`, 'part comparison is available');
     assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-compare]')`), false);
     const originalActive = await evaluate(`document.querySelector('.ak-part-card.is-used')?.dataset.akVersion === ""`);
-    await click('[data-ak-version$="/conflict"] [data-ak-compare]');
+    await click('[data-ak-version$="›other look"] [data-ak-compare]');
     const other = () => electron.BrowserWindow.getAllWindows().find(w => !w.isDestroyed() &&
       w.webContents.getURL().endsWith('/arknights-compare.html'));
     const until = async condition => {
@@ -215,7 +196,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
       await until(() => evaluateComparison(`document.querySelectorAll('header select').length === 2`));
       const pair = await evaluateComparison(`[...document.querySelectorAll('header select')].map(el=>el.selectedOptions[0].textContent)`);
       assert.equal(pair[0], '使用中 · ' + (originalActive ? '游戏原版' : 'PC sample'));
-      assert.equal(pair[1], 'conflict');
+      assert.equal(pair[1], 'other look');
       // This fixture intentionally has no game files. Switch from the
       // original to the first Mod to test actual image pixels.
       if (originalActive) await evaluateComparison(`(() => {
@@ -264,7 +245,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     } finally {
       compareWin.destroy();
     }
-    await click('[data-ak-version$="/PC sample"] [data-ak-hd-compare]');
+    await click('[data-ak-version$="›PC sample"] [data-ak-hd-compare]');
     await until(() => other());
     const hdWindow = other();
     try {
@@ -283,7 +264,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await click(operatorSwitch);
     await waitFor(`document.querySelector('${operatorSwitch}').checked && !document.querySelector('${partSwitch}').disabled && !document.querySelector('${partSwitch}').checked`, 'operator preserves a part exception');
     passed('Comparison opens with the active version on the left and HD controls preserve operator exceptions');
-    const synthetic = { characterName: "艾露猫", modName: "PC sample" };
+    const synthetic = { characterName: "艾露猫", modName: moving.modName };
     const animated = await evaluate(`window.api.arknightsOpenComparison(${JSON.stringify({
       key: 'arts/dynchars/char_4215_buddy_mh#2.ab::dynamic::char_4215_buddy_mh#2',
       title: 'Spine comparison', versions: [synthetic, synthetic]
@@ -310,26 +291,34 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     } finally {
       player.destroy();
     }
-    assert.equal(await evaluate(`!document.querySelector('.mod-row [role="switch"]') && !document.querySelector('.mod-detail-panel:not(.ak-part-detail)')`), true);
     await captureUI('arknights-parts-without-game.png');
-    await click('[data-ak-version$="/PC sample"] .link-btn');
-    await waitFor(`document.querySelector('.ak-view-switch [aria-pressed="true"]')?.dataset.akView === 'whole' && document.querySelector('.mod-row.selected')?.textContent.includes('PC sample')`, 'a whole Mod opens in the list of Mods');
-    assert.equal(await evaluate(`localStorage.getItem('qaqr.arknights.operatorView')`), 'parts', 'only a click on the switch changes the remembered view');
-    await evaluate(`localStorage.setItem('qaqr.arknights.operatorView', 'whole')`);
-  } finally { for (const file of previewFiles) fs.rmSync(file, { force: true }); }
-  passed('Mod details show the content in rows of tabs through the preview worker: inset controls, framing inside the canvas, a working progress bar, a height that keeps the animation and is remembered, and the larger window at the same item');
-  // A Mod whose card shows an atlas page gets a frame of its skeleton; the page stays in the Mod.
-  const dynamicDir = path.join(path.dirname(sample.path), 'DISABLED_PC dynamic');
-  fs.mkdirSync(dynamicDir);
-  fs.writeFileSync(path.join(dynamicDir, model + '.json'), JSON.stringify({ skeleton: { spine: '3.8.99' }, bones: [{ name: 'root' }], slots: [{ name: 'body', bone: 'root', attachment: 'body' }], skins: [{ name: 'default', attachments: { body: { body: { width: 40, height: 40 } } } }], animations: { Idle: {} } }));
-  fs.writeFileSync(path.join(dynamicDir, model + '.atlas'), `\n${model}.png\nsize: 4,4\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nbody\n  rotate: false\n  xy: 0, 0\n  size: 4, 4\n  orig: 4, 4\n  offset: 0, 0\n  index: -1\n`);
-  fs.writeFileSync(path.join(dynamicDir, model + '.png'), electron.nativeImage.createFromBitmap(Buffer.from(Array.from({ length: 16 }, (_, index) => index % 2 ? [0x20, 0x40, 0xe0, 0xff] : [0xe0, 0x40, 0x20, 0x80]).flat()), { width: 4, height: 4 }).toPNG());
+    // The button gives the part to a version, the folder follows, and the menu does the rest.
+    await click('[data-ak-version$="›other look"] [data-ak-use]');
+    await waitFor(`!!document.querySelector('.ak-part-card.is-used[data-ak-version$="›other look"]') && !document.querySelector('[data-ak-version$="›other look"] [data-ak-use]')`, 'the chosen version is in use');
+    assert.deepEqual((await call('get-mods', '艾露猫')).mods.filter(mod => mod.enabled).map(mod => mod.name), [named('other look')]);
+    await click('[data-ak-version$="›other look"] [data-ak-version-menu]');
+    await waitFor(`[...document.querySelectorAll('.ak-version-menu button')].some(button => button.textContent.includes('重命名'))`, 'version menu');
+    await captureUI('arknights-version-menu.png');
+    await evaluate(`[...document.querySelectorAll('.ak-version-menu button')].find(button => button.textContent.includes('重命名')).click()`);
+    await waitFor(`!!document.querySelector('.ak-version-edit input')`, 'rename dialog');
+    await evaluate(`(() => { const input = document.querySelector('.ak-version-edit input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '红色版'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await click('.ak-version-edit [type="submit"]');
+    await waitFor(`document.querySelector('[data-ak-version$="›other look"] strong')?.textContent === '红色版' && !document.querySelector('.ak-version-edit')`, 'renamed version');
+    await click('[data-ak-version=""] [data-ak-use]');
+    await waitFor(`!!document.querySelector('.ak-part-card.is-used[data-ak-version=""]')`, 'the part goes back to the game');
+    assert.equal((await call('arknights:status')).sync.modCount, 0);
+  } finally { await evaluate(`document.querySelector('.ak-version-edit') && document.querySelector('.ak-version-edit').close()`); }
+  passed('An operator is managed by part: versions are used, renamed and given back on the page, and previews keep their framing, progress bar and height');
+  // A version whose card shows an atlas page gets a frame of its skeleton; the page stays in it.
+  const dynamicDir = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === moving.modName).path;
   // Simulate a legacy automatic import. Explicit selections are protected now.
   const store = runtimeRequire('./out/main/mods/store.cjs');
   store.set(store.owner(dynamicDir), 'selection', model + '.png');
+  store.set(store.owner(dynamicDir), 'arknightsPreview', null);
   fs.copyFileSync(path.join(dynamicDir, model + '.png'), path.join(root, 'arknights-card-before.png'));
   await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
-  const card = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic');
+  const card = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === moving.modName);
   assert.match(card.previewUrl, /^data:image\/png;base64,/);
   const frame = electron.nativeImage.createFromDataURL(card.previewUrl);
   assert.ok(frame.getSize().width > 100, JSON.stringify(frame.getSize()));
@@ -337,13 +326,12 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal(fs.existsSync(path.join(dynamicDir, model + '.png')), true);
   // Drawn once: a second look leaves it, and a picture the user picks is never replaced.
   await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
-  assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'PC dynamic').previewUrl, card.previewUrl);
-  const pageUrl = await call('select-mod-preview', { characterName: '艾露猫', modName: 'PC dynamic', imageId: model + '.png', gameId: 'arknights' });
+  assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === moving.modName).previewUrl, card.previewUrl);
+  const pageUrl = await call('select-mod-preview', { characterName: '艾露猫', modName: moving.modName, imageId: model + '.png', gameId: 'arknights' });
   assert.equal(pageUrl.success, true, JSON.stringify(pageUrl));
   await runtimeRequire('./out/main/games/arknights/service.cjs').refreshCardPreviews();
   assert.equal(store.get(store.owner(dynamicDir), 'selection'), model + '.png');
   assert.deepEqual(fs.readdirSync(dynamicDir).sort(), ['.atlas', '.json', '.png'].map(ext => model + ext));
-  fs.rmSync(dynamicDir, { recursive: true });
   passed('A Mod card showing an atlas page gets a rendered frame of its skeleton in the background, once');
   await captureUI('arknights-library.png');
   // Exercise the library preload and real overlay IPC scope, separately from
@@ -377,80 +365,35 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await panelWait('!!document.querySelector("[data-part]")');
     await panelClick('[data-part]');
     await panelWait('!!document.querySelector(".amr-versions [data-ak-version]")');
-    await panelClick('.amr-versions .amr-open-version');
-    await panelWait('!!document.querySelector(".amr-page:not([hidden]) .amr-toggle")');
-    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
-    await panelWait('!!document.querySelector(".amr-versions")?.clientWidth');
-    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
+    await panelClick('.amr-versions .ak-part-card:not([data-ak-version=""]) [data-ak-use]');
+    await panelWait('!!document.querySelector(\'.amr-versions .ak-part-card.is-used:not([data-ak-version=""])\')');
+    assert.equal((await call('get-mods', '缪尔赛思')).mods.filter(mod => mod.enabled).length, 1);
+    await panelClick('.amr-versions .ak-part-card.is-used [data-ak-version-menu]');
+    await panelWait('!!document.querySelector(".ak-version-menu .mod-context-menu-delete")');
+    await runPanel("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))");
+    await panelWait('!document.querySelector(".ak-version-menu") && !!document.querySelector(".amr-versions")?.clientWidth');
+    await panelClick('.amr-versions [data-ak-version=""] [data-ak-use]');
+    await panelWait('!!document.querySelector(\'.amr-versions .ak-part-card.is-used[data-ak-version=""]\')');
+    await runPanel("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))");
     await panelWait('!!document.querySelector("[data-part]")?.clientWidth');
-    await runPanel("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
+    await runPanel("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))");
     await panelClick('.amr-header h1 button');
     assert.equal(await runPanel('document.querySelectorAll("[data-option]").length'), 6);
     await panelClick('[data-option="story"]');
     await panelWait('document.querySelector(".amr-header h1").textContent.includes("剧情")');
-    passed('The compact library overlay opens categories, operator parts, versions and Mod details and goes back one page at a time');
+    passed('The compact library overlay opens categories, operator parts and versions, switches them, and goes back one page at a time');
   } finally { floating.resetOverlayWindowsForModeChange(); }
-  const overlay = new electron.BrowserWindow({ show: false, webPreferences: { preload: path.join(process.resourcesPath, 'app/out/preload/overlay.js'), sandbox: false, contextIsolation: true, offscreen: true } });
-  const runOverlay = code => overlay.webContents.executeJavaScript(code, true);
-  async function overlayWait(code) {
-    for (let attempt = 0; attempt < 150; attempt++) { if (await runOverlay(code)) return; await new Promise(resolve => setTimeout(resolve, 40)); }
-    throw Error('Overlay timeout: ' + code);
-  }
-  try {
-    await overlay.loadFile(path.join(process.resourcesPath, 'app/out/renderer/overlay/index.html'));
-    await overlayWait(`!!document.querySelector('.char-chip[data-name="罗德岛隐秘队"]')`);
-    assert.equal(await runOverlay(`!!document.querySelector('.char-chip.active')`), false, 'hidden overlay did not select a large folder');
-    overlay.webContents.send('overlay-window-shown');
-    await overlayWait(`!!document.querySelector('.char-chip.active')`);
-    await runOverlay(`document.querySelector('.char-chip[data-name="罗德岛隐秘队"]').click()`);
-    await overlayWait(`document.querySelectorAll('#appearanceSections [role="tab"]').length > 1`);
-    assert.equal(await runOverlay(`document.querySelector('#exclusiveBtn').classList.contains('active')`), false);
-    await runOverlay(`[...document.querySelectorAll('#appearanceSections button')].find(button => button.textContent.includes('跨皮肤')).click()`);
-    await waitFor(`!!document.querySelector('[data-ak-detail="arknights:shared"][aria-pressed="true"]') && !!document.querySelector('[data-mod-name="mobile pending"]')`, 'the overlay can still reveal other resources');
-    await runOverlay(`[...document.querySelectorAll('#appearanceSections button')].find(button => button.textContent.includes('露营时间喵')).click()`);
-    await overlayWait(`!!document.querySelector('[data-toggle="1"][data-mod="PC sample"]')`);
-    assert.equal(await runOverlay(`document.querySelector('[data-mod="PC sample"] .mod-content-types .mod-type-badge').textContent`), '皮肤立绘');
-    assert.equal(await runOverlay(`!!document.querySelector('[data-mod="PC sample"] .mod-name .mod-type-badge')`), false);
-    await runOverlay(`document.querySelector('[data-toggle="1"][data-mod="PC sample"]').click()`);
-    await overlayWait(`document.querySelector('[data-toggle="1"][data-mod="PC sample"]')?.dataset.enabled === 'true'`);
-    await runOverlay(`document.querySelector('[data-toggle="1"][data-mod="conflict"]').click()`);
-    await overlayWait(`!document.querySelector('#conflictConfirm').hidden`);
-    assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'conflict').enabled, false);
-    assert.equal(await runOverlay(`document.querySelector('#toast').textContent`), 'MOD冲突，请确认');
-    await waitFor(`!!document.querySelector('.mod-conflict-confirm')`, 'main sees overlay pending conflict');
-    await captureUI('arknights-pending-conflict.png');
-    await runOverlay(`document.querySelector('#conflictConfirm button').click()`);
-    await overlayWait(`document.querySelector('#conflictConfirm').hidden`);
-    assert.equal((await call('get-mods', '艾露猫')).mods.filter(mod => mod.enabled).length, 2);
-    fs.writeFileSync(path.join(root, 'arknights-overlay.png'), (await overlay.webContents.capturePage()).toPNG());
-    await runOverlay(`document.querySelector('#bubbleToggleBtn').click()`);
-    let side;
-    for (let attempt = 0; attempt < 150; attempt++) { side = electron.BrowserWindow.getAllWindows().find(win => win.webContents.getURL().endsWith('/side-panel.html')); if (side && await side.webContents.executeJavaScript(`!!document.querySelector('.bubble-avatar')`)) break; await new Promise(resolve => setTimeout(resolve, 40)); }
-    assert.ok(side);
-    const visible = await side.webContents.executeJavaScript(`(() => { const input = document.querySelector('#sideCharacterSearch'); input.value = 'luodedao'; input.dispatchEvent(new Event('input')); return [...document.querySelectorAll('.bubble-avatar:not([hidden])')].map(el => el.dataset.name); })()`);
-    assert.deepEqual(visible, ['罗德岛隐秘队']);
-    await new Promise(resolve => setTimeout(resolve, 250));
-    fs.writeFileSync(path.join(root, 'arknights-overlay-search.png'), (await side.webContents.capturePage()).toPNG());
-    side.hide();
-    await call('toggle-mod', { characterName: '艾露猫', modName: 'conflict', enable: false });
-    await call('toggle-mod', { characterName: '艾露猫', modName: 'PC sample', enable: false });
-    passed('Overlay skin tabs, type badges, pinyin character search and conflict confirmation work and synchronize with the main window');
-  } finally { overlay.destroy(); }
-  await evaluate(`document.querySelector('[data-mod-name="PC sample"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 480, clientY: 330 }))`);
-  await waitFor(`[...document.querySelectorAll('.mod-context-menu button')].some(button => button.textContent.includes('诊断'))`, 'M4A context tools');
-  assert.equal(await evaluate(`[...document.querySelectorAll('.mod-context-menu button')].some(button => button.textContent === '重载此 MOD')`), true);
-  await evaluate(`[...document.querySelectorAll('.mod-context-menu button')].find(button => button.textContent === '重载此 MOD').click()`);
-  await waitFor(`document.querySelector('.toast-error')?.textContent.includes('QAQR')`, 'reload requires a connected game runtime');
-  assert.equal(await evaluate(`!!document.querySelector('.mod-context-menu')`), false);
-  await evaluate(`document.querySelector('[data-mod-name="PC sample"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 480, clientY: 330 }))`);
-  await waitFor(`!!document.querySelector('.mod-context-menu')`, 'context menu after reload');
-  await evaluate(`[...document.querySelectorAll('.mod-context-menu button')].find(button => button.textContent.includes('诊断')).click()`);
+  await click(partOf('illustration'));
+  await click('[data-ak-version$="›PC sample"] [data-ak-version-menu]');
+  await waitFor(`[...document.querySelectorAll('.ak-version-menu button')].some(button => button.textContent.includes('诊断'))`, 'version tools');
+  assert.equal(await evaluate(`[...document.querySelectorAll('.ak-version-menu button')].some(button => button.textContent === '重载此 MOD')`), false, 'only what is in use can be reloaded');
+  await evaluate(`[...document.querySelectorAll('.ak-version-menu button')].find(button => button.textContent.includes('诊断')).click()`);
   await waitFor(`!!document.querySelector('.arknights-plan')`, 'actual worker diagnosis');
   await captureUI('arknights-diagnosis.png');
   await evaluate(`[...document.querySelectorAll('.arknights-dialog button')].find(button => button.textContent.includes('生成修复副本')).click()`);
   await waitFor(`!!document.querySelector('.arknights-result')`, 'create copy');
   mods = await call('get-mods', '艾露猫');
-  assert(mods.mods.some(mod => /Repaired/.test(mod.name) && !mod.enabled));
+  assert(mods.mods.some(mod => mod.name.startsWith(skinPart + '›') && /Repaired/.test(mod.name) && !mod.enabled), JSON.stringify(mods.mods.map(mod => mod.name)));
   assert.deepEqual(fs.readFileSync(path.join(source, 'illust_char_4215_buddy_mh_2.png')), png);
   await click('.arknights-dialog-heading button');
   const windowFixture = path.join(root, 'window-game');
@@ -458,7 +401,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const windowGamePath = path.join(windowFixture, 'Arknights.exe');
   fs.writeFileSync(windowGamePath, 'Synthetic window setting fixture, never executed');
   assert.equal((await call('game:update', { gameId: 'arknights', updates: { gamePath: windowGamePath } })).success, true);
-  await preview.replacements(png);
+  await preview.replacements(png, named('PC sample'));
   const prepared = await call('arknights:prepare-loader');
   assert.equal(prepared.success, true, JSON.stringify(prepared));
   assert.equal(prepared.bundleCount, 0);
@@ -548,43 +491,6 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await waitFor(`!!document.querySelector('#settings-game-paths')`, 'Arknights paths page');
   assert.equal(await evaluate(`!!document.querySelector('#settings-fixer, [data-section="steam-bridge"], [data-backend-switch]')`), false);
   assert.equal(launchRequests.length, 0, 'No game or loader launches are permitted in this smoke scope');
-  passed('Actual renderer context menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without XXMI controls; no game is launched');
+  passed('The version menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without XXMI controls; no game is launched');
   await require('./library-performance-smoke.cjs')({ electron, evaluate, waitFor, captureUI, handlers, root, passed, selectNativeAction });
-  if (process.env.QAQR_ARKNIGHTS_GAME_EXE && process.env.QAQR_ARKNIGHTS_MOBILE_ZIP && process.env.QAQR_ARKNIGHTS_PC_ZIP) {
-    const crypto = require('node:crypto');
-    const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-    const gamePath = process.env.QAQR_ARKNIGHTS_GAME_EXE;
-    const protectedFiles = [gamePath, path.join(path.dirname(gamePath), 'Arknights_Data/StreamingAssets/AB/Windows/skinpack/char_4215_buddy.ab'), process.env.QAQR_ARKNIGHTS_MOBILE_ZIP, process.env.QAQR_ARKNIGHTS_PC_ZIP];
-    const before = protectedFiles.map(hash);
-    assert.equal((await call('game:update', { gameId: 'arknights', updates: { gamePath } })).success, true);
-    const reports = [];
-    for (const [name, filePath, expected] of [['Mobile attachment', process.env.QAQR_ARKNIGHTS_MOBILE_ZIP, 10], ['PC attachment', process.env.QAQR_ARKNIGHTS_PC_ZIP, 1]]) {
-      const imported = await call('add-mod', { characterName: '艾露猫', filePath, modInfo: { name } });
-      assert.equal(imported.success, true, JSON.stringify(imported));
-      const analysis = await call('arknights:analyze', { characterName: '艾露猫', modName: name });
-      assert.equal(analysis.success, true, JSON.stringify(analysis));
-      assert.equal(analysis.plans.length, expected); assert.equal(analysis.matched, expected);
-      if (expected === 1) assert.equal(analysis.renamed, 1);
-      const copy = await call('arknights:create-copy', { token: analysis.token, selectedIds: analysis.plans.map(plan => plan.id) });
-      assert.equal(copy.success, true, JSON.stringify(copy));
-      assert.equal((await call('get-mods', '艾露猫')).mods.find(mod => mod.name === copy.modName).enabled, false);
-      reports.push({ name, count: copy.count, path: copy.path, plans: analysis.plans, warnings: analysis.warnings });
-    }
-    const converted = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === 'Mobile attachment (PC)');
-    assert(converted);
-    assert.equal((await call('toggle-mod', { characterName: '艾露猫', modName: converted.name, enable: true })).success, true);
-    const prepared = await call('arknights:prepare-loader');
-    assert.equal(prepared.success, true, JSON.stringify(prepared));
-    assert.equal(prepared.resourceCount, 10);
-    assert.equal(prepared.bundleCount, 1);
-    const component = await call('arknights:status');
-    assert.match(component.loader, /ArkLoader\.exe$/);
-    assert.equal(component.source, 'https://github.com/QAQ-Revival/Arknights-Mod-Tools');
-    assert.equal(component.experimental, true);
-    assert.equal(handlers.has('arknights:select-loader'), false);
-    assert.deepEqual(protectedFiles.map(hash), before);
-    assert.equal(launchRequests.length, 0);
-    fs.writeFileSync(path.join(root, 'arknights-samples.json'), JSON.stringify(reports, null, 2));
-    passed('Both supplied archives converted; the source-built worker rebuilt 10 resources into a verified external PC bundle, and the source-built loader checked it without starting the game; original files retain identical SHA-256');
-  }
 };

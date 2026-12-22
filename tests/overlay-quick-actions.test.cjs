@@ -88,7 +88,8 @@ test('the overlay captures only the active primary and companions, never a same-
   const mocks = {
     electron: { app: { getPath: () => root, whenReady: () => new Promise(() => {}) }, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } } },
     '../games/settings.cjs': settings, '../mods/loaders.cjs': loaders,
-    '../characters/directories.cjs': { resolveCharacterPath: () => dir, resolveCharacterEntry: () => ({ displayName: 'A', characterRootPath: dir }) },
+    '../characters/directories.cjs': { resolveCharacterPath: () => dir, resolveCharacterEntry: () => ({ displayName: 'A', characterRootPath: dir }),
+      modFolders: root => fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()), modFolderPath: (root, name) => path.join(root, name) },
     '../characters/skins.cjs': { assertSafeAppearancePathSegment: value => value },
     '../characters/hidden.cjs': {}, '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
     '../persist/tracking.cjs': { isPersistBridgeEnabled: () => true },

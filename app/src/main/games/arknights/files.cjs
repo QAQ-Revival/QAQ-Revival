@@ -261,18 +261,18 @@ function projectManifest(file, { data, paths }, selected, bindings) {
   } : {}) });
   return [{ ...file, content, size: Buffer.byteLength(content), mtimeMs: crypto.createHash("sha256").update(content).digest("hex"), ctimeMs: 0 }];
 }
-function inspect(root, checkedRoots, projection) {
+// With `loadable`, only what a build takes: resources of the game's own kinds, and the bindings of those.
+function inspect(root, checkedRoots, loadable = false) {
   // One listing of each directory serves both passes: a library of thousands of Mods is
   // inspected on every launch, and a second look at every file doubled that time.
   const directoryEntries = new Map();
   const files = walk(root, { directoryEntries, checkedRoots });
   const bundles = files.filter(file => BUNDLES.has(file.ext));
-  let resources = files.filter(file => (projection ? selection.LOADABLE : RESOURCES).has(file.ext));
-  const documents = projection && new Map();
+  const resources = files.filter(file => (loadable ? selection.LOADABLE : RESOURCES).has(file.ext));
+  const documents = loadable ? new Map() : undefined;
   const { bindings, manifests: originals } = readBindings(root, { directoryEntries, documents });
-  if (projection?.keys) resources = selection.selectFiles(resources, bindings, projection.keys);
-  const selected = projection && new Set(resources.map(file => file.path.toLowerCase()));
-  const manifests = projection ? originals.flatMap(file => projectManifest(file, documents.get(file), selected, bindings)) : originals;
+  const selected = loadable ? new Set(resources.map(file => file.path.toLowerCase())) : null;
+  const manifests = loadable ? originals.flatMap(file => projectManifest(file, documents.get(file), selected, bindings)) : originals;
   const collisions = [];
   const seen = new Map();
   const audioKeys = new Map();
@@ -284,7 +284,7 @@ function inspect(root, checkedRoots, projection) {
     if (character && group) audioKeys.set(path.dirname(ini.path), `${group}/${character}`.toLowerCase());
   }
   for (const file of resources) {
-    if (!projection && [".ini", ".txt", ".json"].includes(file.ext) && !/^(?:sp_dyn_|dyn_|entry_|front_|back_|build_)/i.test(file.name)) continue;
+    if (!loadable && [".ini", ".txt", ".json"].includes(file.ext) && !/^(?:sp_dyn_|dyn_|entry_|front_|back_|build_)/i.test(file.name)) continue;
     const scope = file.ext === ".wav" ? [...audioKeys].filter(([dir]) => inside(file.path, dir)).sort((a, b) => b[0].length - a[0].length)[0]?.[1] : "";
     const binding = bindings.get(file.path.toLowerCase());
     const key = (scope ? `audio:${scope}/` : "") + resourceKey(binding?.target || file.name);
@@ -340,8 +340,8 @@ function sourceSnapshot(root, options = {}, forWorker = true) {
 function fingerprint(root, options) {
   return sourceSnapshot(root, options, false).fingerprint;
 }
-function assertLoadable(root, checkedRoots, bundleKeys = selection.getSelection(root)) {
-  const result = inspect(root, checkedRoots, { keys: selection.normalize(bundleKeys) });
+function assertLoadable(root, checkedRoots) {
+  const result = inspect(root, checkedRoots, true);
   if (result.bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
   if (!result.resources.length) throw Error(i18n.t("arknights.errors.noResources"));
   if (result.collisions.length) throw Error(i18n.t("arknights.errors.collision", { name: result.collisions[0].key }));

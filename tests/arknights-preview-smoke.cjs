@@ -37,31 +37,28 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     range.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
 
-  async function recoverFiles() {
-    // The renderer already has the animation and the preloaded illustration.
-    // Leave the worker's completion markers intact to simulate partial cleanup.
-    const source = { kind: 'mod', characterName: '艾露猫', modName: 'PC sample' };
-    const index = await call('arknights:preview-open', source);
-    assert.equal(index.success, true, JSON.stringify(index));
-    const art = index.items.find(item => item.category === 'illustration');
-    const animation = index.items.find(item => item.role === 'dynamic');
-    const cache = path.join(root, 'data/Arknights/Preview', index.key);
-    const image = path.join(cache, art.id, 'image.png');
-    const page = path.join(cache, animation.id, 'page1.png');
-    assert.equal((await call('arknights:preview-extract', { source, key: index.key, ids: [art.id] })).success, true);
-    fs.unlinkSync(image);
-    await tab('.ak-inline-rows', '立绘');
-    await waitFor(`document.querySelector('.ak-inline-view .ak-preview-image')?.naturalWidth > 0`, 'missing illustration restored');
-    assert.ok(fs.existsSync(image));
-    fs.unlinkSync(page);
-    await tab('.ak-inline-rows', '动态立绘');
-    await waitFor(`!!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`, 'missing atlas page restored');
-    assert.ok(fs.existsSync(page));
-    passed('Revisiting cached tabs repairs a missing illustration or atlas page without reopening the Mod');
+  // The renderer already has the animation and the picture. Leave the worker's completion
+  // markers intact to simulate partial cleanup, then open the part again.
+  async function recoverFiles({ named, animated, open }) {
+    const lost = async (modName, pick, file, role, ready) => {
+      const source = { kind: 'mod', characterName: '艾露猫', modName };
+      const index = await call('arknights:preview-open', source);
+      assert.equal(index.success, true, JSON.stringify(index));
+      const item = index.items.find(pick);
+      assert.equal((await call('arknights:preview-extract', { source, key: index.key, ids: [item.id] })).success, true);
+      const target = path.join(root, 'data/Arknights/Preview', index.key, item.id, file);
+      fs.unlinkSync(target);
+      await open(role === 'dynamic' ? 'illustration' : 'dynamic');
+      await open(role);
+      await waitFor(ready, 'missing ' + file + ' restored');
+      assert.ok(fs.existsSync(target));
+    };
+    await lost(named('PC sample'), item => item.category === 'illustration', 'image.png', 'illustration', `document.querySelector('[data-ak-version$="›PC sample"] .ak-preview-image')?.naturalWidth > 0`);
+    await lost(animated, item => item.role === 'dynamic', 'page1.png', 'dynamic', `!!document.querySelector('.ak-inline-view .ak-preview-canvas')?.spineView`);
+    passed('Opening a part again repairs a missing picture or atlas page of its version');
   }
 
   async function audio() {
-    await tab('.ak-inline-preview', '音效');
     const rows = '.ak-inline-view .ak-audio-line';
     const idle = `[...document.querySelectorAll('${rows} .ak-audio-time')].map(t => t.textContent).join(',') === '00:04,00:07' && !document.querySelector('${rows} .ak-seekbar')`;
     await waitFor(idle, 'idle sounds show only total durations');
@@ -107,7 +104,7 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     passed('Audio lists show durations, track playback, seek, switch the single active row and restore totals at the end');
   }
 
-  async function replacements(png) {
+  async function replacements(png, modName) {
     // Use the empty synthetic game's own preview key. Supply only its cached bundle index and
     // pictures. The main process still discovers the enabled Mod and its binding on every open.
     const characterName = await evaluate(`document.querySelector('.mod-view-title').textContent.trim()`);
@@ -123,7 +120,7 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
       return { id, source, origin: 'game', kind: 'image', name: ['A.png', 'B.png'][i] };
     });
     fs.writeFileSync(path.join(cache, 'index.json'), JSON.stringify({ items, bundles, warnings: [] }));
-    const sample = (await call('get-mods', characterName)).mods.find(mod => mod.name === 'PC sample');
+    const sample = (await call('get-mods', characterName)).mods.find(mod => mod.name === modName);
     assert.equal(sample.enabled, false);
     const file = 'illust_char_4215_buddy_mh_2.png';
     const manifest = path.join(sample.path, '.qaqr-resources.json');
@@ -146,8 +143,8 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     await click('.ak-preview-replaced-mod [role="switch"]');
     await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="A.png"]') && !document.querySelector('.ak-preview-replaced, .ak-preview-mod-dot')`, 'disabling the Mod clears the note and the dot in place');
     assert.equal((await call('get-mods', characterName)).mods.find(mod => mod.name === sample.name).enabled, false);
-    await click('[data-ak-view="whole"]');
-    await waitFor(`!document.querySelector('.ak-preview')`, 'the list of Mods replaces the game resources');
+    await click('[data-ak-view="parts"]');
+    await waitFor(`!document.querySelector('.ak-preview')`, 'the parts replace the game resources');
     fs.unlinkSync(manifest);
     passed('Game resource replacements follow the selected bundle and refresh when the named Mod is disabled');
   }
@@ -225,7 +222,7 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
         const dialog = document.querySelector('.ak-preview');
         const picture = dialog.querySelector('canvas').getBoundingClientRect();
         const tabs = [...dialog.querySelectorAll(':scope > .ak-preview-tabs')];
-        return tabs.length === 2 && tabs.every(row => row.getBoundingClientRect().bottom <= picture.top) &&
+        return tabs.every(row => row.getBoundingClientRect().bottom <= picture.top) &&
           dialog.querySelector('.ak-preview-overlay').getBoundingClientRect().top >= picture.bottom;
       })()`), true, 'large preview keeps both category rows above the picture and player controls below it');
       await captureUI('arknights-content-preview.png');

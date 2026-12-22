@@ -6,7 +6,7 @@
     "partial": "部分启用",
     "selection": "选择启用内容",
     "parts": {
-      "illustration": "静态立绘",
+      "illustration": "立绘",
       "dynamic": "动态立绘",
       "battle": "战斗小人",
       "base": "基建小人"
@@ -49,11 +49,9 @@
   "views": {
     "label": "视图",
     "parts": "按部位",
-    "whole": "按整包",
     "game": "游戏内资源",
     "hints": {
       "parts": "列出游戏里这名干员的每个部位，逐个选用哪个版本",
-      "whole": "以 Mod 为单位查看和开关",
       "game": "查看游戏自带的立绘、小人、动态立绘和语音",
       "storyParts": "列出这个剧情用到的每张 CG、背景和立绘，逐个选用哪个版本",
       "listedParts": "列出游戏里的每一项，有没有 Mod 都列，逐个选用哪个版本",
@@ -120,44 +118,35 @@
       "operatorSounds": "干员音效",
       "enemySounds": "敌人音效",
       "activitySounds": "活动音效",
-      "generalSounds": "通用音效"
+      "generalSounds": "通用音效",
+      "voice": "语音"
     },
     "original": "游戏原版",
     "gameVersion": "游戏原版",
     "none": "暂无 Mod",
     "versions": "{{count}} 个版本",
-    "conflict": "冲突",
     "inUse": "使用中",
     "use": "使用",
-    "onlyThis": "只用这个",
-    "openMod": "打开 Mod",
-    "conflictHint": "这个部位同时启用了 {{count}} 个 Mod，游戏里显示的是标着「生效中」的那个。点「只用这个」保留一个，其余的只让出这个部位。",
     "noneHint": "这个部位还没有 Mod，下面是游戏原版。",
-    "conflictNotice": "{{count}} 个部位同时启用了多个 Mod",
-    "review": "查看",
     "filter": "筛选部位",
     "filters": {
       "all": "全部",
-      "modded": "有 Mod",
-      "conflict": "冲突"
+      "modded": "有 Mod"
     },
     "noGame": "读不到游戏资源，只列出 Mod 里的部位",
     "empty": "这名干员还没有可以按部位管理的内容",
     "sectionCount": "{{count}} 个部位，{{modded}} 个在用 Mod",
-    "wholeMods": "未匹配部位",
-    "wholeHint": "部分资源尚未匹配到游戏部位，点开查看文件或转换为 PC 资源",
     "unreadable": "读不到游戏原版的这个部位",
     "noMedia": "已读取游戏原版，该资源包没有可单独预览的图片、模型或音频。",
     "particleTextures": "游戏使用粒子系统生成这个特效。以下是原版特效贴图，预览器暂不模拟粒子动画。",
     "nothing": "这个 Mod 里没有这个部位可预览的内容",
-    "pictures": "本章 {{count}} 张",
     "storyEmpty": "这个剧情没有可以按部位管理的内容",
     "backgroundAlbum": "背景图集 {{name}} · {{part}}",
     "chapterTitles": "章节标题图 · {{part}}",
-    "effective": "生效中",
-    "overridden": "已启用，未生效",
     "categoryEmpty": "读不到游戏里这一类的内容，也还没有 Mod",
-    "search": "搜索名称或 Mod"
+    "search": "搜索名称或 Mod",
+    "voiceHint": "PC 客户端不能替换语音，这里只能试听。",
+    "convertHint": "还没有转换成 PC 资源，可在右侧菜单打开转换工具。"
   },
   "storyRelations": {
     "operators": "关联干员",
@@ -477,9 +466,7 @@
     "warnings": "有 {{count}} 个包读取失败，未列出其内容。",
     "resizeHeight": "调整预览高度",
     "moddedTab": "有资源被已启用的 Mod 替换",
-    "conflictTab": "有资源被多个已启用的 Mod 同时替换",
     "replaced": "这项资源正被已启用的 Mod 替换：",
-    "replacedTwice": "这项资源同时被 {{count}} 个已启用的 Mod 替换，存在重复：",
     "errors": {
       "invalid": "预览请求无效。",
       "noGame": "先在设置里填写明日方舟的游戏路径，再查看游戏内资源。",
@@ -523,6 +510,35 @@
     "launchMode": "明日方舟 PC 使用源码构建的 QAQR Arknights Loader。",
     "approvalSave": "无法保存冲突确认，已恢复原有启用状态。",
     "workerDependencyMissing": "离线分析器缺少组件 {{name}}，请重新部署完整的明日方舟工具。",
-    "workerExited": "离线分析器未能启动（退出码 {{code}}），请检查明日方舟工具是否完整。"
+    "workerExited": "离线分析器未能启动（退出码 {{code}}），请检查明日方舟工具是否完整。",
+    "layout": "明日方舟 Mod 库还没有整理成新的目录结构：{{error}}",
+    "filedByContent": "这个版本按内容归在所属部位下，不能移到别处"
+  },
+  "version": {
+    "rename": "重命名",
+    "notes": "备注",
+    "folder": "打开文件夹",
+    "source": "打开来源网页",
+    "more": "更多操作",
+    "package": "来自 {{name}}",
+    "remove": "删除“{{name}}”？",
+    "useAll": "全部使用（{{count}}）",
+    "allUsed": "已全部使用",
+    "archive": {
+      "file": "压缩包：{{value}}",
+      "password": "密码：{{value}}"
+    }
+  },
+  "layout": {
+    "backup": "旧目录备份",
+    "backupHint": "整理前的 {{count}} 个 Mod 的目录记录，占用 {{size}}。用于退回旧版 QAQR。",
+    "restore": "还原",
+    "remove": "删除备份",
+    "removeTitle": "删除旧目录备份？",
+    "removeQuestion": "删除后不能再还原成旧的目录结构。现在的 Mod 不受影响。",
+    "restoreTitle": "还原成旧的目录结构？",
+    "restoreQuestion": "完成后 QAQR 会退出，请再打开旧版使用。再次打开当前版本会重新整理。",
+    "removed": "备份已删除",
+    "restored": "已还原，QAQR 即将退出"
   }
 }

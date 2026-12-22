@@ -243,8 +243,9 @@ test('a paste during extraction and explicit gallery or imported selections surv
 test('import and conversion queue just their own cards and keep tags, bindings and hand-picked images in the store', async t => {
   const f = fixture(t);
   const handlers = new Map(), queued = [], load = Module._load;
+  const layout = require('../app/src/main/games/arknights/layout.cjs');
   const app = { getAppPath: () => f.root, whenReady: () => new Promise(() => {}), on() {} };
-  const binding = { file: 'converted.png', target: 'illust_char_demo.png', bundle: 'chararts/demo.ab' };
+  const binding = { file: 'converted.png', target: 'illust_char_999_demo_1.png', bundle: 'chararts/char_999_demo.ab' };
   function spawn() {
     const child = Object.assign(new EventEmitter(), { stdin: new EventEmitter(), stdout: new EventEmitter(), stderr: new EventEmitter() });
     child.stdin.end = data => {
@@ -267,10 +268,12 @@ test('import and conversion queue just their own cards and keep tags, bindings a
     '../config/store.cjs': { currentConfig: {} },
     '../../characters/hidden.cjs': { assertCharacterVisible() {} },
     '../../characters/catalog.cjs': { getCharacterMappingEntry: () => null, getCharacterAliasCandidates: () => [] },
-    '../../characters/directories.cjs': { resolveExistingStandardModDirectory: () => f.mod.path },
+    '../../characters/directories.cjs': { ensureDefaultCharacterFolders() {}, resolveExistingStandardModDirectory: (name, modName) => layout.resolveMod(layout.characterRoot(f.library, name), modName) },
     '../characters/directories.cjs': {},
+    '../../ipc/characters.cjs': { storyCatalogue: async () => null },
+    './names.cjs': { context: () => ({ operators: { char_999_demo: 'Demo' }, sections: {}, index: null }) },
     '../../characters/skins.cjs': { assertSafeAppearancePathSegment: name => name, getMergedAppearanceSectionDefinitions: () => [], getOfficialAppearanceSections: () => [] },
-    '../../desktop/notifications.cjs': { notifyCharacterListChanged() {} },
+    '../../desktop/notifications.cjs': { notifyCharacterListChanged() {}, notifyAllModWindowsChanged() {} },
     '../../system/files.cjs': { moveDirectoryWithFallback: fs.renameSync },
     '../../mods/appearance.cjs': { writeModAppearanceSectionMetadata() {} },
     './component.cjs': { resolveFile: () => 'stub.exe', packageInfo: () => ({ manifest: { capabilities: ['preview-serve-v1'] } }) },
@@ -280,12 +283,16 @@ test('import and conversion queue just their own cards and keep tags, bindings a
   const service = require('../app/src/main/games/arknights/service.cjs');
   const metadata = require('../app/src/main/mods/metadata.cjs');
   service.registerIpc();
-  const incoming = path.join(f.library, 'Demo', 'Mod');
-  fs.renameSync(f.mod.path, incoming);
-  fs.writeFileSync(path.join(incoming, 'illust_char_demo.png'), 'art');
+  fs.rmSync(f.library, { recursive: true });
+  service.initialize();
+  const incoming = path.join(f.library, layout.INCOMING, 'Demo', 'Mod');
+  fs.mkdirSync(incoming, { recursive: true });
+  fs.writeFileSync(path.join(incoming, 'illust_char_999_demo_1.png'), 'art');
   fs.writeFileSync(path.join(incoming, 'tags.json'), JSON.stringify({ tags: [{ name: 'author' }], notes: 'description' }));
+  f.mod.modName = '原皮 · 立绘 · 默认›Mod';
+  f.mod.path = path.join(f.library, '干员', 'Demo', '原皮 · 立绘 · 默认', 'DISABLED_Mod');
   assert.equal(await service.prepareImportedMod(incoming), f.mod.path);
-  assert.equal(store.get(f.key, 'selection'), undefined);
+  assert.equal(store.get(store.owner(f.mod.path), 'selection'), undefined);
   await new Promise(setImmediate);
   assert.deepEqual(queued, [f.mod]);
   async function convert() {

@@ -87,7 +87,8 @@
       "xxmiInstall": "安装 XXMI 启动器",
       "officialUpdate": "更新 {{name}} 官方组件",
       "textureConvert": "贴图转换",
-      "textureRestore": "恢复转换前的贴图"
+      "textureRestore": "恢复转换前的贴图",
+      "arknightsLayout": "按部位整理明日方舟 Mod"
     },
     "phases": {
       "scan": "检查原始资源包",
@@ -96,7 +97,8 @@
       "download": "下载",
       "install": "校验并安装",
       "convert": "转换贴图",
-      "thumbnail": "生成骨骼动画预览图"
+      "thumbnail": "生成骨骼动画预览图",
+      "layout": "整理 Mod 目录"
     },
     "status": {
       "running": "进行中"

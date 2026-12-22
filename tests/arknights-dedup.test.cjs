@@ -115,7 +115,7 @@ test("an exact independent battle group is removed without losing the different 
   assert.equal(store.get(donor.owner, "selection"), "preview.png");
   assert.equal(fs.readFileSync(path.join(donor.dir, "preview.png"), "utf8"), "manual picture");
   assert.equal(files.readBindings(donor.dir).bindings.size, 1);
-  assert.equal(files.assertLoadable(keeper.dir, null, [battle]).resources.length, 3);
+  assert.equal(selection.available(keeper.dir).bundles.find((b) => b.key === battle).targets.length, 3);
   assert.equal(selection.available(donor.dir).bundles.length, 1);
   store.close();
   assert.equal(rollback(f.options).moved, 3);

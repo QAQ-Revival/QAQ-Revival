@@ -24,37 +24,4 @@ const extra = new Map([
   ["莫菲丝", ["char_4152_morphs"]], ["镜匠", ["char_4169_caledo"]],
   ["行铃", ["char_4170_hdbell"]], ["奥尔佳", ["char_4245_alga"]], ["塔露拉", ["char_4247_oxi"]]
 ]);
-const byId = new Map([...extra].flatMap(([name, ids]) => ids.map(id => [id, name])));
-
-// `portraitOwner` gives the operator a story portrait shows, by its bundle, as the game's scripts have it.
-function operatorOf(report, lookup, portraitOwner = () => null) {
-  const ids = new Set();
-  const pattern = /^(?:(?:chararts|skinpack|arts\/dynchars)\/)?(char_\d+_[a-z0-9]+)(?:_[^/]*)?(?:\.[a-f0-9]{6})?\.ab$/;
-  // A story portrait belongs to the operator it shows. Most are named after the operator; the
-  // others (avg_1013_spchen_1 is Ch'en the Holungday) only the scripts can tell.
-  const portrait = /^(?:avg\/characters\/)?((?:avg(?:new)?|char)_(\d+_[a-z0-9]+)_\d+)(?:\.[a-f0-9]{6})?\.ab$/;
-  const of = bundle => {
-    const own = bundle.match(pattern)?.[1];
-    if (own) return own;
-    const shown = bundle.match(portrait);
-    if (!shown) return null;
-    const told = portraitOwner("avg/characters/" + shown[1] + ".ab");
-    return told || (lookup("char_" + shown[2]) ? "char_" + shown[2] : null);
-  };
-  for (const file of report.bundles) {
-    const id = of(file.relative.replaceAll("\\", "/").toLowerCase());
-    if (!id) return null;
-    ids.add(id);
-  }
-  for (const file of report.identities) {
-    const id = file.bundle ? of(file.bundle.toLowerCase()) :
-      file.target.toLowerCase().match(/^(?:(?:front|back|build|illust|dyn_illust)_)?(char_\d+_[a-z0-9]+)(?=[_.@#])/)?.[1];
-    if (!id) return null;
-    ids.add(id);
-  }
-  if (ids.size !== 1) return null;
-  const [id] = ids;
-  return lookup(id) || byId.get(id) || null;
-}
-
-module.exports = { extra, operatorOf };
+module.exports = { extra };

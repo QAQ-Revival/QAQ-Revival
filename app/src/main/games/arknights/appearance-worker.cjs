@@ -27,7 +27,6 @@ parentPort.on("message", ({ id, action, entries, modDirs, sections, options, tas
         result.routes = routes;
       }
     }
-    else if (action === "conflicts") result = require("./deployment.cjs").findConflicts(entries).map(({ id, hash, mods, bundle }) => ({ id, hash, mods, bundle }));
     else if (cache) {
       const variant = JSON.stringify(sections.map(({ sectionId, kind, aliases }) => [sectionId, kind, aliases]));
       result = cache.batch({}, get => modDirs.map(dir =>

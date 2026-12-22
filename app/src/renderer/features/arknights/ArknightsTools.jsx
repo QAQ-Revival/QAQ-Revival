@@ -14,6 +14,9 @@ import {
 import { ArknightsCursorSettings } from "./ArknightsCursorSettings.jsx";
 import { ArknightsLaunchOption } from "./ArknightsLaunchOption.jsx";
 import { QualitySettings } from "./ArknightsQuality.jsx";
+import { BundleQuestion } from "./ArknightsStoryRelations.jsx";
+
+const fileSize = (bytes) => bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1048576).toFixed(1) + " MB";
 
 export function ArknightsInputSettings({ notify, gamePath }) {
   return (
@@ -32,6 +35,7 @@ export function ArknightsInputSettings({ notify, gamePath }) {
 export function ArknightsSettings({ notify, gamePath }) {
   const [state, setState] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
+  const [asking, setAsking] = React.useState("");
   React.useEffect(() => {
     window.api.arknightsStatus().then(setState);
   }, [gamePath]);
@@ -125,6 +129,28 @@ export function ArknightsSettings({ notify, gamePath }) {
             {t("arknights.settings.viewSource")}
           </Button>
         </Row>
+        {state?.layout?.backup && (
+          <Row
+            title={t("arknights.layout.backup")}
+            description={t("arknights.layout.backupHint", { size: fileSize(state.layout.backup.bytes), count: state.layout.backup.packages })}
+          >
+            <Button disabled={busy} onClick={() => setAsking("restore")}>{t("arknights.layout.restore")}</Button>
+            <Button disabled={busy} data-ak-remove-backup="" onClick={() => setAsking("remove")}>{t("arknights.layout.remove")}</Button>
+          </Row>
+        )}
+        {asking && (
+          <BundleQuestion
+            title={t(asking === "remove" ? "arknights.layout.removeTitle" : "arknights.layout.restoreTitle")}
+            description={t(asking === "remove" ? "arknights.layout.removeQuestion" : "arknights.layout.restoreQuestion")}
+            items={[]}
+            action={t(asking === "remove" ? "common.actions.delete" : "arknights.layout.restore")}
+            onAnswer={(ok) => {
+              const action = asking;
+              setAsking("");
+              if (ok) act(() => window.api.arknightsLayoutBackup({ action }), action === "remove" ? "arknights.layout.removed" : "arknights.layout.restored");
+            }}
+          />
+        )}
         {state && !state.workerReady && (
           <Notice kind="warning">{t("arknights.settings.workerMissing")}</Notice>
         )}

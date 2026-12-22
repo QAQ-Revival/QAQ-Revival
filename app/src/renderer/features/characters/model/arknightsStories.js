@@ -1,6 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import { normalizeSearchValue } from "./characterHelpers.js";
-import { groupSubjects, isOperator, subjectName } from "./arknightsCategories.js";
+import { isOperator, subjectName } from "./arknightsCategories.js";
 
 const kinds = ["main", "activity", "rogue", "record", "other"];
 const order = new Intl.Collator("en", { numeric: true });
@@ -39,19 +39,18 @@ export function storyIndexFor(mods, catalogue) {
 }
 
 function matchesStatus(entry, status) {
-  if (status === "overlap") return entry.overlap;
   if (status === "enabled") return entry.state !== "disabled" && entry.state !== "none";
   // "game" is everything the game has; "all" is everything a Mod touches.
   return status === "all" || status === "game" || entry.state === status;
 }
 
-// What the game shows in each story, counted once per catalogue: its picture albums, its
-// portraits, and the bundle whose picture stands for the story where no Mod gives one.
+// What the game shows in each story, counted once per catalogue: its pictures, its
+// portraits, and the part whose picture stands for the story where no Mod gives one.
 const counted = new WeakMap();
 function storyCounts(index) {
   if (!index.stories || counted.has(index.stories)) return counted.get(index.stories) || new Map();
   const counts = new Map();
-  const rank = key => key.startsWith("avg/characters/") ? 1 : /\/avg_img_ep_\d+\.ab$/.test(key) ? 2 : /^avg\/(?:bg|backgrounds)\//.test(key) ? 3 : 4;
+  const rank = key => key.startsWith("avg/characters/") ? 1 : /\/avg_img_ep_\d+\.ab/.test(key) ? 2 : /^avg\/(?:bg|backgrounds)\/|::bg_/.test(key) ? 3 : 4;
   const add = (id, key) => {
     if (!counts.has(id)) counts.set(id, { cg: 0, portraits: 0, cover: "", rank: 0 });
     const entry = counts.get(id);
@@ -59,7 +58,11 @@ function storyCounts(index) {
     else entry.cg++;
     if (rank(key) > entry.rank) Object.assign(entry, { cover: key, rank: rank(key) });
   };
-  for (const [key, images] of Object.entries(index.albums || {})) for (const id of new Set(Object.values(images).flat())) add(id, key);
+  for (const [key, images] of Object.entries(index.albums || {})) {
+    // A picture of an album stands for the story by its own key, as its part does.
+    const album = /^avg\/(?:imgs|bg)\//.test(key);
+    for (const [picture, ids] of Object.entries(images)) for (const id of ids) add(id, album ? key + "::picture::" + picture : key);
+  }
   for (const [key, ref] of Object.entries(index.refs || {})) if (!index.albums?.[key]) for (const id of ref.storyIds || []) add(id, key);
   counted.set(index.stories, counts);
   return counts;
@@ -73,14 +76,14 @@ export function bareStory(index, id) {
   const count = storyCounts(index).get(id) || { cg: 0, portraits: 0, cover: "" };
   return {
     id, title: story.title, kind: kinds.includes(story.kind) ? story.kind : "other", order: story.order ?? Infinity,
-    mods: [], cg: count.cg, portraits: count.portraits, enabled: 0, overlap: false, state: "none", bare: true, coverKey: count.cover,
+    mods: [], cg: count.cg, portraits: count.portraits, enabled: 0, state: "none", bare: true, coverKey: count.cover,
     search: [story.title, id].map(normalizeSearchValue).join("\n"),
   };
 }
 
 // Stories are alternate views over the same Mod and selection keys. One
 // atlas can have a different set of stories for each Mod's changed targets.
-export function buildStoryGroups(index, characters, conflicts = {}, everything = false) {
+export function buildStoryGroups(index, characters, everything = false) {
   const operators = new Map(Object.entries(operatorNames(characters)));
   const groups = new Map();
   for (const mod of index.mods) {
@@ -110,7 +113,7 @@ export function buildStoryGroups(index, characters, conflicts = {}, everything =
       const group = groups.get(storyId) || {
         id: storyId, title: story?.title || t("arknights.stories.unassigned"),
         kind: kinds.includes(story?.kind) ? story.kind : "other", order: story?.order ?? Infinity,
-        mods: [], cg: 0, portraits: 0, enabled: 0, overlap: false, terms: [],
+        mods: [], cg: 0, portraits: 0, enabled: 0, terms: [],
       };
       const subjects = [];
       let any = false, all = true, cg = false, portrait = false;
@@ -122,7 +125,6 @@ export function buildStoryGroups(index, characters, conflicts = {}, everything =
         if (units?.length) {
           any ||= units.some(unit => unit.enabled);
           all &&= units.every(unit => unit.enabled);
-          group.overlap ||= units.some(unit => unit.enabled && conflicts[unit.key]?.includes(id));
         } else {
           any ||= mod.enabled;
           all &&= mod.enabled;
@@ -130,7 +132,7 @@ export function buildStoryGroups(index, characters, conflicts = {}, everything =
       }
       const member = { ...mod, subjects };
       group.mods.push(member);
-      group.terms.push(id, mod.displayName, mod.importDisplayName, mod.collectionName);
+      group.terms.push(id, mod.displayName, mod.packageName);
       if (cg) group.cg++;
       if (portrait) group.portraits++;
       if (any) group.enabled++;
@@ -172,44 +174,7 @@ export function storyListing(groups, query, section = "all", status = "all") {
   return { stories, sections, packages, modCount: packages.size };
 }
 
-export function storyDetail(story, characters, query, section, status, conflicts) {
-  const cards = [], sections = [], packages = new Set(), subjects = new Set();
-  for (const [type, category] of [["pictures", "cg"], ["portraits", "story"]]) {
-    const result = groupSubjects(story.mods, category, characters, query, {}, "all", "all", conflicts);
-    for (const card of result.cards) {
-      const resource = card.resources[0];
-      if (card.resources.length === 1 && resource.mods.length > 1) {
-        // Stable even when filtering, renaming a display title or toggling.
-        const ids = resource.mods.map(modId).sort(order.compare);
-        card.variant = t("arknights.stories.variant", { number: ids.indexOf(card.id) + 1, count: ids.length });
-        card.origin = card.mod.collectionName?.replace(/^剧情\s*CG\s*·\s*/i, "") ||
-          (card.mod.importDisplayName ? t("arknights.stories.localImport") : "");
-      }
-      if (category === "cg" && story.id !== "unassigned" && !card.mod.displayName &&
-          /^剧情\s*CG\s*·\s*图集\s*(?:rogue_\d+|\d+)$/i.test(card.mod.importDisplayName || "")) {
-        card.title = story.title + " · CG";
-        if (result.cards.length > 1) card.subtitle = card.mod.importDisplayName.split("·").at(-1).trim();
-      }
-    }
-    result.cards.sort((a, b) => order.compare(a.key, b.key) || order.compare(a.id, b.id));
-    const rows = result.cards.filter(card => matchesStatus(card, status));
-    if (rows.length) sections.push([type, rows.length]);
-    if (section !== "all" && section !== type) continue;
-    for (const card of rows) {
-      card.group = type;
-      cards.push(card);
-      packages.add(card.id);
-      for (const file of card.resources) subjects.add(file.key);
-    }
-  }
-  return { story, sections, cards, subjects: [...subjects], modCount: packages.size };
-}
-
-export function outsideStories(mods) {
-  const result = [];
-  for (const mod of mods) {
-    const subjects = mod.subjects.filter(subject => !isStory(subject));
-    if (subjects.length) result.push({ ...mod, subjects });
-  }
-  return result;
+// The page of one story. Its parts come from the catalogue (features/arknights/parts.js).
+export function storyDetail(story) {
+  return { story, modCount: story.mods.length };
 }

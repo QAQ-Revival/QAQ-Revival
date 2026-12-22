@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deploy, planDeployment, fingerprint, MARKER } = require('../app/src/main/games/arknights/deployment.cjs');
+const { deploy, prepareDeployment, fingerprint, MARKER } = require('../app/src/main/games/arknights/deployment.cjs');
 const files = require('../app/src/main/games/arknights/files.cjs');
 const root = path.resolve(__dirname, '../test-results');
 fs.mkdirSync(root, { recursive: true });
@@ -51,7 +51,7 @@ test('resource keys detect cross-Mod aliases, preserve front/back identities and
   const f = fixture(t), second = path.join(f.library, 'operator', 'second');
   fs.mkdirSync(second);
   fs.writeFileSync(path.join(second, 'char_4215_buddy_mh_2.png'), 'duplicate');
-  assert.throws(() => planDeployment([...f.entries, { name: 'second', path: second }]));
+  assert.equal(prepareDeployment([...f.entries, { name: 'second', path: second }]).conflicts.length, 1);
   assert.notEqual(files.resourceKey('front_char_4215_buddy.png'), files.resourceKey('back_char_4215_buddy.png'));
   assert.equal(files.resourceKey('illust_char_4215_buddy[alphe].png'), files.resourceKey('char_4215_buddy_alpha.png'));
   fs.writeFileSync(path.join(f.mod, 'char_4215_buddy.ab'), 'UnityFS');
@@ -177,21 +177,19 @@ test('the fingerprint of a deployment follows edits, bindings and priority chang
   deploy(f);
   assert.notEqual(fingerprint(f.destination), edited);
 });
-test('resource overlaps require confirmation of the exact content and never reuse an approval after a file changes', t => {
+test('the same resource in two Mods is told to the builder with its content, and the later Mod is laid over the earlier', t => {
   const f = fixture(t), second = path.join(f.library, 'operator', 'second');
   fs.mkdirSync(second);
   fs.writeFileSync(path.join(second, 'char_4215_buddy_mh_2.png'), 'different image');
   const entries = [...f.entries, { name: 'operator/second', path: second }];
-  const { findConflicts } = require('../app/src/main/games/arknights/deployment.cjs');
-  const approvedConflictIds = findConflicts(entries).map(conflict => conflict.id);
-  assert.equal(approvedConflictIds.length, 1);
-  assert.throws(() => deploy({ ...f, entries }));
-  assert.equal(deploy({ ...f, entries, approvedConflictIds }).fileCount, 2);
+  assert.equal(deploy({ ...f, entries }).fileCount, 2);
   const marker = JSON.parse(fs.readFileSync(path.join(f.destination, MARKER), 'utf8'));
   assert.equal(marker.approvedResourcePairs.length, 1);
   assert.equal(marker.approvedResourcePairs[0].length, 2);
+  const [first] = marker.approvedResourcePairs;
   fs.writeFileSync(path.join(second, 'char_4215_buddy_mh_2.png'), 'updated conflicting content');
-  assert.throws(() => deploy({ ...f, entries, approvedConflictIds }));
+  deploy({ ...f, entries });
+  assert.notDeepEqual(JSON.parse(fs.readFileSync(path.join(f.destination, MARKER), 'utf8')).approvedResourcePairs[0], first);
 });
 test('deployment refuses game writes, overlapping libraries, junctions and unowned destinations', t => {
   const f = fixture(t);
@@ -224,13 +222,13 @@ test('bundle-scoped resources keep distinct objects separate, share identical fi
   fs.writeFileSync(path.join(second, filename), 'other object');
   manifest(second, 'arts/dynchars/char_4215_buddy_mh#2.ab');
   const entries = [...f.entries, { path: second, name: 'second' }];
-  assert.equal(planDeployment(entries).length, 2);
+  assert.equal(prepareDeployment(entries).conflicts.length, 0);
   assert.equal(deploy({ ...f, entries }).fileCount, 2);
   assert.equal(files.readBindings(f.destination).bindings.size, 2);
   manifest(second, 'skinpack/char_4215_buddy.ab');
-  assert.throws(() => planDeployment(entries));
+  assert.equal(prepareDeployment(entries).conflicts.length, 1);
   fs.writeFileSync(path.join(second, filename), 'image');
-  assert.equal(planDeployment(entries).length, 2);
+  assert.equal(prepareDeployment(entries).conflicts.length, 0);
   const before = files.fingerprint(f.mod);
   manifest(f.mod, 'chararts/char_4215_buddy.ab');
   assert.notEqual(files.fingerprint(f.mod), before);

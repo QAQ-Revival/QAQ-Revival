@@ -442,12 +442,8 @@ function registerIpc() {
         success: false,
         error: i18n.t("backend.overlay.window.characterFolderMissing")
       };
-      let modDir = path.join(charPath, modName);
-      if (!fs.existsSync(modDir)) {
-        const disabledModDir = path.join(charPath, `DISABLED_${modName}`);
-        if (fs.existsSync(disabledModDir)) modDir = disabledModDir;
-      }
-      if (!fs.existsSync(modDir)) return {
+      const modDir = [modName, `DISABLED_${modName}`].map(name => charactersDirectories.modFolderPath(charPath, name, gameId2)).find(folder => fs.existsSync(folder));
+      if (!modDir) return {
         success: false,
         error: i18n.t("backend.developer.export.modFolderMissing")
       };

@@ -167,9 +167,9 @@ function fallbackCover(canonicalCharacterName, gameId2, knownEntry, children) {
         require("../games/arknights/operators.cjs").extra.has(canonicalCharacterName)) {
       const folder = knownEntry.characterRootPath;
       require("../games/arknights/files.cjs").assertNoLinks(folder);
-      for (const item of children || fs.readdirSync(folder, { withFileTypes: true })) {
+      for (const item of children || require("./directories.cjs").modFolders(folder, gameId2)) {
         if (!item.isDirectory() || item.name.startsWith(".")) continue;
-        const url = require("../mods/preview-gallery.cjs").cardUrl(path.join(folder, item.name));
+        const url = require("../mods/preview-gallery.cjs").cardUrl(item.path);
         if (url) return url;
       }
     }

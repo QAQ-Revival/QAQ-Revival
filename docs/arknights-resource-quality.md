@@ -13,8 +13,6 @@ Similarity is a heuristic. Full-resolution channel residuals are examined in sli
 
 For illustrations with a shared fallback mask, the maintenance pass first resolves embedded or separate coverage. It tests both colours at common coverage, and tests silhouette drift separately. A distributed change to a faint shadow must still pass the tests for a concentrated edit in the visible subject. Only the verified winner of each direct pair survives in the active library.
 
-The separate `tools/arknights-stock-selections.cjs` tool takes `audit|apply|rollback`, the data directory, profile directory and external backup folder. It checks complete original battle and base groups in Mods with saved part choices. When the last selected group goes away, it disables the folder so that no previously unselected artwork becomes active. The receipt stores the old selection, bindings and folder name. Run with the manager closed.
-
 Previews and game preparation reconstruct small pages in memory. The atlas retains its logical coordinates. Matching PC skeleton and atlas bytes permit the higher-resolution PC page to supply detail. A known stock page can use the original directly. For edits the worker masks changed neighbourhoods and limits the reference to a bounded high-frequency residual. Fixed sprite rectangles constrain game texture sizing.
 
 The game configuration stores the master switch and separate operator and part exclusions. Turning a parent off preserves its exceptions. Game-wide original chibi generation remains optional. Changing a switch invalidates the launch manifest while retaining packages with compatible settings. No runtime frame reconstruction is involved.

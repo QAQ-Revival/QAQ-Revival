@@ -305,7 +305,7 @@ function productionDependencies() {
     const root = entry?.characterRootPath || directories.resolveCharacterPath(characterName, gameId);
     let folders = [];
     try {
-      folders = fs.readdirSync(root, { withFileTypes: true }).filter(dirent => dirent.isDirectory()).map(dirent => dirent.name);
+      folders = directories.modFolders(root, gameId).map(dirent => dirent.name);
     } catch { /* No folder of the current loader for this character. */ }
     const current = definitions.currentPrimaryLoader(settings.getGameById(gameId) || { id: gameId })?.id;
     const scoped = definitions.primaryLoaders(gameId).length > 1;
@@ -359,7 +359,7 @@ function productionDependencies() {
           continue;
         }
         if (!neverness.isNevernessDx12Mode(gameId) &&
-            (!root || ![mod.modName, "DISABLED_" + mod.modName].some(name => fs.existsSync(path.join(root, name))))) {
+            (!root || ![mod.modName, "DISABLED_" + mod.modName].some(name => fs.existsSync(directories.modFolderPath(root, name, gameId))))) {
           missing.push(mod);
           continue;
         }

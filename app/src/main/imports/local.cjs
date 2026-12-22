@@ -243,24 +243,27 @@ async function installFromLocalPath({
       source: modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).sectionId || modsAppearance.extractRequestedAppearanceTarget(appearanceRequest).skinId ? "explicit-install" : "name-match"
     });
     const parts = [];
+    let versions = null;
     if (gameId2 === "arknights") {
       targetPath = await require("../games/arknights/service.cjs").prepareImportedMod(targetPath, parts);
-      if (path.dirname(targetPath) !== charPath) canonicalCharacterName = path.basename(path.dirname(targetPath));
+      versions = require("../games/arknights/service.cjs").describeVersions(parts);
+      canonicalCharacterName = versions[0].characterName;
     }
     modsConflicts.clearConflictCache(canonicalCharacterName, gameId2);
     desktopNotifications.notifyCharacterListChanged(canonicalCharacterName, {
       gameId: gameId2,
-      modName: path.basename(targetPath),
-      ...(parts.some(part => path.dirname(part) !== charPath) ? { fullRefresh: true } : {}),
+      modName: versions?.[0].modName || path.basename(targetPath),
+      ...(versions ? { fullRefresh: true } : {}),
       reason: "mod-import"
     });
     return {
       success: true,
       modMode: gameId2 === "arknights" ? "m4a" : "d3d",
       ...(parts.length > 1 ? { installedModDirs: parts, multipleMods: true, modCount: parts.length,
-        installedMods: parts.map(dir => path.basename(dir).replace(/^DISABLED_/i, "")) } : {}),
+        installedMods: versions.map(version => version.modName) } : {}),
+      ...(versions ? { versions } : {}),
       characterName: canonicalCharacterName,
-      modName: path.basename(targetPath).replace(/^DISABLED_/, ""),
+      modName: versions?.[0].modName || path.basename(targetPath).replace(/^DISABLED_/, ""),
       targetPath,
       appearanceSectionId: appearance.sectionId,
       renamedDueToDuplicate: availableTarget.duplicate,

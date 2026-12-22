@@ -4,19 +4,8 @@ import { Icon } from "../../components/Icon.jsx";
 
 const ArknightsPreviewWindow = React.lazy(() => import("./ArknightsModPreview.jsx").then(module => ({ default: module.ArknightsPreviewWindow })));
 
-// How an operator's page is laid out: by part of the game, by whole Mod, or the game's own resources.
-// The choice between parts and whole Mods is the user's and holds for every page that offers it.
-// The game's own resources are a look taken from a page, not a way pages open.
-export const OPERATOR_VIEWS = ["parts", "whole", "game"];
-const REMEMBERED = ["parts", "whole"];
-const VIEW_KEY = "qaqr.arknights.operatorView";
-export function readOperatorView() {
-  const stored = localStorage.getItem(VIEW_KEY);
-  return REMEMBERED.includes(stored) ? stored : "parts";
-}
-export function saveOperatorView(view) {
-  if (REMEMBERED.includes(view)) localStorage.setItem(VIEW_KEY, view);
-}
+// An operator's page lists its parts with their versions, or shows what the game has now.
+export const OPERATOR_VIEWS = ["parts", "game"];
 
 // The views of an operator's page and any bundle file the user picks, in the same preview as the
 // Mods. A picked file reaches the main process only through its own dialog.
@@ -30,10 +19,6 @@ export function ArknightsResourceEntries({ characterName, notify, view, views = 
     window.api.arknightsPreviewWarm?.();
     let timer = 0, last = "";
     const rest = event => {
-      const name = event.target?.closest?.("[data-mod-name]")?.dataset.modName;
-      if (!name || name === last) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => { last = name; window.api.arknightsPreviewWarm?.({ kind: "mod", characterName, modName: name }); }, 150);
     };
     document.addEventListener("pointerover", rest);
     document.addEventListener("focusin", rest);

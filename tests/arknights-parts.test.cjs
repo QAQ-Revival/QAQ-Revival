@@ -8,17 +8,16 @@ const model = import('../app/src/renderer/features/arknights/parts.js');
 
 test('comparisons always start from the effective version, including an original on either side', async () => {
   const { comparisonSides, settle } = await model;
-  const first = { id: 'a', enabled: false }, second = { id: 'z', enabled: false };
+  const first = { id: 'a', enabled: false, mod: { name: 'a' } }, second = { id: 'z', enabled: false, mod: { name: 'z' } };
   const part = { versions: [first, second] };
   settle(part);
   assert.deepEqual(comparisonSides(part, second), [2, 1]);
   second.enabled = true;
   settle(part);
-  assert.deepEqual(comparisonSides(part, first), [1, 0]);
-  assert.deepEqual(comparisonSides(part, null), [1, 2]);
-  first.enabled = true;
-  settle(part);
-  assert.deepEqual(comparisonSides(part, first), [1, 0]);
+  // The version in use comes first in the list, so its side is found wherever it stands.
+  assert.deepEqual(part.versions.map(version => version.id), ['z', 'a']);
+  assert.deepEqual(comparisonSides(part, first), [0, 1]);
+  assert.deepEqual(comparisonSides(part, null), [0, 2]);
 });
 const art = 'chararts/char_377_gdglow.ab', skins = 'skinpack/char_377_gdglow.ab', live = 'arts/dynchars/char_377_gdglow_summer#12.ab';
 const key = (bundle, role, outfit) => [bundle, role, outfit].join('::');
@@ -33,65 +32,61 @@ test('an operator lists every part the game has, outfit by outfit, with the Mods
   const index = { items, partKeys: Object.fromEntries(items.map(item => [item.id, item.part])) };
   const group = (part, enabled, extra) => ({ key: part, bundle: part.split('::')[0], kind: part.split('::')[1] || 'bundle', skin: part.split('::')[2] || '', enabled, targets: [], ...extra });
   const mods = [
-    { name: 'B art', enabled: true, arknightsScope: { bundles: [group(base, true), group(chibi, false)] } },
-    { name: 'A art', enabled: true, arknightsScope: { bundles: [group(base, true)] } },
-    { name: 'Snow', enabled: false, arknightsScope: { bundles: [group(snow, false)] } },
-    { name: 'Unsplit', enabled: true, arknightsScope: { bundles: [group(art, true)] } },
-    { name: 'Raw', enabled: false, arknightsScope: { bundles: [], needsConversion: true } },
-    { name: 'Portrait', enabled: false, arknightsScope: { bundles: [group(portrait, false)] } },
+    { name: '原皮 · 立绘›B art', displayName: 'B art', enabled: true, arknightsScope: { bundles: [group(base, true)] } },
+    { name: '原皮 · 立绘›A art', displayName: 'A art', enabled: false, arknightsScope: { bundles: [group(base, false)] } },
+    { name: '喜夜侍者 · 立绘›Snow', displayName: 'Snow', enabled: false, arknightsScope: { bundles: [group(snow, false)] } },
+    { name: '语音 · 中文›Raw', displayName: 'Raw', enabled: false, arknightsScope: { bundles: [], needsConversion: true, contentTypes: ['voice'] } },
+    { name: '剧情立绘 1›Portrait', displayName: 'Portrait', enabled: false, arknightsScope: { bundles: [group(portrait, false)] } },
   ];
   const sections = [{ sectionId: 'skin:snow', nameZh: '喜夜侍者', aliases: ['char_377_gdglow_snow#5'] }, { sectionId: 'skin:summer', nameZh: '夏卉 FA394', aliases: ['char_377_gdglow_summer@12'] }];
   const result = operatorParts({ index, mods, sections, characterName: '澄闪' });
   assert.deepEqual(result.sections.map(section => [section.title, section.parts.map(part => part.kind)]),
-    [['原皮', ['illustration', 'battle']], ['喜夜侍者', ['illustration']], ['夏卉 FA394', ['dynamic']], ['剧情立绘', ['story']]]);
+    [['原皮', ['illustration', 'battle']], ['喜夜侍者', ['illustration']], ['夏卉 FA394', ['dynamic']], ['剧情立绘', ['story']], ['语音', ['voice']]]);
   assert.equal(result.parts.some(part => part.bundle === voice || part.key === art), false, 'voices and the leftover whole bundle are not parts');
-  assert.deepEqual(result.whole.map(mod => mod.name), ['Unsplit', 'Raw']);
-  const [artwork, model2, snowArt, , story] = result.parts;
-  assert.deepEqual(artwork.versions.map(version => [version.id, version.enabled]), [['澄闪/A art', true], ['澄闪/B art', true]]);
-  assert.equal(artwork.conflict, true);
-  assert.equal(artwork.effective.id, '澄闪/B art', 'the Mod laid on last is the one the game shows');
+  const [artwork, model2, snowArt, , story, voices] = result.parts;
+  assert.deepEqual(artwork.versions.map(version => [version.mod.displayName, version.enabled]), [['B art', true], ['A art', false]]);
+  assert.equal(artwork.effective.mod.displayName, 'B art');
   assert.equal(partSummary(artwork), 'B art');
-  assert.equal(result.conflicts, 1);
   assert.equal(artwork.items.length, 2);
-  assert.equal(partSummary(model2), '游戏原版');
+  assert.equal(partSummary(model2), '暂无 Mod');
   assert.equal(partSummary(snowArt), '游戏原版');
   assert.equal(story.title, '剧情立绘 1');
-  assert.deepEqual(partCards(artwork), ['澄闪/A art', '澄闪/B art', null]);
-  assert.deepEqual(partCards(snowArt), [null, '澄闪/Snow']);
-  assert.deepEqual(partRequest(artwork, '澄闪/B art'), { key: base, choice: { characterName: '澄闪', modName: 'B art' },
-    others: [{ characterName: '澄闪', modName: 'A art' }, { characterName: '澄闪', modName: 'B art' }], expected: { '澄闪/A art': true, '澄闪/B art': true } });
-  assert.deepEqual(partChanges(artwork, '澄闪/B art').map(change => [change.modName, change.enable]), [['A art', false]]);
-  assert.deepEqual(partChanges(artwork, null).map(change => [change.modName, change.enable]), [['A art', false], ['B art', false]]);
+  // What the PC client cannot load is listed with its part, to look at and not to use.
+  assert.deepEqual([voices.title, voices.blocked, partCards(voices)], ['语音 · 中文', true, ['澄闪/语音 · 中文›Raw']]);
+  const [a, b] = ['A art', 'B art'].map(version => '原皮 · 立绘›' + version);
+  assert.deepEqual(partCards(artwork), ['澄闪/' + b, null, '澄闪/' + a]);
+  assert.deepEqual(partCards(snowArt), [null, '澄闪/喜夜侍者 · 立绘›Snow']);
+  assert.deepEqual(partRequest(artwork, '澄闪/' + a), { choice: { characterName: '澄闪', modName: a },
+    others: [{ characterName: '澄闪', modName: b }, { characterName: '澄闪', modName: a }], expected: { ['澄闪/' + a]: false, ['澄闪/' + b]: true } });
+  assert.deepEqual(partChanges(artwork, '澄闪/' + a).map(change => [change.modName, change.enable]), [[b, false], [a, true]]);
+  assert.deepEqual(partChanges(artwork, null).map(change => [change.modName, change.enable]), [[b, false]]);
   // Without the game's listing the Mods' own parts are still there, and nothing is called "no Mods".
   const offline = operatorParts({ index: null, mods, sections, characterName: '澄闪' });
-  assert.deepEqual(offline.parts.map(part => part.key).sort(), [base, chibi, portrait, snow].sort());
+  assert.deepEqual(offline.parts.map(part => part.key).sort(), [base, portrait, snow, 'raw:语音 · 中文'].sort());
 });
 
-test('a story lists its albums, backgrounds and portraits from the catalogue, with or without a Mod', async () => {
-  const { storyParts, storyPicture, partSummary } = await model;
-  const album = 'avg/imgs/avg_img_1_0.ab', titles = 'avg/imgs/avg_img_ep_0.ab', back = 'avg/bg/avg_bkg_h1_bg_ch_0.ab';
+test('a story lists each picture, background and portrait from the catalogue, with or without a Mod', async () => {
+  const { storyParts, partSummary } = await model;
+  const album = 'avg/imgs/avg_img_1_0.ab', back = 'avg/bg/avg_bkg_h1_bg_ch_0.ab', single = 'avg/images/75_i02.ab';
   const amiya = 'avg/characters/char_002_amiya_1.ab', npc = 'avg/characters/avg_npc_012.ab';
   const index = {
-    albums: { [album]: { avg_1_1: ['main_1'], bg_1_reflect: ['main_1', 'main_3'], avg_1_3: ['main_3'] }, [titles]: { avg_ep01: ['main_1'] }, [back]: { street: ['main_1'] }, 'avg/imgs/avg_img_9_0.ab': { other: ['main_9'] } },
+    albums: { [album]: { avg_1_1: ['main_1'], bg_1_reflect: ['main_1', 'main_3'], avg_1_3: ['main_3'] }, [back]: { street: ['main_1'] }, 'avg/imgs/avg_img_9_0.ab': { other: ['main_9'] }, [single]: { '75_i02': ['main_1'] } },
     refs: { [amiya]: { storyIds: ['main_1'], operatorId: 'char_002_amiya' }, [npc]: { storyIds: ['main_1'] }, 'avg/characters/avg_npc_099.ab': { storyIds: ['main_2'] } },
   };
-  const mod = (modName, bundle, enabled) => ({ characterName: '其他', modName, enabled, subjects: [{ key: bundle, category: 'cg' }], bundles: [{ key: bundle, enabled, targets: [] }] });
-  const story = { id: 'main_1', mods: [mod('Red', album, true), mod('Blue', album, true), { ...mod('Whole', amiya, false), bundles: [] }] };
-  const result = storyParts({ story, index, conflicts: { [album]: ['其他/Red', '其他/Blue'] }, operators: new Map([['char_002_amiya', '阿米娅']]) });
+  const version = (modName, bundle, enabled, picture) => ({ characterName: '剧情图集', modName, displayName: modName, enabled, subjects: [{ key: bundle, category: 'cg' }],
+    bundles: [{ key: picture ? bundle + '::picture::' + picture : bundle, bundle, enabled, targets: [] }] });
+  const story = { id: 'main_1', mods: [version('Red', album, true, 'avg_1_1'), version('Blue', album, false, 'avg_1_1')] };
+  const result = storyParts({ story, index, operators: new Map([['char_002_amiya', '阿米娅']]) });
   assert.deepEqual(result.sections.map(section => [section.title, section.parts.map(part => part.title)]), [
-    ['剧情 CG', ['图集 1 · 1', '章节标题图 · 1']], ['剧情背景', ['背景图集 ch · 1']], ['剧情立绘', ['NPC 012', '阿米娅 1']]]);
-  const [pictures] = result.parts;
-  assert.equal(pictures.pictures, 2);
-  assert.equal(pictures.conflict, true);
-  assert.equal(partSummary(pictures), 'Red · 本章 2 张');
-  assert.deepEqual(result.whole.map(item => item.modName), ['Whole']);
-  assert.equal(result.parts.at(-1).versions.length, 0);
-  const prefer = storyPicture(index, story, pictures);
-  assert.deepEqual(['avg_1_1.png', 'avg_1_3.png'].map(name => prefer.test({ name })), [true, false]);
-  assert.equal(storyPicture(index, story, result.parts.at(-1)), undefined);
+    ['剧情 CG', ['CG 02', 'CG 1']], ['剧情背景', ['street', 'bg_1_reflect']], ['剧情立绘', ['NPC 012', '阿米娅 1']]]);
+  const picture = result.parts.find(part => part.picture === 'avg_1_1');
+  assert.equal(picture.key, album + '::picture::avg_1_1');
+  assert.equal(partSummary(picture), 'Red · 图集 1 · 1');
+  assert.equal(picture.versions.length, 2);
+  assert.equal(result.parts.find(part => part.picture === 'bg_1_reflect').versions.length, 0);
   // Resources of no story are listed from their Mods alone.
-  const loose = storyParts({ story: { id: 'unassigned', mods: [mod('Red', album, true)] }, index });
-  assert.deepEqual(loose.parts.map(part => [part.key, part.pictures]), [[album, 0]]);
+  const loose = storyParts({ story: { id: 'unassigned', mods: [version('Red', album, true, 'avg_1_1')] }, index });
+  assert.deepEqual(loose.parts.map(part => part.key), [album + '::picture::avg_1_1']);
 });
 
 test('the game\'s own bundle is the one its current list names, downloads before the installed files', t => {
@@ -129,10 +124,9 @@ test('a category of single bundles lists every one the game has, the ones with a
   const result = bundleParts({ bundles: [card('a'), card('b'), card('c')], kind: 'namecards', title: '名片',
     mods: [mod('B one', card('b'), true), mod('B two', card('b'), false), mod('Gone', card('z'), false), { ...mod('Raw', card('a'), false), bundles: [] }] });
   assert.deepEqual(result.parts.map(part => [part.title, part.versions.length, partSummary(part)]),
-    [['nc_b', 2, 'B one'], ['nc_z', 1, '游戏原版'], ['nc_a', 0, '暂无 Mod'], ['nc_c', 0, '暂无 Mod']]);
+    [['nc_a', 1, '游戏原版'], ['nc_b', 2, 'B one'], ['nc_z', 1, '游戏原版'], ['nc_c', 0, '暂无 Mod']]);
   assert.deepEqual(result.sections.map(section => [section.title, section.modded, section.parts.length]), [['名片', 1, 4]]);
-  assert.deepEqual(result.whole.map(item => item.modName), ['Raw']);
-  assert.deepEqual(bundleParts({ kind: 'namecards', title: '名片' }), { sections: [], parts: [], whole: [], conflicts: 0 });
+  assert.deepEqual(bundleParts({ kind: 'namecards', title: '名片' }), { sections: [], parts: [] });
   assert.deepEqual(bundleParts({ bundles: [card('a'), card('b')], kind: 'namecards', title: '名片', names: { namecards: { nc_b: '决意' } } }).parts.map(part => part.title),
     ['nc_a', '决意'], 'the game\'s own name where it has one');
 });
