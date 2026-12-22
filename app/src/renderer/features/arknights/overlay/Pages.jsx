@@ -88,7 +88,7 @@ function PartRow({ part, scope, open }) {
     <span className="amr-copy"><strong>{part.title}</strong>
       <small className={lead ? "amr-blue" : ""}>{partSummary(part)}</small>
     </span>
-    {!!part.versions.length && <small>{t("arknights.parts.versions", { count: part.versions.length + Number(!part.blocked) })}</small>}
+    {!!part.versions.length && <small>{t("arknights.parts.versions", { count: part.versions.length })}</small>}
     <Icon name="chevron-right" size={17} />
   </button>;
 }

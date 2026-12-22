@@ -3,6 +3,8 @@ import React from "react";
 // One stroke icon set for the whole app. Each entry is SVG path data on a 24px grid.
 const PATHS = {
   activity: "M3 12h4l3-8 4 16 3-8h4",
+  compare: "M12 2v20M8.5 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3.5M15.5 5H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3.5M8.5 10l-2 2 2 2m7-4 2 2-2 2",
+  hd: "M4 4.5h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM6.5 9v6M10.5 9v6M6.5 12h4M14 9v6h1a3 3 0 0 0 0-6Z",
   alert: "M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.5v.01",
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
   "arrow-left": "M19 12H5M11 6l-6 6 6 6",

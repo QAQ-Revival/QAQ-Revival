@@ -982,8 +982,8 @@ async function compareParts({ key, versions }, groupOnly = false) {
     inputs.push({ source: modPath, bindings: group.resources });
   }
   if (!groupOnly) return runWorker({ action: "compare-parts", versions: inputs });
-  const kind = part.split("::")[1];
-  if (!["illustration", "dynamic", "base", "battle"].includes(kind)) return { success: true, groups: [] };
+  const kind = part.startsWith("avg/characters/") ? "story" : part.split("::")[1];
+  if (!["illustration", "dynamic", "base", "battle", "story"].includes(kind)) return { success: true, groups: [] };
   const id = JSON.stringify([part, stamps]);
   if (!groupedPreviews.has(id)) {
     const job = runWorker({ action: "group-previews", versions: inputs, kind });

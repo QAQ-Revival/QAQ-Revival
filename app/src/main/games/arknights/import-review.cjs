@@ -48,7 +48,7 @@ function input(dir, bundle) {
 async function review(version, paths, ask, confirm) {
   const dir = version.path, key = selectionKey(version.key);
   if (!key || version.enabled || version.raw) return null;
-  const [bundle, kind = "bundle"] = key.split("::");
+  const [bundle, kind = bundle.startsWith("avg/characters/") ? "story" : "bundle"] = key.split("::");
   const incoming = input(dir, bundle);
   if (!incoming) return null;
   const folder = path.dirname(dir);

@@ -83,7 +83,7 @@ function PartRow({ part, scope, selected, onSelect, enhanced }) {
         <strong>{part.title}</strong>
         <span className={lead ? "is-enabled" : ""}>{partSummary(part)}</span>
       </span>
-      {part.versions.length > 0 && <span className="ak-part-count">{label("versions", { count: part.versions.length + Number(!part.blocked) })}</span>}
+      {part.versions.length > 0 && <span className="ak-part-count">{label("versions", { count: part.versions.length })}</span>}
       <Icon name="chevron-right" size={14} />
     </button>
   </div>;
@@ -149,10 +149,10 @@ export function PartCard({ part, version, scope, filter, busy, onUse, menu, reta
         {from && from !== title && <small title={from}>{t("arknights.version.package", { name: from })}</small>}</span>
       {used && <span className="ak-part-tag is-used">{label("inUse")}</span>}
       <span className="ak-part-card-actions">
-        {compare && !version?.blocked && <button type="button" className="link-btn" data-ak-hd-compare="" disabled={busy || comparison?.pending}
-          onClick={() => compare(version, true)}>{label("compareHD")}</button>}
-        {compare && !version?.blocked && (version ?? null) !== part.effective && <button type="button" className="link-btn" data-ak-compare="" disabled={busy || comparison?.pending}
-          onClick={() => compare(version)}>{label("compare")}</button>}
+        {compare && !version?.blocked && !used && <button type="button" className="ak-compare-action" data-ak-compare="" disabled={busy || comparison?.pending}
+          aria-label={label("compare")} title={label("compare")} onClick={() => compare(version)}><Icon name="compare" size={19} /></button>}
+        {compare && !version?.blocked && <button type="button" className="ak-compare-action" data-ak-hd-compare="" disabled={busy || comparison?.pending}
+          aria-label={label("compareHD")} title={label("compareHD")} onClick={() => compare(version, true)}><Icon name="hd" size={20} /></button>}
         {!used && !version?.blocked && <button type="button" className="btn btn-sm btn-primary" disabled={busy}
           data-ak-use={version ? version.id : ""} onClick={() => onUse(version ? version.id : null)}>{label("use")}</button>}
         {version && <VersionMenuButton onOpen={event => menu.open(version, event)} />}
@@ -174,7 +174,7 @@ function usePreviewGroups(part) {
   React.useEffect(() => {
     const versions = part.versions;
     if (!window.api.arknightsGroupPreviews || versions.length<2 || versions.length>64 ||
-        !["illustration","battle","base","dynamic"].includes(part.kind) || versions.some(v=>v.blocked)) return;
+        !["illustration","battle","base","dynamic","story"].includes(part.kind) || versions.some(v=>v.blocked)) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
@@ -217,7 +217,7 @@ function PartDetail({ part, scope, busy, error, width, onUse, menu, quality }) {
   const comparison = useComparison(part, scope);
   const cards = React.useMemo(() => partCards(part), [part.key, ids]);
   const { groups, hidden, count } = usePreviewGroups(part);
-  const total = part.versions.length + Number(!part.blocked);
+  const total = part.versions.length;
   const visible = cards.filter(id => !hidden.has(id)).flatMap(id => {
     const group = groups.get(id);
     return group?.open ? [id, ...group.entries.map(v => v.id)] : [id];

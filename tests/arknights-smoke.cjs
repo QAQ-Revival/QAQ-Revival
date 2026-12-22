@@ -199,6 +199,10 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && !!document.querySelector('${samplePart}')`, 'loose PC skin listed by part');
     await click(samplePart);
     await waitFor(`!!document.querySelector('[data-ak-version$="›other look"] [data-ak-compare]')`, 'part comparison is available');
+    const modCount = await evaluate(`document.querySelectorAll('.ak-part-card[data-ak-version]:not([data-ak-version=""])').length`);
+    assert.equal(await evaluate(`document.querySelector('${samplePart} .ak-part-count').textContent`), modCount + ' 个 MOD');
+    assert.equal(await evaluate(`document.querySelector('.ak-part-detail .mod-view-count').textContent`), modCount + ' 个 MOD');
+    assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-hd-compare]')`), true);
     assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-compare]')`), false);
     const originalActive = await evaluate(`document.querySelector('.ak-part-card.is-used')?.dataset.akVersion === ""`);
     await click('[data-ak-version$="›other look"] [data-ak-compare]');
@@ -238,6 +242,9 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
         };
         return [pixel(.25), pixel(.75), pixel(.5)];
       })()`);
+      assert.equal(await evaluateComparison(`document.querySelector('[data-compare-mode="wipe"]').getAttribute('aria-pressed')`), 'true');
+      await evaluateComparison(`document.querySelector('[data-compare-mode="side"]').click()`);
+      await until(() => evaluateComparison(`document.querySelector('[data-compare-mode="side"]').getAttribute('aria-pressed') === 'true'`));
       const sides = await samples();
       assert.notDeepEqual(sides[0], sides[1]);
       for (const mode of ['overlay', 'wipe', 'difference']) {

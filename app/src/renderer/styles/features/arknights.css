@@ -980,8 +980,23 @@
   max-width: 100%;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-inline-start: auto;
+}
+.ak-compare-action {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--fg-2);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.ak-compare-action:is(:hover, :focus-visible):enabled {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .ak-hd-switch {
   display: inline-flex;

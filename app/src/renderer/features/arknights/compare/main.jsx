@@ -40,7 +40,7 @@ function Player({ versions, config }) {
   const canvas = useRef(null), stage = useRef(null), seek = useRef(null), clock = useRef(null);
   const draw = useRef(() => {}), phase = useRef(0);
   const [lists, setLists] = useState(null), [items, setItems] = useState([0,0]);
-  const [mode, setMode] = useState(0), [mix, setMix] = useState(.5), [gain, setGain] = useState(config.quality ? 4 : 1);
+  const [mode, setMode] = useState(2), [mix, setMix] = useState(.5), [gain, setGain] = useState(config.quality ? 4 : 1);
   const [background, setBackground] = useState(dark), [zoom, setZoom] = useState(100);
   const [loaded, setLoaded] = useState(null), [playing, setPlaying] = useState(false);
   const [error, setError] = useState(""), [animation, setAnimation] = useState("");

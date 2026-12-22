@@ -63,13 +63,14 @@ def census(db, library, include_single=False):
     for owner, row in folders.items():
         part=row.get('arknights-part','')
         keys=part.split('::')
-        if len(keys)!=3 or keys[1] not in ('illustration','dynamic','base','battle'):
+        story = len(keys)==1 and part.startswith('avg/characters/') and part.endswith('.ab')
+        if not story and (len(keys)!=3 or keys[1] not in ('illustration','dynamic','base','battle')):
             continue
         rel=Path(owner[len(SCOPE):])
         if len(rel.parts)!=4 or rel.is_absolute() or '..' in rel.parts or not row.get('arknights-folder'):
             missing.append(owner)
             continue
-        kinds[keys[1]]+=1
+        kinds['story' if story else keys[1]]+=1
         groups[(rel.parent,part)].append((owner,row))
     result=[]
     for (parent,part),entries in groups.items():
@@ -105,7 +106,7 @@ def census(db, library, include_single=False):
                     missing.append(owner)
                     continue
             units.append(dict(owner=owner,source=str(d),bindings=inputs,enabled=not PREFIX.match(d.name),
-                              part=part,folderId=row['arknights-folder'],kind=part.split('::')[1]))
+                              part=part,folderId=row['arknights-folder'],kind='story' if '::' not in part else part.split('::')[1]))
         if units and (include_single or len(units)>1):
             if sum(t['enabled'] for t in units)>1:
                 raise ValueError('Multiple enabled versions: '+str(parent))
@@ -167,7 +168,7 @@ def review(units):
         # a multi-way match (similarity is not transitive).
         if kind=='illustration' and len(others)==1 and keep['area']==drops[0]['area']:
             peer=selected[others[0]['index']]
-            if companion_type(keep)=='stock' and companion_type(peer)=='edited-copy':
+            if prefer_companion(keep,peer):
                 drops=[dict(describe(keep),match=others[0]['match'])]
                 keep=dict(peer,activate=keep['enabled'])
         if any(d['enabled'] for d in drops):
@@ -176,23 +177,19 @@ def review(units):
     return groups
 
 
-def companion_type(unit):
+def prefer_companion(keep,peer):
     import stock
-    names=preview_groups._sources(unit,'illustration')[0][0]
-    main=names[0]
+    main=preview_groups._sources(keep,'illustration')[0][0][0]
     aux=main[:-4]+'b.png'
-    files={preview_groups.normalized(row['target']):Path(unit['source'])/row['file']
-           for row in unit['bindings']}
-    if aux not in files:
-        return None
-    with Image.open(files[aux]) as small:
-        signature=stock.pixels(small)
-        if stock.matches(unit['part'].split('::')[0],aux,signature):
-            return 'stock'
-        with Image.open(files[main]) as image:
-            if stock.pixels(image.convert('RGBA').resize(small.size,Image.Resampling.LANCZOS))==signature:
-                return 'edited-copy'
-    return None
+    def secondary(unit):
+        return next((Path(unit['source'])/row['file'] for row in unit['bindings']
+                     if preview_groups.normalized(row['target'])==aux),None)
+    first,second=secondary(keep),secondary(peer)
+    if not first or not second:
+        return False
+    with Image.open(first) as a, Image.open(second) as b:
+        return (stock.matches(keep['part'].split('::')[0],aux,stock.pixels(a)) and
+                not preview_groups._match(a.convert('RGBA'),b.convert('RGBA'),False,False))
 
 
 def auxiliary_changes(unit, original, names):
@@ -393,8 +390,9 @@ def validate_source(directory, library, unit):
     if not directory.is_absolute() or not directory.is_relative_to(library) or '..' in directory.parts:
         raise ValueError('Not a library version')
     rel = directory.relative_to(library)
-    if len(rel.parts)!=4 or rel.parts[0]!='干员':
-        raise ValueError('Not an operator version')
+    if len(rel.parts)!=4 or not (rel.parts[0]=='干员' or
+            (rel.parts[0]=='NPC' and unit['part'].startswith('avg/characters/'))):
+        raise ValueError('Not an operator or NPC version')
     owner = SCOPE + rel.with_name(PREFIX.sub('',rel.name)).as_posix().lower()
     if owner!=unit['owner'] or unit['enabled'] != (not bool(PREFIX.match(rel.name))):
         raise ValueError('Version identity mismatch')
@@ -478,7 +476,8 @@ def prepare(data,archive,plan,undo,include_active):
                          item['match'] not in ('pc','android','pc-near'))
             else:
                 subset=item['match']=='repacked' and item.get('motion')=='subset'
-                invalid=(source.parent!=target.parent or (not subset and item['area']>keep['area']))
+                invalid=(source.parent!=target.parent or item['part']!=keep['part'] or
+                         (not subset and item['area']>keep['area']))
             if item['enabled']:
                 if not include_active or (not game and not keep.get('activate')):
                     raise ValueError('Active version was not approved')
