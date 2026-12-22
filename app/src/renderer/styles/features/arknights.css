@@ -1037,13 +1037,27 @@
 .ak-hd-switch {
   display: inline-flex;
   flex: none;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
+  min-height: 32px;
+  padding: 0 8px 0 12px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 8%, transparent);
   white-space: nowrap;
   font-size: var(--text-xs);
+  font-weight: 500;
   color: var(--fg-2);
   cursor: pointer;
 }
+.ak-hd-switch:has(:checked) {
+  color: var(--amr-green, var(--success));
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.ak-hd-switch .toggle-switch-refined { width: 30px; height: 18px; }
+.ak-hd-switch .toggle-switch-refined::after { width: 14px; height: 14px; }
+.ak-hd-switch .toggle-switch-refined:checked { background: var(--amr-green, var(--success)); }
+.ak-hd-switch .toggle-switch-refined:checked::after { transform: translateX(12px); }
+.ak-hd-switch:has(:disabled) { cursor: default; }
 .ak-hd-switch:has(:disabled), .ak-original-setting[inert] { opacity: .6; }
 .ak-part-detail .mod-detail-header { flex-wrap: wrap; gap: 8px; }
 .ak-part-preview {

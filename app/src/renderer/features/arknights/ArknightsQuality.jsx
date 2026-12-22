@@ -45,9 +45,9 @@ export function QualitySwitch({ state, part }) {
   const blocked = !state.policy?.enabled || (part && !state.permitted);
   const title = hd(scope);
   return <label className="ak-hd-switch" title={blocked ? hd("blocked") : hd("hint")}>
+    {title}
     <Switch label={title} checked={part ? state.enabled(part.key) : !!state.permitted}
       disabled={blocked || state.saving} onChange={enabled => state.update({ scope, part: part?.key, enabled })} />
-    {title}
   </label>;
 }
 

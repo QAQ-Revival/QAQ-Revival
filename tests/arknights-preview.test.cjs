@@ -4,6 +4,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createModPreview } = require('../app/src/main/games/arknights/preview.cjs');
+const { previewKey } = require('../app/src/main/games/arknights/bundle-selection.cjs');
+
+test('Liskarm battle skeletons use the original outfit key even with different internal spelling', () => {
+  const bundle = 'chararts/char_107_liskam.ab';
+  for (const role of ['front', 'back']) {
+    assert.equal(previewKey({ kind: 'spine', name: 'char_107_liskarm', role }, bundle),
+      bundle + '::battle::char_107_liskam');
+  }
+  assert.equal(previewKey({ kind: 'spine', name: 'build_char_107_liskam', role: 'build' }, bundle),
+    bundle + '::base::char_107_liskam');
+});
 
 const spine = () => import('../app/src/renderer/features/arknights/preview/spine.js');
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-3, `${message}: ${actual} != ${expected}`);
