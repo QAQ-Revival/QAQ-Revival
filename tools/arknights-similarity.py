@@ -89,7 +89,7 @@ def score(a, b, plate=False):
     if mean < .3 and coherent > 4:
         # Only tolerate weak blocks amid widespread fine noise. A sparse
         # retouch or one with a persistent lower-frequency shift is distinct.
-        if changed < population * .04 or coherent > 12 or stats[4] > 3 or stats[5] > 1:
+        if changed < population * .04 or coherent > 12 or stats[4] > 3 or stats[5] > (2 if plate and stats[7] <= 20 else 1):
             return None
     return stats + [coherent]
 
@@ -158,10 +158,53 @@ def apply_mask(image, path):
     return image
 
 
+def atlas_proof(a, b):
+    """A repacked or reanimated sprite is never eligible. For identical
+    layouts check BOTH stored RGBA and visible colour, since a page may be
+    premultiplied. Strong errors must be distributed and cancel locally."""
+    if a.shape != b.shape or a.shape[2] != 4 or min(a.shape[:2]) < 64:
+        return None
+    stats = []
+    for visible in (False, True):
+        if visible:
+            def weight(im):
+                alpha = im[:, :, 3]
+                rgb = cv.multiply(im[:, :, :3], cv.cvtColor(alpha, cv.COLOR_GRAY2BGR), scale=1/255)
+                return np.dstack((rgb, alpha))
+            a, b = weight(a), weight(b)
+        delta = maximum(cv.absdiff(a, b))
+        n, peak, mean = delta.size, int(delta.max()), cv.mean(delta)[0]
+        changed, severe = cv.countNonZero(delta), int(np.count_nonzero(delta > 32))
+        if mean > (2.5 if visible else 2.8) or peak > 230 or changed < .05*n or severe > .015*n:
+            return None
+        if peak > 48 and severe < max(16, .001*n):
+            return None
+        # A single intense changed texel in a quiet patch must not pass
+        # just because there are also compression errors elsewhere.
+        if peak > 96:
+            nearby = cv.boxFilter((delta > 8).astype(np.uint8), -1, (9, 9), normalize=False)
+            if np.any((delta > 96) & (nearby < 3)):
+                return None
+        kernel = np.ones((4, 4), np.uint8)
+        solid = max(int(cv.erode(cv.subtract(x, y), kernel).max()) for x, y in ((a, b), (b, a)))
+        if solid > 18:
+            return None
+        stats.extend([round(mean, 4), peak, changed, severe, solid])
+        for size, limit in ((4, 36), (8, 12), (16, 4), (32, 2)):
+            local = int(cv.absdiff(cv.blur(a, (size, size)), cv.blur(b, (size, size))).max())
+            if local > limit:
+                return None
+            stats.append(local)
+    return stats + ['atlas']
+
+
 def compare(pair):
     try:
         a, left = load(pair[0])
         b, right = load(pair[1])
+        if len(pair) > 2 and pair[2] == 'atlas':
+            stats = atlas_proof(a, b)
+            return [left, right, a.shape[:2], b.shape[:2], stats, 'atlas', ''] if stats else None
         plate = bool(len(pair) > 2 and pair[2])
         mask = ''
         if plate and len(pair) > 3:

@@ -323,13 +323,13 @@ function transfer(ctx, db, plan, records, backup, options, undo) {
   };
 }
 function provePixels(plan) {
-  const near = plan.chosen.flatMap(u => (u.proof || []).map(p => ({
+  const near = plan.chosen.flatMap(u => (u.proof || []).filter(p => !p.stock).map(p => ({
     pair: [child(child(plan.library, u.from), u.remove[p.index].file), child(child(plan.library, u.to), u.retain[p.index].file),
-      u.plate || p.mask != null, ...(p.mask != null ? [child(child(plan.library, u.from), u.remove[p.mask].file)] : [])],
+      p.atlas ? "atlas" : u.plate || p.mask != null, ...(p.mask != null ? [child(child(plan.library, u.from), u.remove[p.mask].file)] : [])],
     left: u.remove[p.index].sha256, right: u.retain[p.index].sha256, stats: p.stats
   })));
   const rows = plan.chosen.flatMap(u => [
-    ...u.remove.map(r => [child(child(plan.library, u.from), r.file), r, u.stock]),
+    ...u.remove.map((r, i) => [child(child(plan.library, u.from), r.file), r, u.stock || u.proof?.find(p => p.index === i)?.stock]),
     ...u.retain.map(r => [child(child(plan.library, u.to), r.file), r]),
   ]).filter(([, r, stock]) => r.pixels || stock);
   if (!rows.length) return;

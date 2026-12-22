@@ -60,6 +60,19 @@ class VisualProof(unittest.TestCase):
         b[121:127, 60:67, 3] = 0
         self.assertIsNone(score(a, b, True))
 
+    def test_sprite_proof_checks_coverage_colour_and_spatial_structure(self):
+        proof = tools['atlas_proof']
+        a, b = [cv.cvtColor(i, cv.COLOR_BGR2BGRA) for i in (self.a, self.b)]
+        self.assertIsNotNone(proof(a, b))
+        self.assertIsNone(proof(a, b[1:]))
+        for ch in (0, 3):
+            edit = b.copy()
+            edit[127:134, 62:68, ch] -= 28
+            self.assertIsNone(proof(a, edit))
+        a[:32, :, 3] = b[:32, :, 3] = 0
+        b[10:18, 10:20, 1] = 230
+        self.assertIsNone(proof(a, b))
+
 
 if __name__ == '__main__':
     unittest.main()

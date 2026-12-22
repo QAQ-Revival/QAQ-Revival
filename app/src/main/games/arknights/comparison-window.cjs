@@ -66,14 +66,17 @@ function openComparison(sender, request, preview, compareParts) {
     titles: versions.map((v, i) => !quality && initial[0] === i ? i18n.t("arknights.parts.inUse") + " · " + v.title : v.title) }));
   handle("list", async i => {
     const v = version(i);
-    const index = await preview.open(v.source);
+    const index = await preview.open(v.source, { comparison: true });
     const items = index.items.filter(item => {
       const part = index.partKeys[item.id];
       return ["image", "portrait", "spine"].includes(item.kind) && (part === key || part?.split("::")[0] === key);
     });
     v.key = index.key;
     v.items = items;
-    return items.map(({ name, role, kind }) => ({ name, role, kind }));
+    const plates = new Set(items.map(item => item.companionOf).filter(Boolean));
+    return items.map(({ name, role, kind, id, companionOf }) => ({
+      name, role, kind, plate: companionOf ? "companion" : plates.has(id) ? "mainPlate" : null
+    }));
   });
   handle("load", async (i, j) => {
     const v = version(i);

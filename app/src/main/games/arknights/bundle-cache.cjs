@@ -34,7 +34,7 @@ function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersio
   // v3 verifies the HD flag per rebuilt package. Switching the stock option
   // must not wipe the entire on-disk cache, including unrelated audio and UI.
   const v3 = /^incremental-bundle-build-v3(?:\+stock)?$/;
-  const v4 = /^incremental-bundle-build-v[45](?:\+stock)?(?:\+[0-9a-f]{16})?$/;
+  const v4 = /^incremental-bundle-build-v[456](?:\+stock)?(?:\+[0-9a-f]{16})?$/;
   const reusable = same || (previous === SCHEMA_2_GENERATION && generation === "incremental-bundle-build-v2") ||
     ((v3.test(generation) || v4.test(generation)) && (previous === "incremental-bundle-build-v2" || v3.test(previous))) ||
     (v4.test(generation) && v4.test(previous));

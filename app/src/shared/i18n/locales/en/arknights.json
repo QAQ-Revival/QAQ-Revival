@@ -69,6 +69,8 @@
     "blocked": "Disabled by a parent setting. Your preference is saved."
   },
   "visual": {
+    "mainPlate": "Main image",
+    "companion": "Companion image",
     "before": "Before",
     "after": "After",
     "title": "Visual comparison",

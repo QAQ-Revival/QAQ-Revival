@@ -501,7 +501,14 @@ function pixelIndex(indexFile) {
 }
 // A match is strictly between two complete groups. Do not union chains:
 // a low-detail intermediary could be similar to two distinct edits.
+function androidStock() {
+  const stock = fs.readFileSync(path.join(__dirname, "../native/arknights-tools/python/android_stock.bin"));
+  const keys = new Set();
+  for (let i = 0; i + 16 <= stock.length; i += 16) keys.add(stock.toString("hex", i, i + 16));
+  return (ab, row, pixels) => keys.has(digest([ab, files.resourceKey(row.target), pixels].join("\0")).slice(0, 32));
+}
 function nearChoices(mods, options) {
+  const stock = androidStock();
   const scans = pixelIndex(options.pixels);
   const sets = duplicates(mods.flatMap(m => m.units).filter(u => u.safe && u.mod.eligible && u.kind !== "raw"),
     u => u.key + ":" + u.hints);
@@ -509,8 +516,8 @@ function nearChoices(mods, options) {
   const pairKey = (a, b, plate, mask = "") => [a, b].sort().join(":") + ":" + plate + ":" + mask;
   if (options.similar) {
     for (const line of fs.readFileSync(options.similar, "utf8").split(/\r?\n/)) {
-      if (!line) continue;
-      const [a, b, , , stats, plate = false, mask] = JSON.parse(line);
+      if (!line.trim()) continue;
+      const [a, b, , , stats, plate = false, mask] = JSON.parse(line.trim());
       evidence.set(pairKey(a, b, plate, mask), stats);
     }
   }
@@ -525,36 +532,58 @@ function nearChoices(mods, options) {
       return true;
     }));
     const plate = set[0].kind === "illustration" && set[0].rows.every(r => /^(?:sp_)?illust_char_.*\.png$/i.test(r.target) && !/alpha|alphe/i.test(r.target));
+    const model = ["battle", "base"].includes(set[0].kind) &&
+      set[0].rows.some(r => /\.skel$/i.test(r.target)) && set[0].rows.some(r => /\.atlas$/i.test(r.target)) &&
+      set[0].rows.every(r => /^(?:front|back|build)_.*\.(?:png|skel|atlas)$/i.test(r.target) && !/alpha|alphe/i.test(r.target));
     const area = r => {
       const size = /^(\d+)x(\d+):/.exec(r.pixels);
       return size ? +size[1] * +size[2] : 0;
     };
-    for (const u of candidates) u.area = u.rows.reduce((n, r) => n + area(r), 0);
+    for (const u of candidates) {
+      u.area = u.rows.reduce((n, r) => n + area(r), 0);
+      // Prefer the known original over a recompression of the same view.
+      u.stockPages = model ? u.rows.filter(r => area(r) && stock(u.ab, r, r.pixels)).length : 0;
+    }
     candidates.sort((a,b) => Number(a.mod.disabled) - Number(b.mod.disabled) ||
-      Number(protectedUnit(b)) - Number(protectedUnit(a)) || b.area - a.area || compare(a.mod.owner, b.mod.owner));
+      Number(protectedUnit(b)) - Number(protectedUnit(a)) || b.area - a.area ||
+      b.stockPages - a.stockPages || compare(a.mod.owner, b.mod.owner));
     for (const [i, keep] of candidates.entries()) {
       if (result.source.has(keep)) continue;
       for (const drop of candidates.slice(i + 1)) {
         if (protectedUnit(drop) || result.source.has(drop) || result.keep.has(drop) || keep.mod === drop.mod) continue;
+        // Check every animation and layout before accepting a noisy texture.
+        if (model && drop.rows.some((r, j) => !/\.png$/i.test(r.target) && r.hashHint !== keep.rows[j].hashHint)) continue;
         const proof = [];
         let ok = true;
         for (const [j, r] of drop.rows.entries()) {
           const other = keep.rows[j];
           if (r.pixels === other.pixels) continue;
           if (!area(r) || !area(other) || area(r) > area(other)) { ok = false; break; }
+          // Only the redundant stock companion can yield to a customised
+          // one. Its corresponding full plate must independently match.
+          if (plate && /\db\.png$/i.test(r.target) && drop.rows.some(row =>
+              lower(row.target) === lower(r.target).replace(/b\.png$/, ".png")) && stock(drop.ab, r, r.pixels)) {
+            proof.push({ index: j, stock: drop.ab });
+            continue;
+          }
           // Some old paintings have a redundant alpha map beside the final
           // RGBA. Use the mask only for its exact owner and when both agree.
           const maskName = files.resourceKey(r.target).replace(/\.png$/, "[alpha].png");
           const mask = drop.kind === "illustration" && /^illust_/i.test(r.target) ?
             drop.rows.findIndex(row => files.resourceKey(row.target).split("__texture_").at(-1) === maskName) : -1;
           const paired = mask >= 0 && drop.rows[mask].hashHint === keep.rows[mask].hashHint;
-          const k = pairKey(r.hashHint, other.hashHint, plate || paired, paired ? drop.rows[mask].hashHint : "");
-          if (options.pairs) tasks.set(k, [child(drop.mod.dir, r.file), child(keep.mod.dir, other.file), plate || paired,
+          const mode = model ? "atlas" : plate || paired;
+          const k = pairKey(r.hashHint, other.hashHint, mode, paired ? drop.rows[mask].hashHint : "");
+          if (options.pairs) tasks.set(k, [child(drop.mod.dir, r.file), child(keep.mod.dir, other.file), mode,
             ...(paired ? [child(drop.mod.dir, drop.rows[mask].file)] : [])]);
           if (!evidence.has(k)) ok = false;
-          else proof.push({ index: j, stats: evidence.get(k), ...(paired ? { mask } : {}) });
+          else proof.push({ index: j, stats: evidence.get(k), ...(model ? { atlas: true } : {}), ...(paired ? { mask } : {}) });
         }
         if (!ok || options.pairs) continue;
+        // A different companion makes the plates non-interchangeable unless
+        // the full image is identical or there is only faint scattered noise.
+        if (proof.some(p => p.stock) && proof.some(p => !p.stock &&
+            (p.stats[0] > .4 || p.stats[4] > 3 || p.stats[5] > 2 || p.stats[6] > 8 || p.stats[7] > 20))) continue;
         for (const unit of [drop, keep]) for (const row of unit.rows) {
           const file = child(unit.mod.dir, row.file);
           row.info ||= stat(file);
@@ -574,15 +603,13 @@ function nearChoices(mods, options) {
 }
 function pixelChoices(mods, indexFile, exact) {
   const scans = pixelIndex(indexFile);
-  const stock = fs.readFileSync(path.join(__dirname, "../native/arknights-tools/python/android_stock.bin"));
-  const keys = new Set();
-  for (let i = 0; i + 16 <= stock.length; i += 16) keys.add(stock.toString("hex", i, i + 16));
+  const stock = androidStock();
   const units = mods.flatMap(m => m.units);
   for (const u of units) {
     if (!u.safe || !u.mod.eligible) continue;
     const entries = u.rows.map(row => scans.get(lower(child(u.mod.dir, row.file))));
     if (entries.some(e => !e)) continue;
-    u.stock = u.rows.every((r, i) => keys.has(digest([u.ab, files.resourceKey(r.target), entries[i].pixels].join("\0")).slice(0, 32)));
+    u.stock = u.rows.every((r, i) => stock(u.ab, r, entries[i].pixels));
     u.decoded = hash([u.key, u.hints, entries.map(e => e.pixels)]);
   }
   const groups = duplicates(units.filter(u => u.decoded && !u.stock), u => u.decoded);

@@ -69,6 +69,8 @@
     "blocked": "上级高清开关已关闭，已保留此处的选择"
   },
   "visual": {
+    "mainPlate": "主图",
+    "companion": "附图",
     "before": "处理前",
     "after": "高清后",
     "title": "画面对比",

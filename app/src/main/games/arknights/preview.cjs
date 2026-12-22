@@ -14,7 +14,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
 // Generation 10 corrects coverage on independently compressed Spine pages.
-const GENERATION = 11;
+const GENERATION = 12;
 // A part's page has a source in every row and in every version of the open part.
 const KEEP = 64;
 const KEEP_STILLS = 1500;
@@ -218,7 +218,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
       return own.some(id => subject === id || (subject.startsWith(id + "_") && /^_\d\+?$/.test(subject.slice(id.length)))) ? { ...item, skin: "", base: true } : item;
     });
   }
-  async function open(source, { priority = "user", resolved } = {}) {
+  async function open(source, { priority = "user", resolved, comparison = false } = {}) {
     if (!supported()) throw Error(i18n.t("arknights.preview.errors.component"));
     const { request, key, characterName, bundle: gameBundle } = resolved || await resolve(source);
     const directory = path.join(root(), key);
@@ -259,6 +259,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
       // An empty list is authoritative. Only older workers omit the field.
       const stored = { items: result.items, bundles: result.bundles, atlasFiles: result.atlasFiles || [], warnings: result.warnings };
       if (Array.isArray(result.cardItems)) stored.cardItems = result.cardItems;
+      if (Array.isArray(result.companions)) stored.companions = result.companions;
       const text = JSON.stringify(stored);
       await fs.promises.writeFile(indexFile, text);
       await prune(path.dirname(directory), key);
@@ -294,6 +295,11 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
       const bundle = gameBundle || selection.logicalKey(source?.kind === "game" ? item.source : item.bundle);
       if (bundle) result.partKeys[item.id] = selection.previewKey(item, bundle);
     }
+    if (comparison && index.companions) {
+      result.items = result.items.concat(index.companions);
+      for (const item of index.companions) result.partKeys[item.id] = result.partKeys[item.companionOf];
+    }
+    delete result.companions;
     // The parts list already has its own versions. Only the full game browser needs
     // replacement badges, which require reading enabled bindings across the library.
     if (source?.kind === "game" && !source.partsOnly && priority === "user") result.replacements = selection.replacements(index, enabledBundles);
@@ -308,7 +314,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
     const policy = quality();
     if (!policy.enabled || (!policy.disabledOperators.length && !policy.disabledParts.length))
       return extractItems(policy.enabled, ids);
-    const { partKeys } = await open(source, { priority: "prefetch", resolved });
+    const { partKeys } = await open(source, { priority: "prefetch", resolved, comparison: true });
     const raw = [], hd = [];
     for (const id of ids) (permits(policy, partKeys[id] || resolved.bundle) ? hd : raw).push(id);
     const results = {};

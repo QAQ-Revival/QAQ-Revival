@@ -15,14 +15,22 @@ const dark = theme === "system" ? matchMedia("(prefers-color-scheme: dark)").mat
 paper.dataset.theme = dark ? "dark" : "light";
 
 function itemTitle(row) {
+  if (row.plate) return word(row.plate) + " · " + row.name;
   return ["front", "back", "build"].includes(row.role) ? t("arknights.parts.diffRole." + row.role) : row.name;
+}
+
+function matchingIndex(list, item) {
+  const same = list.findIndex(v => v.kind === item.kind && (item.kind === "spine" ? v.role === item.role : v.name === item.name));
+  if (same >= 0 || !item.plate) return same;
+  const matches = list.filter(v => v.kind === item.kind && v.plate === item.plate);
+  return matches.length === 1 ? list.indexOf(matches[0]) : -1;
 }
 
 function initialItems(lists) {
   const [a,b] = lists;
-  const rank = item => ({ front: 0, build: 1, dynamic: 2, back: 4 })[item.role] ?? (item.name.endsWith("b.png") ? 5 : 3);
+  const rank = item => ({ front: 0, build: 1, dynamic: 2, back: 4 })[item.role] ?? (item.plate === "companion" ? 5 : 3);
   for (const v of [...a].sort((x,y) => rank(x)-rank(y))) {
-    const j = b.findIndex(w => w.kind === v.kind && (v.kind === "spine" ? w.role === v.role : w.name === v.name));
+    const j = matchingIndex(b, v);
     if (j >= 0) return [a.indexOf(v), j];
   }
   return [0,0];
@@ -133,7 +141,7 @@ function Player({ versions, config }) {
     const next = [...items];
     next[i] = j;
     const item = lists[i][j];
-    const match = lists[1-i].findIndex(v => v.kind === item.kind && (v.kind === "spine" ? v.role === item.role : v.name === item.name));
+    const match = matchingIndex(lists[1-i], item);
     if (match >= 0) next[1-i] = match;
     setItems(next);
   }

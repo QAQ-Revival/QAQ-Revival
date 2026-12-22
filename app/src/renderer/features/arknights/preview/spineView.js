@@ -6,24 +6,32 @@ import { Skeleton, SkeletonData, createAtlas } from "./spine.js";
 
 const VERTEX = `#version 300 es
 in vec2 a_position; in vec2 a_uv; in vec4 a_light; in vec3 a_dark;
+in vec4 a_bounds;
+flat out vec4 v_bounds;
 uniform vec4 u_view;
 out vec2 v_uv; out vec4 v_light; out vec3 v_dark;
 void main() {
   gl_Position = vec4((a_position - u_view.xy) * u_view.zw, 0.0, 1.0);
   v_uv = a_uv; v_light = a_light; v_dark = a_dark;
+  v_bounds = a_bounds;
 }`;
 const FRAGMENT = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_uv; in vec4 v_light; in vec3 v_dark;
+flat in vec4 v_bounds;
 uniform sampler2D u_texture;
 uniform bool u_straight;
 out vec4 color;
 void main() {
-  vec4 texel = texture(u_texture, v_uv);
+  // Mesh UVs can extend beyond trimmed sprites. Never pick up the next
+  // attachment, even with tightly repacked or physically enlarged pages.
+  vec2 uv = clamp(v_uv, v_bounds.xy, v_bounds.zw);
+  vec4 texel = textureGrad(u_texture, uv, dFdx(v_uv), dFdy(v_uv));
+  if (any(greaterThan(abs(uv - v_uv) * vec2(textureSize(u_texture, 0)), vec2(1.0)))) texel = vec4(0.0);
   if (u_straight) texel.rgb *= texel.a;
   color = vec4((texel.a - texel.rgb) * v_dark + texel.rgb * v_light.rgb, texel.a * v_light.a);
 }`;
-const STRIDE = 11;
+const STRIDE = 15;
 const QUAD = [0, 1, 2, 2, 3, 0];
 
 function compile(gl, type, source) {
@@ -84,7 +92,7 @@ export class SpineView {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
     let offset = 0;
-    for (const [name, size] of [["a_position", 2], ["a_uv", 2], ["a_light", 4], ["a_dark", 3]]) {
+    for (const [name, size] of [["a_position", 2], ["a_uv", 2], ["a_light", 4], ["a_dark", 3], ["a_bounds", 4]]) {
       const location = gl.getAttribLocation(program, name);
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, STRIDE * 4, offset * 4);
@@ -119,6 +127,18 @@ export class SpineView {
     // Raw inputs supplied directly to the view still use the shader conversion.
     this.straight = model.atlas.pages.map((page, i) => page.straight === true && !premultiplied.has(pages[i]));
     const atlas = createAtlas({ pages: model.atlas.pages.map((page, index) => ({ ...page, imageWidth: pages[index]?.width, imageHeight: pages[index]?.height })), regions: model.atlas.regions });
+    if (["front", "back", "battle", "build"].includes(role)) {
+      for (const r of atlas.regions.values()) {
+        const page = pages[r.page];
+        if (!page || !r.width || !r.height) continue;
+        const rotated = r.rotate === 90 || r.rotate === 270;
+        const w = (rotated ? r.height : r.width) / r.pageWidth;
+        const h = (rotated ? r.width : r.height) / r.pageHeight;
+        const x = r.x / r.pageWidth, y = r.y / r.pageHeight;
+        const dx = Math.min(w, 1 / page.width) / 2, dy = Math.min(h, 1 / page.height) / 2;
+        r.sampleBounds = [x + dx, y + dy, x + w - dx, y + h - dy];
+      }
+    }
     this.data = new SkeletonData(model.skeleton, atlas);
     // What the game's camera shows of a dynamic illustration (minX, minY, maxX, maxY), when the bundle says.
     this.frame = Array.isArray(model.view) && model.view.length === 4 ? model.view : null;
@@ -245,7 +265,7 @@ export class SpineView {
           const light = [color[0] * tint[0] * alpha, color[1] * tint[1] * alpha, color[2] * tint[2] * alpha, alpha];
           const dark = slot.dark ? [slot.dark[0] * alpha, slot.dark[1] * alpha, slot.dark[2] * alpha] : [0, 0, 0];
           const triangles = attachment.type === "region" ? QUAD : attachment.triangles;
-          this.push(attachment.region.page, slot.data.blend, skeleton.attachmentVertices(slot, true), attachment.uvs, triangles, light, dark);
+          this.push(attachment.region.page, slot.data.blend, skeleton.attachmentVertices(slot, true), attachment.uvs, triangles, light, dark, attachment.region.sampleBounds);
         }
       }
       endClip(slot);
@@ -269,7 +289,7 @@ export class SpineView {
     gl.stencilFunc(gl.EQUAL, 1, 1);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
   }
-  push(page, blend, positions, uvs, triangles, light, dark) {
+  push(page, blend, positions, uvs, triangles, light, dark, bounds) {
     if (page !== this.page || blend !== this.blend) {
       this.flush();
       this.page = page;
@@ -296,6 +316,8 @@ export class SpineView {
       vertices[offset + 3] = uvs[index * 2 + 1];
       vertices[offset + 4] = light[0]; vertices[offset + 5] = light[1]; vertices[offset + 6] = light[2]; vertices[offset + 7] = light[3];
       vertices[offset + 8] = dark[0]; vertices[offset + 9] = dark[1]; vertices[offset + 10] = dark[2];
+      vertices[offset + 11] = bounds?.[0] ?? -1; vertices[offset + 12] = bounds?.[1] ?? -1;
+      vertices[offset + 13] = bounds?.[2] ?? 2; vertices[offset + 14] = bounds?.[3] ?? 2;
     }
     for (const index of triangles) this.indices[this.indexCount++] = base + index;
     this.vertexCount += count;
