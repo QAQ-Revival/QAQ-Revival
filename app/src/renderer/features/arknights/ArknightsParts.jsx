@@ -139,25 +139,27 @@ function PartPreview({ source, title, filter, retained, listing }) {
 
 export function PartCard({ part, version, scope, filter, busy, onUse, menu, retained, compare, comparison, enhanced, children }) {
   const used = version ? version.enabled : !part.effective;
+  const hdLabel = label(enhanced ? "compareHDOn" : "compareHDOff");
   const title = version ? modTitle(version.mod) : label("gameVersion");
   const source = version ? { kind: "mod", ...version.owner } : scope.original(part);
   const from = version?.mod.packageName;
   const issue = version?.blocked && (version.mod.arknightsScope?.importIssue || label(part.kind === "voice" ? "voiceHint" : "convertHint"));
   return <section className={`ak-part-card${used ? " is-used" : ""}`} data-ak-version={version ? version.id : ""}>
     <div className="ak-part-card-head" onContextMenu={version ? event => menu.open(version, event) : undefined}>
-      <span className="ak-part-card-title"><strong title={title}>{title}</strong>
+      <span className="ak-part-card-title"><span className="ak-part-card-name"><strong title={title}>{title}</strong>
+        {version && <VersionMenuButton onOpen={event => menu.open(version, event)} />}</span>
         {from && from !== title && <small title={from}>{t("arknights.version.package", { name: from })}</small>}</span>
       <span className="ak-part-card-actions">
         {compare && !version?.blocked && !used && <button type="button" className="ak-card-action" data-ak-compare="" disabled={busy || comparison?.pending}
           aria-label={label("compare")} title={label("compare")} onClick={() => compare(version)}><Icon name="compare" size={19} /></button>}
-        {compare && !version?.blocked && <button type="button" className="ak-card-action" data-ak-hd-compare="" disabled={busy || comparison?.pending}
-          aria-label={label("compareHD")} title={label("compareHD")} onClick={() => compare(version, true)}><Icon name="hd" size={20} /></button>}
+        {compare && !version?.blocked && <button type="button" className="ak-card-action" data-ak-hd-compare="" data-hd-enabled={!!enhanced}
+          disabled={busy || comparison?.pending} aria-label={hdLabel} title={hdLabel}
+          onClick={() => compare(version, true)}><Icon name="hd" size={20} /></button>}
         {used ? <span className="ak-card-action is-used" role="img" aria-label={label("inUse")} title={label("inUse")}>
           <Icon name="check" size={18} strokeWidth={3} />
         </span> : !version?.blocked && <button type="button" className="ak-card-action is-pick" disabled={busy}
           aria-label={label("use")} title={label("use")} data-ak-use={version ? version.id : ""}
-          onClick={() => onUse(version ? version.id : null)}><Icon name="check" size={18} strokeWidth={2.5} /></button>}
-        {version && <VersionMenuButton onOpen={event => menu.open(version, event)} />}
+          onClick={() => onUse(version ? version.id : null)} />}
       </span>
     </div>
     {children}
@@ -351,10 +353,12 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
 }
 
 // The operator by part: everything the game has for the operator, outfit by outfit.
-export default function ArknightsParts({ characterName, mods, sections, titlebar, gallery, focus, onChanged, onTools, notify, onPartCounts }) {
+export default function ArknightsParts({ characterName, originalParts, mods, sections, titlebar, gallery, focus, onChanged, onTools, notify, onPartCounts }) {
   const source = React.useMemo(() => ({ kind: "game", characterName, partsOnly: true }), [characterName]);
   const game = usePreview(source);
-  const model = React.useMemo(() => operatorParts({ index: game.index, mods, sections, characterName }), [game.index, mods, sections, characterName]);
+  const pending = !game.index && !game.error && !originalParts?.length;
+  const model = React.useMemo(() => operatorParts({ index: game.index, originalParts, mods: pending ? [] : mods, sections, characterName }),
+    [game.index, originalParts, pending, mods, sections, characterName]);
   const scope = React.useMemo(() => ({ characterName, original: () => source, listing: { index: game.index, error: game.error },
     preview: part => ({ partKey: part.key }) }), [source, game.index, game.error]);
   // A version the page is asked to show opens with its part.
@@ -366,7 +370,7 @@ export default function ArknightsParts({ characterName, mods, sections, titlebar
   const heading = typeof titlebar === "function" ? titlebar(!game.index && !game.error ? undefined :
     { partCount, enabledPartCount }) : titlebar;
   return <PartsWorkspace model={model} scope={scope} resetKey={characterName} focus={target || ""} titlebar={heading} gallery={gallery}
-    loading={!game.index && !game.error} note={game.error} empty={label("empty")}
+    loading={pending} note={game.error} empty={label("empty")}
     onChanged={onChanged} onTools={onTools} notify={notify} />;
 }
 

@@ -1285,7 +1285,7 @@ function ModView({
     <div className="mod-view-titlebar-actions">{operatorEntries}</div>
   </div>;
   const operatorPage = isArknights && <React.Suspense fallback={<section className="mod-list-panel mod-library-panel">{operatorTitle()}</section>}>
-    {arknightsView === "parts" ? <ArknightsParts characterName={characterName} mods={partMods} sections={appearanceSections} titlebar={operatorTitle}
+    {arknightsView === "parts" ? <ArknightsParts characterName={characterName} originalParts={initialCounts?.originalParts} mods={partMods} sections={appearanceSections} titlebar={operatorTitle}
       onPartCounts={onCharacterModsChanged}
       gallery={{ setGalleryDetailWidth, setIsResizingGallery, minDetailWidth, maxDetailWidth, visibleDetailWidth }}
       focus={managerTarget?.characterName === characterName ? managerTarget.modName : ""}

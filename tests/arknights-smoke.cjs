@@ -203,6 +203,15 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     assert.equal(await evaluate(`document.querySelector('${samplePart} .ak-part-count').textContent`), modCount + ' 个 MOD');
     assert.equal(await evaluate(`document.querySelector('.ak-part-detail .mod-view-count').textContent`), modCount + ' 个 MOD');
     assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-hd-compare]')`), true);
+    assert.equal(await evaluate(`(() => {
+      const panel = document.querySelector('.ak-part-detail');
+      const enabled = panel.querySelector('.ak-hd-switch input').checked;
+      const hd = [...panel.querySelectorAll('[data-ak-hd-compare]')];
+      return hd.every(button => button.dataset.hdEnabled === String(enabled)) &&
+        hd.every(button => Math.abs(button.getBoundingClientRect().right - hd[0].getBoundingClientRect().right) < 1) &&
+        !panel.querySelector('[data-ak-use] svg, .ak-part-card-actions [data-ak-version-menu]') &&
+        !!panel.querySelector('.ak-part-card-name [data-ak-version-menu]');
+    })()`), true, 'HD states align across mod and original cards and only the active item is checked');
     assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-compare]')`), false);
     const originalActive = await evaluate(`document.querySelector('.ak-part-card.is-used')?.dataset.akVersion === ""`);
     await click('[data-ak-version$="›other look"] [data-ak-compare]');

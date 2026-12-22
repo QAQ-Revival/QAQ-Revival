@@ -59,12 +59,15 @@ function bundleTitle(part) {
 // `index` is the game's own listing for the operator (null while it loads or
 // when the game cannot be read), `mods` the operator's Mods as the Mod list
 // has them, `sections` the operator's outfits in the game's order.
-export function operatorParts({ index, mods = [], sections = [], characterName = "" }) {
+export function operatorParts({ index, originalParts, mods = [], sections = [], characterName = "" }) {
   const parts = new Map();
   const part = (key, extra) => {
     if (!parts.has(key)) parts.set(key, { ...(extra ? { key, bundle: "", skin: "", ...extra } : describe(key)), items: [], versions: [] });
     return parts.get(key);
   };
+  // Reuse the roster manifest while the preview worker opens the actual bundles.
+  // Once available, its listing can also identify the exact preview items.
+  if (!index) for (const key of originalParts || []) part(key);
   for (const item of index?.items || []) {
     const key = index.partKeys?.[item.id];
     // Voices cannot be replaced on PC. They stay with the game's own resources.

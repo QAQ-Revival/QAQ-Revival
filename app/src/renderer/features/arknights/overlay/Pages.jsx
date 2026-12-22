@@ -142,9 +142,12 @@ export function OperatorPage({ route }) {
   const { index, error } = usePreview(source);
   const mods = React.useMemo(() => [...(result?.mods || []).map(mod => ({ ...mod, characterName: route.id })),
     ...portraitsElsewhere(view.storyIndex, route.id)], [result, route.id, view.storyIndex]);
-  const model = React.useMemo(() => operatorParts({ index, mods, sections: result?.sections, characterName: route.id }), [index, mods, result, route.id]);
+  const originalParts = op?.originalParts;
+  const loading = !result || (!index && !error && !originalParts?.length);
+  const model = React.useMemo(() => operatorParts({ index, originalParts, mods: loading ? [] : mods, sections: result?.sections, characterName: route.id }),
+    [index, originalParts, loading, mods, result, route.id]);
   const scope = React.useMemo(() => ({ characterName: route.id, original: () => source, listing: { index, error }, preview: part => ({ partKey: part.key }) }), [source, index, error, route.id]);
-  return <Detail route={route} model={model} scope={scope} count={mods.length} op={op} title={op?.title || route.id} loading={!result || (!index && !error)} error={result?.error || error} />;
+  return <Detail route={route} model={model} scope={scope} count={mods.length} op={op} title={op?.title || route.id} loading={loading} error={result?.error || error} />;
 }
 
 export function StoryPage({ route }) {
@@ -193,7 +196,8 @@ function Detail({ route, title, op, count, model, scope, loading, error }) {
         {loading && !model.parts.length && <p className="amr-status">{t("common.status.loading")}</p>}
         {model.sections.filter(section => section.parts.length && (key === "all" || key === groupOf(section.parts[0]))).map(section => <section key={section.id}>
           <h2>{section.title}
-            <button disabled={ops.busy || !section.parts.some(part => part.effective)} onClick={() => restore(section)}>{label("useGame")}</button>
+            <button disabled={ops.busy || !section.parts.some(part => part.effective)} onClick={() => restore(section)}
+              title={label("useGame")} aria-label={label("useGame")}><Icon name="restore" size={18} /></button>
           </h2>
           <div className="amr-paper">{section.parts.map(part => <PartRow key={part.key} part={part} scope={scope} open={show} />)}</div>
         </section>)}

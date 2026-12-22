@@ -204,7 +204,7 @@ html.app-overlay[data-theme="dark"] {
   font-weight: 550;
 }
 .amr-page section:first-child h2 { margin-top: 0; }
-.amr-page h2 button { height: 30px; font-size: 13px; padding: 0 10px; background: #8882; box-shadow: none; color: var(--amr-ink); }
+.amr-page h2 button { display: grid; place-items: center; height: 32px; width: 32px; padding: 0; border-radius: 50%; background: #8882; box-shadow: none; color: var(--amr-ink); }
 .amr-paper, .overlay-app-panel .ak-part-card {
   overflow: hidden;
   border-radius: 17px;

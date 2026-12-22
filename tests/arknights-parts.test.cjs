@@ -40,6 +40,8 @@ test('an operator lists every part the game has, outfit by outfit, with the Mods
   ];
   const sections = [{ sectionId: 'skin:snow', nameZh: '喜夜侍者', aliases: ['char_377_gdglow_snow#5'] }, { sectionId: 'skin:summer', nameZh: '夏卉 FA394', aliases: ['char_377_gdglow_summer@12'] }];
   const result = operatorParts({ index, mods, sections, characterName: '澄闪' });
+  const initial = operatorParts({ originalParts: [base, chibi, snow, moving, portrait], mods, sections, characterName: '澄闪' });
+  assert.deepEqual(initial.parts.map(p => p.key), result.parts.map(p => p.key));
   assert.deepEqual(result.sections.map(section => [section.title, section.parts.map(part => part.kind)]),
     [['原皮', ['illustration', 'battle']], ['喜夜侍者', ['illustration']], ['夏卉 FA394', ['dynamic']], ['剧情立绘', ['story']], ['语音', ['voice']]]);
   assert.equal(result.parts.some(part => part.bundle === voice || part.key === art), false, 'voices and the leftover whole bundle are not parts');

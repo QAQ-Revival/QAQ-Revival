@@ -93,7 +93,8 @@
       "build": "Base"
     },
     "compare": "Compare with active",
-    "compareHD": "Before / after HD",
+    "compareHDOn": "HD on. Compare before and after",
+    "compareHDOff": "HD off. Compare before and after",
     "identicalPart": "Identical pixels and data for this part",
     "changedFiles": "{{changed}} of {{total}} files differ",
     "samePlate": "Same main image, different companions",

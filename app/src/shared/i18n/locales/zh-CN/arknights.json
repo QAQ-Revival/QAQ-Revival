@@ -93,7 +93,8 @@
       "build": "基建"
     },
     "compare": "与使用中对比",
-    "compareHD": "高清前后",
+    "compareHDOn": "高清已开启，查看高清前后对比",
+    "compareHDOff": "高清已关闭，查看高清前后对比",
     "identicalPart": "此部位的像素和数据完全一致",
     "changedFiles": "{{total}} 个文件中有 {{changed}} 个不同",
     "samePlate": "主图相同，附属资源不同",

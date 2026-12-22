@@ -41,8 +41,9 @@ function roster(library, listings, originals) {
   return (entry, aliases) => {
     if (path.dirname(entry.characterRootPath) !== layout.operatorBase(library)) return {};
     const ids = [...new Set(aliases.flatMap(alias => String(alias).toLowerCase().match(/char_\d+_[a-z0-9]+/g) || []))];
-    return count(ids.flatMap(id => originals[id] || []),
-      [...local.get(entry.characterRootPath) || [], ...ids.flatMap(id => stories.get(id) || [])]);
+    const originalParts = [...new Set(ids.flatMap(id => originals[id] || []))];
+    return { ...count(originalParts,
+      [...local.get(entry.characterRootPath) || [], ...ids.flatMap(id => stories.get(id) || [])]), originalParts };
   };
 }
 
