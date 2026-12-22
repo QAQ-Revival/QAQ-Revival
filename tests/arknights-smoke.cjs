@@ -196,8 +196,76 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await click(samplePart);
     await waitFor(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].some(b => b.textContent === '与此版比较')`, 'part comparison is available');
     await evaluate(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].find(b => b.textContent === '与此版比较').click()`);
-    await waitFor(`document.querySelector('[data-ak-version$="/conflict"] .ak-part-hint')?.textContent.includes("1 个像素不同")`, 'one original pixel differs in the other Mod');
-    passed('Part comparison reads full-resolution inactive and active Mod resources through the packaged worker');
+    const other = () => electron.BrowserWindow.getAllWindows().find(w => !w.isDestroyed() &&
+      w.webContents.getURL().endsWith('/arknights-compare.html'));
+    const until = async condition => {
+      const end = Date.now() + 15000;
+      while (Date.now() < end) {
+        if (await condition()) return;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw Error('Comparison window did not settle: ' + await (other()?.webContents || window.webContents).executeJavaScript('document.body.innerText.slice(0,600)'));
+    };
+    await until(() => other());
+    const compareWin = other();
+    try {
+      const evaluateComparison = code => compareWin.webContents.executeJavaScript(code);
+      await until(() => evaluateComparison(`document.querySelector('.stage')?.dataset.ready === 'true'`));
+      assert.equal(await evaluateComparison("typeof window.api"), "undefined");
+      const samples = () => evaluateComparison(`(() => {
+        const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2');
+        const pixel = x => {
+          const p = new Uint8Array(4);
+          gl.readPixels(Math.floor(canvas.width*x),Math.floor(canvas.height/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+          return [...p];
+        };
+        return [pixel(.25), pixel(.75), pixel(.5)];
+      })()`);
+      const sides = await samples();
+      assert.notDeepEqual(sides[0], sides[1]);
+      for (const mode of ['overlay', 'wipe', 'difference']) {
+        await evaluateComparison(`document.querySelector('[data-compare-mode="${mode}"]').click()`);
+        await until(() => evaluateComparison(`document.querySelector('[data-compare-mode="${mode}"]').getAttribute('aria-pressed') === 'true'`));
+        await new Promise(resolve => setTimeout(resolve, 120));
+        const pixels = await samples();
+        if (mode === 'overlay') for (let channel = 0; channel < 3; channel++)
+          assert(Math.abs(pixels[2][channel] - .5*(sides[0][channel]+sides[1][channel])) < 3, 'overlay blends both sources');
+        if (mode === 'wipe') assert.deepEqual(pixels.slice(0,2), sides.slice(0,2));
+        if (mode === 'difference') assert(pixels[2][0] > 235 && pixels[2][1] > 170, 'a large difference is yellow');
+      }
+      await evaluateComparison(`[...document.querySelectorAll('button')].find(b=>b.textContent==='文件差异').click()`);
+      await until(() => evaluateComparison(`document.querySelector('.details')?.textContent.includes("1 个像素不同")`));
+      passed('The independent comparison window renders both versions, an overlay, a wipe and a pixel difference view');
+    } finally {
+      compareWin.destroy();
+    }
+    const synthetic = { characterName: "艾露猫", modName: "PC sample" };
+    const animated = await evaluate(`window.api.arknightsOpenComparison(${JSON.stringify({
+      key: 'arts/dynchars/char_4215_buddy_mh#2.ab::dynamic::char_4215_buddy_mh#2',
+      title: 'Spine comparison', versions: [synthetic, synthetic]
+    })})`);
+    assert.equal(animated.success, true, JSON.stringify(animated));
+    await until(() => other());
+    const player = other();
+    try {
+      const run = code => player.webContents.executeJavaScript(code);
+      await until(() => run(`!!document.querySelector('.stage[data-ready="true"]') && !!document.querySelector('.seek')`));
+      await run(`document.querySelector('[data-compare-mode="difference"]').click();
+        document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', {deltaY:-120, clientX:360, clientY:300}));
+        [...document.querySelectorAll('button')].find(b=>b.textContent==='播放').click()`);
+      await until(() => run(`+document.querySelector('.seek').value > .12`));
+      assert.equal(await run(`(() => {
+        const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2');
+        const data=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        let brightest=0;
+        for(let i=0; i<data.length; i+=4) brightest=Math.max(brightest,data[i]);
+        return brightest>55 && brightest<160;
+      })()`), true, 'identical moving models have a visible reference and no false heat');
+      passed('The comparison window zooms and plays two synthetic Spine models in sync');
+    } finally {
+      player.destroy();
+    }
     assert.equal(await evaluate(`!document.querySelector('.mod-row [role="switch"]') && !document.querySelector('.mod-detail-panel:not(.ak-part-detail)')`), true);
     await captureUI('arknights-parts-without-game.png');
     await click('[data-ak-version$="/PC sample"] .link-btn');

@@ -38,7 +38,11 @@ const premultiplied = new WeakSet();
 export async function loadImage(url, straight = false) {
   const response = await fetch(url);
   if (!response.ok) throw Error(`HTTP ${response.status}`);
-  const image = await createImageBitmap(await response.blob(), {
+  return decodePage(await response.blob(), straight);
+}
+
+export async function decodePage(blob, straight = false) {
+  const image = await createImageBitmap(blob, {
     premultiplyAlpha: straight ? "premultiply" : "none", colorSpaceConversion: "none",
   });
   if (straight) premultiplied.add(image);

@@ -60,17 +60,42 @@
       "listedGame": "See at a glance which version of each one the game shows now"
     }
   },
+  "visual": {
+    "title": "Visual comparison",
+    "side": "Side by side",
+    "overlay": "Overlay",
+    "wipe": "Wipe",
+    "difference": "Highlight changes",
+    "mix": "Mix",
+    "sensitivity": "Sensitivity",
+    "files": "File differences",
+    "paper": "Background",
+    "reset": "Reset",
+    "loading": "Loading both versions…",
+    "action": "Shared animation",
+    "play": "Play",
+    "pause": "Pause",
+    "seek": "Shared progress",
+    "swap": "Swap sides",
+    "exclusive": "only",
+    "heatHint": "Grey shows the reference. Red to yellow indicates increasingly large changes.",
+    "hint": "Scroll to zoom · Drag to pan · Double-click to reset",
+    "noImage": "No comparable images in this version. Select another version.",
+    "mismatch": "Choose matching types of artwork on both sides."
+  },
   "parts": {
+    "diffRole": {
+      "front": "Front",
+      "back": "Back",
+      "build": "Base"
+    },
     "compare": "Compare with this",
-    "stopCompare": "End comparison",
-    "comparing": "Comparing original files…",
-    "reference": "Reference version",
     "identicalPart": "Identical pixels and data for this part",
     "changedFiles": "{{changed}} of {{total}} files differ",
     "samePlate": "Same main image, different companions",
     "localEdit": "Concentrated difference near ({{x}}, {{y}})",
     "scattered": "Scattered differences, possibly compression or resizing",
-    "changedPixels": "First differing texture has {{count}} changed pixels, peak difference {{peak}}/255, largest 12×12 block average {{local}}/255",
+    "changedPixels": "{{count}} changed pixels, peak difference {{peak}}/255",
     "portrait": "Story portrait {{number}}",
     "renewed": "Renewed",
     "sections": {

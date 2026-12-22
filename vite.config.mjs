@@ -16,6 +16,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         main: fromRoot('./app/src/renderer/index.html'),
+        arknightsCompare: fromRoot('./app/src/renderer/arknights-compare.html'),
         overlay: fromRoot('./app/src/renderer/overlay/index.html'),
         sidePanel: fromRoot('./app/src/renderer/overlay/side-panel.html'),
         arknightsThumbnail: fromRoot('./app/src/renderer/arknights-thumbnail.html')

@@ -1,0 +1,98 @@
+"use strict";
+
+const path = require("node:path");
+const fs = require("node:fs/promises");
+const { BrowserWindow, screen } = require("electron");
+const i18n = require("../../../shared/i18n/core.cjs");
+const { selectionKey } = require("./resource-groups.cjs");
+const files = require("./files.cjs");
+
+const live = new Set();
+const invalid = () => Error(i18n.t("arknights.errors.invalidPath"));
+
+// A comparison can only ask for the numbered versions and items selected by
+// its opener. It gets no library API, file paths or write permissions.
+function openComparison(sender, request, preview, compareParts) {
+  const key = selectionKey(request?.key);
+  const list = request?.versions;
+  if (!key || !Array.isArray(list) || !list.length || list.length > 128) throw invalid();
+  const versions = list.map(({ characterName, modName, title }) => {
+    if (typeof characterName !== "string" || typeof modName !== "string") throw invalid();
+    return { title: String(title || modName).slice(0, 300), source: { kind: "mod", characterName, modName } };
+  });
+  const original = typeof request.characterName === "string" && request.characterName
+    ? { kind: "game", partsOnly: true, characterName: request.characterName }
+    : { kind: "bundle", bundle: key.split("::")[0] };
+  versions.push({ title: i18n.t("arknights.parts.gameVersion"), source: original });
+  const title = String(request.title || "").slice(0, 300);
+  const owner = BrowserWindow.fromWebContents(sender);
+  const area = screen.getDisplayMatching(owner.getBounds()).workArea;
+  const width = Math.min(1460, Math.floor(area.width * .92)), height = Math.min(960, Math.floor(area.height * .9));
+  const root = path.resolve(__dirname, "../../..");
+  const win = new BrowserWindow({
+    title, width, height, x: area.x + Math.floor((area.width - width) / 2), y: area.y + Math.floor((area.height - height) / 2),
+    minWidth: Math.min(width, 680), minHeight: Math.min(height, 460), show: false, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(root, "preload/arknights-compare.js"), sandbox: true, contextIsolation: true, nodeIntegration: false }
+  });
+  live.add(win);
+  const close = () => { if (!win.isDestroyed()) win.close(); };
+  owner.once("closed", close);
+  win.once("closed", () => { live.delete(win); owner.removeListener("closed", close); });
+  win.setMenu(null);
+  const web = win.webContents;
+  web.setWindowOpenHandler(() => ({ action: "deny" }));
+  web.on("will-navigate", event => event.preventDefault());
+  function handle(name, action) {
+    web.ipc.handle("ak-compare:" + name, async (event, ...args) => {
+      if (event.senderFrame !== web.mainFrame) throw invalid();
+      return action(...args);
+    });
+  }
+  function version(i) {
+    if (!Number.isInteger(i) || !versions[i]) throw invalid();
+    return versions[i];
+  }
+  handle("init", () => ({ title, language: i18n.getLanguage(), titles: versions.map(v => v.title) }));
+  handle("list", async i => {
+    const v = version(i);
+    const index = await preview.open(v.source);
+    const items = index.items.filter(item => {
+      const part = index.partKeys[item.id];
+      return ["image", "portrait", "spine"].includes(item.kind) && (part === key || part?.split("::")[0] === key);
+    });
+    v.key = index.key;
+    v.items = items;
+    return items.map(({ name, role, kind }) => ({ name, role, kind }));
+  });
+  handle("load", async (i, j) => {
+    const v = version(i);
+    if (!Number.isInteger(j) || !v.items?.[j]) throw invalid();
+    const { id } = v.items[j];
+    const { results } = await preview.extract({ source: v.source, key: v.key, ids: [id] });
+    const result = results[id];
+    if (result.error) throw Error(result.error);
+    const read = async name => {
+      if (!/^(?:image\.png|page\d+\.png|model\.json|v\d+-(?:body|\d+)\.png)$/.test(name)) throw invalid();
+      const file = path.join(result.directory, name);
+      files.assertNoLinks(file);
+      return fs.readFile(file);
+    };
+    if (result.model) {
+      const model = JSON.parse((await read(result.model)).toString("utf8"));
+      return { model, pages: await Promise.all(model.atlas.pages.map(p => read(p.image))) };
+    }
+    return { image: await read(result.image || result.variants?.[0]?.image) };
+  });
+  handle("details", (a, b) => {
+    const sources = [version(a).source, version(b).source];
+    if (sources.some(s => s.kind !== "mod")) throw invalid();
+    return compareParts({ key, versions: sources });
+  });
+  win.once("ready-to-show", () => { if (!win.isDestroyed()) win.show(); });
+  return win.loadFile(path.join(root, "renderer/arknights-compare.html")).then(() => ({ success: true }), error => {
+    close();
+    throw error;
+  });
+}
+
+module.exports = { openComparison };

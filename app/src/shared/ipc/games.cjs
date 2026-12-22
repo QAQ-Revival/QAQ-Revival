@@ -78,7 +78,7 @@ module.exports = [
   main("arknightsReloadMod", "arknights:reload-mod", pass),
   main("arknightsSetBundles", "arknights:set-bundles", pass),
   main("arknightsUsePart", "arknights:use-part", pass),
-  main("arknightsCompareParts", "arknights:compare-parts", pass),
+  main("arknightsOpenComparison", "arknights:open-comparison", pass),
   main("arknightsCursorStatus", "arknights:cursor-status"),
   main("arknightsSetSystemCursor", "arknights:set-system-cursor", pass),
   main("arknightsWindowStatus", "arknights:window-status"),

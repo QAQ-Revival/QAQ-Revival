@@ -12,9 +12,8 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // The tools read the Mod and write plain JSON, PNG and audio files; the window only shows those.
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
-// Generation 9 reconstructs small pictures and Spine pages on extraction, including
-// straight-alpha atlases with transparent black padding.
-const GENERATION = 9;
+// Generation 10 corrects coverage on independently compressed Spine pages.
+const GENERATION = 10;
 // A part's page has a source in every row and in every version of the open part.
 const KEEP = 64;
 const KEEP_STILLS = 1500;

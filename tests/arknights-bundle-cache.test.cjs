@@ -17,7 +17,8 @@ test('a rebuilt tools package keeps the bundle cache', () => {
 test('the HD setting changes the manifest but keeps compatible packages available', () => {
   const v3 = current('v3', ['incremental-bundle-build-v3']);
   const enabled = { ...v3, generation: v3.generation + '+stock' };
-  for (const [a, b] of [[v3, enabled], [enabled, v3]]) {
+  const v4 = current('v4', ['incremental-bundle-build-v4']);
+  for (const [a, b] of [[v3, enabled], [enabled, v3], [v3, v4], [enabled, { ...v4, generation: v4.generation + '+stock' }]]) {
     assert.deepEqual(evaluate(record(a, {}), b), { reusable: true, unchanged: false });
   }
 });

@@ -60,17 +60,42 @@
       "listedGame": "一眼看到游戏里现在每一项用的是哪个版本"
     }
   },
+  "visual": {
+    "title": "画面对比",
+    "side": "并列",
+    "overlay": "叠图",
+    "wipe": "滑动对比",
+    "difference": "高亮差异",
+    "mix": "两版比例",
+    "sensitivity": "差异强度",
+    "files": "文件差异",
+    "paper": "切换底色",
+    "reset": "复位",
+    "loading": "正在载入两个版本…",
+    "action": "同步动作",
+    "play": "播放",
+    "pause": "暂停",
+    "seek": "同步进度",
+    "swap": "交换两侧",
+    "exclusive": "独有文件",
+    "heatHint": "灰色为参照画面，红色到黄色表示差异由小到大",
+    "hint": "滚轮缩放 · 拖动平移 · 双击复位",
+    "noImage": "此版本没有可对比的画面，请更换版本",
+    "mismatch": "请在两侧选择相同类型的画面"
+  },
   "parts": {
+    "diffRole": {
+      "front": "正面",
+      "back": "背面",
+      "build": "基建"
+    },
     "compare": "与此版比较",
-    "stopCompare": "结束比较",
-    "comparing": "正在比对原始资源…",
-    "reference": "当前比对基准",
     "identicalPart": "此部位的像素和数据完全一致",
     "changedFiles": "{{total}} 个文件中有 {{changed}} 个不同",
     "samePlate": "主图相同，附属资源不同",
     "localEdit": "集中差异在 ({{x}}, {{y}}) 附近",
     "scattered": "差异分散，可能来自压缩或缩放",
-    "changedPixels": "首张差异贴图有 {{count}} 个像素不同，最大通道差 {{peak}}/255，12×12 分块最大平均差 {{local}}/255",
+    "changedPixels": "{{count}} 个像素不同，最大通道差 {{peak}}/255",
     "portrait": "剧情立绘 {{number}}",
     "renewed": "新版",
     "sections": {

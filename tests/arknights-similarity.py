@@ -27,6 +27,16 @@ class VisualProof(unittest.TestCase):
             b[127:127+size, 63:63+size, 2] += contrast
             self.assertIsNone(score(self.a, b), (size, contrast))
 
+    def test_alternating_block_errors_do_not_count_as_a_solid_retouch(self):
+        b = self.a.copy()
+        y, x = np.indices(b.shape[:2])
+        b[(x % 16 == 0), 0] += 1
+        b[34:38, 204:208, 1] += 30
+        b[34:38:2, 204:208, 1] -= 60
+        self.assertIsNotNone(score(self.a, b))
+        b[34:38, 204:208, 1] = self.a[34:38, 204:208, 1] + 19
+        self.assertIsNone(score(self.a, b))
+
     def test_single_high_contrast_defect_and_mask_only_edit(self):
         b = self.a.copy()
         b[3, 18, 0] = 250

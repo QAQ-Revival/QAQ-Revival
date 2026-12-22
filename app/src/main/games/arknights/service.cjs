@@ -872,8 +872,8 @@ async function compareParts({ key, versions }) {
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
   electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); originalWorker.stop(); });
-  electron.ipcMain.handle("arknights:compare-parts", async (_, args) => {
-    try { return await compareParts(args); }
+  electron.ipcMain.handle("arknights:open-comparison", async (event, args) => {
+    try { return await require("./comparison-window.cjs").openComparison(event.sender, args, modPreview, compareParts); }
     catch (error) { return { success: false, error: error.message }; }
   });
   for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService], ["arknights:hd-status", hdService]]) electron.ipcMain.handle(channel, async () => {

@@ -70,11 +70,12 @@ def score(a, b, plate=False):
     severe = cv.countNonZero(cv.threshold(delta, 32, 255, cv.THRESH_BINARY)[1])
     if severe > population * 0.003 or (0 < severe <= 8 and peak > 48):
         return None
-    # Strong, spatially connected changes must not disappear in a global
-    # score. A small correction can sit on top of unrelated encoding noise.
-    block = cv.erode(cv.absdiff(a, b), np.ones((4, 4), np.uint8))
-    coherent = int(np.max(block))
-    if coherent > 24 or (coherent > 4 and mean < .3):
+    # Compression around a line creates neighbouring light and dark errors.
+    # Eroding the absolute error would join those opposing signs into a
+    # fictitious solid brush stroke. Test both directions independently.
+    kernel = np.ones((4, 4), np.uint8)
+    coherent = max(int(cv.erode(cv.subtract(x, y), kernel).max()) for x, y in ((a, b), (b, a)))
+    if coherent > 24:
         return None
     stats = [round(mean, 4), peak, changed, severe]
     # Compare signed channel averages in *sliding* windows, not fixed
@@ -85,6 +86,11 @@ def score(a, b, plate=False):
         if local > limit or (mean < 0.05 and local > 2):
             return None
         stats.append(local)
+    if mean < .3 and coherent > 4:
+        # Only tolerate weak blocks amid widespread fine noise. A sparse
+        # retouch or one with a persistent lower-frequency shift is distinct.
+        if changed < population * .04 or coherent > 12 or stats[4] > 3 or stats[5] > 1:
+            return None
     return stats + [coherent]
 
 
