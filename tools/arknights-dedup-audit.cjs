@@ -506,12 +506,12 @@ function nearChoices(mods, options) {
   const sets = duplicates(mods.flatMap(m => m.units).filter(u => u.safe && u.mod.eligible && u.kind !== "raw"),
     u => u.key + ":" + u.hints);
   const tasks = new Map(), evidence = new Map();
-  const pairKey = (a, b, plate) => [a, b].sort().join(":") + ":" + plate;
+  const pairKey = (a, b, plate, mask = "") => [a, b].sort().join(":") + ":" + plate + ":" + mask;
   if (options.similar) {
     for (const line of fs.readFileSync(options.similar, "utf8").split(/\r?\n/)) {
       if (!line) continue;
-      const [a, b, , , stats, plate = false] = JSON.parse(line);
-      evidence.set(pairKey(a, b, plate), stats);
+      const [a, b, , , stats, plate = false, mask] = JSON.parse(line);
+      evidence.set(pairKey(a, b, plate, mask), stats);
     }
   }
   const result = { source: new Set(), keep: new Set(), chosen: [], excluded: [] };
@@ -542,10 +542,17 @@ function nearChoices(mods, options) {
           const other = keep.rows[j];
           if (r.pixels === other.pixels) continue;
           if (!area(r) || !area(other) || area(r) > area(other)) { ok = false; break; }
-          const k = pairKey(r.hashHint, other.hashHint, plate);
-          if (options.pairs) tasks.set(k, [child(drop.mod.dir, r.file), child(keep.mod.dir, other.file), plate]);
+          // Some old paintings have a redundant alpha map beside the final
+          // RGBA. Use the mask only for its exact owner and when both agree.
+          const maskName = files.resourceKey(r.target).replace(/\.png$/, "[alpha].png");
+          const mask = drop.kind === "illustration" && /^illust_/i.test(r.target) ?
+            drop.rows.findIndex(row => files.resourceKey(row.target).split("__texture_").at(-1) === maskName) : -1;
+          const paired = mask >= 0 && drop.rows[mask].hashHint === keep.rows[mask].hashHint;
+          const k = pairKey(r.hashHint, other.hashHint, plate || paired, paired ? drop.rows[mask].hashHint : "");
+          if (options.pairs) tasks.set(k, [child(drop.mod.dir, r.file), child(keep.mod.dir, other.file), plate || paired,
+            ...(paired ? [child(drop.mod.dir, drop.rows[mask].file)] : [])]);
           if (!evidence.has(k)) ok = false;
-          else proof.push({ index: j, stats: evidence.get(k) });
+          else proof.push({ index: j, stats: evidence.get(k), ...(paired ? { mask } : {}) });
         }
         if (!ok || options.pairs) continue;
         for (const unit of [drop, keep]) for (const row of unit.rows) {

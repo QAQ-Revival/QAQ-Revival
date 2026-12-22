@@ -33,6 +33,11 @@ def verify(request):
         raise ValueError('Not an original: ' + file)
 
 
+def original(row):
+    file, sha, signature = sample(row['file'])
+    return [file, sha if sha != 'ERR' and stock.matches(row['bundle'], row['target'], signature) else None]
+
+
 def compare(a, b):
     # Full-resolution channel maxima retain even single-pixel repairs.
     with Image.open(a) as x, Image.open(b) as y:
@@ -57,7 +62,9 @@ def scan(root):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     with ThreadPoolExecutor(5) as pool:
-        if sys.argv[1] == 'verify':
+        if sys.argv[1] == 'stock':
+            print(json.dumps(list(pool.map(original, json.loads(sys.stdin.buffer.read())))))
+        elif sys.argv[1] == 'verify':
             rows = json.loads(sys.stdin.buffer.read())
             print(sum(1 for _ in pool.map(verify, rows)))
         elif sys.argv[1] == 'compare':

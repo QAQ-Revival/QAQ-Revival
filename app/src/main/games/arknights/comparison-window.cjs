@@ -15,7 +15,7 @@ const invalid = () => Error(i18n.t("arknights.errors.invalidPath"));
 function openComparison(sender, request, preview, compareParts) {
   const key = selectionKey(request?.key);
   const list = request?.versions;
-  if (!key || !Array.isArray(list) || !list.length || list.length > 128) throw invalid();
+  if (!key || !Array.isArray(list) || (!list.length && request.quality !== true) || list.length > 128) throw invalid();
   const versions = list.map(({ characterName, modName, title }) => {
     if (typeof characterName !== "string" || typeof modName !== "string") throw invalid();
     return { title: String(title || modName).slice(0, 300), source: { kind: "mod", characterName, modName } };
@@ -24,6 +24,16 @@ function openComparison(sender, request, preview, compareParts) {
     ? { kind: "game", partsOnly: true, characterName: request.characterName }
     : { kind: "bundle", bundle: key.split("::")[0] };
   versions.push({ title: i18n.t("arknights.parts.gameVersion"), source: original });
+  const initial = request.initial ?? [0, 1];
+  if (!Array.isArray(initial) || initial.length !== 2 ||
+      !initial.every(i => Number.isInteger(i) && versions[i])) throw invalid();
+  const quality = request.quality === true;
+  if (quality) {
+    const selected = versions[initial[1]];
+    versions.splice(0, versions.length, ...["before", "after"].map((name, i) => ({
+      source: selected.source, enhance: !!i, title: i18n.t("arknights.visual." + name) + " · " + selected.title
+    })));
+  }
   const title = String(request.title || "").slice(0, 300);
   const owner = BrowserWindow.fromWebContents(sender);
   const area = screen.getDisplayMatching(owner.getBounds()).workArea;
@@ -52,7 +62,8 @@ function openComparison(sender, request, preview, compareParts) {
     if (!Number.isInteger(i) || !versions[i]) throw invalid();
     return versions[i];
   }
-  handle("init", () => ({ title, language: i18n.getLanguage(), titles: versions.map(v => v.title) }));
+  handle("init", () => ({ title, language: i18n.getLanguage(), quality, initial: quality ? [0, 1] : initial,
+    titles: versions.map((v, i) => !quality && initial[0] === i ? i18n.t("arknights.parts.inUse") + " · " + v.title : v.title) }));
   handle("list", async i => {
     const v = version(i);
     const index = await preview.open(v.source);
@@ -68,7 +79,7 @@ function openComparison(sender, request, preview, compareParts) {
     const v = version(i);
     if (!Number.isInteger(j) || !v.items?.[j]) throw invalid();
     const { id } = v.items[j];
-    const { results } = await preview.extract({ source: v.source, key: v.key, ids: [id] });
+    const { results } = await preview.extract({ source: v.source, key: v.key, ids: [id], enhance: v.enhance });
     const result = results[id];
     if (result.error) throw Error(result.error);
     const read = async name => {
@@ -84,6 +95,7 @@ function openComparison(sender, request, preview, compareParts) {
     return { image: await read(result.image || result.variants?.[0]?.image) };
   });
   handle("details", (a, b) => {
+    if (quality) throw invalid();
     const sources = [version(a).source, version(b).source];
     if (sources.some(s => s.kind !== "mod")) throw invalid();
     return compareParts({ key, versions: sources });

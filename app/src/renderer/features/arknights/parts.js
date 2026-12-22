@@ -245,6 +245,13 @@ export function partCards(entry) {
   return [...used.map(version => version.id), null, ...rest.map(version => version.id)];
 }
 
+// The window appends the game after all Mods. Resolve both sides from this
+// part's effective selection, including the winner of an overlapping choice.
+export function comparisonSides(part, candidate) {
+  const index = version => version ? part.versions.indexOf(version) : part.versions.length;
+  return [index(part.effective), index(candidate)];
+}
+
 // The request that gives a part to one version (null: back to the game).
 // Every Mod that offers the part is named, so the main process can take it
 // from the others and can tell a page that has gone stale.

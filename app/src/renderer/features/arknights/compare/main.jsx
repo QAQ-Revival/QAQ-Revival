@@ -32,7 +32,7 @@ function Player({ versions, config }) {
   const canvas = useRef(null), stage = useRef(null), seek = useRef(null), clock = useRef(null);
   const draw = useRef(() => {}), phase = useRef(0);
   const [lists, setLists] = useState(null), [items, setItems] = useState([0,0]);
-  const [mode, setMode] = useState(0), [mix, setMix] = useState(.5), [gain, setGain] = useState(4);
+  const [mode, setMode] = useState(0), [mix, setMix] = useState(.5), [gain, setGain] = useState(config.quality ? 4 : 1);
   const [background, setBackground] = useState(dark), [zoom, setZoom] = useState(100);
   const [loaded, setLoaded] = useState(null), [playing, setPlaying] = useState(false);
   const [error, setError] = useState(""), [animation, setAnimation] = useState("");
@@ -156,7 +156,7 @@ function Player({ versions, config }) {
       if (reportId.current === id) setDetails(r.results[0]);
     } catch(e) { if (reportId.current === id) setDetails({error:e.message}); }
   }
-  const isMod = a !== b && Math.max(a,b) < config.titles.length-1;
+  const isMod = !config.quality && a !== b && Math.max(a,b) < config.titles.length-1;
   return <>
     <div className="tools">
       <div className="modes">{modes.map((m,i) => <button key={m} data-compare-mode={m}
@@ -197,6 +197,7 @@ function Player({ versions, config }) {
       </div>}
     </div>
     {loaded && <footer>
+      {config.quality && <span className="quality-sizes">{versions.map((v,i) => (i ? "B " : "A ") + stage.current.sizes[i].join("×")).join("  ·  ")}</span>}
       {[0,1].map(i=>lists[i].length>1 && <label key={i}>{i?"B":"A"}<select value={items[i]} onChange={e=>pick(i,+e.target.value)}>
         {lists[i].map((item,k)=><option value={k} key={k}>{itemTitle(item)}</option>)}
       </select></label>)}
@@ -215,7 +216,7 @@ function Player({ versions, config }) {
 }
 
 function App({ config }) {
-  const [versions, setVersions] = useState([0,1]);
+  const [versions, setVersions] = useState(config.initial);
   return <main>
     <header>
       {versions.map((value,i) => <React.Fragment key={i}>

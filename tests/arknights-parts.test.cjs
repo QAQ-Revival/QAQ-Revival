@@ -5,6 +5,21 @@ const os = require('node:os');
 const path = require('node:path');
 
 const model = import('../app/src/renderer/features/arknights/parts.js');
+
+test('comparisons always start from the effective version, including an original on either side', async () => {
+  const { comparisonSides, settle } = await model;
+  const first = { id: 'a', enabled: false }, second = { id: 'z', enabled: false };
+  const part = { versions: [first, second] };
+  settle(part);
+  assert.deepEqual(comparisonSides(part, second), [2, 1]);
+  second.enabled = true;
+  settle(part);
+  assert.deepEqual(comparisonSides(part, first), [1, 0]);
+  assert.deepEqual(comparisonSides(part, null), [1, 2]);
+  first.enabled = true;
+  settle(part);
+  assert.deepEqual(comparisonSides(part, first), [1, 0]);
+});
 const art = 'chararts/char_377_gdglow.ab', skins = 'skinpack/char_377_gdglow.ab', live = 'arts/dynchars/char_377_gdglow_summer#12.ab';
 const key = (bundle, role, outfit) => [bundle, role, outfit].join('::');
 

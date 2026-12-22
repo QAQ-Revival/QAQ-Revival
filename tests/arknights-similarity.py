@@ -6,7 +6,8 @@ import unittest
 import cv2 as cv
 import numpy as np
 
-score = run_path(str(Path(__file__).resolve().parents[1] / 'tools/arknights-similarity.py'))['score']
+tools = run_path(str(Path(__file__).resolve().parents[1] / 'tools/arknights-similarity.py'))
+score = tools['score']
 
 
 class VisualProof(unittest.TestCase):
@@ -20,6 +21,19 @@ class VisualProof(unittest.TestCase):
         self.assertIsNotNone(score(self.a, self.b))
         self.assertIsNotNone(score(self.a, cv.resize(self.a, (502, 502))))
         self.assertIsNone(score(self.a, cv.resize(self.a, (502, 512))))
+
+    def test_shadow_noise_does_not_hide_an_interior_edit(self):
+        a, b = [cv.cvtColor(image, cv.COLOR_BGR2BGRA) for image in (self.a, self.b)]
+        for im in (a, b):
+            im[:80, :, 3] = 0
+            im[80:96, :, 3] = 44
+        b[80:96, :, 3] = 60
+        self.assertIsNotNone(tools['coverage_proof'](a, b))
+        b[161:174, 110:123, 0] += 30
+        self.assertIsNone(tools['coverage_proof'](a, b))
+        b[161:174, 110:123, 0] -= 30
+        b[161:174, 110:123, 3] = 0
+        self.assertIsNone(tools['coverage_proof'](a, b))
 
     def test_detect_repairs_on_noise_and_across_tile_boundaries(self):
         for size, contrast in [(4, 35), (12, 15), (24, 8)]:

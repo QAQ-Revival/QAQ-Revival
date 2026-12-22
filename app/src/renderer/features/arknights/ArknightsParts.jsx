@@ -9,6 +9,7 @@ import { BundleQuestion, useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { LISTED } from "./listed.js";
 import { bundleParts, modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts, storyPicture } from "./parts.js";
 import { partStill } from "./preview/partStill.js";
+import { QualitySwitch, useQuality, useComparison } from "./ArknightsQuality.jsx";
 
 const label = (id, values) => t("arknights.parts." + id, values);
 const ICONS = { illustration: "image", dynamic: "sparkles", battle: "user", base: "user", story: "message", cg: "image", background: "image",
@@ -71,13 +72,13 @@ export function PartThumb({ source, part, kind, prefer, still = true }) {
   </span>;
 }
 
-function PartRow({ part, scope, selected, onSelect }) {
+function PartRow({ part, scope, selected, onSelect, enhanced }) {
   const lead = part.effective;
   const source = lead ? { kind: "mod", ...lead.owner } : scope.original(part);
   return <div className={`mod-row ak-work-row ak-part-row${selected ? " selected" : ""}${lead ? " is-lit" : ""}${part.conflict ? " is-conflict" : ""}`}>
     <button type="button" className="ak-work-choose" data-ak-part={part.key} aria-current={selected || undefined} onClick={onSelect}
       title={part.owner + " · " + part.title}>
-      <PartThumb source={source} part={part.key} kind={part.kind} prefer={scope.prefer?.(part)} still={!scope.audio} />
+      <PartThumb source={{ ...source, enhanced }} part={part.key} kind={part.kind} prefer={scope.prefer?.(part)} still={!scope.audio} />
       <span className="ak-story-label">
         <strong>{part.title}</strong>
         <span className={lead ? "is-enabled" : ""}>{partSummary(part)}</span>
@@ -138,7 +139,7 @@ function PartPreview({ source, title, filter, retained, listing }) {
   </div>;
 }
 
-export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod, retained, compact, compare, comparison }) {
+export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod, retained, compact, compare, comparison, enhanced }) {
   const used = version ? version.enabled : !part.active.length;
   const contested = used && part.active.length > 1;
   const title = version ? modTitle(version.mod) : label("gameVersion");
@@ -153,7 +154,9 @@ export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod,
       {version?.conflict && !contested && <span className="ak-part-tag is-conflict">{label("conflict")}</span>}
       <span className="ak-part-card-actions">
         {version && !compact && <button type="button" className="link-btn" onClick={() => onOpenMod(version.mod, part)}>{label("openMod")}</button>}
-        {version && compare && <button type="button" className="link-btn" disabled={comparison?.pending}
+        {compare && <button type="button" className="link-btn" data-ak-hd-compare="" disabled={busy || comparison?.pending}
+          onClick={() => compare(version, true)}>{label("compareHD")}</button>}
+        {compare && (version ?? null) !== part.effective && <button type="button" className="link-btn" data-ak-compare="" disabled={busy || comparison?.pending}
           onClick={() => compare(version)}>{label("compare")}</button>}
         {(!used || contested) && <button type="button" className="btn btn-sm btn-primary" disabled={busy}
           data-ak-use={version ? version.id : ""} onClick={() => onUse(version ? version.id : null)}>
@@ -161,32 +164,17 @@ export function PartCard({ part, version, scope, filter, busy, onUse, onOpenMod,
         </button>}
       </span>
     </div>
-    {version && comparison?.base === version.id && comparison.error && <p role="alert" className="ak-part-hint is-conflict">{comparison.error}</p>}
-    <PartPreview source={source} filter={filter} retained={retained} listing={!version ? scope.listing : undefined}
+    {comparison?.base === (version?.id ?? null) && comparison.error && <p role="alert" className="ak-part-hint is-conflict">{comparison.error}</p>}
+    <PartPreview key={String(enhanced)} source={source} filter={filter} retained={retained} listing={!version ? scope.listing : undefined}
       title={part.owner + " · " + part.title + " · " + title} />
   </section>;
 }
 
-function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
+function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod, quality }) {
   const pane = React.useRef(null);
   const retained = React.useMemo(() => new Map(), []);
   const ids = part.versions.map(version => version.id).sort().join("\n");
-  const [comparison, setComparison] = React.useState(null);
-  async function compare(version) {
-    const ordered = [version, ...part.versions.filter(v => v.id !== version.id).sort((a,b) => Number(b.enabled) - Number(a.enabled))];
-    setComparison({ base: version.id, pending: true });
-    try {
-      const response = await window.api.arknightsOpenComparison({
-        key: part.key, title: part.owner + " · " + part.title,
-        characterName: scope.original(part).characterName,
-        versions: ordered.map(v => ({ ...v.owner, title: modTitle(v.mod) }))
-      });
-      if (!response.success) throw Error(response.error);
-      setComparison(null);
-    } catch (e) {
-      setComparison({ base: version.id, error: e.message });
-    }
-  }
+  const comparison = useComparison(part, scope);
   const cards = React.useMemo(() => partCards(part), [part.key, ids]);
   const filter = React.useMemo(() => scope.preview(part), [scope, part.key]);
   React.useLayoutEffect(() => { if (pane.current) pane.current.scrollTop = 0; }, [part.key]);
@@ -196,6 +184,7 @@ function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
         <div className="mod-detail-heading">
           <span className="mod-detail-name" title={part.owner + " · " + part.title}>{part.owner} · {part.title}</span>
         </div>
+        {!scope.audio && <QualitySwitch state={quality} part={part} />}
         <span className="mod-view-count">{label("versions", { count: part.versions.length + 1 })}</span>
       </header>
       {part.conflict && <p className="ak-part-hint is-conflict" role="alert"><Icon name="alert" size={14} />{label("conflictHint", { count: part.active.length })}</p>}
@@ -205,7 +194,7 @@ function PartDetail({ part, scope, busy, error, width, onUse, onOpenMod }) {
         const version = id === null ? null : part.versions.find(item => item.id === id);
         if (id !== null && !version) return null;
         return <PartCard key={id ?? ""} retained={retained} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} onOpenMod={onOpenMod}
-          compare={scope.audio ? null : compare} comparison={comparison} />;
+          {...comparison} enhanced={quality.enabled(part.key)} />;
       })}
     </div>
   </aside>;
@@ -234,6 +223,7 @@ function Splitter({ gallery }) {
 // is read (`original`), what of a source belongs to the part (`preview`) and
 // which of its pictures a row should show (`prefer`).
 function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery, loading, note, empty, storyIndex, onChanged, onOpenMod, notify }) {
+  const quality = useQuality(scope.characterName);
   const impact = useStoryImpact(storyIndex);
   const [selected, setSelected] = React.useState(focus);
   const [filter, setFilter] = React.useState("all");
@@ -282,6 +272,7 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
     <section className="mod-list-panel mod-library-panel ak-parts" aria-busy={busy || loading}>
       {titlebar}
       <div className="ak-work-toolbar ak-parts-toolbar">
+        {quality.operator && <QualitySwitch state={quality} />}
         <div className="ak-content-tabs" role="group" aria-label={label("filter")}>
           {FILTERS.filter(id => id !== "conflict" || counts.conflict || filter === id).map(id =>
             <button key={id} type="button" className="chip sort-option" data-ak-part-filter={id} aria-pressed={filter === id}
@@ -308,7 +299,7 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
           if (!rows.length) return null;
           return <React.Fragment key={section.id}>
             <h3 className="ak-content-heading">{section.title} <small>{label("sectionCount", { modded: section.modded, count: section.parts.length })}</small></h3>
-            {rows.map(part => <PartRow key={part.key} part={part} scope={scope} selected={part === current}
+            {rows.map(part => <PartRow key={part.key} part={part} scope={scope} selected={part === current} enhanced={quality.enabled(part.key)}
               onSelect={() => { setSelected(part.key); setError(""); }} />)}
           </React.Fragment>;
         })}
@@ -331,7 +322,7 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
     </section>
     {current && <>
       <Splitter gallery={gallery} />
-      <PartDetail key={current.key} part={current} scope={scope} busy={busy} error={error} width={gallery.visibleDetailWidth}
+      <PartDetail key={current.key} part={current} scope={scope} busy={busy} error={error || quality.error} quality={quality} width={gallery.visibleDetailWidth}
         onUse={chosen => use(current, chosen)} onOpenMod={onOpenMod} />
     </>}
   </>;
@@ -342,7 +333,7 @@ export default function ArknightsParts({ characterName, mods, sections, titlebar
   const source = React.useMemo(() => ({ kind: "game", characterName, partsOnly: true }), [characterName]);
   const game = usePreview(source);
   const model = React.useMemo(() => operatorParts({ index: game.index, mods, sections, characterName }), [game.index, mods, sections, characterName]);
-  const scope = React.useMemo(() => ({ original: () => source, listing: { index: game.index, error: game.error },
+  const scope = React.useMemo(() => ({ characterName, original: () => source, listing: { index: game.index, error: game.error },
     preview: part => ({ partKey: part.key }) }), [source, game.index, game.error]);
   return <PartsWorkspace model={model} scope={scope} resetKey={characterName} titlebar={titlebar} gallery={gallery}
     loading={!game.index && !game.error} note={game.error} empty={label("empty")}

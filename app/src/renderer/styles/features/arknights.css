@@ -985,6 +985,7 @@
   height: 24px;
 }
 .ak-parts-toolbar {
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
 }
@@ -1088,11 +1089,25 @@
 }
 .ak-part-card-actions {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   flex: none;
   align-items: center;
   gap: 10px;
   margin-inline-start: auto;
 }
+.ak-hd-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.ak-hd-switch:has(:disabled), .ak-original-setting[inert] { opacity: .6; }
+.ak-part-detail .mod-detail-header { flex-wrap: wrap; gap: 8px; }
 .ak-part-tag {
   flex: none;
   padding: 1px 7px;

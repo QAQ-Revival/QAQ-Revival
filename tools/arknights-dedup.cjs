@@ -324,7 +324,8 @@ function transfer(ctx, db, plan, records, backup, options, undo) {
 }
 function provePixels(plan) {
   const near = plan.chosen.flatMap(u => (u.proof || []).map(p => ({
-    pair: [child(child(plan.library, u.from), u.remove[p.index].file), child(child(plan.library, u.to), u.retain[p.index].file), u.plate],
+    pair: [child(child(plan.library, u.from), u.remove[p.index].file), child(child(plan.library, u.to), u.retain[p.index].file),
+      u.plate || p.mask != null, ...(p.mask != null ? [child(child(plan.library, u.from), u.remove[p.mask].file)] : [])],
     left: u.remove[p.index].sha256, right: u.retain[p.index].sha256, stats: p.stats
   })));
   const rows = plan.chosen.flatMap(u => [

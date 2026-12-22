@@ -6,6 +6,7 @@ import { previewFilter } from "../../characters/model/arknightsResources.js";
 import { itemGroup, itemSectionName } from "../../characters/model/arknightsItems.js";
 import { ArknightsInlinePreview, usePreview } from "../ArknightsModPreview.jsx";
 import { PartCard, PartThumb } from "../ArknightsParts.jsx";
+import { QualitySwitch, useQuality, useComparison } from "../ArknightsQuality.jsx";
 import { bundleName } from "../ArknightsBundles.jsx";
 import { withResourceNames } from "../listed.js";
 import { BundleQuestion, useStoryImpact } from "../ArknightsStoryRelations.jsx";
@@ -127,6 +128,8 @@ async function removeMod(mod, ops) {
 
 function Versions({ part, scope, title }) {
   const { ops, openMod } = useLibrary();
+  const quality = useQuality(scope.characterName);
+  const comparison = useComparison(part, scope);
   const retained = React.useMemo(() => new Map(), []);
   const ids = part.versions.map(item => item.id).sort().join("\n");
   const cards = React.useMemo(() => partCards(part), [ids, part.key]);
@@ -134,9 +137,15 @@ function Versions({ part, scope, title }) {
   return <>
     <Header title={part.title} sub={[title, part.owner].filter(Boolean).join(" · ")} />
     <div className="amr-scroll amr-versions">
+      {!scope.audio && <div className="ak-overlay-quality">
+        {quality.operator && <QualitySwitch state={quality} />}
+        <QualitySwitch state={quality} part={part} />
+      </div>}
+      {quality.error && <p role="alert" className="amr-warning">{quality.error}</p>}
       {part.picture && part.versions.length > 0 && <p className="amr-status">{label("albumSwitch")}</p>}
       {part.conflict && <p className="amr-warning">{t("arknights.parts.conflictHint", { count: part.active.length })}</p>}
       {cards.map(id => <PartCard key={id || ""} part={part} version={part.versions.find(v => v.id === id)}
+        {...comparison} enhanced={quality.enabled(part.key)}
         retained={retained} filter={filter} scope={scope} busy={ops.busy} compact onOpenMod={openMod} onUse={chosen => ops.choose(part, chosen)} />)}
     </div>
   </>;
@@ -205,7 +214,7 @@ export function OperatorPage({ route }) {
   const mods = React.useMemo(() => [...(result?.mods || []).map(mod => ({ ...mod, characterName: route.id })),
     ...portraitsElsewhere(view.storyIndex, route.id)], [result, route.id, view.storyIndex]);
   const model = React.useMemo(() => operatorParts({ index, mods, sections: result?.sections, characterName: route.id }), [index, mods, result, route.id]);
-  const scope = React.useMemo(() => ({ original: () => source, listing: { index, error }, preview: part => ({ partKey: part.key }) }), [source, index, error]);
+  const scope = React.useMemo(() => ({ characterName: route.id, original: () => source, listing: { index, error }, preview: part => ({ partKey: part.key }) }), [source, index, error, route.id]);
   return <Detail route={route} model={model} scope={scope} mods={mods} op={op} title={op?.title || route.id} loading={!result || (!index && !error)} error={result?.error || error} />;
 }
 

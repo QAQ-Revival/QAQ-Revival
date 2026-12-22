@@ -79,6 +79,7 @@ module.exports = [
   main("arknightsSetBundles", "arknights:set-bundles", pass),
   main("arknightsUsePart", "arknights:use-part", pass),
   main("arknightsOpenComparison", "arknights:open-comparison", pass),
+  main("arknightsQuality", "arknights:quality", pass),
   main("arknightsCursorStatus", "arknights:cursor-status"),
   main("arknightsSetSystemCursor", "arknights:set-system-cursor", pass),
   main("arknightsWindowStatus", "arknights:window-status"),

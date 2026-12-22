@@ -60,7 +60,17 @@
       "listedGame": "See at a glance which version of each one the game shows now"
     }
   },
+  "quality": {
+    "global": "Texture enhancement",
+    "description": "Enhance Mod previews and game textures by default. Turning this off pauses enhancement without clearing operator or part exceptions. In-game changes take effect after a Mod launch or resource reload.",
+    "operator": "Operator HD",
+    "part": "Part HD",
+    "hint": "Applies to previews and game textures. Other part choices are retained.",
+    "blocked": "Disabled by a parent setting. Your preference is saved."
+  },
   "visual": {
+    "before": "Before",
+    "after": "After",
     "title": "Visual comparison",
     "side": "Side by side",
     "overlay": "Overlay",
@@ -89,7 +99,8 @@
       "back": "Back",
       "build": "Base"
     },
-    "compare": "Compare with this",
+    "compare": "Compare with active",
+    "compareHD": "Before / after HD",
     "identicalPart": "Identical pixels and data for this part",
     "changedFiles": "{{changed}} of {{total}} files differ",
     "samePlate": "Same main image, different companions",

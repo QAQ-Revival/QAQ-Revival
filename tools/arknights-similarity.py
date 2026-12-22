@@ -94,13 +94,84 @@ def score(a, b, plate=False):
     return stats + [coherent]
 
 
+def coverage_proof(a, b):
+    """Separate colour changes from coverage drift at the silhouette.
+    Both channels have to pass. Never ignore the edge or discard an interior
+    repair simply because transparent padding dominates the whole frame.
+    """
+    if a.shape != b.shape or a.shape[2] != 4 or min(a.shape[:2]) < 256:
+        return None
+    x, y = a[:, :, 3], b[:, :, 3]
+    common = cv.min(x, y)
+    size = common.size
+    core = cv.compare(common, 224, cv.CMP_GE)
+    if cv.countNonZero(core) < .08 * size or cv.countNonZero(common) > .995 * size:
+        return None
+    da = cv.absdiff(x, y)
+    if cv.mean(da)[0] > 2.2 or np.count_nonzero(da > 120) > .0001 * size:
+        return None
+    # A sparse opacity change can itself be a deliberate edit.
+    if int(da.max()) > 8 and np.count_nonzero(da > 4) < .001 * size:
+        return None
+    weight = cv.cvtColor(common, cv.COLOR_GRAY2BGR)
+    ca, cb = [cv.multiply(i[:, :, :3], weight, scale=1/255) for i in (a, b)]
+    dc = maximum(cv.absdiff(ca, cb))
+    diff = cv.max(dc, da)
+    mean, peak, changed = cv.mean(diff)[0], int(diff.max()), cv.countNonZero(diff)
+    if mean > 3.7 or int(dc.max()) > 110 or cv.mean(dc, mask=core)[0] > 5:
+        return None
+    if changed < .025 * size or (0 < np.count_nonzero(dc > 32) <= 8 and int(dc.max()) > 48):
+        return None
+    kernel = np.ones((4, 4), np.uint8)
+    coherent = max(int(cv.erode(cv.subtract(i, j), kernel).max()) for i, j in ((ca, cb), (cb, ca)))
+    if coherent > 23 or (mean < .3 and coherent > 4):
+        return None
+    stats = [round(mean, 4), peak, changed, int(np.count_nonzero(diff > 32))]
+    alpha_stats = []
+    for width, limit, edge_limit in ((16, 7, 38), (32, 4, 27), (8, 15, 48), (4, 34, 72)):
+        shape = (width, width)
+        colour = int(cv.absdiff(cv.blur(ca, shape), cv.blur(cb, shape)).max())
+        coverage = cv.absdiff(cv.blur(x, shape), cv.blur(y, shape))
+        edge = int(coverage.max())
+        inside = cv.erode(core, np.ones(shape, np.uint8))
+        if colour > limit or edge > edge_limit or cv.minMaxLoc(coverage, mask=inside)[1] > limit:
+            return None
+        stats.append(colour)
+        alpha_stats.append(edge)
+    return stats + [coherent, 'coverage', *alpha_stats]
+
+
+def apply_mask(image, path):
+    # Match the preview and loader: preserve complete embedded alpha and use
+    # the red channel from an inferred companion only for an opaque carrier.
+    if image.shape[2] == 4:
+        alpha = image[:, :, 3]
+        if int(alpha.min()) < 253 and int(alpha.max()) > 0:
+            return image
+    else:
+        image = cv.cvtColor(image, cv.COLOR_BGR2BGRA)
+    with Image.open(path) as mask:
+        if mask.is_animated or mask.width * mask.height > 16_800_000:
+            raise ValueError('unsupported mask')
+        image[:, :, 3] = np.asarray(mask.convert('RGB').getchannel('R').resize(
+            (image.shape[1], image.shape[0]), Image.Resampling.BILINEAR))
+    return image
+
+
 def compare(pair):
     try:
         a, left = load(pair[0])
         b, right = load(pair[1])
-        stats = score(a, b, len(pair) > 2 and pair[2])
+        plate = bool(len(pair) > 2 and pair[2])
+        mask = ''
+        if plate and len(pair) > 3:
+            mask = hashlib.sha256(Path(pair[3]).read_bytes()).hexdigest()
+            a, b = apply_mask(a, pair[3]), apply_mask(b, pair[3])
+        stats = coverage_proof(a, b) if plate else None
+        if stats is None:
+            stats = score(a, b, plate)
         if stats is not None:
-            return [left, right, a.shape[:2], b.shape[:2], stats, bool(len(pair) > 2 and pair[2])]
+            return [left, right, a.shape[:2], b.shape[:2], stats, plate, mask]
     except (ValueError, OSError, cv.error):
         pass
     return None

@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const files = require("./files.cjs");
 const { looseBinding } = require("./resource-groups.cjs");
+const { permits, normalize: defaultQuality } = require("./quality.cjs");
 const { cardPart, compareArt, homeThemeId } = require("../../../shared/arknights-art.mjs");
 const i18n = require("../../../shared/i18n/core.cjs");
 
@@ -13,7 +14,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
 // Generation 10 corrects coverage on independently compressed Spine pages.
-const GENERATION = 10;
+const GENERATION = 11;
 // A part's page has a source in every row and in every version of the open part.
 const KEEP = 64;
 const KEEP_STILLS = 1500;
@@ -56,7 +57,7 @@ function modSource({ modPath, library, gamePath, version }) {
 // priority)` sends a request to the long-lived preview worker.
 // `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
 function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBundle = require("./game-bundles.cjs").bundleInfo,
-  ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [] }) {
+  ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [], quality = defaultQuality }) {
   const pending = new Map();
   const picked = new Map();
   // The detail panel (also expanded), game and file dialogs keep their URLs
@@ -118,7 +119,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
         if (current.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
         input = current.request;
       }
-      return ask({ ...operation, ...input, cacheKey: key }, priority);
+      return ask({ ...operation, ...input, cacheKey: operation.enhance === false ? key + "-raw" : key }, priority);
     });
   }
   // Read the ages of existing cache folders only once. Touch the in-memory
@@ -299,12 +300,31 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
     return result;
   }
   // Writes the requested items once; later requests read what is already there.
-  async function extract({ source, key, ids, priority = "user", repair = false }) {
+  async function extract({ source, key, ids, priority = "user", repair = false, enhance }) {
     if (typeof key !== "string" || !CACHE_KEY.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
     const resolved = await resolve(source);
     if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
-    const directory = path.join(root(), key);
-    if (removing.has(directory)) await removing.get(directory);
+    if (typeof enhance === "boolean") return extractItems(enhance, ids);
+    const policy = quality();
+    if (!policy.enabled || (!policy.disabledOperators.length && !policy.disabledParts.length))
+      return extractItems(policy.enabled, ids);
+    const { partKeys } = await open(source, { priority: "prefetch", resolved });
+    const raw = [], hd = [];
+    for (const id of ids) (permits(policy, partKeys[id] || resolved.bundle) ? hd : raw).push(id);
+    const results = {};
+    if (raw.length) Object.assign(results, (await extractItems(false, raw)).results);
+    if (hd.length) Object.assign(results, (await extractItems(true, hd)).results);
+    return { success: true, results };
+
+    function extractItems(enabled, items) {
+      return extractGroup({ source, key, ids: items, priority, repair, resolved, enabled });
+    }
+  }
+  async function extractGroup({ source, key, ids, priority, repair, resolved, enabled }) {
+    const folder = path.join(root(), key);
+    const directory = enabled ? folder : path.join(folder, "raw");
+    files.assertOutsideGame(directory, paths().gamePath);
+    if (removing.has(folder)) await removing.get(folder);
     const read = async id => {
       try { return JSON.parse(await fs.promises.readFile(path.join(directory, id, "result.json"), "utf8")); }
       catch { return null; }
@@ -319,7 +339,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
     for (const id of expired) cached.delete(id);
     const missing = ids.filter(id => !cached.get(id));
     if (missing.length) {
-      const written = await once(key + ":" + missing.join(","), () => {
+      const written = await once(key + (enabled ? ":hd:" : ":raw:") + missing.join(","), () => {
         // The worker also trusts result.json. A failed local read can mean
         // partial eviction: invalidate only this generated item's marker.
         for (const id of repair === true ? missing : expired) {
@@ -327,7 +347,7 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
           files.assertOutsideGame(marker, paths().gamePath);
           fs.rmSync(marker, { force: true });
         }
-        return askPreview(source, resolved.request, key, { action: "preview-extract", output: directory, items: missing },
+        return askPreview(source, resolved.request, key, { action: "preview-extract", enhance: enabled, output: directory, items: missing },
           ["user", "prefetch", "background"].includes(priority) ? priority : "user");
       });
       // Current workers return the JSON they just wrote. Older ones only leave it on disk.
@@ -372,7 +392,10 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
     if (key !== undefined && key !== resolved.key) throw Error(i18n.t("arknights.preview.errors.changed"));
     const directory = path.join(stills, resolved.key);
     files.assertOutsideGame(directory, paths().gamePath);
-    const file = path.join(directory, crypto.createHash("sha256").update(JSON.stringify([part, prefer])).digest("hex").slice(0, 24) + ".webp");
+    const enhanced = permits(quality(), part);
+    if (frame !== undefined && typeof source?.enhanced === "boolean" && source.enhanced !== enhanced)
+      throw Error(i18n.t("arknights.preview.errors.changed"));
+    const file = path.join(directory, crypto.createHash("sha256").update(JSON.stringify([part, prefer, enhanced])).digest("hex").slice(0, 24) + ".webp");
     const url = stat => pathToFileURL(file).href + "?v=" + Math.round(stat.mtimeMs);
     if (frame !== undefined) {
       const data = typeof frame === "string" && frame.length < 512 * 1024 && STILL.exec(frame);

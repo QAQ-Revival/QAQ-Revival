@@ -194,8 +194,10 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await waitFor(`!!document.querySelector('.ak-parts .ak-parts-note') && !!document.querySelector('${samplePart}')`, 'loose PC skin listed by part');
     assert.equal(await evaluate(`!!document.querySelector('[data-ak-whole="PC sample"]')`), false);
     await click(samplePart);
-    await waitFor(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].some(b => b.textContent === '与此版比较')`, 'part comparison is available');
-    await evaluate(`[...document.querySelectorAll('[data-ak-version$="/PC sample"] .link-btn')].find(b => b.textContent === '与此版比较').click()`);
+    await waitFor(`!!document.querySelector('[data-ak-version$="/conflict"] [data-ak-compare]')`, 'part comparison is available');
+    assert.equal(await evaluate(`!!document.querySelector('.ak-part-card.is-used [data-ak-compare]')`), false);
+    const originalActive = await evaluate(`document.querySelector('.ak-part-card.is-used')?.dataset.akVersion === ""`);
+    await click('[data-ak-version$="/conflict"] [data-ak-compare]');
     const other = () => electron.BrowserWindow.getAllWindows().find(w => !w.isDestroyed() &&
       w.webContents.getURL().endsWith('/arknights-compare.html'));
     const until = async condition => {
@@ -210,6 +212,17 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     const compareWin = other();
     try {
       const evaluateComparison = code => compareWin.webContents.executeJavaScript(code);
+      await until(() => evaluateComparison(`document.querySelectorAll('header select').length === 2`));
+      const pair = await evaluateComparison(`[...document.querySelectorAll('header select')].map(el=>el.selectedOptions[0].textContent)`);
+      assert.equal(pair[0], '使用中 · ' + (originalActive ? '游戏原版' : 'PC sample'));
+      assert.equal(pair[1], 'conflict');
+      // This fixture intentionally has no game files. Switch from the
+      // original to the first Mod to test actual image pixels.
+      if (originalActive) await evaluateComparison(`(() => {
+        const left = document.querySelector('header select');
+        left.value = [...left.options].find(o=>o.textContent==='PC sample').value;
+        left.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
       await until(() => evaluateComparison(`document.querySelector('.stage')?.dataset.ready === 'true'`));
       assert.equal(await evaluateComparison("typeof window.api"), "undefined");
       const samples = () => evaluateComparison(`(() => {
@@ -231,7 +244,19 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
         if (mode === 'overlay') for (let channel = 0; channel < 3; channel++)
           assert(Math.abs(pixels[2][channel] - .5*(sides[0][channel]+sides[1][channel])) < 3, 'overlay blends both sources');
         if (mode === 'wipe') assert.deepEqual(pixels.slice(0,2), sides.slice(0,2));
-        if (mode === 'difference') assert(pixels[2][0] > 235 && pixels[2][1] > 170, 'a large difference is yellow');
+        if (mode === 'difference') {
+          assert.equal(await evaluateComparison(`document.querySelector('.tools input[type=range]').value`), '1');
+          assert(pixels[2][0] > 235 && pixels[2][0] > pixels[2][1], 'a difference is highlighted at native sensitivity');
+          await evaluateComparison(`(() => {
+            const slider = document.querySelector('.tools input[type=range]');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '4');
+            slider.dispatchEvent(new Event('input', { bubbles:true }));
+          })()`);
+          await until(async () => {
+            const [, , high] = await samples();
+            return high[0] > 235 && high[1] > 210 && high[1] > pixels[2][1];
+          });
+        }
       }
       await evaluateComparison(`[...document.querySelectorAll('button')].find(b=>b.textContent==='文件差异').click()`);
       await until(() => evaluateComparison(`document.querySelector('.details')?.textContent.includes("1 个像素不同")`));
@@ -239,6 +264,25 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     } finally {
       compareWin.destroy();
     }
+    await click('[data-ak-version$="/PC sample"] [data-ak-hd-compare]');
+    await until(() => other());
+    const hdWindow = other();
+    try {
+      const hdView = code => hdWindow.webContents.executeJavaScript(code);
+      await until(() => hdView(`!!document.querySelector('.quality-sizes')`));
+      assert.deepEqual(await hdView(`[...document.querySelectorAll('header select')].map(el=>el.selectedOptions[0].textContent)`),
+        ['处理前 · PC sample', '高清后 · PC sample']);
+    } finally { hdWindow.destroy(); }
+    const partSwitch = '.ak-part-detail input[aria-label="部位高清"]';
+    const operatorSwitch = '.ak-parts input[aria-label="角色高清"]';
+    await waitFor(`document.querySelector('${operatorSwitch}')?.checked && document.querySelector('${partSwitch}')?.checked`, 'enhancement defaults on');
+    await click(partSwitch);
+    await waitFor(`!document.querySelector('${partSwitch}').checked && !document.querySelector('${operatorSwitch}').disabled`, 'turned off one part');
+    await click(operatorSwitch);
+    await waitFor(`!document.querySelector('${operatorSwitch}').checked && document.querySelector('${partSwitch}').disabled`, 'operator controls its parts');
+    await click(operatorSwitch);
+    await waitFor(`document.querySelector('${operatorSwitch}').checked && !document.querySelector('${partSwitch}').disabled && !document.querySelector('${partSwitch}').checked`, 'operator preserves a part exception');
+    passed('Comparison opens with the active version on the left and HD controls preserve operator exceptions');
     const synthetic = { characterName: "艾露猫", modName: "PC sample" };
     const animated = await evaluate(`window.api.arknightsOpenComparison(${JSON.stringify({
       key: 'arts/dynchars/char_4215_buddy_mh#2.ab::dynamic::char_4215_buddy_mh#2',
@@ -481,6 +525,15 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await click('[data-section="arknights-tools"]');
   await waitFor(`!!document.querySelector('#settings-arknights-tools')`, 'M4A settings');
   const hd = '#settings-arknights-tools [role="switch"][aria-label="增强游戏原版小人"]';
+  const master = '#settings-arknights-tools [role="switch"][aria-label="资源高清化"]';
+  await waitFor(`document.querySelector('${master}')?.checked`, 'global enhancement enabled');
+  for (const enabled of [false, true]) {
+    await click(master);
+    await waitFor(`document.querySelector('${master}').checked === ${enabled} && !document.querySelector('${master}').disabled`, 'global enhancement toggled');
+    const state = await call('arknights:quality', {});
+    assert.equal(state.enabled, enabled);
+    assert(state.disabledParts.includes('skinpack/char_4215_buddy.ab::illustration::char_4215_buddy_mh#2'));
+  }
   await waitFor(`document.querySelector('${hd}')?.disabled === false`, 'texture enhancement available');
   for (const enabled of [true, false]) {
     await click(hd);

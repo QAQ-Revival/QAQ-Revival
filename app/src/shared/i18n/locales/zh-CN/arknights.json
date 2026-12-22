@@ -60,7 +60,17 @@
       "listedGame": "一眼看到游戏里现在每一项用的是哪个版本"
     }
   },
+  "quality": {
+    "global": "资源高清化",
+    "description": "默认增强所有 MOD 的预览和游戏贴图。关闭会暂停所有增强，重新开启会保留角色和部位的例外。游戏内改动在下次 Mod 启动或对应资源重载后生效。",
+    "operator": "角色高清",
+    "part": "部位高清",
+    "hint": "控制预览与游戏内贴图，保留其他部位的选择",
+    "blocked": "上级高清开关已关闭，已保留此处的选择"
+  },
   "visual": {
+    "before": "处理前",
+    "after": "高清后",
     "title": "画面对比",
     "side": "并列",
     "overlay": "叠图",
@@ -89,7 +99,8 @@
       "back": "背面",
       "build": "基建"
     },
-    "compare": "与此版比较",
+    "compare": "与使用中对比",
+    "compareHD": "高清前后",
     "identicalPart": "此部位的像素和数据完全一致",
     "changedFiles": "{{total}} 个文件中有 {{changed}} 个不同",
     "samePlate": "主图相同，附属资源不同",

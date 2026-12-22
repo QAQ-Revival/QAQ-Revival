@@ -306,6 +306,8 @@ html.app-overlay[data-theme="dark"] {
 .amr-open-version { min-width: 0; gap: 6px; }
 .amr-open-version svg { flex: none; }
 .overlay-app-panel .ak-part-card-head { padding: 14px 15px 4px; }
+.ak-overlay-quality { display: flex; align-items: center; gap: 14px; margin: 8px 16px; flex-wrap: wrap; }
+.overlay-app-panel .ak-part-card-actions .link-btn { color: var(--amr-blue); }
 .overlay-app-panel .ak-part-card-head strong { font-size: 16px; font-weight: 550; }
 .overlay-app-panel .ak-part-card-head .btn { color: var(--amr-blue); background: var(--accent-soft); border: 0; border-radius: 20px; padding: 0 14px; height: 34px; }
 .overlay-app-panel .ak-part-preview {

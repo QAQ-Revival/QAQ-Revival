@@ -1,6 +1,6 @@
 # Arknights texture comparisons
 
-The desktop part comparison reads source pixels before enhancement. A matching primary illustration can still have a different small picture, mask, or skeleton. The interface reports these separately. Comparing versions does not change either one.
+The desktop comparison opens with the version in use on the left and the selected candidate on the right. The game original can occupy either side. File details use source pixels. The HD comparison uses the same version twice with independent raw and enhanced caches. Comparing versions does not change either one.
 
 The optional maintenance tools use Python 3.12 with Pillow and the stock reference in the pinned Arknights tools checkout. Similarity analysis also needs NumPy and OpenCV. The local regression run used numpy 2.2.6 and opencv-python-headless 4.12.0.88. Set QAQR_PYTHON to the interpreter path when the default cached interpreter is unavailable. Use UTF-8 for JSON and JSONL.
 
@@ -11,4 +11,10 @@ The optional maintenance tools use Python 3.12 with Pillow and the stock referen
 
 Similarity is a heuristic. Full-resolution channel residuals are examined in sliding windows of 4, 8, 16 and 32 pixels. Concentrated edits, incompatible dimensions, changed scripts or different masks can prevent a match. Uniform mild rescaling and spatially dispersed recompression can qualify. The archive remains necessary because no image score can prove an author's intent.
 
-Previews and game preparation reconstruct small pages in memory. The atlas retains its logical coordinates. Fixed sprite rectangles constrain game texture sizing. The optional original chibi switch includes stock operator bundles in the generated PC cache. Changing the switch invalidates the launch manifest while retaining reusable packages. No runtime frame reconstruction is involved.
+For illustrations with a shared fallback mask, the maintenance pass first resolves embedded or separate coverage. It tests both colours at common coverage, and tests silhouette drift separately. A distributed change to a faint shadow must still pass the tests for a concentrated edit in the visible subject. Only the verified winner of each direct pair survives in the active library.
+
+The separate `tools/arknights-stock-selections.cjs` tool takes `audit|apply|rollback`, the data directory, profile directory and external backup folder. It checks complete original battle and base groups in Mods with saved part choices. When the last selected group goes away, it disables the folder so that no previously unselected artwork becomes active. The receipt stores the old selection, bindings and folder name. Run with the manager closed.
+
+Previews and game preparation reconstruct small pages in memory. The atlas retains its logical coordinates. Matching PC skeleton and atlas bytes permit the higher-resolution PC page to supply detail. A known stock page can use the original directly. For edits the worker masks changed neighbourhoods and limits the reference to a bounded high-frequency residual. Fixed sprite rectangles constrain game texture sizing.
+
+The game configuration stores the master switch and separate operator and part exclusions. Turning a parent off preserves its exceptions. Game-wide original chibi generation remains optional. Changing a switch invalidates the launch manifest while retaining packages with compatible settings. No runtime frame reconstruction is involved.

@@ -21,6 +21,11 @@ const configStore = require("../../config/store.cjs");
 const { jobs } = require("../../core/jobs.cjs");
 
 const GAME = "arknights";
+const quality = require("./quality.cjs").createQuality({
+  get: () => settings.getGameById(GAME)?.arknightsQuality,
+  save: value => settings.updateActiveGameConfig({ arknightsQuality: value }, GAME),
+  characterIds
+});
 const BUILD_STATE = ".qaqr-build-state.json";
 const BINDING_CHECK = "binding-check.json";
 const HASH_STORE = "file-hashes.tsv";
@@ -183,7 +188,10 @@ function generatedFingerprint(root) {
 }
 function buildGeneration() {
   const base = bundleCache.buildGeneration(sourceComponent.packageInfo().manifest);
-  return base + (settings.getGameById(GAME)?.arknightsOriginalHD ? "+stock" : "");
+  const policy = quality.read();
+  const custom = !policy.enabled || policy.disabledOperators.length || policy.disabledParts.length;
+  const signature = custom ? "+" + crypto.createHash("sha256").update(JSON.stringify(policy.enabled ? policy : false)).digest("hex").slice(0, 16) : "";
+  return base + (policy.enabled && settings.getGameById(GAME)?.arknightsOriginalHD ? "+stock" : "") + signature;
 }
 // Mods the last build left out because the current game has no unambiguous place for them.
 function skippedNotice(skipped, key = "arknights.skippedMods", entries) {
@@ -366,7 +374,7 @@ async function prepare(launchCached) {
   // A build stopped from the task list is taken up where it stopped by the next one, as after a quit.
   const built = await jobs.track({ kind: "arknights-build", title: "downloads.jobs.kinds.arknightsBuild" },
     job => runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] }, job));
-  if (pendingSync || generatedFingerprint(p.destination) !== current.resourceFingerprint) throw Error(i18n.t("arknights.errors.changed"));
+  if (pendingSync || buildGeneration() !== current.generation || generatedFingerprint(p.destination) !== current.resourceFingerprint) throw Error(i18n.t("arknights.errors.changed"));
   const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
   writeJson(path.join(p.bundleRoot, "bundle-index.json"), { schemaVersion: 1, bundles: built.bundles, skippedMods });
   fs.rmSync(path.join(p.bundleRoot, "bundle-index.partial.jsonl"), { force: true });
@@ -393,7 +401,7 @@ function runWorker(payload, job = null) {
   const executable = workerPath();
   if (!executable) return Promise.reject(Error(i18n.t("arknights.errors.workerMissing")));
   // Every build compares files by content and reads only those it has not met in this state.
-  if (payload.action === "build-bundles") payload = { hashStore: path.join(paths().root, HASH_STORE),
+  if (payload.action === "build-bundles") payload = { hashStore: path.join(paths().root, HASH_STORE), quality: quality.read(),
     originalHD: settings.getGameById(GAME)?.arknightsOriginalHD === true, ...payload };
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { windowsHide: true, shell: false, cwd: path.dirname(executable), stdio: ["pipe", "pipe", "pipe"] });
@@ -464,6 +472,7 @@ const previewWorker = require("./preview-worker.cjs").createPreviewWorker({ exec
 // same process for extraction, without holding up the Mods beside them.
 const originalWorker = require("./preview-worker.cjs").createPreviewWorker({ executable: workerPath });
 const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod,
+  quality: quality.read,
   inspectMod: options => require("./appearance.cjs").previewTask("mod", options),
   inspectBundle: options => require("./appearance.cjs").previewTask("bundle", options),
   ask: (payload, priority) => (payload.gameCharacters ? originalWorker : previewWorker).request(payload, priority),
@@ -875,6 +884,12 @@ function registerIpc() {
   electron.ipcMain.handle("arknights:open-comparison", async (event, args) => {
     try { return await require("./comparison-window.cjs").openComparison(event.sender, args, modPreview, compareParts); }
     catch (error) { return { success: false, error: error.message }; }
+  });
+  electron.ipcMain.handle("arknights:quality", (_, args) => {
+    try {
+      if (args?.scope && processing) throw Error(i18n.t("arknights.errors.busy"));
+      return quality.state(args);
+    } catch (error) { return { success: false, error: error.message }; }
   });
   for (const [channel, service] of [["arknights:window-status", windowService], ["arknights:mouse-status", mouseService], ["arknights:hd-status", hdService]]) electron.ipcMain.handle(channel, async () => {
     try { return await service.status(); }

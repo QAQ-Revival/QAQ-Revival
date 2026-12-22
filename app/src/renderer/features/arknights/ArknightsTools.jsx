@@ -13,6 +13,7 @@ import {
 } from "../settings/SettingsControls.jsx";
 import { ArknightsCursorSettings } from "./ArknightsCursorSettings.jsx";
 import { ArknightsLaunchOption } from "./ArknightsLaunchOption.jsx";
+import { QualitySettings } from "./ArknightsQuality.jsx";
 
 export function ArknightsInputSettings({ notify, gamePath }) {
   return (
@@ -57,7 +58,9 @@ export function ArknightsSettings({ notify, gamePath }) {
         description={t("arknights.settings.readOnly")}
       />
       <Section id="arknights-tools">
-        <ArknightsLaunchOption key={gamePath || ""} name="originalHD" notify={notify} />
+        <QualitySettings>
+          <ArknightsLaunchOption key={gamePath || ""} name="originalHD" notify={notify} />
+        </QualitySettings>
         {state?.migrationError && (
           <Notice kind="warning" role="alert">
             {t("settings.mi.legacyMigrationDeferred", {
