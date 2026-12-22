@@ -137,7 +137,7 @@ function PartPreview({ source, title, filter, retained, listing }) {
   </div>;
 }
 
-export function PartCard({ part, version, scope, filter, busy, onUse, menu, retained, compare, comparison, enhanced }) {
+export function PartCard({ part, version, scope, filter, busy, onUse, menu, retained, compare, comparison, enhanced, children }) {
   const used = version ? version.enabled : !part.effective;
   const title = version ? modTitle(version.mod) : label("gameVersion");
   const source = version ? { kind: "mod", ...version.owner } : scope.original(part);
@@ -158,11 +158,56 @@ export function PartCard({ part, version, scope, filter, busy, onUse, menu, reta
         {version && <VersionMenuButton onOpen={event => menu.open(version, event)} />}
       </span>
     </div>
+    {children}
     {issue && <p className="ak-part-hint">{issue}</p>}
     {comparison?.base === (version?.id ?? null) && comparison.error && <p role="alert" className="ak-part-hint is-conflict">{comparison.error}</p>}
     <PartPreview key={String(enhanced)} source={source} filter={version?.blocked ? {} : filter} retained={retained} listing={!version ? scope.listing : undefined}
       title={part.owner + " · " + part.title + " · " + title} />
   </section>;
+}
+
+// Fold just the preview list. The version picker, comparison dialog, presets
+// and part selection always have the full, unmodified list of alternatives.
+function usePreviewGroups(part) {
+  const [result, setResult] = React.useState(null);
+  const [expanded, setExpanded] = React.useState(new Set());
+  React.useEffect(() => {
+    const versions = part.versions;
+    if (!window.api.arknightsGroupPreviews || versions.length<2 || versions.length>64 ||
+        !["illustration","battle","base","dynamic"].includes(part.kind) || versions.some(v=>v.blocked)) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await window.api.arknightsGroupPreviews({ key: part.key, versions: versions.map(v=>v.owner) });
+        if (!cancelled && data.success) setResult({ versions, groups: data.groups });
+      } catch { /* An unavailable optional preview must leave all cards usable. */ }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [part.key, part.kind, part.versions]);
+  const groups = new Map(), hidden = new Set();
+  let count = 0;
+  if (result?.versions === part.versions) for (const { base, others } of result.groups) {
+    const id = part.versions[base].id;
+    const entries = others.map(({index}) => part.versions[index]).filter(v => !v.enabled);
+    if (!entries.length) continue;
+    const open = expanded.has(id);
+    for (const v of entries) hidden.add(v.id);
+    count += entries.length;
+    const description = others.some(v=>v.match==="coverage") ? "groupCoverage" :
+      others.some(v=>v.match==="near") ? "groupNear" : "groupSame";
+    const toggle = () => setExpanded(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+    groups.set(id, { entries, open, control: <div className="ak-similar" title={label("groupHint")}>
+      <button className="link-btn" type="button" data-ak-expand="" aria-expanded={open} onClick={toggle}>
+        {label(open ? "hideSimilar" : "showSimilar", {count: entries.length})}
+      </button>
+      <span>{label(description)} · {entries.map(v=>modTitle(v.mod)).join("、")}</span>
+    </div> });
+  }
+  return { groups, hidden, count };
 }
 
 function PartDetail({ part, scope, busy, error, width, onUse, menu, quality }) {
@@ -171,6 +216,12 @@ function PartDetail({ part, scope, busy, error, width, onUse, menu, quality }) {
   const ids = part.versions.map(version => version.id).sort().join("\n");
   const comparison = useComparison(part, scope);
   const cards = React.useMemo(() => partCards(part), [part.key, ids]);
+  const { groups, hidden, count } = usePreviewGroups(part);
+  const total = part.versions.length + Number(!part.blocked);
+  const visible = cards.filter(id => !hidden.has(id)).flatMap(id => {
+    const group = groups.get(id);
+    return group?.open ? [id, ...group.entries.map(v => v.id)] : [id];
+  });
   const filter = React.useMemo(() => scope.preview(part), [scope, part.key]);
   React.useLayoutEffect(() => { if (pane.current) pane.current.scrollTop = 0; }, [part.key]);
   return <aside className="mod-detail-panel ak-work-detail ak-part-detail" id="mod-detail-panel" style={{ "--mod-detail-width": width + "px" }}>
@@ -180,15 +231,15 @@ function PartDetail({ part, scope, busy, error, width, onUse, menu, quality }) {
           <span className="mod-detail-name" title={part.owner + " · " + part.title}>{part.owner} · {part.title}</span>
         </div>
         {!scope.audio && !part.blocked && <QualitySwitch state={quality} part={part} />}
-        <span className="mod-view-count">{label("versions", { count: part.versions.length + Number(!part.blocked) })}</span>
+        <span className="mod-view-count">{count ? label("groupCount", { count: total-count, total }) : label("versions", { count: total })}</span>
       </header>
       {!part.versions.length && <p className="ak-part-hint">{label("noneHint")}</p>}
       {error && <p className="ak-part-hint is-conflict" role="alert">{error}</p>}
-      {cards.map(id => {
+      {visible.map(id => {
         const version = id === null ? null : part.versions.find(item => item.id === id);
         if (id !== null && !version) return null;
         return <PartCard key={id ?? ""} retained={retained} part={part} version={version} scope={scope} filter={filter} busy={busy} onUse={onUse} menu={menu}
-          {...comparison} enhanced={quality.enabled(part.key)} />;
+          {...comparison} enhanced={quality.enabled(part.key)}>{groups.get(id)?.control}</PartCard>;
       })}
       {scope.characterName && part.kind === "story" && !part.blocked &&
         <ArknightsStoryRelations characterName={scope.characterName} mod={{ name: "", arknightsScope: { bundles: [{ key: part.key, bundle: part.bundle }] } }} />}

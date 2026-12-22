@@ -906,6 +906,16 @@
 .ak-part-card.is-used {
   box-shadow: 0 0 0 1.5px var(--accent);
 }
+.ak-similar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 4px 14px 6px;
+}
+.ak-similar button { flex: none; }
+.ak-similar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ak-part-card-head {
   display: flex;
   flex-wrap: wrap;

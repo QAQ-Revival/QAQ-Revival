@@ -81,6 +81,7 @@ module.exports = [
   main("arknightsLayoutBackup", "arknights:layout-backup", pass),
   main("arknightsUsePart", "arknights:use-part", pass),
   main("arknightsOpenComparison", "arknights:open-comparison", pass),
+  main("arknightsGroupPreviews", "arknights:group-previews", pass),
   main("arknightsQuality", "arknights:quality", pass),
   main("arknightsCursorStatus", "arknights:cursor-status"),
   main("arknightsSetSystemCursor", "arknights:set-system-cursor", pass),

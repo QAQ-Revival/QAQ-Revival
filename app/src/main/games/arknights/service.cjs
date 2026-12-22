@@ -929,21 +929,34 @@ async function createCopy({ token, selectedIds }) {
     if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true });
   }
 }
-async function compareParts({ key, versions }) {
+// On-demand only. Reuse a result until a file stamp or version order changes.
+const groupedPreviews = new Map();
+async function compareParts({ key, versions }, groupOnly = false) {
   const part = selection.selectionKey(key);
   if (!part || !Array.isArray(versions) || versions.length < 2 || versions.length > 64)
     throw Error(i18n.t("arknights.errors.invalidPath"));
   const { groupResources } = require("./resource-groups.cjs");
   const { library } = paths();
-  const inputs = [];
+  const inputs = [], stamps = [];
   for (const { characterName, modName } of versions) {
     const modPath = resolveMod(characterName, modName);
-    const { request } = await require("./appearance.cjs").previewTask("mod", { modPath, library, gamePath: "", version: "" });
+    const { request, key: stamp } = await require("./appearance.cjs").previewTask("mod", { modPath, library, gamePath: "", version: "" });
+    stamps.push(stamp);
     const group = groupResources(request.bindings).find(entry => entry.key === part);
     if (!group) throw Error(i18n.t("arknights.errors.changed"));
     inputs.push({ source: modPath, bindings: group.resources });
   }
-  return runWorker({ action: "compare-parts", versions: inputs });
+  if (!groupOnly) return runWorker({ action: "compare-parts", versions: inputs });
+  const kind = part.split("::")[1];
+  if (!["illustration", "dynamic", "base", "battle"].includes(kind)) return { success: true, groups: [] };
+  const id = JSON.stringify([part, stamps]);
+  if (!groupedPreviews.has(id)) {
+    const job = runWorker({ action: "group-previews", versions: inputs, kind });
+    groupedPreviews.set(id, job);
+    job.catch(() => groupedPreviews.delete(id));
+    if (groupedPreviews.size > 96) groupedPreviews.delete(groupedPreviews.keys().next().value);
+  }
+  return groupedPreviews.get(id);
 }
 // A version is renamed with its folder, so that the library reads the same in Explorer. What a
 // folder cannot be called is only shown.
@@ -990,6 +1003,10 @@ function version({ characterName, modName, notes }) {
 function registerIpc() {
   // Nothing waits for a worker once the manager is gone. A stopped build keeps its bundles.
   electron.app.on("will-quit", () => { for (const child of workers) child.kill(); previewWorker.stop(); originalWorker.stop(); });
+  electron.ipcMain.handle("arknights:group-previews", async (_, args) => {
+    try { return await compareParts(args, true); }
+    catch (error) { return { success: false, error: error.message }; }
+  });
   electron.ipcMain.handle("arknights:open-comparison", async (event, args) => {
     try { return await require("./comparison-window.cjs").openComparison(event.sender, args, modPreview, compareParts); }
     catch (error) { return { success: false, error: error.message }; }

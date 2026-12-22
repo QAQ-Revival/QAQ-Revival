@@ -14,7 +14,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 // Each source's results stay in a directory named after its files' identities, so a changed Mod gets
 // a new one. The newest few are kept.
 // Generation 10 corrects coverage on independently compressed Spine pages.
-const GENERATION = 12;
+const GENERATION = 13;
 // A part's page has a source in every row and in every version of the open part.
 const KEEP = 64;
 const KEEP_STILLS = 1500;
