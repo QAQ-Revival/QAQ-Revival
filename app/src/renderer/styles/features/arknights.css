@@ -983,7 +983,7 @@
   gap: 6px;
   margin-inline-start: auto;
 }
-.ak-compare-action {
+.ak-card-action {
   display: grid;
   place-items: center;
   width: 32px;
@@ -994,9 +994,29 @@
   color: var(--fg-2);
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
-.ak-compare-action:is(:hover, :focus-visible):enabled {
+.ak-card-action.is-pick,
+.ak-card-action:is(:hover, :focus-visible):enabled {
   color: var(--accent);
   background: var(--accent-soft);
+}
+.ak-card-action.is-pick svg,
+.ak-card-action.is-used svg {
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+}
+.ak-card-action.is-used {
+  color: var(--success);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.ak-card-action.is-used svg,
+.ak-card-action.is-pick:is(:hover, :focus-visible):enabled svg {
+  color: white;
+  border-color: transparent;
+  background: var(--success);
+}
+.ak-card-action.is-pick:is(:hover, :focus-visible):enabled svg {
+  background: var(--accent);
 }
 .ak-hd-switch {
   display: inline-flex;
@@ -1010,17 +1030,6 @@
 }
 .ak-hd-switch:has(:disabled), .ak-original-setting[inert] { opacity: .6; }
 .ak-part-detail .mod-detail-header { flex-wrap: wrap; gap: 8px; }
-.ak-part-tag {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-.ak-part-tag.is-used {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
 .ak-part-preview {
   display: flow-root;
   /* Same head, stage, toolbar and grip while the listing and image arrive.

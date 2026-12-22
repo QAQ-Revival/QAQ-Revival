@@ -147,14 +147,16 @@ export function PartCard({ part, version, scope, filter, busy, onUse, menu, reta
     <div className="ak-part-card-head" onContextMenu={version ? event => menu.open(version, event) : undefined}>
       <span className="ak-part-card-title"><strong title={title}>{title}</strong>
         {from && from !== title && <small title={from}>{t("arknights.version.package", { name: from })}</small>}</span>
-      {used && <span className="ak-part-tag is-used">{label("inUse")}</span>}
       <span className="ak-part-card-actions">
-        {compare && !version?.blocked && !used && <button type="button" className="ak-compare-action" data-ak-compare="" disabled={busy || comparison?.pending}
+        {compare && !version?.blocked && !used && <button type="button" className="ak-card-action" data-ak-compare="" disabled={busy || comparison?.pending}
           aria-label={label("compare")} title={label("compare")} onClick={() => compare(version)}><Icon name="compare" size={19} /></button>}
-        {compare && !version?.blocked && <button type="button" className="ak-compare-action" data-ak-hd-compare="" disabled={busy || comparison?.pending}
+        {compare && !version?.blocked && <button type="button" className="ak-card-action" data-ak-hd-compare="" disabled={busy || comparison?.pending}
           aria-label={label("compareHD")} title={label("compareHD")} onClick={() => compare(version, true)}><Icon name="hd" size={20} /></button>}
-        {!used && !version?.blocked && <button type="button" className="btn btn-sm btn-primary" disabled={busy}
-          data-ak-use={version ? version.id : ""} onClick={() => onUse(version ? version.id : null)}>{label("use")}</button>}
+        {used ? <span className="ak-card-action is-used" role="img" aria-label={label("inUse")} title={label("inUse")}>
+          <Icon name="check" size={18} strokeWidth={3} />
+        </span> : !version?.blocked && <button type="button" className="ak-card-action is-pick" disabled={busy}
+          aria-label={label("use")} title={label("use")} data-ak-use={version ? version.id : ""}
+          onClick={() => onUse(version ? version.id : null)}><Icon name="check" size={18} strokeWidth={2.5} /></button>}
         {version && <VersionMenuButton onOpen={event => menu.open(version, event)} />}
       </span>
     </div>
