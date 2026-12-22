@@ -3,7 +3,9 @@
 Run scan with a new external directory on the same drive. Review plan.json
 and take a verified mods.before.sqlite copy with QAQR closed. Both archive
 and rollback require the reviewed plan, its SHA-256 and the profile folder.
-Use the Python environment of the Arknights worker.
+Use game-scan --game <exe> to include both the PC baseline and Android
+signatures even on parts containing only one Mod. Active changes require
+--include-active and a reviewed plan. Use the Arknights worker environment.
 """
 import argparse
 import collections
@@ -13,7 +15,7 @@ import os
 import re
 import sqlite3
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'native/arknights-tools/python'))
@@ -50,7 +52,7 @@ def bindings(raw):
     return rows
 
 
-def census(db, library):
+def census(db, library, include_single=False):
     folders = collections.defaultdict(dict)
     for owner,field,value in db.execute("SELECT owner,field,value FROM preferences WHERE owner LIKE ? AND field IN (?,?,?)",
                                         (SCOPE+'%',*FIELDS)):
@@ -71,7 +73,7 @@ def census(db, library):
         groups[(rel.parent,part)].append((owner,row))
     result=[]
     for (parent,part),entries in groups.items():
-        if len(entries)<2:
+        if not include_single and len(entries)<2:
             continue
         directory=library/parent
         if not directory.is_dir():
@@ -104,7 +106,7 @@ def census(db, library):
                     continue
             units.append(dict(owner=owner,source=str(d),bindings=inputs,enabled=not PREFIX.match(d.name),
                               part=part,folderId=row['arknights-folder'],kind=part.split('::')[1]))
-        if len(units)>1:
+        if units and (include_single or len(units)>1):
             if sum(t['enabled'] for t in units)>1:
                 raise ValueError('Multiple enabled versions: '+str(parent))
             result.append(units)
@@ -145,9 +147,207 @@ def review(units):
     similar=preview_groups.group(dict(kind=kind,versions=selected))
     def describe(u):
         return dict({k:v for k,v in u.items() if k!='bindings'},stamp=stamp(u['source']))
-    return [dict(keep=describe(selected[g['base']]),
-                 drops=[dict(describe(selected[o['index']]),match=o['match']) for o in g['others']])
-            for g in similar['groups']]
+    groups=[]
+    for group in similar['groups']:
+        keep=selected[group['base']]
+        others=group['others']
+        drops=[dict(describe(selected[o['index']]),match=o['match']) for o in others]
+        # If a pair has equally large paintings, prefer the one that also
+        # carries its edit through to the secondary picture. Never reverse
+        # a multi-way match (similarity is not transitive).
+        if kind=='illustration' and len(others)==1 and keep['area']==drops[0]['area']:
+            peer=selected[others[0]['index']]
+            if companion_type(keep)=='stock' and companion_type(peer)=='edited-copy':
+                drops=[dict(describe(keep),match=others[0]['match'])]
+                keep=dict(peer,activate=keep['enabled'])
+        groups.append(dict(keep=describe(keep),drops=drops))
+    return groups
+
+
+def companion_type(unit):
+    import stock
+    names=preview_groups._sources(unit,'illustration')[0][0]
+    main=names[0]
+    aux=main[:-4]+'b.png'
+    files={preview_groups.normalized(row['target']):Path(unit['source'])/row['file']
+           for row in unit['bindings']}
+    if aux not in files:
+        return None
+    with Image.open(files[aux]) as small:
+        signature=stock.pixels(small)
+        if stock.matches(unit['part'].split('::')[0],aux,signature):
+            return 'stock'
+        with Image.open(files[main]) as image:
+            if stock.pixels(image.convert('RGBA').resize(small.size,Image.Resampling.LANCZOS))==signature:
+                return 'edited-copy'
+    return None
+
+
+def auxiliary_changes(unit, original, names):
+    """The main image alone cannot establish that a Mod is redundant with stock."""
+    import stock
+    from worker import texture_image
+    paths={preview_groups.normalized(row['target']):Path(unit['source'])/row['file']
+           for row in unit['bindings']}
+    pairs=preview_groups.companions([dict(key=k,file=p,bundle='part') for k,p in paths.items()])
+    masks={pair[0] for pair in pairs.values()}
+    changed=[]
+    for key,path in paths.items():
+        if key in names or not key.endswith('.png') or path in masks:
+            continue
+        with Image.open(path) as raw:
+            if stock.matches(unit['part'].split('::')[0],key,stock.pixels(raw)):
+                continue
+        rec=original.get(key)
+        if rec and rec['kind']=='texture' and not rec.get('alphaAmbiguous'):
+            ref=texture_image(rec,bool(rec.get('alphaObject'))).convert('RGBA')
+            page=preview_groups._page((path,pairs.get(path)))
+            if preview_groups._match(page,ref,False,unit['kind']!='illustration'):
+                continue
+        changed.append(key)
+    return changed
+
+
+def original_match(unit, original, cache):
+    """Compare one version to the actual game part, including shared scripts."""
+    import stock
+    from worker import texture_image
+    kind=unit['kind']
+    inputs=preview_groups._sources(unit,kind)
+    if not inputs:
+        return None
+    (names,_),pages=inputs
+    logical=unit['part'].split('::')[0]
+    directory=Path(unit['source'])
+    scripts=True
+    android=True
+    widths=[]
+    for row in unit['bindings']:
+        key=preview_groups.normalized(row['target'])
+        file=directory/row['file']
+        if key.endswith('.png'):
+            with Image.open(file) as img:
+                signature=stock.pixels(img)
+        else:
+            signature=digest(file)
+            record=original.get(key)
+            if record is None or record['kind']!='spine':
+                return None
+            raw=record['object'].read().m_Script
+            if isinstance(raw,str):
+                raw=raw.encode('utf-8','surrogateescape')
+            scripts &= hashlib.sha256(raw).hexdigest()==signature
+        android &= stock.matches(logical,key,signature)
+    if not android and not scripts:
+        return None
+    matches=[]
+    for key,info in zip(names,pages):
+        record=original.get(key)
+        if not record or record['kind']!='texture' or record.get('alphaAmbiguous'):
+            return None
+        if key not in cache:
+            cache[key]=texture_image(record,bool(record.get('alphaObject'))).convert('RGBA')
+        base=cache[key]
+        image=preview_groups._page(info)
+        widths.append([image.size,base.size])
+        if not android:
+            if image.width>base.width or image.height>base.height:
+                return None
+            match=preview_groups._match(image,base,False,kind in ('battle','base'))
+            if not match:
+                return None
+            matches.append(match)
+    if not android and auxiliary_changes(unit,original,names):
+        return None
+    return dict(reason='android' if android else ('pc' if all(m=='same' for m in matches) else 'pc-near'),
+                sizes=widths)
+
+
+def inspect_bundle(job):
+    import worker
+    logical,path,parts=job
+    found,errors=[],[]
+    try:
+        records=worker.bundle_records(path)[0]
+        original={}
+        for record in records:
+            key=preview_groups.normalized(record['target'])
+            original[key]=None if key in original else record
+    except Exception as ex:
+        return [],[(logical,str(ex)[:150])]
+    for versions in parts:
+        cache={}
+        for unit in versions:
+            try:
+                match=original_match(unit,original,cache)
+                if match:
+                    found.append(dict(owner=unit['owner'],bundle=logical,**match))
+            except Exception as ex:
+                errors.append((unit['owner'],str(ex)[:150]))
+    return found,errors
+
+
+def game_scan(data,archive,game):
+    from pc_layout import requested_bundles,game_roots
+    library=(data/'Arknights/Mods').resolve(strict=True)
+    if read(library/'.qaqr-layout.json').get('version')!=2:
+        raise ValueError('Expected layout v2')
+    dbfile=data/'Manager/mods.sqlite'
+    if Path(str(dbfile)+'-wal').exists() and Path(str(dbfile)+'-wal').stat().st_size:
+        raise ValueError('Close QAQR first')
+    db=sqlite3.connect(dbfile.as_uri()+'?mode=ro&immutable=1',uri=True)
+    try:
+        units,missing=census(db,library,True)
+    finally:
+        db.close()
+    by_bundle=collections.defaultdict(list)
+    for group in units:
+        by_bundle[group[0]['part'].split('::')[0]].append(group)
+    paths=dict(requested_bundles(game_roots(str(game)),list(by_bundle)))
+    jobs=[(name,paths[name],parts) for name,parts in by_bundle.items() if name in paths]
+    result=dict(library=str(library),missing=missing,game=str(game),unresolved=sorted(by_bundle.keys()-paths.keys()),
+                originals=[],errors=[],matches=[])
+    print('bundles',len(jobs),'versions',sum(map(len,units)),flush=True)
+    with ProcessPoolExecutor(5) as pool:
+        for i,(found,errors) in enumerate(pool.map(inspect_bundle,jobs),1):
+            result['originals'].extend(found)
+            result['errors'].extend(errors)
+            if i%50==0:
+                print('checked',i,'original matches',len(result['originals']),'errors',len(result['errors']),flush=True)
+    save(archive/'originals.json',result)
+    plan_game(data,archive,result,units,paths)
+
+
+def plan_game(data,archive,result,units,paths):
+    stock={r['owner']:r for r in result['originals']}
+    peers=[]
+    for versions in units:
+        regular=[]
+        drops=[]
+        for u in versions:
+            if u['owner'] not in stock:
+                regular.append(u)
+                continue
+            ref=stock[u['owner']]
+            u['sizes']=[s[0] for s in ref['sizes']]
+            u['area']=sum(w*h for w,h in u['sizes'])
+            drops.append(dict({k:v for k,v in u.items() if k!='bindings'},
+                              match=ref['reason'],stamp=stamp(u['source'])))
+        if drops:
+            bundle=versions[0]['part'].split('::')[0]
+            file=paths[bundle]
+            st=file.stat()
+            keep=dict(game=True,part=versions[0]['part'],bundle=bundle,source=str(file),
+                      fileStamp=[st.st_ino,st.st_size,st.st_mtime_ns],sizes=[s[1] for s in stock[drops[0]['owner']]['sizes']])
+            result['matches'].append(dict(keep=keep,drops=drops))
+        if len(regular)>1:
+            peers.append(regular)
+    with ThreadPoolExecutor(5) as pool:
+        for matches in pool.map(review,peers):
+            result['matches'].extend(matches)
+    save(archive/'plan.json',result)
+    all_drops=[d for g in result['matches'] for d in g['drops']]
+    print('drops',collections.Counter(d['match'] for d in all_drops),'enabled',sum(d['enabled'] for d in all_drops))
 
 
 def scan(data, archive):
@@ -213,11 +413,16 @@ def check_profile(profile, dropped):
         raise ValueError('An archived version is referenced in a preset, mark, order or pin')
 
 
-def prepare(data,archive,plan,undo):
+def prepare(data,archive,plan,undo,include_active):
     library=(data/'Arknights/Mods').resolve(strict=True)
     if (Path(plan['library']) != library or read(library/'.qaqr-layout.json')['version']!=2 or
             archive.is_relative_to(data.parent) or archive.stat().st_dev!=library.stat().st_dev):
         raise ValueError('Expected layout-v2 library and external archive on the same drive')
+    current={}
+    if not undo and plan.get('game'):
+        from pc_layout import game_roots,requested_bundles
+        bundles={g['keep']['bundle'] for g in plan['matches'] if g['keep'].get('game')}
+        current=dict(requested_bundles(game_roots(plan['game']),bundles))
     package=archive/'versions'
     if undo:
         if package.resolve(strict=True)!=package:
@@ -226,19 +431,49 @@ def prepare(data,archive,plan,undo):
         package.mkdir()
     seen=set()
     moves=[]
+    switches=[]
     for group in plan['matches']:
         keep=group['keep']
         target=Path(keep['source'])
-        validate_source(target,library,keep)
-        check_tree(target,library,keep)
-        if keep['owner'] in seen:
-            raise ValueError('Repeated keeper')
-        seen.add(keep['owner'])
+        game=bool(keep.get('game'))
+        if game:
+            if not undo:
+                st=target.stat()
+                if (current.get(keep['bundle'])!=target or not target.is_file() or
+                        [st.st_ino,st.st_size,st.st_mtime_ns]!=keep['fileStamp']):
+                    raise ValueError('Original bundle changed: '+str(target))
+        else:
+            validate_source(target,library,keep)
+            if keep.get('activate'):
+                if not include_active or keep['enabled'] or not any(d['enabled'] for d in group['drops']):
+                    raise ValueError('Unexpected change of active version')
+                live=target.with_name(PREFIX.sub('',target.name))
+                src,dst=(live,target) if undo else (target,live)
+                if live==target or os.path.lexists(dst):
+                    raise ValueError('Occupied keeper path')
+                check_tree(src,library,keep)
+                switches.append((src,dst))
+            else:
+                check_tree(target,library,keep)
+            if keep['owner'] in seen:
+                raise ValueError('Repeated keeper')
+            seen.add(keep['owner'])
         for item in group['drops']:
             source=Path(item['source'])
             relative=validate_source(source,library,item)
-            if (item['enabled'] or source.parent!=target.parent or item['part']!=keep['part'] or
-                    item['area']>keep['area'] or item['owner'] in seen):
+            if game:
+                invalid=(item['part'].split('::')[0]!=keep['bundle'] or
+                         item['match'] not in ('pc','android','pc-near'))
+            else:
+                invalid=(source.parent!=target.parent or item['area']>keep['area'])
+            if item['enabled']:
+                if not include_active or (not game and not keep.get('activate')):
+                    raise ValueError('Active version was not approved')
+                active=[p for p in source.parent.iterdir() if p.is_dir() and not PREFIX.match(p.name) and not p.name.startswith('.')]
+                expected=([live] if not game else []) if undo else [source]
+                if active!=expected:
+                    raise ValueError('Part selection has changed: '+str(source.parent))
+            if (invalid or item['part']!=keep['part'] or item['owner'] in seen):
                 raise ValueError('Invalid duplicate: '+str(source))
             seen.add(item['owner'])
             stored=package/relative
@@ -252,10 +487,10 @@ def prepare(data,archive,plan,undo):
                 raise FileExistsError(after)
             check_tree(before,package if undo else library,item)
             moves.append((before,after,item,keep))
-    return moves
+    return moves,switches
 
 
-def transfer(data,archive,planfile,checksum,profile,undo):
+def transfer(data,archive,planfile,checksum,profile,undo,include_active=False):
     # No content is unlinked. The folders keep their file IDs, and the
     # corresponding database rows stay together under a recoverable owner.
     if planfile.parent != archive or digest(planfile)!=checksum.lower():
@@ -275,14 +510,17 @@ def transfer(data,archive,planfile,checksum,profile,undo):
         row=db.execute('SELECT value FROM preferences WHERE owner=? AND field=?',(owner,name)).fetchone()
         return row[0] if row else None
     try:
-        moves=prepare(data,archive,plan,undo)
+        moves,switches=prepare(data,archive,plan,undo,include_active)
         path=archive/('undo.jsonl' if undo else 'forward.jsonl')
         with path.open('x',encoding='utf-8') as journal:
             for src,dst,item,keep in moves:
                 owner=item['owner']
                 archived='arknights-dedup/'+checksum.lower()+'/'+hashlib.sha256(owner.encode()).hexdigest()
                 old,new=(archived,owner) if undo else (owner,archived)
-                for current,u in ((old,item),(keep['owner'],keep)):
+                owners=[(old,item)]
+                if not keep.get('game'):
+                    owners.append((keep['owner'],keep))
+                for current,u in owners:
                     if field(current,'arknights-folder')!=u['folderId'] or field(current,'arknights-part')!=u['part']:
                         raise ValueError('Changed version: '+current)
                 if not undo and db.execute('SELECT 1 FROM bindings WHERE owner=?',(owner,)).fetchone():
@@ -295,10 +533,18 @@ def transfer(data,archive,planfile,checksum,profile,undo):
                 journal.flush()
                 src.rename(dst)
                 moves_done.append((src,dst))
+            for src,dst in switches:
+                journal.write(json.dumps([str(src),str(dst),'switch'],ensure_ascii=False)+'\n')
+                journal.flush()
+                src.rename(dst)
+                moves_done.append((src,dst))
             os.fsync(journal.fileno())
         for src,dst,item,keep in moves:
             check_tree(dst,Path(plan['library']) if undo else archive,item)
-            if os.path.lexists(src) or not Path(keep['source']).is_dir():
+            target=Path(keep['source'])
+            if keep.get('activate') and not undo:
+                target=target.with_name(PREFIX.sub('',target.name))
+            if os.path.lexists(src) or (not keep.get('game') and not target.is_dir()):
                 raise ValueError('Move verification failed')
         db.execute('COMMIT')
     except BaseException:
@@ -315,7 +561,9 @@ def transfer(data,archive,planfile,checksum,profile,undo):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('action',choices=['scan','archive','rollback'])
+    parser.add_argument('action',choices=['scan','game-scan','archive','rollback'])
+    parser.add_argument('--game',type=Path)
+    parser.add_argument('--include-active',action='store_true')
     parser.add_argument('data',type=Path)
     parser.add_argument('archive',type=Path)
     parser.add_argument('--profile',type=Path)
@@ -324,9 +572,14 @@ if __name__=='__main__':
     args=parser.parse_args()
     data=args.data.resolve(strict=True)
     archive=args.archive.resolve(strict=True)
-    if args.action=='scan':
+    if args.action=='game-scan':
+        if not args.game:
+            parser.error('Expected --game')
+        game_scan(data,archive,args.game.resolve(strict=True))
+    elif args.action=='scan':
         scan(data,archive)
     else:
         if not args.profile or not args.checksum or not args.plan:
             parser.error('Expected --profile, --plan and --checksum')
-        transfer(data,archive,args.plan.resolve(strict=True),args.checksum,args.profile.resolve(strict=True),args.action=='rollback')
+        transfer(data,archive,args.plan.resolve(strict=True),args.checksum,args.profile.resolve(strict=True),
+                 args.action=='rollback',args.include_active)
