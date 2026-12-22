@@ -58,6 +58,7 @@ jobs:
         id: sync
         if: steps.status.outputs.pending == 'true' || inputs.force
         run: |
+          & ./tools/vcpkg/prepare-downloads.ps1
           node tools/sync.cjs run
           if ($LASTEXITCODE -notin 0, 2) { exit $LASTEXITCODE }
           exit 0

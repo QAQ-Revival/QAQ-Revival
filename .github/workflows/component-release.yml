@@ -29,6 +29,7 @@ jobs:
           sparse-checkout: |
             tools/publish-component.cjs
             tools/component-repositories.json
+            tools/vcpkg/
           sparse-checkout-cone-mode: false
 
       - name: Set up Node.js
@@ -67,6 +68,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          & ./tooling/tools/vcpkg/prepare-downloads.ps1
           node tooling/tools/publish-component.cjs build source "$env:RUNNER_TEMP/component/${{ steps.plan.outputs.component }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
