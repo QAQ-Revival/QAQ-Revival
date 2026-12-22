@@ -1,12 +1,13 @@
 "use strict";
 
 const { parentPort, workerData } = require("node:worker_threads");
-const { dataRoot, ...options } = workerData;
+const { dataRoot, deploy, ...options } = workerData;
 if (dataRoot) process.env.QAQR_DATA_DIR = dataRoot;
 
 let last = 0;
 try {
-  const result = require("./migration.cjs").migrate({
+  if (deploy) require("./deployment.cjs").deploy(deploy);
+  const result = deploy ? null : require("./migration.cjs").migrate({
     ...options,
     progress(done, total) {
       if (done !== total && Date.now() - last < 100) return;

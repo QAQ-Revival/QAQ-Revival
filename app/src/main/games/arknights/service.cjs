@@ -91,8 +91,8 @@ function bringOver() {
   bringError = "";
   bringing = jobs.track({ kind: "arknights-layout", title: "downloads.jobs.kinds.arknightsLayout" }, async job => {
     const context = await names();
-    const result = await new Promise((resolve, reject) => {
-      const worker = new Worker(path.join(__dirname, "migration-worker.cjs"), { workerData: { dataRoot: getDataRoot(), library: p.library, root: p.root, destination: p.destination, context } });
+    const run = task => new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, "migration-worker.cjs"), { workerData: { dataRoot: getDataRoot(), ...task } });
       worker.on("message", message => {
         if (message.total) job.progress({ phase: "downloads.jobs.phases.layout", done: message.done, total: message.total });
         else if (message.error) reject(Error(message.error));
@@ -101,10 +101,14 @@ function bringOver() {
       worker.once("error", reject);
       worker.once("exit", code => { if (code) reject(Error(i18n.t("arknights.errors.workerExited", { code }))); });
     });
+    const result = await run({ library: p.library, root: p.root, destination: p.destination, context });
     for (const { name, error } of result.failed) job.log(name + ": " + error);
     // Presets and other lists follow the new names. The library counts as brought over only after that.
     require("./settings-migration.cjs").convert(result.packages, p);
     layout.mark(p.library);
+    // Parts cut from a package are new to the deployment. Copying gigabytes of them is no work for
+    // the main thread; what goes wrong here is said by the next sync.
+    if (result.packages.length) try { await run({ deploy: { entries: enabledEntries(), library: p.library, destination: p.destination, gamePath: p.gamePath } }); } catch (error) { job.log(error.message); }
     return result;
   }).catch(error => {
     bringError = error.message;
