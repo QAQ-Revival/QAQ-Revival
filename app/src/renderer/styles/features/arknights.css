@@ -1,41 +1,13 @@
-/* Arknights diagnosis dialog and library notice */
-.ak-content-nav {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 7px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-}
-.ak-content-tabs,
-.ak-content-details {
+
+.ak-content-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-}
-.ak-content-nav .chip {
-  max-width: 100%;
-  height: auto;
-  min-height: 26px;
-  padding: 3px 9px;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.ak-content-nav .chip[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-text);
 }
 .ak-content-tabs .chip span {
   margin-inline-start: 4px;
   opacity: .76;
   font-variant-numeric: tabular-nums;
-}
-.ak-content-details .chip {
-  min-height: 22px;
-  padding: 2px 7px;
-  font-size: var(--text-xs);
-  border-color: transparent;
 }
 .ak-content-heading {
   grid-column: 1 / -1;
@@ -50,49 +22,10 @@
 .ak-content-heading:first-child {
   margin-top: 2px;
 }
-.ak-content-heading small,
-.ak-row-scope,
-.ak-preview-only {
+.ak-content-heading small {
   color: var(--fg-3);
   font-size: var(--text-xs);
   font-weight: 400;
-}
-.ak-row-scope:empty {
-  display: none;
-}
-.ak-row-scope,
-.ak-preview-only {
-  align-self: center;
-  overflow-wrap: anywhere;
-  margin-inline-end: 2px;
-}
-.ak-preview-only {
-  color: var(--warning);
-}
-.ak-content-scope {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--text-sm);
-}
-.ak-content-scope > div:first-child {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-.ak-content-scope > div:first-child > span {
-  color: var(--fg-2);
-}
-.ak-content-scope p {
-  margin: 6px 0 0;
-}
-.ak-content-scope > div + .ak-content-pack {
-  margin-top: 10px;
-}
-.ak-content-pack summary small {
-  margin-inline-start: 6px;
-  font-size: var(--text-xs);
-  color: var(--fg-3);
 }
 .ak-story-relations {
   flex: none;
@@ -187,102 +120,8 @@
 .ak-bundle-question li + li {
   border-top: 1px solid var(--line);
 }
-.ak-bundles {
-  min-width: 0;
-  padding-top: 10px;
-}
-.ak-library-dialog .ak-bundles {
-  padding: 14px 18px;
-}
-.ak-bundle-actions,
-.ak-bundle-search,
-.ak-bundle-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  font-size: var(--text-xs);
-}
-.ak-bundle-actions > span,
-.ak-bundle-row > span:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ak-bundle-search {
-  margin: 10px 0;
-}
-.ak-bundle-search .search-field {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-.ak-bundle-search label,
-.ak-bundle-search .search-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ak-bundle-list {
-  max-height: min(44vh, 520px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.ak-bundle-entry {
-  padding: 10px 2px;
-}
-.ak-bundle-entry + .ak-bundle-entry {
-  border-top: 1px solid var(--line);
-}
-.ak-bundle-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 10px;
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-}
-.ak-bundle-group strong {
-  margin-right: auto;
-  overflow-wrap: anywhere;
-}
-.ak-bundle-row {
-  font-size: var(--text-sm);
-}
 .ak-bundle-error {
   color: var(--danger);
-}
-.ak-bundle-confirm {
-  padding: 10px;
-  margin: 8px 0;
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  font-size: var(--text-sm);
-}
-.ak-bundle-confirm p {
-  max-height: 100px;
-  overflow: auto;
-  margin: 6px 0;
-  overflow-wrap: anywhere;
-}
-.ak-bundle-confirm button + button {
-  margin-inline-start: 6px;
-}
-.ak-related {
-  margin-top: 5px;
-  color: var(--fg-3);
-  font-size: var(--text-xs);
-}
-.ak-related summary,
-.ak-content-pack summary {
-  cursor: pointer;
-}
-.ak-related code,
-.ak-related .link-btn {
-  display: block;
-  overflow-wrap: anywhere;
-  text-align: left;
-  margin-top: 5px;
 }
 /* Bottom-left of the library: the right side holds the Mod details footer actions. */
 .arknights-library-notice {
@@ -1032,9 +871,6 @@
   height: var(--mod-row-h);
   padding-block: 4px;
 }
-.ak-part-row.is-conflict {
-  box-shadow: inset 2px 0 0 var(--warning);
-}
 .ak-part-row .ak-work-choose {
   gap: 12px;
   color: var(--fg-3);
@@ -1087,6 +923,47 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ak-part-card-title {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ak-part-card-title small {
+  overflow: hidden;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-version-menu {
+  width: 220px;
+}
+.ak-version-about {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  margin-bottom: 4px;
+  padding: 6px 8px 8px;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.ak-version-about p {
+  margin: 0;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+}
+.ak-version-edit .input {
+  width: 100%;
+}
+.ak-version-notes {
+  height: auto;
+  padding-block: 8px;
+  resize: vertical;
+}
 .ak-part-card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1118,10 +995,6 @@
 .ak-part-tag.is-used {
   background: var(--accent-soft);
   color: var(--accent-text);
-}
-.ak-part-tag.is-conflict {
-  background: var(--warning-soft);
-  color: var(--warning);
 }
 .ak-part-preview {
   display: flow-root;

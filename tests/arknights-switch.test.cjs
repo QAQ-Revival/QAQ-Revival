@@ -248,3 +248,24 @@ test('a library of the older layout is brought over when the manager starts, pre
   await f.start().ready();
   assert.deepEqual(f.on(), [battle + '›B版', art + '›A版']);
 });
+
+test('a renamed version keeps its place in presets, whether it was renamed in the manager or in Explorer', async t => {
+  const f = fixture(t), service = f.start();
+  await service.prepareImportedMod(f.unpack('澄闪 · 夏卉 FA394 · 立绘＋小人（A版）', pack));
+  await f.call('arknights:use-versions', { use: [f.mod(art, 'A版'), f.mod(battle, 'A版')] });
+  await f.call('preset:create', { name: '一套' });
+  f.config.currentConfig.pinnedMods = { [name]: [art + '›A版'] };
+  const renamed = await service.renameVersion({ ...f.mod(art, 'A版'), name: '红/色' });
+  assert.equal(renamed.modName, art + '›红_色');
+  assert.equal(JSON.parse(store.get(store.owner(renamed.newPath), 'metadata')).displayName, '红/色');
+  const folder = path.join(f.library, '干员', name, battle);
+  fs.renameSync(path.join(folder, 'A版'), path.join(folder, '我的 Chibi'));
+  await service.tend();
+  assert.deepEqual(f.on(), [battle + '›我的 Chibi', art + '›红_色']);
+  assert.ok(f.deployed(art, '红_色') && f.deployed(battle, '我的 Chibi') && !f.deployed(battle, 'A版'));
+  assert.deepEqual(f.config.currentConfig.pinnedMods, { [name]: [art + '›红_色'] });
+  await f.call('arknights:use-versions', { release: [f.mod(art, '红_色'), f.mod(battle, '我的 Chibi')] });
+  const { presets } = await f.call('preset:list');
+  assert.equal((await f.call('preset:activate', presets.find(preset => preset.name === '一套').id)).success, true);
+  assert.deepEqual(f.on(), [battle + '›我的 Chibi', art + '›红_色']);
+});

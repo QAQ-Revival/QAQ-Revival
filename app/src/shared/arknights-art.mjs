@@ -5,10 +5,19 @@ export function textureName(value) {
     .split("__texture_").at(-1).replace(/\.png$/, "").replace(/__binding_[0-9a-f]{12}$/, "");
 }
 
-// What a story picture is called: the game names it by a number inside its album.
-export function pictureTitle(name) {
-  const cg = /^(?:pic_rogue_\d+_|\d+_(?:i|mini)|(?:avg_)?(?:ac)?\d+_)(\d+)(?:_(\d+))?(?:_([a-z]))?$/.exec(name);
-  return cg ? "CG " + cg.slice(1).filter(Boolean).join(" · ") : name;
+// What a story picture is called: the game's files only number them, sometimes with a word for
+// what is on them. `words` are the kinds in the language shown.
+export function pictureTitle(name, words = { background: "背景", episode: "标题图" }) {
+  const join = (...parts) => parts.filter(Boolean).join(" · ");
+  const rest = value => (value || "").replace(/^_+/, "").replaceAll("_", " ");
+  let found = /^(?:pic_rogue_\d+_|\d+_(?:i|mini)|(?:avg_)?(?:ac)?\d+_)(\d+)(?:_(\d+))?(?:_([a-z]))?$/.exec(name);
+  if (found) return "CG " + join(...found.slice(1));
+  if ((found = /^(?:avg_)?ep_?(\d+)(.*)$/.exec(name))) return join(words.episode + " " + found[1], rest(found[2]));
+  if ((found = /^(?:\d+_g|bg_(?:\d+_g)?)(\d+)(?:_(.+))?$/.exec(name))) return join(words.background + " " + found[1], rest(found[2]));
+  if ((found = /^bg_(.+)$/.exec(name))) return join(words.background, rest(found[1]));
+  if ((found = /^(?:avg_)?(?:pic_rogue_\d+_|\d+_(?:i|mini)?|ac\d+_)(\d+)(.*)$/.exec(name))) return join("CG " + found[1], rest(found[2]));
+  if ((found = /^(?:avg_|cg_|\d+_|ac\d+_|pic_rogue_\d+_)+(.+)$/.exec(name))) return join("CG", rest(found[1]));
+  return name;
 }
 
 export function imageStories(images, value) {

@@ -304,7 +304,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     await evaluate(`(() => { const input = document.querySelector('.ak-version-edit input');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '红色版'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await click('.ak-version-edit [type="submit"]');
-    await waitFor(`document.querySelector('[data-ak-version$="›other look"] strong')?.textContent === '红色版' && !document.querySelector('.ak-version-edit')`, 'renamed version');
+    await waitFor(`document.querySelector('.is-used[data-ak-version$="›红色版"] strong')?.textContent === '红色版' && !document.querySelector('.ak-version-edit')`, 'renamed version');
+    assert.deepEqual(fs.readdirSync(path.join(root, 'data/Arknights/Mods/干员/罗德岛隐秘队', skinPart)).sort(), ['DISABLED_PC sample', '红色版'], 'the folder is renamed with it');
     await click('[data-ak-version=""] [data-ak-use]');
     await waitFor(`!!document.querySelector('.ak-part-card.is-used[data-ak-version=""]')`, 'the part goes back to the game');
     assert.equal((await call('arknights:status')).sync.modCount, 0);

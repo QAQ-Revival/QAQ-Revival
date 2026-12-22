@@ -121,7 +121,7 @@ function place(key, context = {}, hint = "") {
   if (role === "picture") return { category: "albums", item: safeName(albumName(bundle, context)), itemId: bundle, part: safeName(pictureTitle(name)) };
   if (/^avg\/(?:imgs|bg)\//.test(bundle)) return { category: "albums", item: safeName(albumName(bundle, context)), itemId: bundle, part: "整个图集" };
   if (/^avg\/(?:images|backgrounds)\//.test(bundle)) {
-    const number = stem.match(/^(\d+)_(?:i|mini)\d/)?.[1], rogue = stem.match(/^pic_rogue_(\d+)_/)?.[1];
+    const number = stem.match(/^(\d+)_(?:i|mini|g)\d/)?.[1], rogue = stem.match(/^pic_rogue_(\d+)_/)?.[1];
     const series = number ? number + " · " : rogue ? "集成战略 " + rogue + " · " : "";
     return { category: "pictures", item: safeName(titled(series + pictureTitle(stem), storyTitle(context, bundle))), itemId: bundle, part: null };
   }

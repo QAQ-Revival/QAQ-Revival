@@ -118,15 +118,21 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, mods, 
   fs.writeFileSync(path.join(arkDir, 'preview.png'), originals.get('preview.png'));
   fs.writeFileSync(path.join(arkDir, 'resources/illust_char_4215_buddy_mh_2.png'), originals.get('第二张.png'));
   assert.equal((await call('arknights:sync')).modCount, 0);
+  // The Mod is filed under its operator and part, and keeps its own name as the version's.
+  const operator = '罗德岛隐秘队';
+  await call('character:refresh', {});
+  const filed = (await call('get-mods', operator)).mods.find(mod => mod.name.endsWith('›预览测试'))?.name;
+  assert.ok(filed);
+  assert.equal(fs.existsSync(path.dirname(arkDir)), false, 'nothing is left where it was');
   const marker = path.join(path.dirname(ark.modFolderPath), 'Resources/.qaqr-m4a.json');
   const deployedBefore = fs.readFileSync(marker);
-  const arkSelected = await call('select-mod-preview', { gameId: 'arknights', characterName: '艾露猫', modName: '预览测试', imageId: 'resources/illust_char_4215_buddy_mh_2.png' });
+  const arkSelected = await call('select-mod-preview', { gameId: 'arknights', characterName: operator, modName: filed, imageId: 'resources/illust_char_4215_buddy_mh_2.png' });
   assert.equal(arkSelected.success, true, JSON.stringify(arkSelected));
   assert.deepEqual(fs.readFileSync(marker), deployedBefore, 'Selecting a preview never redeploys Arknights resources');
-  const listed = (await call('get-mods', '艾露猫')).mods.find(mod => mod.name === '预览测试');
+  const listed = (await call('get-mods', operator)).mods.find(mod => mod.name === filed);
   assert.equal(listed.enabled, false);
   assert.equal(listed.previewUrl, arkSelected.previewUrl);
-  assert.equal((await call('get-mod-details', { characterName: '艾露猫', modName: '预览测试' })).previewImageId, 'resources/illust_char_4215_buddy_mh_2.png');
+  assert.equal((await call('get-mod-details', { characterName: operator, modName: filed })).previewImageId, 'resources/illust_char_4215_buddy_mh_2.png');
   passed('Preview hover arrows, wraparound, rapid clicks, list/gallery icons, lightbox, reopening, rename/toggle persistence, untouched originals and EFF external preferences');
   passed('Arknights remembers nested resource previews and updates thumbnails without enabling Mods or rebuilding deployed resources');
 };

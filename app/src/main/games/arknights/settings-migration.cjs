@@ -17,6 +17,8 @@ function writeJson(file, value) {
 }
 const canonical = name => require("../../characters/catalog.cjs").getCharacterMappingEntry(name, GAME)?.displayName || name;
 const id = mod => mod.characterName + "/" + mod.modName;
+// Folders are the same whatever the case of their letters.
+const nameOf = (characterName, modName) => (canonical(characterName) + "/" + modName).toLowerCase();
 
 // The versions a preset's entry stands for: all of the package's, or the parts it had chosen.
 function chosen(versions, keys) {
@@ -26,15 +28,15 @@ function chosen(versions, keys) {
 }
 
 function converter(packages) {
-  const byName = new Map(packages.map(item => [canonical(item.characterName) + "/" + item.modName, item]));
+  const byName = new Map(packages.map(item => [nameOf(item.characterName, item.modName), item]));
   const compare = new Intl.Collator("zh-CN").compare;
   return {
-    find: (characterName, modName) => byName.get(canonical(characterName) + "/" + modName),
+    find: (characterName, modName) => byName.get(nameOf(characterName, modName)),
     // Of two packages on one part the later one by name was what the game showed.
     mods(list) {
       const known = [], rest = [];
       for (const mod of list || []) {
-        const item = mod && mod.enabled !== false && byName.get(canonical(mod.characterName || mod.character) + "/" + (mod.modName || mod.mod));
+        const item = mod && mod.enabled !== false && byName.get(nameOf(mod.characterName || mod.character, mod.modName || mod.mod));
         if (item) known.push({ mod, item }); else rest.push(mod);
       }
       if (!known.length) return list;
@@ -49,16 +51,29 @@ function converter(packages) {
   };
 }
 
+const files = () => ({ presetsFile: userData("presets.json"), pauseFile: userData("overlay-quick-restore.json") });
+// The first conversion of a library keeps what the lists were, for going back (migration.cjs).
 function convert(packages, { root }) {
   if (!packages.length) return;
-  const config = configStore.currentConfig, convertTo = converter(packages);
-  const presetsFile = userData("presets.json"), pauseFile = userData("overlay-quick-restore.json");
+  const config = configStore.currentConfig, { presetsFile, pauseFile } = files();
+  require("./migration.cjs").keepSettings(root, {
+    presets: readJson(presetsFile)?.presetsByGame?.[GAME] || null, pauses: readJson(pauseFile)?.games?.[GAME] || null,
+    config: { pinnedMods: config.pinnedMods, modOrders: config.modOrders, marked: config.markedMods?.[GAME], dates: config.modAddedAt?.["game:" + GAME], approvals: config.arknightsConflictApprovals },
+  });
+  apply(packages);
+  delete config.arknightsConflictApprovals;
+  configStore.saveConfig(config);
+}
+// A version that was renamed or moved: { from, to }, each a character and a Mod name.
+function follow(moves) {
+  if (!moves.length) return;
+  apply(moves.map(({ from, to }) => ({ ...from, versions: [{ ...to, key: id(to) }] })));
+  configStore.saveConfig(configStore.currentConfig);
+}
+function apply(packages) {
+  const config = configStore.currentConfig, convertTo = converter(packages), { presetsFile, pauseFile } = files();
   const presets = readJson(presetsFile), pauses = readJson(pauseFile);
   const dates = config.modAddedAt?.["game:" + GAME];
-  require("./migration.cjs").keepSettings(root, {
-    presets: presets?.presetsByGame?.[GAME] || null, pauses: pauses?.games?.[GAME] || null,
-    config: { pinnedMods: config.pinnedMods, modOrders: config.modOrders, marked: config.markedMods?.[GAME], dates, approvals: config.arknightsConflictApprovals },
-  });
   const scope = presets?.presetsByGame?.[GAME];
   if (Array.isArray(scope?.presets)) {
     for (const preset of scope.presets) preset.mods = convertTo.mods(preset.mods);
@@ -89,8 +104,6 @@ function convert(packages, { root }) {
     for (const version of item.versions) dates[canonical(version.characterName) + "/" + version.modName] = dates[name];
     delete dates[name];
   }
-  delete config.arknightsConflictApprovals;
-  configStore.saveConfig(config);
 }
 
 function restore({ root }) {
@@ -108,4 +121,4 @@ function restore({ root }) {
   configStore.saveConfig(config);
 }
 
-module.exports = { convert, restore, converter };
+module.exports = { convert, follow, restore, converter };

@@ -78,7 +78,7 @@ test('a story lists each picture, background and portrait from the catalogue, wi
   const story = { id: 'main_1', mods: [version('Red', album, true, 'avg_1_1'), version('Blue', album, false, 'avg_1_1')] };
   const result = storyParts({ story, index, operators: new Map([['char_002_amiya', '阿米娅']]) });
   assert.deepEqual(result.sections.map(section => [section.title, section.parts.map(part => part.title)]), [
-    ['剧情 CG', ['CG 02', 'CG 1']], ['剧情背景', ['street', 'bg_1_reflect']], ['剧情立绘', ['NPC 012', '阿米娅 1']]]);
+    ['剧情 CG', ['CG 02', 'CG 1']], ['剧情背景', ['street', '背景 1 · reflect']], ['剧情立绘', ['NPC 012', '阿米娅 1']]]);
   const picture = result.parts.find(part => part.picture === 'avg_1_1');
   assert.equal(picture.key, album + '::picture::avg_1_1');
   assert.equal(partSummary(picture), 'Red · 图集 1 · 1');
@@ -115,6 +115,13 @@ test('the game\'s own bundle is the one its current list names, downloads before
   write(installed, '27-01-01', ['avg/imgs/avg_img_1_0.dddddd.ab']);
   assert.equal(gameBundle(game, 'avg/imgs/avg_img_1_0.ab'), path.join(installed, 'avg/imgs/avg_img_1_0.dddddd.ab'));
   assert.equal(gameBundle(game, 'arts/ui/namecardskin/[uc]nc_b.ab'), null);
+});
+
+test('story pictures are called by their number and what is on them, never by their file', async () => {
+  const { pictureTitle } = await import('../app/src/shared/arknights-art.mjs');
+  for (const [file, title] of [['75_i02', 'CG 02'], ['avg_8_14_2', 'CG 14 · 2'], ['ac16_6', 'CG 6'], ['avg_5_7_chen', 'CG 7 · chen'], ['avg_ep11', '标题图 11'],
+    ['21_g1_interrogat_room', '背景 1 · interrogat room'], ['bg_0_rhodes3', '背景 0 · rhodes3'], ['bg_snowfield_gd', '背景 · snowfield gd'], ['cg_letter', 'CG · letter'], ['24_rl04', 'CG · rl04']])
+    assert.equal(pictureTitle(file), title);
 });
 
 test('a category of single bundles lists every one the game has, the ones with a Mod first', async () => {

@@ -91,12 +91,14 @@ class Folders {
   }
 }
 
-function availableName(folder, label, reserved) {
+// `own` is the name of the version that is to be called something else.
+function availableName(folder, label, reserved, own = "") {
   const taken = new Set(reserved);
-  try { for (const name of fs.readdirSync(folder)) taken.add(lower(path.join(folder, clean(name)))); } catch { /* A new folder. */ }
+  try { for (const name of fs.readdirSync(folder)) if (clean(name) !== own) taken.add(lower(path.join(folder, clean(name)))); } catch { /* A new folder. */ }
   for (let i = 1; ; i++) {
     const name = label ? (i === 1 ? label : label + " (" + i + ")") : "版本 " + i;
     const directory = path.join(folder, name);
+    if (own && lower(name) === lower(own)) return name;
     if (taken.has(lower(directory)) || store.sql("SELECT 1 FROM preferences WHERE owner=? LIMIT 1").get(store.owner(directory))) continue;
     reserved.add(lower(directory));
     return name;
@@ -322,4 +324,4 @@ function rename(directory, enabled) {
   return target;
 }
 
-module.exports = { live, PART, ITEM, FOLDER, ORIGIN, SELECTION, Folders, plan, perform, undo, discard, record, file, rename, identity, moveRows, clean };
+module.exports = { live, availableName, PART, ITEM, FOLDER, ORIGIN, SELECTION, Folders, plan, perform, undo, discard, record, file, rename, identity, moveRows, clean };

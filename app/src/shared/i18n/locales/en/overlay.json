@@ -1,6 +1,5 @@
 {
   "library": {
-    "albumSwitch": "Switching this picture also switches the other pictures in its album.",
     "switch": "Switch category",
     "interface": "Themes",
     "with": "Modded",
@@ -28,7 +27,6 @@
     "SUPPORT": "Supporter",
     "SPECIAL": "Specialist",
     "empty": "No mods",
-    "whole": "Packages",
     "parts": "Parts",
     "owner": "Operator",
     "gameOperator": "Current artwork, models, animations and voice",
@@ -51,7 +49,6 @@
     "enable": "Enable",
     "original": "Default",
     "skins": "Outfits",
-    "allOff": "Disabled",
     "search": "Search",
     "favorite": "Favorite operator",
     "open": "Open"

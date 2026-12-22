@@ -526,6 +526,10 @@ function registerIpc() {
   }) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
+      if (gameId2 === "arknights") {
+        if (typeof newName !== "string" || !newName.trim() || newName.length > 160) throw Error(i18n.t("arknights.errors.invalidPath"));
+        return await require("../games/arknights/service.cjs").renameVersion({ characterName, modName: oldName, name: newName.trim() });
+      }
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       oldName = charactersSkins.assertSafeAppearancePathSegment(oldName, i18n.t("backend.validation.oldModName"));
       newName = charactersSkins.assertSafeAppearancePathSegment(newName, i18n.t("backend.validation.newModName"));

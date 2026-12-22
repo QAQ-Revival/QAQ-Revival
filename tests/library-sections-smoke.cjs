@@ -108,9 +108,8 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, passed, handle
   await evaluate(`document.querySelector('[data-ak-filter="status-all"]').click()`);
   await waitFor(`document.querySelectorAll('[data-item]').length === 1`, 'filter to installed Mods');
   await evaluate(`document.querySelector('[data-item="${key}"]').click()`);
-  await waitFor(`document.querySelector('.mod-view-title')?.textContent === '流形' && !!document.querySelector('[data-ak-view="whole"]')`, 'single summon detail');
-  await evaluate(`document.querySelector('[data-ak-view="whole"]').click()`);
-  await waitFor(`document.querySelector('[data-subject-mod] strong')?.textContent.includes('召唤物 · 流形')`, 'resolved package label');
+  await waitFor(`document.querySelector('.mod-view-title')?.textContent === '流形' && document.querySelectorAll('[data-ak-version]').length === 2`, 'single summon detail');
+  assert.equal(await evaluate(`document.querySelector('[data-ak-view="whole"]')`), null);
   await evaluate(`document.querySelector('.character-rail-back').click()`);
   await waitFor(`!!document.querySelector('[data-ak-filter="status-game"]')`, 'back to the resource grid');
   passed('Summons open as named items, include unmodified game resources and keep long sections virtualized');

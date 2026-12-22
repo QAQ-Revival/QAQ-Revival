@@ -162,13 +162,14 @@ export function storyParts({ story, index, operators = new Map() }) {
     if (!groups.length) blockedPart(part, mod, owner, mod.subjects.some(subject => subject.category === "cg") ? "cg" : "story");
     for (const group of groups) part(group.key).versions.push({ id, owner, mod, group, enabled: !!group.enabled });
   }
+  const words = { background: t("arknights.parts.background"), episode: t("arknights.parts.titlePicture") };
   const sections = STORY_KINDS.map(kind => ({ id: kind, kind, skin: "", title: t("arknights.parts.sections." + kind), parts: [] }));
   for (const entry of parts.values()) {
     entry.owner = t("arknights.parts.sections." + entry.kind);
     if (!entry.blocked) {
       const ref = index?.refs?.[entry.bundle] || {};
       const whole = albumTitle(entry.bundle) || subjectName(entry.bundle, entry.kind === "story" ? "story" : "cg", operators, ref);
-      entry.title = entry.picture ? pictureTitle(entry.picture) : whole;
+      entry.title = entry.picture ? pictureTitle(entry.picture, words) : whole;
       if (entry.picture) entry.note = whole;
     }
     settle(entry);

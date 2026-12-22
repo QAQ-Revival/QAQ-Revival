@@ -2,9 +2,6 @@
   "description": "明日方舟 PC · 干员 Mod 管理、开源加载与资源转换",
   "library": {
     "disabled": "停用",
-    "full": "全开",
-    "partial": "部分启用",
-    "selection": "选择启用内容",
     "parts": {
       "illustration": "立绘",
       "dynamic": "动态立绘",
@@ -13,12 +10,6 @@
     },
     "related": "另有 {{count}} 个关联 Mod",
     "source": "资源路径",
-    "enableAll": "全部启用",
-    "disableAll": "全部停用",
-    "find": "搜索皮肤或资源",
-    "findResource": "搜索资源",
-    "onlyConflicts": "只看冲突",
-    "conflict": "有 {{count}} 项资源冲突，确认同时启用？",
     "types": {
       "all": "全部",
       "original": "原皮",
@@ -37,12 +28,7 @@
       "interface": "界面",
       "other": "其他"
     },
-    "narrow": "按皮肤、形态或语言筛选",
-    "noLimit": "不限",
-    "otherResources": "其他资源",
     "previewOnly": "仅预览",
-    "wholeMod": "整个 Mod",
-    "voicePreview": "可试听原始语音包，当前 PC 加载器不支持替换 AudioClip。",
     "convert": "原始 AB 包可预览，需先诊断并转换为 PC 资源后再启用。",
     "drop": "导入后按资源内容自动分类"
   },
@@ -146,7 +132,10 @@
     "categoryEmpty": "读不到游戏里这一类的内容，也还没有 Mod",
     "search": "搜索名称或 Mod",
     "voiceHint": "PC 客户端不能替换语音，这里只能试听。",
-    "convertHint": "还没有转换成 PC 资源，可在右侧菜单打开转换工具。"
+    "convertHint": "还没有转换成 PC 资源，可在右侧菜单打开转换工具。",
+    "background": "背景",
+    "titlePicture": "标题图",
+    "mods": "{{count}} 个 Mod"
   },
   "storyRelations": {
     "operators": "关联干员",
@@ -157,10 +146,6 @@
     "impact": "以下剧情使用了相同的资源。此次切换会同时影响这些剧情。"
   },
   "stories": {
-    "variant": "版本 {{number}}/{{count}}",
-    "localImport": "本地导入",
-    "previous": "上一个资源",
-    "next": "下一个资源",
     "summary": "{{count}} 个分组 · {{mods}} 个 Mod",
     "main": "主线",
     "activity": "活动",
@@ -175,7 +160,6 @@
     "cgCount": "CG {{count}}",
     "portraitCount": "立绘 {{count}}",
     "back": "返回上一级",
-    "openMod": "查看 Mod",
     "loading": "正在整理剧情关联…",
     "missing": "此剧情下已没有可管理的 Mod。"
   },
@@ -220,7 +204,6 @@
       "shaders": "着色器与渲染",
       "common": "公共资源"
     },
-    "managePackage": "这组资源没有独立开关。打开 Mod 可查看整包状态和管理选项。",
     "label": "分类",
     "all": "全部",
     "allSummary": "{{count}} 位干员 · {{mods}} 个 Mod",
@@ -239,7 +222,6 @@
     "allGroups": "全部分组",
     "state": "启用状态",
     "allStates": "有 Mod",
-    "overlap": "有冲突",
     "npcs": "剧情人物",
     "albums": "剧情图集",
     "backgrounds": "场景背景",
@@ -249,7 +231,6 @@
     "detailsFor": "查看「{{name}}」覆盖的资源",
     "resources": "{{count}} 项资源",
     "empty": "这个分类下暂无 Mod",
-    "stacked": "有多个 Mod 同时启用，可能影响同一资源",
     "enabled": "已启用 {{active}} 个，共 {{total}} 个 Mod",
     "open": "打开 {{character}} 下的 {{mod}}",
     "everything": "全部（含暂无 Mod）",
@@ -508,7 +489,6 @@
     "busy": "正在处理另一项明日方舟操作，请稍后重试。",
     "partChanged": "这个部位的启用状态刚刚变了，请重新选择。",
     "launchMode": "明日方舟 PC 使用源码构建的 QAQR Arknights Loader。",
-    "approvalSave": "无法保存冲突确认，已恢复原有启用状态。",
     "workerDependencyMissing": "离线分析器缺少组件 {{name}}，请重新部署完整的明日方舟工具。",
     "workerExited": "离线分析器未能启动（退出码 {{code}}），请检查明日方舟工具是否完整。",
     "layout": "明日方舟 Mod 库还没有整理成新的目录结构：{{error}}",

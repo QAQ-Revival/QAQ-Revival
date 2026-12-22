@@ -1,11 +1,7 @@
 {
   "description": "Arknights PC · Operator Mods, open-source loading and resource conversion",
   "library": {
-    "findResource": "Search resources",
     "disabled": "Off",
-    "full": "All on",
-    "partial": "Partial",
-    "selection": "Select content",
     "parts": {
       "illustration": "Static art",
       "dynamic": "Animated art",
@@ -14,11 +10,6 @@
     },
     "related": "{{count}} other related Mods",
     "source": "Resource path",
-    "enableAll": "Enable all",
-    "disableAll": "Disable all",
-    "find": "Find a skin or resource",
-    "onlyConflicts": "Conflicts only",
-    "conflict": "{{count}} conflicting resources. Enable together?",
     "types": {
       "all": "All",
       "original": "Default outfit",
@@ -37,12 +28,7 @@
       "interface": "Interface",
       "other": "Other"
     },
-    "narrow": "Filter by outfit, form or language",
-    "noLimit": "Any",
-    "otherResources": "Other resources",
     "previewOnly": "Preview only",
-    "wholeMod": "Entire Mod",
-    "voicePreview": "You can listen to this voice pack. The PC loader cannot replace AudioClips.",
     "convert": "Preview the original bundle here. Analyze and convert it to PC resources before enabling.",
     "drop": "Imports are classified by their contents"
   },
@@ -146,7 +132,10 @@
     "categoryEmpty": "The game's own list cannot be read and there are no Mods yet",
     "search": "Search names or Mods",
     "voiceHint": "The PC client cannot replace voices. This version can only be listened to.",
-    "convertHint": "Not converted to PC resources yet. The conversion tools are in the menu on the right."
+    "convertHint": "Not converted to PC resources yet. The conversion tools are in the menu on the right.",
+    "background": "Background",
+    "titlePicture": "Title",
+    "mods": "{{count}} Mods"
   },
   "storyRelations": {
     "operators": "Related operators",
@@ -157,10 +146,6 @@
     "impact": "These stories use the same resources. This change will affect all of them."
   },
   "stories": {
-    "variant": "Variant {{number}}/{{count}}",
-    "localImport": "Local import",
-    "previous": "Previous resource",
-    "next": "Next resource",
     "summary": "{{count}} groups · {{mods}} Mods",
     "main": "Main story",
     "activity": "Events",
@@ -175,7 +160,6 @@
     "cgCount": "CG {{count}}",
     "portraitCount": "Portraits {{count}}",
     "back": "Back to the previous list",
-    "openMod": "View Mod",
     "loading": "Matching story resources…",
     "missing": "This story no longer contains any Mods."
   },
@@ -220,7 +204,6 @@
       "shaders": "Shaders and rendering",
       "common": "Shared resources"
     },
-    "managePackage": "These resources have no independent switches. Open the Mod to manage the whole package.",
     "label": "Categories",
     "all": "All",
     "allSummary": "{{count}} operators · {{mods}} Mods",
@@ -239,7 +222,6 @@
     "allGroups": "All groups",
     "state": "Status",
     "allStates": "With Mods",
-    "overlap": "Conflicts",
     "npcs": "Story characters",
     "albums": "Story galleries",
     "backgrounds": "Scene backgrounds",
@@ -249,7 +231,6 @@
     "detailsFor": "View resources affected by {{name}}",
     "resources": "{{count}} resources",
     "empty": "No Mods in this category",
-    "stacked": "Multiple enabled Mods may affect the same resource",
     "enabled": "{{active}} of {{total}} Mods enabled",
     "open": "Open {{mod}} under {{character}}",
     "everything": "Everything (with or without Mods)",
@@ -507,7 +488,6 @@
     "busy": "Another Arknights operation is running. Try again shortly.",
     "partChanged": "This part was just switched elsewhere. Choose again.",
     "launchMode": "Arknights PC uses the source-built QAQR Arknights Loader.",
-    "approvalSave": "Could not save the conflict confirmation. The previous enabled state was restored.",
     "workerDependencyMissing": "The offline analyzer is missing {{name}}. Redeploy the complete Arknights tools.",
     "workerExited": "The offline analyzer could not start (exit code {{code}}). Check that the Arknights tools are complete.",
     "layout": "The Arknights library has not been brought into the new folder layout yet: {{error}}",

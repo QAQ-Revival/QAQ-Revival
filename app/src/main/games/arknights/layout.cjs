@@ -152,11 +152,12 @@ function itemVersions(library, directory) {
 // The folder that holds all versions of the part a version is of.
 const partFolder = directory => path.dirname(directory);
 
-// A part or an item nothing is left of has no folder. An operator's own folder and a category's stay.
+// A part or an item nothing is left of has no folder, nor has one that is no category. An operator's
+// own folder and a category's stay.
 function prune(library, directory) {
   for (let at = directory; ;) {
     const levels = path.relative(library, at).split(path.sep);
-    if (!levels[0] || levels[0] === ".." || path.isAbsolute(levels[0]) || levels.length < ({ [operators]: 3, [INCOMING]: 1 }[levels[0]] || 2)) return;
+    if (!levels[0] || levels[0] === ".." || path.isAbsolute(levels[0]) || levels.length < (levels[0] === operators ? 3 : isCategory(levels[0]) ? 2 : 1)) return;
     try { fs.rmdirSync(at); } catch { return; }
     at = path.dirname(at);
   }

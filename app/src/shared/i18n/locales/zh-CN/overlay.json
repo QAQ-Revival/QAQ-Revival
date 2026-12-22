@@ -1,6 +1,5 @@
 {
   "library": {
-    "albumSwitch": "这张图片和同一图集的其他图片共用一个开关。",
     "switch": "切换分类",
     "interface": "界面主题",
     "with": "有 MOD",
@@ -28,7 +27,6 @@
     "SUPPORT": "辅助",
     "SPECIAL": "特种",
     "empty": "暂无 MOD",
-    "whole": "整包",
     "parts": "部位",
     "owner": "干员",
     "gameOperator": "游戏里这名干员的立绘、小人、动态立绘和语音",
@@ -51,7 +49,6 @@
     "enable": "启用",
     "original": "原皮",
     "skins": "皮肤",
-    "allOff": "未启用",
     "search": "搜索",
     "favorite": "收藏干员",
     "open": "打开"

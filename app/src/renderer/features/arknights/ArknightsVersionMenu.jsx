@@ -95,8 +95,7 @@ export function useVersionMenu({ notify, onChanged, onTools }) {
   const element = <>
     {menu && createPortal(<div className="mod-context-backdrop" onClick={() => setMenu(null)} onContextMenu={event => { event.preventDefault(); setMenu(null); }}>
       <div ref={box} className="mod-context-menu ak-version-menu" role="menu" onClick={event => event.stopPropagation()}>
-        {(details?.packageName || details?.notes || details?.archiveInfo) && <div className="ak-version-about">
-          {details.packageName && <span>{label("package", { name: details.packageName })}</span>}
+        {(details?.tags.length > 0 || details?.notes || details?.archiveInfo) && <div className="ak-version-about">
           {details.tags.length > 0 && <span>{details.tags.map(tag => "#" + tag).join(" ")}</span>}
           {details.notes && <p>{details.notes}</p>}
           {["file", "password"].filter(field => details.archiveInfo?.[field]).map(field => <button type="button" key={field} title={t("settings.logs.copy")}
@@ -107,6 +106,7 @@ export function useVersionMenu({ notify, onChanged, onTools }) {
         <button type="button" role="menuitem" disabled={!details} onClick={act(() => setEdit({ version, field: "notes", value: details.notes || "" }))}>{label("notes")}</button>
         <button type="button" role="menuitem" onClick={act(() => window.api.openModFolder(characterName, modName))}>{label("folder")}</button>
         {details?.sourceUrl && <button type="button" role="menuitem" onClick={act(() => window.api.openExternalUrl(details.sourceUrl))}>{label("source")}</button>}
+        {window.overlayApi?.openManagerView && <button type="button" role="menuitem" onClick={act(() => window.overlayApi.openManagerView(characterName, modName))}>{t("overlay.library.showManager")}</button>}
         {onTools && <button type="button" role="menuitem" onClick={act(() => onTools({ name: modName, displayName: modTitle(version.mod), characterName }))}>{t("arknights.tools")}</button>}
         <div className="mod-context-menu-content" />
         <button type="button" role="menuitem" className="mod-context-menu-delete" onClick={act(() => setRemoving(version))}>{t("common.actions.delete")}</button>

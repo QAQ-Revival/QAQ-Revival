@@ -55,6 +55,15 @@ function strays(library, inventory) {
 const idle = new Map();
 const changedAt = directory => { try { return fs.statSync(directory).mtimeMs; } catch { return 0; } };
 
+// The names a version was addressed by, from its key in the database, which has no capitals.
+function formerly(library, owner) {
+  const base = store.owner(path.join(library, "-")).slice(0, -1);
+  if (!owner.startsWith(base)) return null;
+  const [top, ...rest] = owner.slice(base.length).split("/");
+  const category = [layout.operators, ...list(library).map(entry => entry.name)].find(name => lower(name) === top);
+  return category ? layout.identify(library, path.join(library, category, ...rest)) : null;
+}
+
 // `inventory` is a fresh layout.inventory(). Returns what changed, or null. With `dry` nothing is
 // written and the answer only says whether there is something to do.
 function upkeep(library, { inventory, context, dry = false }) {
@@ -64,7 +73,7 @@ function upkeep(library, { inventory, context, dry = false }) {
   const outside = strays(library, inventory);
   const prefixed = inventory.containers.filter(item => item.level && DISABLED.test(path.basename(item.directory)));
   if (dry) return !!(unknown.length || outside.length || prefixed.length || exclusive(listed, true));
-  const result = { recognised: 0, filed: 0, switchedOff: 0, failed: [] };
+  const result = { recognised: 0, filed: 0, switchedOff: 0, moved: [], failed: [] };
 
   // Only a version carries the prefix. On a folder above it, it says that everything below is off.
   for (const { directory } of prefixed.reverse()) {
@@ -85,7 +94,12 @@ function upkeep(library, { inventory, context, dry = false }) {
   if (unknown.length) store.transaction(() => {
     for (const version of unknown) {
       const identity = filing.identity(version.path), known = byIdentity.get(identity), owner = store.owner(version.path);
-      if (known && gone(known)) { filing.moveRows(known, owner); result.recognised++; }
+      if (known && gone(known)) {
+        filing.moveRows(known, owner);
+        result.recognised++;
+        const from = formerly(library, known), to = layout.identify(library, version.path);
+        if (from && to) result.moved.push({ from, to });
+      }
       else if (adoptCopy(version.path, owner, identity)) result.recognised++;
       else fresh.push(version);
     }

@@ -141,6 +141,7 @@ function tend(found) {
     let changed = upkeep(library, { inventory: found, context });
     if (changed?.renamed) changed = upkeep(library, { inventory: await layout.inventory(library), context }) || { failed: [] };
     if (changed) {
+      if (changed.moved?.length) require("./settings-migration.cjs").follow(changed.moved);
       for (const { name, error } of changed.failed) require("../../core/logger.cjs").logger.warn(`Arknights library: ${name}: ${error}`);
       directories.CHARACTER_DIRECTORY_STATS_CACHE?.clear();
       try { sync(); } catch { /* lastSync says why. */ }
@@ -940,6 +941,35 @@ async function compareParts({ key, versions }) {
   }
   return runWorker({ action: "compare-parts", versions: inputs });
 }
+// A version is renamed with its folder, so that the library reads the same in Explorer. What a
+// folder cannot be called is only shown.
+async function renameVersion({ characterName, modName, name }) {
+  if (processing) throw Error(i18n.t("arknights.errors.busy"));
+  processing = true;
+  try {
+    const store = require("../../mods/store.cjs");
+    const current = resolveMod(characterName, modName), before = filing.clean(path.basename(current));
+    const label = require("./placement.cjs").safeName(name);
+    let target = current;
+    if (label !== before) {
+      const free = filing.availableName(path.dirname(current), label, new Set(), before);
+      target = path.join(path.dirname(current), (files.DISABLED.test(path.basename(current)) ? layout.PREFIX : "") + free);
+      const { library } = paths();
+      store.transaction(() => {
+        filing.moveRows(store.owner(current), store.owner(target));
+        files.renameDirectory(current, target);
+      });
+      require("./settings-migration.cjs").follow([{ from: { characterName, modName }, to: { ...layout.identify(library, target), characterName } }]);
+      modName = layout.identify(library, target).modName;
+    }
+    require("../../mods/metadata.cjs").updateMetadata(target, { displayName: name === filing.clean(path.basename(target)) ? "" : name });
+    pendingSync = pendingSync || target !== current;
+    return { success: true, newName: name, modName, newPath: target };
+  } finally {
+    finishProcessing();
+    require("../../desktop/notifications.cjs").notifyAllModWindowsChanged(characterName, { gameId: GAME, modName, reason: "mod-label", resourcesChanged: false });
+  }
+}
 // What the manager knows about one version, for its menu. With `notes` they are saved first.
 function version({ characterName, modName, notes }) {
   const directory = resolveMod(characterName, modName);
@@ -1049,4 +1079,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, ready, tend, prepareImportedMod, describeVersions, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, useVersions, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
+module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, ready, tend, prepareImportedMod, describeVersions, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, renameVersion, useVersions, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
