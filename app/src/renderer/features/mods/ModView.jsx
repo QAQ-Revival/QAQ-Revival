@@ -1276,21 +1276,22 @@ function ModView({
   // By part, the operator's story portraits are listed with the Mods for them that are filed elsewhere.
   const portraitMods = React.useMemo(() => isArknights ? portraitsElsewhere(arknightsStories, characterName) : [], [isArknights, arknightsStories, characterName]);
   const partMods = React.useMemo(() => portraitMods.length ? [...mods, ...portraitMods] : mods, [mods, portraitMods]);
-  const operatorTitle = <div className="mod-view-titlebar">
+  const operatorTitle = (counts = initialCounts) => <div className="mod-view-titlebar">
     <h1 className="mod-view-title"><span>{characterName}</span></h1>
     <span className="mod-view-count">
-      <strong className={mods.some(mod => mod.enabled) ? "is-lit" : ""}>{mods.filter(mod => mod.enabled).length}</strong>
-      {" / "}{mods.length}{" "}{t("common.status.enabled")}
+      <strong className={counts?.enabledPartCount ? "is-lit" : ""}>{counts?.enabledPartCount ?? "–"}</strong>
+      {" / "}{counts?.partCount ?? "–"}{" "}{t("arknights.parts.activeParts")}
     </span>
     <div className="mod-view-titlebar-actions">{operatorEntries}</div>
   </div>;
-  const operatorPage = isArknights && <React.Suspense fallback={<section className="mod-list-panel mod-library-panel">{operatorTitle}</section>}>
+  const operatorPage = isArknights && <React.Suspense fallback={<section className="mod-list-panel mod-library-panel">{operatorTitle()}</section>}>
     {arknightsView === "parts" ? <ArknightsParts characterName={characterName} mods={partMods} sections={appearanceSections} titlebar={operatorTitle}
+      onPartCounts={onCharacterModsChanged}
       gallery={{ setGalleryDetailWidth, setIsResizingGallery, minDetailWidth, maxDetailWidth, visibleDetailWidth }}
       focus={managerTarget?.characterName === characterName ? managerTarget.modName : ""}
       onChanged={() => loadMods({ syncCharacterCache: true })} onTools={setArknightsMod} notify={setToast} /> :
       <section className="mod-list-panel mod-library-panel ak-game-view">
-        {operatorTitle}
+        {operatorTitle()}
         <ArknightsGameResources key={characterName} source={{ kind: "game", characterName }} />
       </section>}
   </React.Suspense>;

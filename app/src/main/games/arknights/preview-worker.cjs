@@ -67,6 +67,7 @@ function createPreviewWorker({ executable, spawnProcess = spawn, idle = IDLE, ti
       if (!current && !queue.length && child) {
         clearTimeout(idleTimer);
         idleTimer = setTimeout(stop, idle);
+        idleTimer.unref?.();
       }
       return;
     }

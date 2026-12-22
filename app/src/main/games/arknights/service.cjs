@@ -215,8 +215,15 @@ function onModsChanged(gameId) {
   try { return sync(); } catch { return lastSync; }
 }
 // Files an unpacked package: each part of it becomes a version, switched off. `installed` collects them.
-async function prepareImportedMod(modPath, installed = []) {
-  try { return await fileImported(modPath, installed); }
+let importQueue = Promise.resolve();
+function prepareImportedMod(modPath, installed = [], skipped = []) {
+  // Concurrent archive batches must also see what the previous answer kept.
+  const work = importQueue.then(() => prepareOne(modPath, installed, skipped));
+  importQueue = work.catch(() => {});
+  return work;
+}
+async function prepareOne(modPath, installed, skipped) {
+  try { return await fileImported(modPath, installed, skipped); }
   catch (error) {
     // What cannot be filed is a copy of the user's file. It must not stay where nobody sees it.
     if (files.inside(modPath, path.join(paths().library, layout.INCOMING))) fs.rmSync(modPath, { recursive: true, force: true });
@@ -231,7 +238,7 @@ function describeVersions(directoriesOfVersions) {
     return { characterName: directories.resolveCharacterEntry(characterName, GAME, false)?.displayName || characterName, modName };
   });
 }
-async function fileImported(modPath, installed) {
+async function fileImported(modPath, installed, skipped) {
   await ready();
   const p = paths();
   validateLibrary(p.library);
@@ -252,6 +259,10 @@ async function fileImported(modPath, installed) {
       let issue;
       try {
         const converted = await require("./import-pc.cjs").convert(item, { ...p, characterIds: characterIds(layout.identify(p.library, item)?.characterName || group), runWorker });
+        if (converted?.identical && skipped && require("./import-review.cjs").discard(version, p, converted.fingerprint)) {
+          skipped.push({ status: "identical", modName: path.basename(item), existing: "game" });
+          continue;
+        }
         if (converted?.unmatched) issue = i18n.t("arknights.errors.autoPartial", { count: converted.unmatched });
         // Converted, the file says which parts it holds.
         const store = require("../../mods/store.cjs");
@@ -261,6 +272,18 @@ async function fileImported(modPath, installed) {
       } catch (error) {
         // An unreadable or unsupported AB remains a disabled, repairable import.
         require("../../mods/store.cjs").set(owner(), "arknights-import-issue", error.message);
+      }
+    }
+    if (skipped && !version.raw) {
+      try {
+        const skip = await require("./import-review.cjs").review(version, p,
+          payload => previewWorker.request(payload, "user"),
+          (request, sizes) => require("./comparison-window.cjs").reviewImport(request, sizes, modPreview, compareParts));
+        if (skip) { skipped.push(skip); continue; }
+      } catch (error) {
+        // Unknown layouts, unavailable tools and decode failures are not proof of equality.
+        if (!fs.existsSync(item)) throw error;
+        console.warn("Arknights import comparison unavailable:", error.message);
       }
     }
     installed.push(item);
@@ -341,6 +364,17 @@ function gameVersion(gamePath) {
     finally { if (fd !== undefined) fs.closeSync(fd); }
   }
   return newest;
+}
+let partCatalogue;
+async function operatorCatalogue() {
+  const { gamePath } = paths();
+  if (!gamePath || !fs.existsSync(gamePath)) return {};
+  const key = gamePath + "|" + gameVersion(gamePath);
+  if (partCatalogue?.key !== key) {
+    const result = runWorker({ action: "operator-parts", gamePath }).then(r => r.operators || {}).catch(() => ({}));
+    partCatalogue = { key, result };
+  }
+  return partCatalogue.result;
 }
 // A check is redone when the game's bundles or the tools change; a build in between records its own result.
 function bindingSignature(p) {
@@ -919,7 +953,8 @@ async function createCopy({ token, selectedIds }) {
       require("../../system/files.cjs").moveDirectoryWithFallback(stage, target);
     });
     const installedModDirs = [];
-    const first = await prepareImportedMod(target, installedModDirs);
+    // This is a user-requested repair/copy of a version already in the library.
+    const first = await prepareImportedMod(target, installedModDirs, null);
     reports.delete(token);
     const filed = layout.identify(paths().library, first);
     require("../../desktop/notifications.cjs").notifyCharacterListChanged(filed.characterName, { gameId: GAME, reason: "arknights-copy" });
@@ -1100,4 +1135,4 @@ function registerIpc() {
   });
 }
 
-module.exports = { GAME, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, ready, tend, prepareImportedMod, describeVersions, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, renameVersion, useVersions, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };
+module.exports = { GAME, operatorCatalogue, paths, enabledEntries, generatedFingerprint, buildGeneration, validateLibrary, initialize, status, sync, onModsChanged, ready, tend, prepareImportedMod, describeVersions, prepareLoader, checkBindings, launch, runWorker, toolsStamp, toggleMod, renameVersion, useVersions, usePart, applyPresetToggles, commitToggleBatch, registerIpc, refreshCardPreviews: () => thumbnails.sweep(), requestCardPreview: thumbnails.visible };

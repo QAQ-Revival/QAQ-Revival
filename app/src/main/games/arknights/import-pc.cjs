@@ -20,6 +20,9 @@ async function convert(source, { root, gamePath, characterIds, runWorker }) {
   const request = { source, gamePath, characterIds };
   const analysis = await runWorker(request);
   const plans = analysis.plans.filter(plan => plan.matched && plan.bundle && plan.comparison !== "identical");
+  if (analysis.kind === "bundle" && analysis.baselineFingerprint && analysis.plans.length &&
+      analysis.plans.every(plan => plan.matched && plan.bundle && plan.comparison === "identical") &&
+      files.fingerprint(source) === fingerprint) return { identical: true, fingerprint };
   if (analysis.kind !== "bundle" || !plans.length || !analysis.baselineFingerprint ||
       new Set(plans.map(plan => plan.bundle)).size !== 1) throw Error(t("arknights.errors.autoMatch"));
   const selectedIds = plans.map(plan => plan.id);

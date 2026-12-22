@@ -507,6 +507,10 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
             <StatusIcon status={item.success ? "done" : "error"} />
             <span className="batch-import-item-main">
               <span className="batch-import-result-name">{item.modName}</span>
+              {!!item.skippedVersions?.length && <span className="batch-import-item-note"
+                title={item.skippedVersions.map(v => v.modName).join("\n")}>
+                {t("arknights.visual.skipped", { count: item.skippedVersions.length })}
+              </span>}
               {item.success && item.sharedNamespace && (
                 <span className="batch-import-item-note">{t("characters.import.sharedSettings")}</span>
               )}

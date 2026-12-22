@@ -91,7 +91,7 @@ export function Portrait({ op }) {
 const Operator = React.memo(function Operator({ op, open }) {
   return <button className="amr-operator" data-operator={op.name} onClick={() => open(op.name)}>
     <Portrait op={op} />
-    {op.modCount > 0 && <b className={op.enabledCount ? "on" : ""}>{op.enabledCount ? op.enabledCount + "/" : ""}{op.modCount}</b>}
+    {op.modCount > 0 && <b className={(op.enabledPartCount ?? op.enabledCount) ? "on" : ""}>{op.enabledPartCount ?? op.enabledCount ?? 0}/{op.partCount ?? op.modCount}</b>}
     {op.favorite && <i><Icon name="heart" size={13} /></i>}
     <span>{op.title}</span>
   </button>;

@@ -841,13 +841,19 @@ function App() {
     [characterCacheKey],
   );
   const handleCharacterModsChanged = React.useCallback(
-    ({ characterName, mods } = {}) => {
-      if (!characterName || !Array.isArray(mods)) return;
+    ({ characterName, mods, partCounts } = {}) => {
+      if (!characterName || (!partCounts && !Array.isArray(mods))) return;
       setCharacterViewCache((prev) => {
         const currentCache = prev[characterCacheKey] || {};
         const currentCharacters = Array.isArray(currentCache.characters)
           ? currentCache.characters
           : [];
+        if (partCounts) {
+          const item = currentCharacters.find(c => c.name === characterName);
+          if (!item || (item.partCount === partCounts.partCount && item.enabledPartCount === partCounts.enabledPartCount)) return prev;
+          return { ...prev, [characterCacheKey]: { ...currentCache, characters: currentCharacters.map(c =>
+            c === item ? { ...c, ...partCounts } : c) } };
+        }
         return {
           ...prev,
           [characterCacheKey]: {

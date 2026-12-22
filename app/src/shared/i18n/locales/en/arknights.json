@@ -53,6 +53,12 @@
     "blocked": "Disabled by a parent setting. Your preference is saved."
   },
   "visual": {
+    "existing": "Existing",
+    "incoming": "Incoming",
+    "reviewHint": "The main images are similar. Details or companion images may differ. Keep the new version? Closing skips this item.",
+    "skip": "Skip this one",
+    "keep": "Keep new version",
+    "skipped": "Skipped {{count}} duplicate or declined versions",
     "mainPlate": "Main image",
     "companion": "Companion image",
     "before": "Before",
@@ -80,6 +86,7 @@
     "mismatch": "Choose matching types of artwork on both sides."
   },
   "parts": {
+    "activeParts": "parts using Mods",
     "diffRole": {
       "front": "Front",
       "back": "Back",

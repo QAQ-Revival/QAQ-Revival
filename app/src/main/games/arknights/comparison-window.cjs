@@ -12,7 +12,7 @@ const invalid = () => Error(i18n.t("arknights.errors.invalidPath"));
 
 // A comparison can only ask for the numbered versions and items selected by
 // its opener. It gets no library API, file paths or write permissions.
-function openComparison(sender, request, preview, compareParts) {
+function openComparison(sender, request, preview, compareParts, review = null) {
   const key = selectionKey(request?.key);
   const list = request?.versions;
   if (!key || !Array.isArray(list) || (!list.length && request.quality !== true) || list.length > 128) throw invalid();
@@ -36,12 +36,14 @@ function openComparison(sender, request, preview, compareParts) {
   }
   const title = String(request.title || "").slice(0, 300);
   const owner = BrowserWindow.fromWebContents(sender);
+  if (!owner || owner.isDestroyed()) throw invalid();
   const area = screen.getDisplayMatching(owner.getBounds()).workArea;
   const width = Math.min(1460, Math.floor(area.width * .92)), height = Math.min(960, Math.floor(area.height * .9));
   const root = path.resolve(__dirname, "../../..");
   const win = new BrowserWindow({
     title, width, height, x: area.x + Math.floor((area.width - width) / 2), y: area.y + Math.floor((area.height - height) / 2),
     minWidth: Math.min(width, 680), minHeight: Math.min(height, 460), show: false, autoHideMenuBar: true,
+    ...(review && { parent: owner, modal: true }),
     webPreferences: { preload: path.join(root, "preload/arknights-compare.js"), sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
   live.add(win);
@@ -62,8 +64,20 @@ function openComparison(sender, request, preview, compareParts) {
     if (!Number.isInteger(i) || !versions[i]) throw invalid();
     return versions[i];
   }
+  if (review) {
+    // The import owns the decision. A normal comparison has no such handler.
+    for (const item of versions) item.enhance = false;
+    let keep = false;
+    handle("decision", value => {
+      if (typeof value !== "boolean") throw invalid();
+      keep = value;
+      close();
+    });
+    win.once("closed", () => review.answer(keep));
+  }
   handle("init", () => ({ title, language: i18n.getLanguage(), quality, initial: quality ? [0, 1] : initial,
-    titles: versions.map((v, i) => !quality && initial[0] === i ? i18n.t("arknights.parts.inUse") + " · " + v.title : v.title) }));
+    review: review?.sizes,
+    titles: versions.map((v, i) => !review && !quality && initial[0] === i ? i18n.t("arknights.parts.inUse") + " · " + v.title : v.title) }));
   handle("list", async i => {
     const v = version(i);
     const index = await preview.open(v.source, { comparison: true });
@@ -110,4 +124,14 @@ function openComparison(sender, request, preview, compareParts) {
   });
 }
 
-module.exports = { openComparison };
+function reviewImport(request, sizes, preview, compareParts) {
+  const owner = require("../../desktop/windows.cjs").mainWindowRef;
+  if (!owner || owner.isDestroyed()) throw invalid();
+  if (owner.isMinimized()) owner.restore();
+  if (!owner.isVisible()) owner.show();
+  return new Promise((answer, reject) => {
+    openComparison(owner.webContents, request, preview, compareParts, { sizes, answer }).catch(reject);
+  });
+}
+
+module.exports = { openComparison, reviewImport };

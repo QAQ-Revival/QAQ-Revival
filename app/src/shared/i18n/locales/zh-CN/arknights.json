@@ -53,6 +53,12 @@
     "blocked": "上级高清开关已关闭，已保留此处的选择"
   },
   "visual": {
+    "existing": "已有版本",
+    "incoming": "本次导入",
+    "reviewHint": "主画面近似，附图或细节可能不同。是否保留新版本？关闭将跳过本项。",
+    "skip": "跳过本项",
+    "keep": "保留新版本",
+    "skipped": "已跳过 {{count}} 个重复或未保留的版本",
     "mainPlate": "主图",
     "companion": "附图",
     "before": "处理前",
@@ -80,6 +86,7 @@
     "mismatch": "请在两侧选择相同类型的画面"
   },
   "parts": {
+    "activeParts": "部位在用 Mod",
     "diffRole": {
       "front": "正面",
       "back": "背面",

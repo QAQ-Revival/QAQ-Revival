@@ -678,6 +678,7 @@ function registerIpc() {
           }
           const incoming = await importsLocal.installMultipleModsFromRootAsync(multipleSourcePath, multipleCharPath, gameId2, characterName, route.loader);
           const installed = [];
+          const skippedVersions = [];
           for (const entry of incoming) {
             if (!entry.framework || (entry.framework === route.id && !route.companion)) noteCollectionMember(item, entry.sourcePath, characterName, route);
             if (entry.framework) { installed.push(entry); continue; }
@@ -691,7 +692,10 @@ function registerIpc() {
             });
             entry.appearanceSectionId = appearance2.sectionId;
             const parts = [];
-            if (gameId2 === "arknights") await require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts);
+            if (gameId2 === "arknights") {
+              await require("../games/arknights/service.cjs").prepareImportedMod(entry.targetPath, parts, skippedVersions);
+              if (!parts.length) continue;
+            }
             if (parts.length) {
               const versions = require("../games/arknights/service.cjs").describeVersions(parts);
               parts.forEach((targetPath, i) => installed.push({ ...entry, targetPath, ...versions[i] }));
@@ -703,12 +707,12 @@ function registerIpc() {
           results.push({
             modName: modName || `${installed.length} Mods`,
             characterName,
-            modMode: installed.every(entry => entry.framework) ? installed[0].modMode : "d3d",
+            modMode: gameId2 === "arknights" ? "m4a" : installed.length && installed.every(entry => entry.framework) ? installed[0].modMode : "d3d",
             success: true,
             multipleMods: true,
             modCount: installed.length,
             installedMods: installed.map(entry => entry.modName),
-            ...(gameId2 === "arknights" ? { versions: installed.map(({ characterName, modName }) => ({ characterName, modName })) } : {}),
+            ...(gameId2 === "arknights" ? { skippedVersions, skipped: !installed.length, versions: installed.map(({ characterName, modName }) => ({ characterName, modName })) } : {}),
             installedModDetails: installed.map(entry => ({
               modName: entry.modName,
               framework: entry.framework,

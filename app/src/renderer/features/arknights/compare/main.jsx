@@ -225,16 +225,31 @@ function Player({ versions, config }) {
 
 function App({ config }) {
   const [versions, setVersions] = useState(config.initial);
+  const reviewing = !!config.review;
+  const [answered, setAnswered] = useState(false);
+  function answer(keep) {
+    if (answered) return;
+    setAnswered(true);
+    api.decide(keep).catch(() => setAnswered(false));
+  }
   return <main>
     <header>
       {versions.map((value,i) => <React.Fragment key={i}>
-        {i===1 && <button title={word("swap")} onClick={()=>setVersions([versions[1],versions[0]])}>⇄</button>}
-        <label><b>{i===0?"A":"B"}</b><select value={value} onChange={e=>{
+        {i===1 && !reviewing && <button title={word("swap")} onClick={()=>setVersions([versions[1],versions[0]])}>⇄</button>}
+        <label><b>{i===0?"A":"B"}</b>{reviewing ? <div className="review-title">
+          <strong>{word(i===0?"existing":"incoming")} · {config.titles[value]}</strong>
+          <small>{config.review.map(pair=>pair[i].join("×")).join(" + ")}</small>
+        </div> : <select value={value} onChange={e=>{
           const next=[...versions];next[i]=Number(e.target.value);setVersions(next);
-        }}>{config.titles.map((s,j)=><option value={j} key={j}>{s}</option>)}</select></label>
+        }}>{config.titles.map((s,j)=><option value={j} key={j}>{s}</option>)}</select>}</label>
       </React.Fragment>)}
     </header>
     <Player config={config} versions={versions}/>
+    {reviewing && <div className="review-actions">
+      <span>{word("reviewHint")}</span>
+      <button data-import-skip="" disabled={answered} onClick={()=>answer(false)}>{word("skip")}</button>
+      <button data-import-keep="" disabled={answered} onClick={()=>answer(true)}>{word("keep")}</button>
+    </div>}
   </main>;
 }
 

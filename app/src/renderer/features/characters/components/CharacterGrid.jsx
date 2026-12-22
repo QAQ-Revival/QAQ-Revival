@@ -66,7 +66,7 @@ function FolderGrid({
       {visibleCharacters.slice(0, limit).map(char =>
         <CharacterCard key={char.name} charName={char.name} cover={characterCovers[char.name]} language={getLanguage()}
           isPinned={pinnedCharacters.has(char.name)} skinCount={getCharacterSkinCount(char)}
-          modCount={char.modCount || 0} enabledCount={char.enabledCount || 0}
+          modCount={char.partCount ?? char.modCount ?? 0} enabledCount={char.enabledPartCount ?? char.enabledCount ?? 0}
           draggingOver={draggingOver === char.name} dragOverChar={dragOverChar === char.name}
           draggedChar={!!draggedChar} draggingSelf={draggedChar === char.name} canDragReorder={canDragReorder}
           setDraggingOver={setDraggingOver} setDragOverChar={setDragOverChar} setCharacterCovers={setCharacterCovers}

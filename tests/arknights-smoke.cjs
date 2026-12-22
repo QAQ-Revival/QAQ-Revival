@@ -57,6 +57,29 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   const imported = await call('add-mod', { characterName: '艾露猫', filePath: source, modInfo: { name: 'PC sample' } });
   assert.equal(imported.success, true, JSON.stringify(imported));
   assert.equal(imported.modName, named('PC sample'));
+  const duplicate = await call('add-mod', { characterName: '艾露猫', filePath: source, modInfo: { name: 'exact duplicate' } });
+  assert.equal(duplicate.skippedVersions?.[0]?.status, 'identical', JSON.stringify(duplicate));
+  assert.deepEqual(duplicate.versions, []);
+  const similar = path.join(root, 'near-look');
+  fs.mkdirSync(similar);
+  fs.writeFileSync(path.join(similar, 'illust_char_4215_buddy_mh_2.png'), electron.nativeImage.createFromBitmap(
+    Buffer.from([0x70,0x90,0xe1,0xff]), {width:1,height:1}).toPNG());
+  const pendingReview = call('add-mod', {characterName:'艾露猫', filePath:similar, modInfo:{name:'near duplicate'}});
+  const deadline = Date.now()+12000;
+  let answered = false;
+  while (Date.now()<deadline && !answered) {
+    const modal = electron.BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/arknights-compare.html'));
+    if (modal) answered = await modal.webContents.executeJavaScript(`(() => {
+      const btn=document.querySelector('[data-import-skip]');
+      if(!btn || !document.querySelector('[data-ready="true"]')) return false;
+      setTimeout(()=>btn.click(),40);return true;
+    })()`).catch(()=>false);
+    if (!answered) await new Promise(resolve=>setTimeout(resolve,80));
+  }
+  assert.ok(answered, 'Similar import must open a visual comparison');
+  assert.equal((await pendingReview).skippedVersions?.[0]?.status,'similar');
+  assert.ok(fs.existsSync(path.join(similar,'illust_char_4215_buddy_mh_2.png')));
+  passed('Exact copies skip silently and a visually similar import waits for its own decision');
   let mods = await call('get-mods', '艾露猫');
   assert.equal(mods.mods[0].enabled, false);
   assert(mods.mods[0].previewUrl);
@@ -493,5 +516,26 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal(await evaluate(`!!document.querySelector('#settings-fixer, [data-section="steam-bridge"], [data-backend-switch]')`), false);
   assert.equal(launchRequests.length, 0, 'No game or loader launches are permitted in this smoke scope');
   passed('The version menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without XXMI controls; no game is launched');
+  // The previous declined copy must not affect a new answer. Once kept,
+  // importing those same pixels a third time must skip without a dialog.
+  const accepted = call('add-mod', { characterName: '艾露猫', filePath: similar, modInfo: { name: 'keep this look' } });
+  const untilKeep = Date.now()+12000;
+  let kept = false;
+  while (Date.now()<untilKeep && !kept) {
+    const modal = electron.BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/arknights-compare.html'));
+    if (modal) kept = await modal.webContents.executeJavaScript(`(() => {
+      const btn=document.querySelector('[data-import-keep]');
+      if(!btn || !document.querySelector('[data-ready="true"]')) return false;
+      setTimeout(()=>btn.click(),40);return true;
+    })()`).catch(()=>false);
+    if (!kept) await new Promise(resolve=>setTimeout(resolve,80));
+  }
+  assert.ok(kept, 'Can keep a near copy');
+  const keptResult = await accepted;
+  assert.equal(keptResult.versions.length, 1);
+  assert.ok(fs.existsSync(keptResult.targetPath));
+  const reimport = await call('add-mod', { characterName: '艾露猫', filePath: similar, modInfo: { name: 'same again' } });
+  assert.equal(reimport.skippedVersions[0].status, 'identical');
+  passed('Keeping a near copy installs it separately and a subsequent exact import skips it');
   await require('./library-performance-smoke.cjs')({ electron, evaluate, waitFor, captureUI, handlers, root, passed, selectNativeAction });
 };

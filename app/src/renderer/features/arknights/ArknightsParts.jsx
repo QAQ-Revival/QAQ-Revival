@@ -349,7 +349,7 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
 }
 
 // The operator by part: everything the game has for the operator, outfit by outfit.
-export default function ArknightsParts({ characterName, mods, sections, titlebar, gallery, focus, onChanged, onTools, notify }) {
+export default function ArknightsParts({ characterName, mods, sections, titlebar, gallery, focus, onChanged, onTools, notify, onPartCounts }) {
   const source = React.useMemo(() => ({ kind: "game", characterName, partsOnly: true }), [characterName]);
   const game = usePreview(source);
   const model = React.useMemo(() => operatorParts({ index: game.index, mods, sections, characterName }), [game.index, mods, sections, characterName]);
@@ -357,7 +357,13 @@ export default function ArknightsParts({ characterName, mods, sections, titlebar
     preview: part => ({ partKey: part.key }) }), [source, game.index, game.error]);
   // A version the page is asked to show opens with its part.
   const target = focus && model.parts.find(part => part.versions.some(version => version.owner.modName === focus))?.key;
-  return <PartsWorkspace model={model} scope={scope} resetKey={characterName} focus={target || ""} titlebar={titlebar} gallery={gallery}
+  const partCount = model.parts.length, enabledPartCount = model.parts.filter(p => p.effective).length;
+  React.useEffect(() => {
+    if (game.index) onPartCounts?.({ characterName, partCounts: { partCount, enabledPartCount } });
+  }, [characterName, game.index, partCount, enabledPartCount, onPartCounts]);
+  const heading = typeof titlebar === "function" ? titlebar(!game.index && !game.error ? undefined :
+    { partCount, enabledPartCount }) : titlebar;
+  return <PartsWorkspace model={model} scope={scope} resetKey={characterName} focus={target || ""} titlebar={heading} gallery={gallery}
     loading={!game.index && !game.error} note={game.error} empty={label("empty")}
     onChanged={onChanged} onTools={onTools} notify={notify} />;
 }

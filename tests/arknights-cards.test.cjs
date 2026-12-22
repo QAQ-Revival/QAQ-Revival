@@ -248,6 +248,12 @@ test('import and conversion queue just their own cards and keep tags, bindings a
   const binding = { file: 'converted.png', target: 'illust_char_999_demo_1.png', bundle: 'chararts/char_999_demo.ab' };
   function spawn() {
     const child = Object.assign(new EventEmitter(), { stdin: new EventEmitter(), stdout: new EventEmitter(), stderr: new EventEmitter() });
+    child.stdin.write = data => {
+      const { id, request } = JSON.parse(data);
+      assert.equal(request.action, 'review-import');
+      child.stdout.emit('data', Buffer.from(JSON.stringify({ id, result: { success: true, status: 'new' } }) + '\n'));
+      child.emit('exit', 0);
+    };
     child.stdin.end = data => {
       const { output } = JSON.parse(data);
       if (output) {

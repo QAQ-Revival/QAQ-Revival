@@ -571,10 +571,13 @@ async function readCharacterList(modsPath, gameId, overlay = false) {
     : await charactersImages.createCoverLookup(gameId, listings);
   const visible = sortCharacterEntries(modLoaders.withCounts(entries, gameId), gameId)
     .filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId));
+  const parts = byPart(gameId) && listings && require("../games/arknights/part-counts.cjs").roster(
+    modsPath, listings, await require("../games/arknights/service.cjs").operatorCatalogue());
   const characters = await mapBatches(visible, async entry => {
     const name = entry.displayName;
     const searchTerms = charactersCatalog.getCharacterAliasCandidates(name, gameId, entry);
     const basic = { name, modCount: entry.modCount, enabledCount: entry.enabledCount, coverUrl: await cover(entry, searchTerms) };
+    if (parts) Object.assign(basic, parts(entry, searchTerms));
     if (overlay) return { ...basic, searchText: searchTerms.join(" ") };
     return {
       ...basic,

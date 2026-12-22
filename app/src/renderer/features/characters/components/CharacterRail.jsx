@@ -198,7 +198,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
           const name = character.name;
           const section = folders?.id === "all" && folders.typeOf(name);
           const first = section && (!index || folders.typeOf(groupedRows[index - 1].name) !== section);
-          const enabled = Number(character.enabledCount || 0);
+          const enabled = Number(character.enabledPartCount ?? character.enabledCount ?? 0);
           const isCurrent = name === selected && !(categories?.all && managerTarget?.subjectKey);
           return (
             <React.Fragment key={name}>
@@ -219,11 +219,11 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
               </span>
               <span className="character-rail-name">{name}</span>
               <span className="character-rail-count">
-                {enabled > 0 ? (
+                {enabled > 0 || character.partCount != null ? (
                   <strong>{enabled}</strong>
                 ) : null}
-                {enabled > 0 ? "/" : ""}
-                {character.modCount || 0}
+                {enabled > 0 || character.partCount != null ? "/" : ""}
+                {character.partCount ?? character.modCount ?? 0}
               </span>
             </button>
             </React.Fragment>

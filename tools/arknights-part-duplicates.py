@@ -151,6 +151,16 @@ def review(units):
     for group in similar['groups']:
         keep=selected[group['base']]
         others=group['others']
+        # Preserve a strict superset of animations, even when that version
+        # packs the very same tiles into a smaller sheet with less padding.
+        if len(others)==1 and others[0].get('motion')=='right':
+            peer=selected[others[0]['index']]
+            groups.append(dict(keep=dict(describe(peer),activate=keep['enabled']),
+                               drops=[dict(describe(keep),match='repacked',motion='subset')]))
+            continue
+        others=[o for o in others if o.get('motion')!='right']
+        if not others:
+            continue
         drops=[dict(describe(selected[o['index']]),match=o['match']) for o in others]
         # If a pair has equally large paintings, prefer the one that also
         # carries its edit through to the secondary picture. Never reverse
@@ -160,6 +170,8 @@ def review(units):
             if companion_type(keep)=='stock' and companion_type(peer)=='edited-copy':
                 drops=[dict(describe(keep),match=others[0]['match'])]
                 keep=dict(peer,activate=keep['enabled'])
+        if any(d['enabled'] for d in drops):
+            keep=dict(keep,activate=True)
         groups.append(dict(keep=describe(keep),drops=drops))
     return groups
 
@@ -465,7 +477,8 @@ def prepare(data,archive,plan,undo,include_active):
                 invalid=(item['part'].split('::')[0]!=keep['bundle'] or
                          item['match'] not in ('pc','android','pc-near'))
             else:
-                invalid=(source.parent!=target.parent or item['area']>keep['area'])
+                subset=item['match']=='repacked' and item.get('motion')=='subset'
+                invalid=(source.parent!=target.parent or (not subset and item['area']>keep['area']))
             if item['enabled']:
                 if not include_active or (not game and not keep.get('activate')):
                     raise ValueError('Active version was not approved')
