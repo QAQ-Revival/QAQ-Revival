@@ -69,6 +69,26 @@ test('comparisons always start from the effective version, including an original
 const art = 'chararts/char_377_gdglow.ab', skins = 'skinpack/char_377_gdglow.ab', live = 'arts/dynchars/char_377_gdglow_summer#12.ab';
 const key = (bundle, role, outfit) => [bundle, role, outfit].join('::');
 
+test('a version card toggles one layer while original clears the entire selection', async () => {
+  const { partChanges, partRequest, partSummary, settle } = await model;
+  const make = (name, enabled, target) => ({ id: '其他/' + name, owner: { characterName: '其他', modName: name },
+    mod: { name }, enabled, group: { key: 'skinpack/token_10003_cgbird_bird.ab', targets: [target] } });
+  const a = make('挽歌', true, 'witch_1.png'), b = make('流辉', false, 'sightseer_1.png');
+  const c = make('替换', false, 'witch_1[alpha].png');
+  const part = { versions: [a, b, c] };
+  settle(part);
+  assert.deepEqual(partChanges(part, b.id).map(item => item.modName), ['流辉']);
+  assert.deepEqual(partChanges(part, c.id).map(item => [item.modName, item.enable]), [['挽歌', false], ['替换', true]]);
+  b.enabled = true;
+  settle(part);
+  assert.match(partSummary(part), /2/);
+  const release = partRequest(part, b.id);
+  assert.equal(release.choice, null);
+  assert.deepEqual(release.others, [b.owner]);
+  assert.deepEqual(partChanges(part, b.id).map(item => item.modName), ['流辉']);
+  assert.equal(partChanges(part, null).length, 2);
+});
+
 test('deleting a part requires an exact, independent folder even after a manual edit', t => {
   const { available, canRemovePart } = require('../app/src/main/games/arknights/bundle-selection.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-part-delete-'));

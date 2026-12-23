@@ -2,14 +2,15 @@
 
 // The library can be tidied in Explorer: folders renamed, moved, copied, added and deleted. This
 // brings the manager's knowledge back in line. A folder it knows is recognised by its identity on
-// the volume, so a new name loses nothing; a package put anywhere in the library is filed; and of
-// each part one version stays in use. With nothing changed it costs one listing and one query.
+// the volume, so a new name loses nothing. Compatible versions can share a folder.
 const fs = require("node:fs");
 const path = require("node:path");
 const files = require("./files.cjs");
 const layout = require("./layout.cjs");
 const filing = require("./filing.cjs");
 const { bundleOf } = require("./resource-groups.cjs");
+const { available } = require("./bundle-selection.cjs");
+const { targetsOverlap } = require("../../../shared/arknights-library.mjs");
 const store = require("../../mods/store.cjs");
 
 const { DISABLED } = layout;
@@ -165,21 +166,61 @@ function adoptCopy(directory, owner, identity) {
   return false;
 }
 
-// Two versions answer for the same resources when they are of one part, or when one holds the
-// whole bundle the other's part is cut from.
-function overlaps(a, b) {
-  return a === b || (!a.startsWith("?") && bundleOf(a) === bundleOf(b) && (a === bundleOf(a) || b === bundleOf(b)));
-}
 const partOf = version => store.get(store.owner(version.path), filing.PART) || "?" + lower(layout.partFolder(version.path));
-// The enabled versions that give way when `directory` is switched on: the other version of its
-// part, and one that holds the part's whole bundle, or that this one holds the bundle of.
-function rivals(library, directory) {
-  const own = lower(directory), key = partOf({ path: directory }), folder = lower(layout.partFolder(directory));
-  return layout.itemVersions(library, directory).filter(version => version.enabled && lower(version.path) !== own &&
-    (lower(layout.partFolder(version.path)) === folder || overlaps(key, partOf(version)))).map(version => version.path);
+
+// Inspect only potential rivals. The cache lasts for this decision, so a manual
+// edit or a change to the bindings is seen on the next check.
+function conflictCheck() {
+  const seen = new Map();
+  function targets(directory) {
+    if (!seen.has(directory)) {
+      const { loose, bundles } = available(directory);
+      seen.set(directory, loose || !bundles.length ? null : bundles);
+    }
+    return seen.get(directory);
+  }
+  return (a, b) => {
+    const shared = lower(layout.partFolder(a.path)) === lower(layout.partFolder(b.path));
+    if (!shared && a.key !== b.key && (!bundleOf(a.key) || bundleOf(a.key) !== bundleOf(b.key))) return false;
+    if (!shared && a.key !== b.key && a.key !== bundleOf(a.key) && b.key !== bundleOf(b.key)) return false;
+    const left = targets(a.path), right = targets(b.path);
+    if (!left || !right) return true;
+    return left.some(x => right.some(y => x.bundle === y.bundle && targetsOverlap(x.targets, y.targets)));
+  };
 }
-// Of several versions left on for a part, the last by name is what the game showed. The others go off.
-function exclusive(versions, dry = false) {
+
+// Plan first. The confirmation must describe the final set, including competing
+// versions in a batch, without first switching any folder or touching the game.
+function activationPlan(library, directories) {
+  const conflicts = conflictCheck();
+  const groups = new Map(), use = [], release = [], skipped = [];
+  for (const directory of new Set(directories)) {
+    const item = lower(path.relative(library, directory).split(path.sep).slice(0, 2).join("/"));
+    if (!groups.has(item)) groups.set(item, []);
+    groups.get(item).push({ path: directory, key: partOf({ path: directory }) });
+  }
+  for (const candidates of groups.values()) {
+    const kept = [];
+    for (const row of candidates.reverse()) {
+      if (kept.some(other => conflicts(row, other))) skipped.push(row.path);
+      else kept.push(row);
+    }
+    use.push(...kept.reverse().map(row => row.path));
+    const chosen = new Set(kept.map(row => lower(row.path)));
+    for (const row of layout.itemVersions(library, kept[0].path)) {
+      if (!row.enabled || chosen.has(lower(row.path))) continue;
+      const version = { path: row.path, key: partOf(row) };
+      if (kept.some(other => conflicts(version, other))) release.push(row.path);
+    }
+  }
+  return { use, release, skipped };
+}
+function rivals(library, directory) {
+  return activationPlan(library, [directory]).release;
+}
+// Repair externally introduced conflicts only. Disjoint edits survive restarts.
+function exclusive(versions, dry = false, switched) {
+  const conflicts = conflictCheck();
   const compare = new Intl.Collator("zh-CN").compare;
   const byBundle = new Map();
   for (const version of versions) {
@@ -193,11 +234,16 @@ function exclusive(versions, dry = false) {
     if (group.length < 2) continue;
     const kept = [];
     for (const version of group.sort((a, b) => compare(b.modName, a.modName))) {
-      if (kept.some(other => overlaps(other.key, version.key))) { if (!dry) filing.rename(version.path, false); count++; }
+      if (kept.some(other => conflicts(other, version))) {
+        if (dry) return 1;
+        const target = filing.rename(version.path, false);
+        switched?.(version.path, target);
+        count++;
+      }
       else kept.push(version);
     }
   }
   return count;
 }
 
-module.exports = { upkeep, exclusive, rivals, partOf };
+module.exports = { upkeep, exclusive, rivals, partOf, activationPlan };

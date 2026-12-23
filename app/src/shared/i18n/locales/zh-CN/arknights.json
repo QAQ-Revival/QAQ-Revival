@@ -128,6 +128,13 @@
     "none": "暂无 Mod",
     "versions": "{{count}} 个 MOD",
     "inUse": "使用中",
+    "activeVersions": "{{count}} 个版本使用中",
+    "stopUsing": "停用此版本",
+    "conflictTitle": "版本冲突",
+    "conflictHint": "以下版本修改了相同的资源。其他已启用的版本会保留。",
+    "willDisable": "停用 {{name}}",
+    "willSkip": "跳过 {{name}}",
+    "confirmSwitch": "确认切换",
     "use": "使用",
     "noneHint": "这个部位还没有 Mod，下面是游戏原版。",
     "filter": "筛选部位",
@@ -180,7 +187,7 @@
     "missing": "此剧情下已没有可管理的 Mod。"
   },
   "categories": {
-    "sharedMembers": "共用资源包，一起切换",
+    "sharedMembers": "查看包内资源",
     "resourcePack": "游戏资源 {{number}}",
     "groups": {
       "icons": "图标与标识",

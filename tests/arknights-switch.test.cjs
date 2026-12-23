@@ -158,6 +158,49 @@ function fixture(t) {
 const art = '夏卉 FA394 · 立绘', battle = '夏卉 FA394 · 战斗小人', stage = '原皮 · 立绘 · 精二';
 const pack = [['illust_' + outfit + '.png'], ['front_' + outfit + '.png'], ['front_' + outfit + '.skel']];
 
+test('independent summon skins survive reload, confirm only real overlaps and release separately', async t => {
+  const f = fixture(t), service = f.start();
+  const bundle = 'skinpack/token_10003_cgbird_bird.ab';
+  async function add(title, skin) {
+    const targets = ['png', 'skel', 'atlas'].map(ext => ['token_10003_cgbird_bird_' + skin + '#1.' + ext, bundle]);
+    const dir = await service.prepareImportedMod(f.unpack(title, targets, { character: '其他' }));
+    const { characterName, modName } = layout.identify(f.library, dir);
+    return { characterName, modName };
+  }
+  const witch = await add('挽歌', 'witch'), summer = await add('流辉', 'sightseer'), other = await add('另一份挽歌', 'witch');
+  const others = [witch, summer, other];
+  const pick = (choice, approval) => f.call('arknights:use-part', { choice, others, approval });
+  const active = (...rows) => assert.deepEqual(f.on(), rows.map(row => row.modName).sort());
+  assert.equal((await pick(witch)).success, true);
+  assert.equal((await pick(summer)).success, true);
+  active(witch, summer);
+  await f.start().ready();
+  active(witch, summer);
+  f.run();
+  const confirm = await pick(other);
+  assert.ok(confirm.approval, confirm.error);
+  assert.deepEqual(confirm.conflicts.map(item => item.modName), [witch.modName]);
+  active(witch, summer);
+  assert.equal(f.patches.length, 0, 'no patch before confirmation');
+  assert.equal((await pick(other, confirm.approval)).success, true);
+  active(other, summer);
+  assert.deepEqual(f.patches, [[bundle]]);
+  const stale = await pick(witch);
+  assert.ok(stale.approval);
+  assert.equal((await f.call('arknights:use-part', { choice: null, others: [other] })).success, true);
+  assert.equal((await pick(witch, stale.approval)).success, false);
+  active(summer);
+  assert.equal((await f.call('arknights:use-versions', { use: [summer, witch] })).success, true);
+  active(witch, summer);
+  assert.equal((await pick(null)).success, true);
+  active();
+  const batch = await f.call('arknights:use-versions', { use: others });
+  assert.deepEqual(batch.conflicts.map(item => item.modName), [witch.modName]);
+  active();
+  assert.equal((await f.call('arknights:use-versions', { use: others, approval: batch.approval })).success, true);
+  active(summer, other);
+});
+
 test('an import is cut by part and switched off; a raw bundle is converted and filed by what it holds', async t => {
   const f = fixture(t), service = f.start(), installed = [];
   const first = await service.prepareImportedMod(f.unpack('澄闪 · 夏卉 FA394 · 立绘＋小人（A版）', pack), installed);
@@ -195,7 +238,9 @@ test('switching a version on takes the part from the one that had it, and the ru
   const stale = await f.call('arknights:use-part', { choice: others[0], others, expected: { [name + '/' + others[0].modName]: true } });
   assert.equal(stale.success, false);
   f.controls.rejectPatch = true;
-  const failed = await f.call('arknights:use-part', { choice: others[0], others });
+  const question = await f.call('arknights:use-part', { choice: others[0], others });
+  assert.ok(question.approval);
+  const failed = await f.call('arknights:use-part', { choice: others[0], others, approval: question.approval });
   assert.equal(failed.success, false);
   assert.deepEqual(f.on(), [stage + '›B版', battle + '›A版', art + '›A版']);
   assert.ok(f.deployed(stage, 'B版'));

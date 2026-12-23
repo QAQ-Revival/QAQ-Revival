@@ -47,8 +47,8 @@ function inspectEntries(entries, reuse) {
   return { planned, conflicts, reports, reused };
 }
 function findConflicts(entries) { return inspectEntries(entries).conflicts; }
-// Parts do not overlap and each has one version in use, so the same resource twice is the
-// exception. The later Mod by name is then laid over the earlier, and the builder is told so.
+// Overlapping targets are normally resolved before deployment. Record residual
+// collisions in the same order the builder consumes them.
 const prepareDeployment = (entries, { reuse } = {}) => inspectEntries(entries, reuse);
 // A build needs the deployed copies. Check them by directory, once per listing,
 // instead of asking Windows about every file in the deployment separately.

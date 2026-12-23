@@ -18,7 +18,6 @@ const JOURNAL = "journal.jsonl", SETTINGS = "settings.json", SUMMARY = "summary.
 const SAVED = "arknights-layout/";
 const BATCH = 100;
 const { DISABLED, PENDING } = layout;
-const lower = value => value.toLowerCase();
 const folders = directory => {
   try { return fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory()); }
   catch (error) { if (error.code === "ENOENT") return []; throw error; }
@@ -91,12 +90,10 @@ function migrate({ library, root, destination, context, progress = () => {} }) {
     // Hidden folders are leftovers of an import, not packages.
     if (!known.has(id) && !mod.name.startsWith(".")) waiting.push({ id, character: character.name, folder: mod.name, name: character.name + "/" + mod.name.replace(DISABLED, "") });
   }
-  // Of several packages on one part the last by name was the one the game showed. It stays on.
+  // Keep filing order stable even when two packages contribute to the same part.
   waiting.sort((a, b) => compare(a.name, b.name));
   queue.push(...waiting);
   const index = new filing.Folders(library);
-  const active = new Map();
-  for (const version of layout.allVersions(library)) if (version.enabled) active.set(lower(layout.partFolder(version.path)), version.path);
   const log = fs.openSync(path.join(backup, JOURNAL), "a");
   const write = value => fs.writeSync(log, JSON.stringify(value) + "\n");
   const failed = [];
@@ -133,14 +130,6 @@ function migrate({ library, root, destination, context, progress = () => {} }) {
         filing.perform(plan);
         for (const version of plan.versions) {
           index.learn(version.target, version.key, version.itemId);
-          // One that an interrupted run had already switched off for a later version stays off.
-          if (!version.enabled || !fs.existsSync(version.target)) continue;
-          const part = lower(layout.partFolder(version.target)), previous = active.get(part);
-          if (previous && lower(previous) !== lower(version.target) && fs.existsSync(previous)) {
-            const target = filing.rename(previous, false);
-            write({ switched: [previous, target] });
-          }
-          active.set(part, version.target);
         }
         batch.push({ id, plan });
       } catch (error) {
@@ -151,6 +140,9 @@ function migrate({ library, root, destination, context, progress = () => {} }) {
       progress(++count, total);
     }
     commit();
+    // Managed targets are available only after all records have been filed.
+    require("./upkeep.cjs").exclusive(layout.allVersions(library), false,
+      (previous, target) => write({ switched: [previous, target] }));
   } finally { fs.closeSync(log); }
   // What lay beside the packages, such as an operator's own cover, goes with the operator.
   for (const character of folders(pending)) {

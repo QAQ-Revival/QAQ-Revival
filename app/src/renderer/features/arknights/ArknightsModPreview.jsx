@@ -713,7 +713,7 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, part
   return <div className="ak-inline-preview" data-ready={ready ? "true" : "false"}>
     {index?.items.some(item => item.effectBundle) && <p className="ak-preview-note">{t("arknights.parts.particleTextures")}</p>}
       <div className="ak-inline-head">
-          <div className="ak-inline-rows"><TreeRows rows={content.rows} onChoose={content.choose} /></div>
+          <div className="ak-inline-rows"><TreeRows rows={content.rows} onChoose={content.choose} replacements={index.replacements} /></div>
           <button type="button" className="icon-btn icon-btn-sm ak-preview-expand" title={t("arknights.preview.expand")} aria-label={t("arknights.preview.expand")} onClick={() => setExpanded(true)}><Icon name="external" size={14} /></button>
         </div>
       <div className="ak-inline-view" style={{ "--ak-preview-height": `${height}px` }}>

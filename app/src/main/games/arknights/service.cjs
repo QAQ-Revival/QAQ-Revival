@@ -13,7 +13,7 @@ const selection = require("./bundle-selection.cjs");
 const layout = require("./layout.cjs");
 const filing = require("./filing.cjs");
 const migration = require("./migration.cjs");
-const { upkeep, rivals } = require("./upkeep.cjs");
+const { upkeep, rivals, activationPlan } = require("./upkeep.cjs");
 const bundleCache = require("./bundle-cache.cjs");
 const { modId } = require("./reload.cjs");
 const settings = require("../settings.cjs");
@@ -182,8 +182,7 @@ function switchedEntries(entries, staged) {
   }
   return inOrder([...known.values()]);
 }
-// Parts do not overlap and each has one version in use. Should two versions name the same
-// resource after all, the later one by name is laid over the other, as the game shows it.
+// Compatible versions contribute different resources to the same bundle.
 function sync({ force = false, changedModPath = "", staged, recheck = false } = {}) {
   const p = paths();
   initialize();
@@ -681,7 +680,13 @@ const [windowService, mouseService, hdService] = ["window", "mouse", "originalHD
   saveEnabled: enabled => settings.updateActiveGameConfig({ [launchOptions.OPTIONS[name].field]: enabled }, GAME),
   component: sourceComponent
 }));
-// Switching a version on takes the part from the version that had it. Returns every folder that changed.
+function stageFolder(library, directory, enable, scoped) {
+  const target = filing.rename(directory, enable);
+  if (target === directory) return null;
+  const id = layout.identify(library, target);
+  return { characterName: directories.resolveCharacterEntry(id.characterName, GAME, false)?.displayName || id.characterName, cleanName: id.modName, enable, current: directory, target, scoped };
+}
+// A preset or a queued toggle uses the same conflict rule as the interactive picker.
 function stageToggle({ characterName, modName, enable, scoped = false }) {
   if (typeof enable !== "boolean") throw Error(i18n.t("arknights.errors.invalidPath"));
   const { library } = paths();
@@ -690,20 +695,14 @@ function stageToggle({ characterName, modName, enable, scoped = false }) {
   if (enable && files.inspect(current).bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
   const switched = [];
   try {
-    for (const directory of enable ? rivals(library, current) : []) switched.push(rename(directory, false));
-    const own = rename(current, enable);
+    for (const directory of enable ? rivals(library, current) : []) switched.push(stageFolder(library, directory, false, scoped));
+    const own = stageFolder(library, current, enable, scoped);
     if (own) switched.push(own);
   } catch (error) {
     undoRenames(switched);
     throw error;
   }
   return switched;
-  function rename(directory, enabled) {
-    const target = filing.rename(directory, enabled);
-    if (target === directory) return null;
-    const id = layout.identify(library, target);
-    return { characterName: directories.resolveCharacterEntry(id.characterName, GAME, false)?.displayName || id.characterName, cleanName: id.modName, enable: enabled, current: directory, target, scoped };
-  }
 }
 function undoRenames(staged) {
   for (const item of [...staged].reverse()) files.renameDirectory(item.target, item.current);
@@ -786,21 +785,49 @@ async function toggleMod({ characterName, modName, enable, autoReload = true, ba
 // Several versions at once, in one deployment and one reload: what a page or an import asks to
 // use, and what it gives back to the game. `expected` is what the page showed; a switch made
 // since then is reported instead of being overwritten.
-async function useVersions({ use = [], release = [], expected } = {}) {
+async function useVersions({ use = [], release = [], expected, approval } = {}, listed = []) {
   if (processing) return failure(Error(i18n.t("arknights.errors.busy")));
   processing = true;
   const staged = [];
   try {
     const named = value => value && typeof value.characterName === "string" && typeof value.modName === "string";
-    if (![use, release].every(list => Array.isArray(list) && list.length <= 5000 && list.every(named))) throw Error(i18n.t("arknights.errors.invalidPath"));
-    if (expected) for (const mod of [...use, ...release]) {
+    if (![use, release, listed].every(list => Array.isArray(list) && list.length <= 5000 && list.every(named))) throw Error(i18n.t("arknights.errors.invalidPath"));
+    const { library } = paths();
+    const resolved = new Map();
+    function folder(mod) {
       const id = mod.characterName + "/" + mod.modName;
-      if (Object.hasOwn(expected, id) && expected[id] !== !files.DISABLED.test(path.basename(resolveMod(mod.characterName, mod.modName)))) throw Error(i18n.t("arknights.errors.partChanged"));
+      if (!resolved.has(id)) resolved.set(id, resolveMod(mod.characterName, mod.modName));
+      return resolved.get(id);
+    }
+    if (expected) for (const mod of [...use, ...release, ...listed]) {
+      const id = mod.characterName + "/" + mod.modName;
+      if (Object.hasOwn(expected, id) && expected[id] !== !files.DISABLED.test(path.basename(folder(mod)))) throw Error(i18n.t("arknights.errors.partChanged"));
+    }
+    const plan = activationPlan(library, use.map(mod => {
+      hidden.assertCharacterVisible(mod.characterName, GAME);
+      const current = folder(mod);
+      if (files.inspect(current).bundles.length) throw Error(i18n.t("arknights.errors.convertFirst"));
+      return current;
+    }));
+    // No rename, deployment or reload before the user has confirmed this exact set.
+    const disabled = new Set([...release.map(folder), ...plan.release]);
+    for (const dir of plan.use) disabled.delete(dir);
+    const conflicts = [...new Set([...plan.release, ...plan.skipped])].sort();
+    if (conflicts.length || approval != null) {
+      const stamp = crypto.createHash("sha256").update(JSON.stringify([plan.use, [...disabled].sort(), conflicts]
+        .map(dirs => dirs.map(dir => [dir, filing.identity(dir)])))).digest("hex");
+      if (approval != null && approval !== stamp) throw Error(i18n.t("arknights.errors.partChanged"));
+      if (approval == null) return {
+        success: false, approval: stamp,
+        conflicts: conflicts.map(dir => layout.identify(library, dir)),
+        error: i18n.t("arknights.parts.conflictTitle")
+      };
     }
     try {
-      const chosen = new Set(use.map(mod => mod.characterName + "/" + mod.modName));
-      for (const mod of release) if (!chosen.has(mod.characterName + "/" + mod.modName)) staged.push(...stageToggle({ ...mod, enable: false, scoped: true }));
-      for (const mod of use) staged.push(...stageToggle({ ...mod, enable: true, scoped: true }));
+      for (const [dirs, enable] of [[disabled, false], [plan.use, true]]) for (const dir of dirs) {
+        const change = stageFolder(library, dir, enable, true);
+        if (change) staged.push(change);
+      }
     } catch (error) {
       undoRenames(staged);
       throw error;
@@ -809,14 +836,15 @@ async function useVersions({ use = [], release = [], expected } = {}) {
     if (staged.length) await commitToggles(staged);
     notify(staged);
     const { reloadError } = reloadOf(staged);
-    return { success: true, changed: staged.map(item => ({ characterName: item.characterName, modName: item.cleanName, enabled: item.enable })), ...(reloadError ? { reloadError } : {}) };
+    return { success: true, changed: staged.map(item => ({ characterName: item.characterName, modName: item.cleanName, enabled: item.enable })),
+      ...(plan.skipped.length ? { usedCount: plan.use.length } : {}), ...(reloadError ? { reloadError } : {}) };
   } catch (error) { return failure(error); }
   finally { finishProcessing(); }
 }
-// One part of the game changes hands: the chosen version takes it, and with no choice it goes
-// back to the game. `others` are the versions the page lists for it.
-function usePart({ choice = null, others = [], expected } = {}) {
-  return useVersions({ use: choice ? [choice] : [], release: Array.isArray(others) ? others : null, expected });
+// A pick only adds the selected layer. A release names either one layer or
+// every version shown when the user asks for the game's original.
+function usePart({ choice = null, others = [], expected, approval } = {}) {
+  return useVersions({ use: choice ? [choice] : [], release: choice ? [] : others, expected, approval }, others);
 }
 // A preset is a whole set: what it does not name goes off.
 async function applyPresetToggles(requests) {

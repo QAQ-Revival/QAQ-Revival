@@ -14,5 +14,14 @@ export const CATEGORIES = {
 // Joins the levels below a character's folder into the name of a Mod. No folder may contain it.
 export const SEPARATOR = "›";
 
+// Binding targets already use the loader's spelling (including #/@ aliases).
+// A colour override can also supply its split mask. Treat that pair as one edit.
+export function targetsOverlap(left, right) {
+  if (!left?.length || !right?.length) return true;
+  const key = target => target.replace(/\[alpha\](?=\.png$)/, "");
+  const occupied = new Set(left.map(key));
+  return right.some(target => occupied.has(key(target)));
+}
+
 // A character that is a category's folder and no operator.
 export const isCategoryFolder = name => Object.values(CATEGORIES).some(({ folder }) => folder === name) && name !== CATEGORIES.operators.folder;

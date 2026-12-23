@@ -1,6 +1,7 @@
 import { t } from "../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "./Icon.jsx";
+import { useVersionSwitch } from "../features/arknights/ArknightsStoryRelations.jsx";
 import {
   isBatchFolderPlanItem,
   getBatchImportDisplayPath,
@@ -485,13 +486,18 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
   // Arknights versions arrive switched off, each filed with its part. What came in together can be used together, once.
   const versions = list.flatMap((item) => (item.success && item.versions) || []);
   const [using, setUsing] = React.useState("");
+  const [usedCount, setUsedCount] = React.useState(null);
+  const switching = useVersionSwitch();
   async function useAll() {
     setUsing("busy");
-    const result = await window.api.arknightsUseVersions({ use: versions }).catch((error) => ({ error: error.message }));
+    const result = await switching.run(window.api.arknightsUseVersions, { use: versions }).catch((error) => ({ error: error.message }));
+    if (result?.cancelled) return setUsing("");
+    if (result?.success) setUsedCount(result.usedCount ?? null);
     setUsing(result?.success ? (result.reloadError ? t("arknights.reloadToggleFailed", { error: result.reloadError }) : "done") : result?.error || t("common.errors.unknown"));
   }
   return (
     <React.Fragment>
+      {switching.dialog}
       <div className={`batch-import-done-summary ${failedCount ? "has-failures" : ""}`}>
         {t("characters.import.resultSummary", {
           filterCount: list.length - failedCount,
@@ -532,7 +538,8 @@ export function ImportResultsPhase({ results, fallbackCharacter = "", onClose })
       <ImportFooter>
         {using && !["busy", "done"].includes(using) && <span className="batch-import-item-error" role="alert">{using}</span>}
         {versions.length > 0 && <button type="button" className="btn" data-ak-use-all="" disabled={!!using} onClick={useAll}>
-          {t(using === "done" ? "arknights.version.allUsed" : "arknights.version.useAll", { count: versions.length })}
+          {using === "done" && usedCount != null ? t("arknights.parts.activeVersions", { count: usedCount }) :
+            t(using === "done" ? "arknights.version.allUsed" : "arknights.version.useAll", { count: versions.length })}
         </button>}
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {t("common.actions.finish")}

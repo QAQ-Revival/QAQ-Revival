@@ -4,7 +4,7 @@ import { Icon } from "../../components/Icon.jsx";
 import { normalizeSearchValue } from "../characters/model/characterHelpers.js";
 import { DEFAULT_DETAIL_WIDTH } from "../mods/hooks/useModGallery.js";
 import { ArknightsInlinePreview, ArknightsPreviewPane, TabRow, previewHeight, usePreview } from "./ArknightsModPreview.jsx";
-import { ArknightsStoryRelations, useStoryImpact } from "./ArknightsStoryRelations.jsx";
+import { ArknightsStoryRelations, useStoryImpact, useVersionSwitch } from "./ArknightsStoryRelations.jsx";
 import { useVersionMenu, VersionMenuButton } from "./ArknightsVersionMenu.jsx";
 import { LISTED } from "./listed.js";
 import { bundleParts, modTitle, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts } from "./parts.js";
@@ -146,7 +146,10 @@ export function PartCard({ part, version, scope, filter, busy, onUse, menu, reta
         {compare && !version?.blocked && <button type="button" className="ak-card-action" data-ak-hd-compare="" data-hd-enabled={!!enhanced}
           disabled={busy || comparison?.pending} aria-label={hdLabel} title={hdLabel}
           onClick={() => compare(version, true)}><Icon name="hd" size={20} /></button>}
-        {used ? <span className="ak-card-action is-used" role="img" aria-label={label("inUse")} title={label("inUse")}>
+        {used && version ? <button type="button" className="ak-card-action is-used" disabled={busy}
+          aria-label={label("stopUsing")} title={label("stopUsing")} data-ak-release={version.id}
+          onClick={() => onUse(version.id)}><Icon name="check" size={18} strokeWidth={3} /></button> :
+        used ? <span className="ak-card-action is-used" role="img" aria-label={label("inUse")} title={label("inUse")}>
           <Icon name="check" size={18} strokeWidth={3} />
         </span> : !version?.blocked && <button type="button" className="ak-card-action is-pick" disabled={busy}
           aria-label={label("use")} title={label("use")} data-ak-use={version ? version.id : ""}
@@ -266,6 +269,7 @@ function Splitter({ gallery }) {
 function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery, loading, note, empty, storyIndex, onChanged, onTools, notify }) {
   const quality = useQuality(scope.characterName);
   const impact = useStoryImpact(storyIndex);
+  const switching = useVersionSwitch();
   const [selected, setSelected] = React.useState(focus);
   const [filter, setFilter] = React.useState("all");
   const [query, setQuery] = React.useState("");
@@ -289,7 +293,8 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
     try {
       // The same question as every other switch of a story resource, once.
       if (!(await impact.confirm(partChanges(part, chosen)))) return;
-      const result = await window.api.arknightsUsePart(partRequest(part, chosen));
+      const result = await switching.run(window.api.arknightsUsePart, partRequest(part, chosen));
+      if (result?.cancelled) return;
       if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
       await onChanged?.();
       if (result.reloadError) say({ type: "error", message: t("arknights.reloadToggleFailed", { error: result.reloadError }) });
@@ -302,6 +307,7 @@ function PartsWorkspace({ model, scope, resetKey, focus = "", titlebar, gallery,
 
   return <>
     {impact.dialog}
+    {switching.dialog}
     {menu.element}
     {notice && <p className="ak-parts-notice" role="status"><span>{notice.message}</span><button type="button" className="icon-btn icon-btn-sm" aria-label={t("common.actions.close")} onClick={() => setNotice(null)}><Icon name="x" size={14} /></button></p>}
     <section className="mod-list-panel mod-library-panel ak-parts" aria-busy={busy || loading}>

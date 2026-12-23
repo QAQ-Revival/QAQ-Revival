@@ -61,6 +61,31 @@ export function BundleQuestion({ title, description, items, action, onAnswer }) 
   </dialog>, document.body);
 }
 
+// The main process resolves the targets on disk. Only the same plan can be
+// applied when the user accepts the dialog, even if a second window is open.
+export function useVersionSwitch() {
+  const [question, setQuestion] = React.useState(null);
+  const answer = React.useRef(null);
+  React.useEffect(() => () => answer.current?.(false), []);
+  async function run(send, request) {
+    const result = await send(request);
+    if (!result?.approval || !result.conflicts?.length) return result;
+    const accepted = await new Promise(resolve => {
+      answer.current = resolve;
+      setQuestion(result.conflicts);
+    });
+    if (!accepted) return { cancelled: true };
+    return send({ ...request, approval: result.approval });
+  }
+  const dialog = question && <BundleQuestion title={t("arknights.parts.conflictTitle")}
+    description={t("arknights.parts.conflictHint")}
+    items={question.map(({ characterName, modName, enabled }) =>
+      t(enabled ? "arknights.parts.willDisable" : "arknights.parts.willSkip", { name: characterName + " · " + modName }))}
+    action={t("arknights.parts.confirmSwitch")}
+    onAnswer={ok => { answer.current?.(ok); answer.current = null; setQuestion(null); }} />;
+  return { run, dialog };
+}
+
 // Ask once before issuing any IPC in an operation, including a multi-Mod batch.
 export function useStoryImpact(storyIndex) {
   const context = React.useContext(ArknightsStoryContext);

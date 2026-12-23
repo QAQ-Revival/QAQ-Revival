@@ -2,7 +2,7 @@
 
 // The Arknights library on disk: 干员/<operator>/<part>/<version>, and for everything else
 // <category>/<item>[/<part>]/<version>. Only a version's folder can carry the DISABLED_ prefix,
-// and of one part at most one version is without it: the one in use.
+// so several versions contributing different resources can be enabled together.
 //
 // The rest of the manager addresses a Mod by a character and a Mod name. Here the character is an
 // operator or the folder of another category, and the Mod name is the path below it, its levels

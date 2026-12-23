@@ -1,5 +1,6 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import { pictureTitle } from "../../../shared/arknights-art.mjs";
+import { targetsOverlap } from "../../../shared/arknights-library.mjs";
 import { subjectName } from "../characters/model/arknightsCategories.js";
 import { resourceParts } from "./modLibrary.js";
 
@@ -14,7 +15,7 @@ const bare = skin => /^char_\d+_[a-z0-9]+$/.test(skin);
 const normalized = value => value.toLowerCase().replace(/[@#]/g, "_");
 export const modTitle = mod => mod.displayName || mod.importDisplayName || mod.name || mod.modName;
 
-// A part has at most one version in use; without one the game shows its own.
+// The first active version supplies the thumbnail and the comparison reference.
 export function settle(entry) {
   entry.versions.sort((a, b) => Number(b.enabled) - Number(a.enabled) || order.compare(modTitle(a.mod), modTitle(b.mod)));
   entry.effective = entry.versions.find(version => version.enabled) || null;
@@ -222,7 +223,9 @@ export function bundleParts({ bundles = [], mods = [], kind, title, sections: ki
 // What a list row says under the part's name.
 export function partSummary(entry) {
   if (entry.blocked) return t("arknights.library.previewOnly");
-  const state = entry.effective ? modTitle(entry.effective.mod) :
+  const active = entry.versions.filter(version => version.enabled);
+  const state = active.length > 1 ? t("arknights.parts.activeVersions", { count: active.length }) :
+    entry.effective ? modTitle(entry.effective.mod) :
     t(entry.versions.length ? "arknights.parts.original" : "arknights.parts.none");
   return entry.note ? state + " · " + entry.note : state;
 }
@@ -242,20 +245,24 @@ export function comparisonSides(part, candidate) {
   return [index(part.effective), index(candidate)];
 }
 
-// The request that gives a part to one version (null: back to the game).
-// Every Mod that offers the part is named, so the main process can take it
-// from the others and can tell a page that has gone stale.
+// Clicking a green check releases just that version. Only the original clears the part.
 export function partRequest(entry, chosen) {
-  const others = entry.versions.map(version => version.owner);
+  const selected = entry.versions.find(version => version.id === chosen);
+  if (chosen != null && !selected) throw Error(t("arknights.errors.partChanged"));
+  const others = selected?.enabled ? [selected.owner] : entry.versions.map(version => version.owner);
   const expected = Object.fromEntries(entry.versions.map(version => [version.id, version.enabled]));
-  const choice = chosen == null ? null : entry.versions.find(version => version.id === chosen)?.owner || null;
+  const choice = selected && !selected.enabled ? selected.owner : null;
   return { choice, others, expected };
 }
 
-// The switches a request stands for, in the shape the shared-story question
-// reads: the chosen version goes on and every other version in use goes off.
+// Only include the affected resources in the shared-story question.
 export function partChanges(entry, chosen) {
-  return entry.versions.filter(version => version.enabled !== (version.id === chosen)).map(version => ({
-    ...version.owner, bundles: version.group ? [version.group] : [], keys: version.group ? [version.group.key] : [], enable: version.id === chosen,
+  const selected = entry.versions.find(version => version.id === chosen);
+  return entry.versions.filter(version => {
+    if (chosen == null) return version.enabled;
+    if (!selected || selected.enabled) return version === selected;
+    return version === selected || (version.enabled && targetsOverlap(version.group?.targets, selected.group?.targets));
+  }).map(version => ({
+    ...version.owner, bundles: version.group ? [version.group] : [], keys: version.group ? [version.group.key] : [], enable: !version.enabled,
   }));
 }

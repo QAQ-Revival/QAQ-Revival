@@ -7,7 +7,7 @@ import { PartCard, PartThumb } from "../ArknightsParts.jsx";
 import { QualitySwitch, useQuality, useComparison } from "../ArknightsQuality.jsx";
 import { useVersionMenu } from "../ArknightsVersionMenu.jsx";
 import { withResourceNames } from "../listed.js";
-import { BundleQuestion, useStoryImpact } from "../ArknightsStoryRelations.jsx";
+import { BundleQuestion, useStoryImpact, useVersionSwitch } from "../ArknightsStoryRelations.jsx";
 import { portraitsElsewhere } from "../storyRelations.js";
 import { bundleParts, operatorParts, partCards, partChanges, partRequest, partSummary, storyParts } from "../parts.js";
 import { Action, Chips, Header, Portrait, categoryName, label, ownerOf, useLibrary } from "./Library.jsx";
@@ -25,6 +25,7 @@ export function useOperations(refresh, index) {
   const [error, setError] = React.useState("");
   const [question, setQuestion] = React.useState(null);
   const impact = useStoryImpact(index);
+  const switching = useVersionSwitch();
   function ask(title, items = []) {
     return new Promise(resolve => setQuestion({ title, items, onAnswer: ok => { setQuestion(null); resolve(ok); } }));
   }
@@ -35,6 +36,7 @@ export function useOperations(refresh, index) {
     try {
       if (changes.length && !(await impact.confirm(changes))) return;
       const result = await work();
+      if (result?.cancelled) return;
       if (!result?.success) throw Error(result?.error || t("mods.errors.read"));
       if (result.reloadError) setError(t("arknights.reloadToggleFailed", { error: result.reloadError }));
       refresh();
@@ -42,19 +44,30 @@ export function useOperations(refresh, index) {
     } catch (e) { setError(e.message); refresh(); }
     finally { setBusy(false); }
   }
-  const choose = (part, chosen) => run(() => window.api.arknightsUsePart(partRequest(part, chosen)), partChanges(part, chosen));
+  const choose = (part, chosen) => run(() => switching.run(window.api.arknightsUsePart, partRequest(part, chosen)), partChanges(part, chosen));
   // Every listed part goes back to the game in one step.
-  const release = parts => run(() => window.api.arknightsUseVersions({ release: parts.map(part => part.effective.owner) }), parts.flatMap(part => partChanges(part, null)));
+  const release = parts => run(() => window.api.arknightsUseVersions({
+    release: parts.flatMap(part => part.versions.filter(v => v.enabled).map(v => v.owner))
+  }), parts.flatMap(part => partChanges(part, null)));
   const dialogs = <>
     {impact.dialog}
+    {switching.dialog}
     {question && <BundleQuestion {...question} action={t("common.actions.confirm")} />}
     {error && <button className="amr-error" role="alert" onClick={() => setError("")}>{error}</button>}
   </>;
   return { busy, ask, run, choose, release, dialogs, fail: setError };
 }
 
+function CurrentPreview({ part, scope }) {
+  const revisions = part.versions.filter(version => version.enabled).map(version => version.id);
+  return <ArknightsInlinePreview key={JSON.stringify([part.key, ...revisions])}
+    source={{ ...scope.original(part), effective: true }} eager={false}
+    title={part.title} cover={<p>{partsLabel("unreadable")}</p>} {...scope.preview(part)} />;
+}
+
 function Versions({ part, scope, title, members }) {
   const { ops, refresh } = useLibrary();
+  const [showCurrent, setShowCurrent] = React.useState(false);
   const menu = useVersionMenu({ notify: ({ type, message }) => { if (type === "error") ops.fail(message); }, onChanged: refresh });
   const quality = useQuality(scope.characterName);
   const comparison = useComparison(part, scope);
@@ -73,6 +86,11 @@ function Versions({ part, scope, title, members }) {
       {members?.length > 1 && <details className="amr-paper amr-row">
         <summary>{t("arknights.categories.sharedMembers")}</summary>{members.join("、")}
       </details>}
+      {!part.blocked && part.versions.filter(version => version.enabled).length > 1 &&
+        <details className="amr-paper amr-player" open={showCurrent} onToggle={event => setShowCurrent(event.currentTarget.open)}>
+          <summary>{gameLabel()}</summary>
+          {showCurrent && <CurrentPreview part={part} scope={scope} />}
+        </details>}
       {quality.error && <p role="alert" className="amr-warning">{quality.error}</p>}
       {cards.map(id => <PartCard key={id || ""} part={part} version={part.versions.find(v => v.id === id)}
         {...comparison} enhanced={quality.enabled(part.key)}
@@ -100,8 +118,6 @@ function Current({ model, scope, title, show }) {
   const voice = scope.listing?.index?.items.some(item => item.kind === "audio" && !item.bundleObject);
   const section = category === "voice" ? null : sections.find(s => s.id === category) || sections[0];
   const part = section?.parts.find(p => p.key === chosen) || section?.parts[0];
-  const lead = part?.effective;
-  const source = part && (lead ? modSource(lead.owner) : scope.original(part));
   return <>
     <Header title={title} sub={gameLabel()} />
     <div className="amr-scroll">
@@ -113,8 +129,7 @@ function Current({ model, scope, title, show }) {
       </div>}
       {part && <div className="amr-paper amr-player">
         <Chips entries={section.parts.map(p => [p.key, p.title])} value={part.key} onChange={choose} />
-        <ArknightsInlinePreview key={part.key + lead?.id} source={source} listing={lead ? undefined : scope.listing}
-          title={part.title} cover={<p>{partsLabel("unreadable")}</p>} {...scope.preview(part)} />
+        <CurrentPreview part={part} scope={scope} />
         <button className="amr-row" onClick={() => show(part.key)}>{partSummary(part)}<Icon name="chevron-right" /></button>
       </div>}
     </div>

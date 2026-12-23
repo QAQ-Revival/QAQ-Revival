@@ -1031,7 +1031,7 @@
   border-color: transparent;
   background: var(--success);
 }
-.ak-card-action:is(.is-pick, [data-ak-hd-compare]):is(:hover, :focus-visible):enabled {
+.ak-card-action:is(.is-pick, [data-ak-release], [data-ak-hd-compare]):is(:hover, :focus-visible):enabled {
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 .ak-hd-switch {

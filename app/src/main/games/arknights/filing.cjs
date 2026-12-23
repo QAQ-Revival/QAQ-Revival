@@ -314,7 +314,7 @@ function physicalManifests(directory) {
   return files.readBindings(directory, { capture: true }).manifests.filter(manifest => manifest.physical).map(manifest => ({ relative: slash(manifest.relative) }));
 }
 
-// Switches a version by its folder. The caller sees to it that a part has one version in use.
+// Switches one folder. The caller checks for overlapping resource targets.
 function rename(directory, enabled) {
   const target = path.join(path.dirname(directory), (enabled ? "" : layout.PREFIX) + clean(path.basename(directory)));
   if (target !== directory) {
