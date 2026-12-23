@@ -181,6 +181,7 @@
   },
   "categories": {
     "sharedMembers": "共用资源包，一起切换",
+    "resourcePack": "游戏资源 {{number}}",
     "groups": {
       "icons": "图标与标识",
       "music": "音乐",

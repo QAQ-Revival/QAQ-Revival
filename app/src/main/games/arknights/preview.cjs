@@ -5,7 +5,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const files = require("./files.cjs");
-const { looseBinding } = require("./resource-groups.cjs");
+const { looseBinding, logicalKey } = require("./resource-groups.cjs");
+const { buildPreview, mapItems, memberLabels } = require("./effective-preview.cjs");
 const { permits, normalize: defaultQuality } = require("./quality.cjs");
 const { cardPart, compareArt, homeThemeId } = require("../../../shared/arknights-art.mjs");
 const i18n = require("../../../shared/i18n/core.cjs");
@@ -57,8 +58,10 @@ function modSource({ modPath, library, gamePath, version }) {
 // priority)` sends a request to the long-lived preview worker.
 // `enabledBundles()` lists the enabled Mods with the game bundles their bindings replace.
 function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBundle = require("./game-bundles.cjs").bundleInfo,
-  ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [], quality = defaultQuality }) {
+  ask, gameVersion, supported, characterIds, sections, enabledBundles = () => [], quality = defaultQuality,
+  runWorker, resourceNames, originalHD = () => false }) {
   const pending = new Map();
+  const effective = new Map();
   const picked = new Map();
   // The detail panel (also expanded), game and file dialogs keep their URLs
   // across tab changes. Each has one current source. The card renderer is
@@ -300,15 +303,73 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
       for (const item of index.companions) result.partKeys[item.id] = result.partKeys[item.companionOf];
     }
     delete result.companions;
+    if (resourceNames && priority === "user" && result.items.some(item =>
+      item.kind === "spine" && /^(?:front_|back_|build_)?(?:token|trap|enemy)_/i.test(item.subject || item.name))) {
+      result.items = memberLabels(result.items, await resourceNames());
+    }
     // The parts list already has its own versions. Only the full game browser needs
     // replacement badges, which require reading enabled bindings across the library.
-    if (source?.kind === "game" && !source.partsOnly && priority === "user") result.replacements = selection.replacements(index, enabledBundles);
+    if (source.effective && (source.kind === "game" || gameBundle)) {
+      const bundles = gameBundle ? [gameBundle] : index.bundles.map(selection.logicalKey);
+      const mods = enabledBundles(new Set(bundles));
+      const items = gameBundle ? result.items.map(item => ({ ...item, source: gameBundle })) : result.items;
+      result.replacements = selection.replacements({ items, bundles }, () => mods);
+      const policy = quality(), hd = originalHD();
+      const revisions = await Promise.all(mods.map(async ({ entry }) => {
+        const scanned = await inspectMod({ modPath: entry.path, library: paths().library, gamePath: request.gamePath, version: key });
+        return [entry.name, scanned.key];
+      }));
+      result.key = digest(["effective-v1", key, revisions, policy, hd]);
+      effective.delete(result.key);
+      effective.set(result.key, { key, items, mods, policy, hd });
+      if (effective.size > 48) effective.delete(effective.keys().next().value);
+    } else if (source?.kind === "game" && !source.partsOnly && priority === "user") result.replacements = selection.replacements(index, enabledBundles);
     return result;
+  }
+
+  async function extractEffective({ source, key, ids, priority, repair }, resolved) {
+    const snapshot = effective.get(key);
+    if (!snapshot || resolved.key !== snapshot.key) throw Error(i18n.t("arknights.preview.errors.changed"));
+    const { items, mods, policy, hd } = snapshot;
+    const wanted = new Map(), results = {};
+    for (const id of ids) {
+      const item = items.find(row => row.id === id);
+      if (!item) throw Error(i18n.t("arknights.preview.errors.invalid"));
+      const bundle = logicalKey(item.source);
+      if (!wanted.has(bundle)) wanted.set(bundle, []);
+      wanted.get(bundle).push(id);
+    }
+    for (const [bundle, group] of wanted) {
+      const entries = mods.filter(mod => mod.bundles.includes(bundle)).map(mod => mod.entry);
+      if (!entries.length) {
+        const raw = await extract({ source: { ...source, effective: false }, key: resolved.key, ids: group, priority, repair,
+          enhance: hd && /^(chararts|skinpack)\/char_/.test(bundle) ? undefined : false });
+        Object.assign(results, raw.results);
+        continue;
+      }
+      const stamp = digest(["merged", key, bundle]);
+      if (removing.has(path.join(root(), stamp))) await removing.get(path.join(root(), stamp));
+      const merged = await once(stamp + ":build", () => buildPreview({ paths, runWorker,
+        directory: path.join(root(), stamp, "bundle"), bundle, entries, quality: policy, originalHD: hd }));
+      const input = { key: stamp, characterName: "", bundle, request: { source: merged, gamePath: resolved.request.gamePath,
+        themeId: homeThemeId(bundle), linkedEffects: /^(skinpack|chararts)\/token_/.test(bundle) } };
+      const standalone = { kind: "bundle", bundle };
+      const output = await open(standalone, { resolved: input, priority: "prefetch" });
+      const lookup = mapItems(items.filter(item => logicalKey(item.source) === bundle), output.items);
+      const mapped = group.map(id => lookup.get(id));
+      if (mapped.some(id => !id)) throw Error(i18n.t("arknights.preview.errors.missing"));
+      // The builder already applied the user's HD setting.
+      const loaded = await extractGroup({ source: standalone, key: stamp, ids: mapped, resolved: input, priority, repair, enabled: false });
+      group.forEach((id, i) => { results[id] = loaded.results[mapped[i]]; });
+    }
+    return { success: true, results };
   }
   // Writes the requested items once; later requests read what is already there.
   async function extract({ source, key, ids, priority = "user", repair = false, enhance }) {
     if (typeof key !== "string" || !CACHE_KEY.test(key) || !Array.isArray(ids) || !ids.length || ids.length > 64 || ids.some(id => typeof id !== "string" || !ID.test(id))) throw Error(i18n.t("arknights.preview.errors.invalid"));
     const resolved = await resolve(source);
+    if (source.effective && (source.kind === "game" || resolved.bundle))
+      return extractEffective({ source, key, ids, priority, repair }, resolved);
     if (resolved.key !== key) throw Error(i18n.t("arknights.preview.errors.changed"));
     if (typeof enhance === "boolean") return extractItems(enhance, ids);
     const policy = quality();

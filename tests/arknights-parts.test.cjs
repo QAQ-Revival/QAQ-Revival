@@ -6,6 +6,32 @@ const path = require('node:path');
 
 const model = import('../app/src/renderer/features/arknights/parts.js');
 
+test('the game browser promotes only the changed summon and maps its merged name, not the entire bundle', async () => {
+  await model;
+  const { replacements } = require('../app/src/main/games/arknights/bundle-selection.cjs');
+  const { mapItems, memberLabels } = require('../app/src/main/games/arknights/effective-preview.cjs');
+  const { buildTree, effectiveTree, resolvePath } = await import('../app/src/renderer/features/arknights/preview/sections.js');
+  const bundle = 'skinpack/token_10014_bstalk_crab.ab';
+  const items = ['unveiling', 'snow'].map(id => ({ id, source: bundle, name: 'token_10014_bstalk_crab_' + id + '#4', kind: 'spine', role: 'other' }));
+  const changes = replacements({ items, bundles: [bundle] }, () => [{
+    characterName: 'other', modName: 'Snow', bundles: [bundle],
+    groups: [{ bundle, key: bundle, targets: ['token_10014_bstalk_crab_snow_4.skel'] }]
+  }]);
+  assert.equal(changes.snow.length, 1);
+  assert.deepEqual(changes.unveiling, []);
+  const tree = effectiveTree(buildTree(items), changes);
+  assert.equal(resolvePath(tree, []).item.id, 'snow');
+  const ids = mapItems(items, items.toReversed().map(item => ({ ...item, id: 'merged-' + item.id })));
+  assert.equal(ids.get('snow'), 'merged-snow');
+  assert.equal(ids.get('unveiling'), 'merged-unveiling');
+  const labelled = memberLabels(items, {
+    operators: { char_452_bstalk: '豆苗' },
+    sections: { 豆苗: [{ nameZh: '未完成的礼物', aliases: ['char_452_bstalk_snow#4'] }] }
+  });
+  assert.equal(labelled[1].title, '未完成的礼物');
+  assert.equal(labelled[0].title, undefined);
+});
+
 test('oversized comparison textures use a bounded preview and preserve the source aspect ratio', async t => {
   const { decode } = await import('../app/src/renderer/features/arknights/compare/stage.js');
   const old = globalThis.createImageBitmap;

@@ -1,7 +1,6 @@
 import React from "react";
 import { t } from "../../../../shared/i18n/index.mjs";
 import { ArknightsToolsDialog } from "../../arknights/ArknightsTools.jsx";
-import { LISTED } from "../../arknights/listed.js";
 import { useModGallery } from "../../mods/hooks/useModGallery.js";
 import { listedKindOf, useSubjectFilter } from "../hooks/useArknightsCategories.js";
 import { itemKey } from "../model/arknightsItems.js";
@@ -21,7 +20,7 @@ export default function ArknightsResourceView({ categories, characters = noChara
   React.useEffect(() => { if (categories.focusPart) { setFocus(categories.focusPart); setMode("parts"); } }, [categories.focusPart]);
   const only = itemKey(view.resourceId);
   const listed = only ? listedKindOf(only, view.category) || "other" : "";
-  const views = LISTED[listed]?.audio ? ["parts"] : ["parts", "game"];
+  const views = ["parts", "game"];
   const title = view.story?.title || view.item?.title || t("arknights.categories." + view.category);
   const members = view.storyIndex?.names?.members?.[only];
   const titlebar = <div className="mod-view-titlebar">
@@ -36,8 +35,7 @@ export default function ArknightsResourceView({ categories, characters = noChara
       </div>
     </div>}
   </div>;
-  // A tile of what the game shows opens its part among the versions.
-  const page = { view, titlebar, gallery, mode, onFocus: key => { setFocus(key); setMode("parts"); }, onTools: setTools };
+  const page = { view, titlebar, gallery, mode, onTools: setTools };
   return <div className={`mod-view-container ak-workspace${gallery.isResizingGallery ? " resizing-gallery" : ""}`}
     ref={gallery.galleryContainerRef} data-library={view.category}>
     {tools && <ArknightsToolsDialog key={tools.characterName + "/" + tools.name} characterName={tools.characterName} mod={tools}

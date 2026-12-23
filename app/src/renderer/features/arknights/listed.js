@@ -83,6 +83,9 @@ export function listedName(names, key) {
   if (LISTED.music.match.test(key) && path.startsWith(LISTED.music.prefix)) return names.music?.[path] || names.music?.[path.replace(/_(?:intro|loop)$/, "")] || "";
   const stem = path.split("/").at(-1).replace(/^\[[a-z]+\]/, "");
   for (const id of ["namecards", "themes", "homeBackgrounds"]) if (LISTED[id].match.test(path + ".ab")) return names[id]?.[stem] || "";
+  const pack = /(?:^|\/)(?:btl_pfb_tokens|enm_pfb|trap)_(\d+)$/.exec(path);
+  if (pack && names.members?.[path + ".ab"]?.length > 1)
+    return t("arknights.categories.resourcePack", { number: Number(pack[1]) + 1 });
   const name = names.bundles?.[path + ".ab"];
   if (stem === "lightingdata") return (name || path.split("/").at(-2)) + " · " + t("arknights.categories.groups.lighting");
   if (name) {

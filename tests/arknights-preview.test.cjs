@@ -220,6 +220,52 @@ test('contents are listed by kind with the pictures that identify a Mod first', 
   assert.match(groups.at(-1).label, /b\.ab/);
 });
 
+test('the game browser extracts merged data and a subsequent switch restores the original', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-effective-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const library = path.join(root, 'Mods'), mod = path.join(library, 'Demo', 'Art');
+  const gamePath = path.join(root, 'game', 'Arknights.exe');
+  fs.mkdirSync(path.dirname(gamePath), { recursive: true });
+  fs.writeFileSync(gamePath, '');
+  fs.mkdirSync(mod, { recursive: true });
+  fs.writeFileSync(path.join(mod, 'illust_char_001_demo_1.png'), 'override');
+  const bundle = 'chararts/char_001_demo.ab', id = 'a'.repeat(16), mergedId = 'b'.repeat(16);
+  const item = { id, source: bundle, name: 'char_001_demo_1', kind: 'image', type: 'Sprite' };
+  const active = { entry: { path: mod, name: 'Demo/Art' }, characterName: 'Demo', modName: 'Art',
+    bundles: [bundle], groups: [{ bundle, key: bundle + '::illustration::char_001_demo_1' }] };
+  let enabled = true, builds = 0;
+  const preview = createModPreview({
+    paths: () => ({ root, library, gamePath }), supported: () => true, gameVersion: () => '1',
+    characterIds: () => ['char_001_demo'], sections: () => [], enabledBundles: () => enabled ? [active] : [],
+    ask: async request => {
+      const merged = request.source != null;
+      if (request.action === 'preview-index') return { items: [{ ...item, id: merged ? mergedId : id }], bundles: [bundle] };
+      assert.deepEqual(request.items, [merged ? mergedId : id]);
+      return { results: { [request.items[0]]: { image: merged ? 'merged.png' : 'original.png' } } };
+    },
+    runWorker: async payload => {
+      builds++;
+      assert.deepEqual(payload.affectedBundles, [bundle]);
+      const replacement = 'bundles/' + bundle;
+      const file = path.join(payload.output, replacement);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'merged');
+      return { bundles: [{ logical: bundle, replacement }] };
+    }
+  });
+  const source = { kind: 'game', characterName: 'Demo', effective: true };
+  const show = async src => {
+    const { key } = await preview.open(src);
+    return (await preview.extract({ source: src, key, ids: [id] })).results[id].image;
+  };
+  assert.equal(await show({ ...source, effective: false, partsOnly: true }), 'original.png');
+  assert.equal(await show(source), 'merged.png');
+  assert.equal(await show(source), 'merged.png');
+  enabled = false;
+  assert.equal(await show(source), 'original.png');
+  assert.equal(builds, 1);
+});
+
 test('a preview is read once per state of the Mod and its items are written once', async t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-arknights-preview-'));
   t.after(() => {

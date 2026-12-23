@@ -258,3 +258,17 @@ export function replacementStatus(node, replacements) {
   }
   return node.children.some(child => replacementStatus(child, replacements)) ? "modded" : null;
 }
+
+// Keep a whole branch together and preserve the game's order within both sets.
+export function effectiveTree(tree, replacements, names) {
+  const visit = node => {
+    if (node.item) {
+      const stem = String(node.item.subject || node.item.name).toLowerCase().replace(/^(front|back|build)_/, "");
+      const label = names?.tokens?.[stem] || names?.enemies?.[stem] || node.label;
+      return { ...node, label, active: !!itemReplacements(node.item, replacements)?.length };
+    }
+    const children = node.children.map(visit).sort((a, b) => Number(b.active) - Number(a.active));
+    return { ...node, children, active: children.some(child => child.active) };
+  };
+  return visit(tree);
+}

@@ -181,6 +181,7 @@
   },
   "categories": {
     "sharedMembers": "Shared bundle, switched together",
+    "resourcePack": "Game resources {{number}}",
     "groups": {
       "icons": "Icons and emblems",
       "music": "Music",

@@ -626,7 +626,8 @@ const modPreview = require("./preview.cjs").createModPreview({ paths, resolveMod
   gameVersion, characterIds, supported: () => supportsCapability("preview-serve-v1"),
   sections: characterName => require("../../characters/skins.cjs").getOfficialAppearanceSections(characterName, GAME),
   // The bundles enabled Mods replace, from the bindings the deployment uses.
-  enabledBundles: previewBundles });
+  enabledBundles: previewBundles, runWorker, resourceNames: names,
+  originalHD: () => settings.getGameById(GAME)?.arknightsOriginalHD === true });
 // The parts in use, for the pages that show the game's own files.
 function previewBundles(wanted) {
   const mods = [];
@@ -639,7 +640,7 @@ function previewBundles(wanted) {
       groups = (report ? selection.describeBundles(entry.path, report.identities.map(item => ({ ...item, ext: path.extname(item.path) })))
         : selection.available(entry.path, wanted).bundles).filter(item => !wanted || wanted.has(item.bundle));
     } catch { continue; }
-    if (groups.length) mods.push({ characterName, modName: rest.join("/"), groups, bundles: [...new Set(groups.map(item => item.bundle))] });
+    if (groups.length) mods.push({ characterName, modName: rest.join("/"), entry, groups, bundles: [...new Set(groups.map(item => item.bundle))] });
   }
   return mods;
 }

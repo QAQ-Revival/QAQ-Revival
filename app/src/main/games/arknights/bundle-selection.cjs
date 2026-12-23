@@ -80,6 +80,18 @@ function previewKey(item, bundle) {
   return group.key;
 }
 
+// A summon pack can hold unrelated skins with a single bundle-level key.
+// A binding to one of them must not light every other tab in the pack.
+function touchesMember(item, group) {
+  if (!group.targets?.length || !item.name) return true;
+  const stem = value => require("./files.cjs").resourceKey(value)
+    .replace(/\.(?:png|atlas|skel|json)$/, "").replace(/\[alpha\]$/, "")
+    .replace(/__(?:page|atlas)\d+$/, "").replace(/^(?:front|back|build)_/, "");
+  const name = stem(item.name);
+  if (!/^(?:token|trap|enemy)_/.test(name)) return true;
+  return group.targets.some(target => stem(target) === name);
+}
+
 function replacements(index, enabledBundles) {
   const result = {}, owners = new Map();
   const wanted = new Set(index.bundles.map(logicalKey));
@@ -100,10 +112,10 @@ function replacements(index, enabledBundles) {
     const key = previewKey(item, bundle);
     // Unknown item names and older tools still use the AB-level entry. An empty
     // item array is intentional: a different part of this AB was selected.
-    if (key === bundle) continue;
+    if (key === bundle && !mods.some(mod => mod.groups?.some(group => group.targets?.length))) continue;
     result[item.id] = mods.flatMap(({ owner, groups }) => {
       if (!groups) return [owner];
-      const group = groups.find(group => group.key === key || group.key === bundle);
+      const group = groups.find(group => (group.key === key || group.key === bundle) && touchesMember(item, group));
       return group ? [{ ...owner, key: group.key }] : [];
     });
   }

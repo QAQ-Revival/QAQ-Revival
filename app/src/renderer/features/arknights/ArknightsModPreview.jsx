@@ -6,7 +6,7 @@ import { horizontalStrip } from "../../lib/horizontalStrip.js";
 import { useStoryImpact } from "./ArknightsStoryRelations.jsx";
 import { SpineView, loadImage } from "./preview/spineView.js";
 import { bindWheelZoom } from "./preview/wheelGate.js";
-import { buildTree, initialPath, itemReplacements, musicPair, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
+import { buildTree, effectiveTree, initialPath, itemReplacements, musicPair, replacementStatus, resolvePath, treeItems, voiceNumber } from "./preview/sections.js";
 
 // Everything shown here was read by the Arknights tools into plain JSON, PNG and
 // audio files; names come from Mod authors and are shown as text only. One player,
@@ -42,10 +42,11 @@ export function usePreview(source, listing) {
   React.useEffect(() => {
     setResults({});
     requested.current = new Map();
-  }, [sourceKey]);
+  }, [sourceKey, revision]);
   React.useEffect(() => {
     if (listing) return;
     let current = true;
+    if (source.effective) setState({ sourceKey, index: null, error: "" });
     window.api.arknightsPreviewOpen(source).then(result => {
       if (!current) return;
       if (!result?.success) throw Error(result?.error || t("common.errors.unknown"));
@@ -59,9 +60,10 @@ export function usePreview(source, listing) {
     if (repair) for (const item of items) requested.current.delete(item.id);
     const ids = items.map(item => item.id).filter(id => !requested.current.has(id));
     if (index && ids.length) {
+      const generation = requested.current;
       const promise = window.api.arknightsPreviewExtract({ source, key: index.key, ids, priority, repair }).then(result => {
         const values = result?.success ? result.results : Object.fromEntries(ids.map(id => [id, { error: result?.error || t("common.errors.unknown") }]));
-        if (mounted.current) setResults(previous => ({ ...previous, ...values }));
+        if (mounted.current && generation === requested.current) setResults(previous => ({ ...previous, ...values }));
         return values;
       });
       for (const id of ids) requested.current.set(id, promise);
@@ -84,7 +86,7 @@ export function usePreview(source, listing) {
 }
 
 // Tabs wrap within the available width. A single option needs no row.
-export function TabRow({ options, value, onChange, label, className = "" }) {
+export function TabRow({ options, value, onChange, label, className = "", showSingle = false }) {
   const compact = document.documentElement.classList.contains("app-overlay");
   const strip = React.useRef(null);
   const [expanded, setExpanded] = React.useState(false);
@@ -103,7 +105,7 @@ export function TabRow({ options, value, onChange, label, className = "" }) {
     measure();
     return () => observer.disconnect();
   }, [compact, expanded, value, options.length]);
-  if (options.length < 2) return null;
+  if (!options.length || (!showSingle && options.length === 1)) return null;
   const tabs = <div ref={strip} className={`ak-preview-tabs ${className}`} role="tablist" aria-label={label}>
       {options.map(option => <button type="button" role="tab" key={option.id} aria-selected={option.id === value} aria-description={option.notice} title={option.title || option.notice} className={`ak-preview-tab ${option.id === value ? "is-active" : ""}`} onClick={() => { setExpanded(false); onChange(option.id); }}>
           {option.notice && <span className="ak-preview-mod-dot" title={option.notice} aria-hidden="true" />}{option.label}
@@ -572,7 +574,9 @@ function TreeRows({ rows, onChoose, replacements }) {
             </button>)}
         </div>;
     }
-    return <TabRow key={depth} className={depth ? "is-nested" : ""} options={options} value={row.chosen.id} onChange={id => onChoose(depth, id)} />;
+    const member = row.chosen.item?.subject || row.chosen.item?.name || "";
+    return <TabRow key={depth} showSingle={/^(?:front_|back_|build_)?(?:token|trap|enemy)_/i.test(member)}
+      className={depth ? "is-nested" : ""} options={options} value={row.chosen.id} onChange={id => onChoose(depth, id)} />;
   });
 }
 
@@ -725,9 +729,10 @@ export function ArknightsInlinePreview({ source, title, cover, includeItem, part
 
 // The same listing as the large window, laid out in the page: what the game itself holds for an
 // operator, with the Mods that replace what is on screen.
-export function ArknightsPreviewPane({ source, onOpenMod }) {
-  const { index, error, results, request, refresh, fetchItems } = usePreview(source);
-  const tree = usePreviewTree(index, null, true);
+export function ArknightsPreviewPane({ source, onOpenMod, partKey, names }) {
+  const { index, error, results, request, refresh, fetchItems } = usePreview({ ...source, effective: true });
+  const original = usePreviewTree(index, null, true, partKey);
+  const tree = React.useMemo(() => original && effectiveTree(original, index.replacements, names), [original, index, names]);
   const content = useContent({ tree, index, results, request, fetchItems });
   React.useEffect(() => window.api.onModsChanged?.(data => {
     if (!data?.gameId || data.gameId === "arknights") refresh();
