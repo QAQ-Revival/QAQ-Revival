@@ -35,6 +35,22 @@ export function useCharacterTools({ setToast, activeGame }) {
     if (fixRunning) return;
     setFixRunning(true);
     try {
+      // Arknights Mods are fitted to the game's current bundles by the manager itself.
+      if (activeGame?.id === "arknights") {
+        const result = await window.api.arknightsPrepareLoader();
+        setToast(
+          result?.success
+            ? {
+                type: result.notice ? "warning" : "success",
+                message: result.notice || t("arknights.fit.done"),
+              }
+            : {
+                type: "error",
+                message: result?.error || t("arknights.fit.failed"),
+              },
+        );
+        return;
+      }
       const result = await window.api.fixRunAll(mode, activeGame?.id);
       if (result?.canceled) return;
       if (result?.success) {

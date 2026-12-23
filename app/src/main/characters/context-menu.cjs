@@ -26,11 +26,11 @@ function showCharacterContextMenu(event, options = {}) {
     }] : [];
     const menu = Menu.buildFromTemplate([item('pin', options.pinned ? i18n.t("backend.characterContextMenu.unpin") : i18n.t("backend.characterContextMenu.pin")), item('folder', i18n.t("backend.characterContextMenu.openSourceFolder")), ...groupMenu, ...(options.canMove ? [item('move', i18n.t("backend.characterContextMenu.moveHere"))] : []), {
       type: 'separator'
-    }, item('fix', i18n.t("backend.characterContextMenu.fixer"), !options.busy), item('reset', i18n.t("backend.characterContextMenu.resetAllModIni")), {
+    }, ...(options.fixer === false ? [] : [item('fix', i18n.t("backend.characterContextMenu.fixer"), !options.busy), item('reset', i18n.t("backend.characterContextMenu.resetAllModIni")), {
       type: 'separator'
     }, item('change-fixer', i18n.t("backend.characterContextMenu.changeFixer"), !options.busy), {
       type: 'separator'
-    }, item('rename', i18n.t("backend.characterContextMenu.rename")), item('hide', i18n.t("backend.characterContextMenu.hide"), !options.busy), item('delete', i18n.t("backend.characterContextMenu.delete"))]);
+    }]), item('rename', i18n.t("backend.characterContextMenu.rename")), item('hide', i18n.t("backend.characterContextMenu.hide"), !options.busy), item('delete', i18n.t("backend.characterContextMenu.delete"))]);
     // Let Electron use the screen cursor position and the OS work-area boundary.
     menu.popup({
       window: owner,

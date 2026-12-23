@@ -152,6 +152,9 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, handlers, root
   await evaluate(`document.querySelector('${card('npc-one')} [data-ak-use]').click()`);
   await waitFor(`!!document.querySelector('${card('npc-one')}.is-used')`, 'one in use');
   await evaluate(`document.querySelector('${card('npc-two')} [data-ak-use]').click()`);
+  // Both replace the same picture, so the one in use is named before it gives way.
+  await waitFor(`document.querySelector('.ak-bundle-question')?.textContent.includes('npc-one')`, 'conflict question');
+  await evaluate(`document.querySelector('.ak-bundle-question .btn-primary').click()`);
   await waitFor(`!!document.querySelector('${card('npc-two')}.is-used') && !document.querySelector('${card('npc-one')}.is-used')`, 'the other takes over');
   assert.deepEqual(fs.readdirSync(path.join(people, 'NPC 9999001/立绘 1')).sort(), ['DISABLED_npc-one', 'npc-two']);
   await captureUI('arknights-story-parts.png');

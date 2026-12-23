@@ -24,9 +24,12 @@ function recordedGeneration(state) {
 }
 // reusable: the worker may take bundles from this build, also for a game that moved, since it
 // compares every original by content. unchanged: the build can be used as it is.
-// A build that left Mods out is tried again when the game's bundles are another version, since
-// only those decide which Mods fit. Trying on every launch made each one a build of its own.
-function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersion }) {
+// Another version of the game's bundles is always built for. The game puts updated bundles beside
+// those it was installed with, so the originals a build was made from can all still be there,
+// unchanged, while the game no longer loads them. Bundles whose original stayed the same are kept.
+// A build that left Mods out is tried again only then, or when the tools can take more of them:
+// trying on every launch made each one a build of its own.
+function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersion, partialBindings }) {
   const previous = recordedGeneration(state);
   const same = !!generation && previous === generation;
   // v2 explicitly rechecks the texture layout of v1 bundles before reuse.
@@ -38,11 +41,12 @@ function evaluate(state, { generation, gamePath, resourceFingerprint, gameVersio
   const reusable = same || (previous === SCHEMA_2_GENERATION && generation === "incremental-bundle-build-v2") ||
     ((v3.test(generation) || v4.test(generation)) && (previous === "incremental-bundle-build-v2" || v3.test(previous))) ||
     (v4.test(generation) && v4.test(previous));
-  const settled = !state?.skippedMods?.length || (!!gameVersion && state.gameVersion === gameVersion);
+  const settled = (state?.gameVersion || "") === (gameVersion || "") &&
+    (!state?.skippedMods?.length || (!!gameVersion && !!state.partialBindings === !!partialBindings));
   return { reusable, unchanged: same && settled && state.gamePath === gamePath && state.resourceFingerprint === resourceFingerprint };
 }
-function record({ generation, gamePath, resourceFingerprint, gameVersion }, { bundleCount, resourceCount, skippedMods = [] }) {
-  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, gameVersion, bundleCount, resourceCount, skippedMods };
+function record({ generation, gamePath, resourceFingerprint, gameVersion, partialBindings }, { bundleCount, resourceCount, skippedMods = [] }) {
+  return { schemaVersion: SCHEMA, resourceFingerprint, buildGeneration: generation, gamePath, gameVersion, ...(partialBindings ? { partialBindings } : {}), bundleCount, resourceCount, skippedMods };
 }
 // The state of a directory while it is built in: its bundles are of this generation and may be
 // taken over, but it is not a build to launch from.

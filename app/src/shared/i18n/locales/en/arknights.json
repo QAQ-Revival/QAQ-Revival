@@ -321,8 +321,8 @@
   "created": "Created {{name}} with {{count}} resources, disabled by default.",
   "copyHint": "The original Mod is preserved. Review the new copy before enabling it. Matching names does not verify the in-game appearance.",
   "syncFailed": "M4A sync failed: {{error}}. Correct the problem and sync again in game settings.",
-  "skippedMods": "{{count}} Mods do not match the current game resources and were not loaded: {{names}}. This is common after a game update; right-click one and choose “Diagnose, repair and convert”.",
-  "checkedSkippedMods": "Arknights resources were updated. {{count}} Mods do not match the new version and will not be loaded at launch: {{names}}. Right-click one and choose “Diagnose, repair and convert”.",
+  "skippedMods": "The current game version changed the main artwork or model of {{count}} Mods, so the game's own is used: {{names}}. Choose “Diagnose, repair and convert” in the version's menu.",
+  "checkedSkippedMods": "Arknights resources were updated and changed the main artwork or model of {{count}} Mods. The game's own will be used at launch: {{names}}. Choose “Diagnose, repair and convert” in the version's menu.",
   "sharedSection": "Shared / Multiple outfits",
   "sharedSubtitle": "Multiple outfits or unconfirmed scope",
   "affectedAppearances": "Affected appearances: {{names}}",
@@ -544,5 +544,13 @@
     "restoreQuestion": "QAQR closes when it is done. Open the older version then; this version would file the library again.",
     "removed": "Backup deleted",
     "restored": "Restored. QAQR is closing"
+  },
+  "adaptedMods": "{{count}} Mods were fitted to the updated game. Effect textures it no longer keeps with them stay its own.",
+  "fit": {
+    "title": "Repair Mods",
+    "hint": "Fit the enabled Mods to the current game version again",
+    "running": "Repairing Mods",
+    "done": "All enabled Mods fit the current game version",
+    "failed": "Mods could not be repaired"
   }
 }

@@ -1086,6 +1086,7 @@ function CharacterView({
         pinned,
         category: folders ? folders.map[charName] || "auto" : undefined,
         busy: fixRunning,
+        fixer: activeGame?.id !== "arknights",
         canMove: !!pendingMoveMod && charName !== pendingMoveMod.characterName,
       });
       const actions = {
@@ -1200,13 +1201,17 @@ function CharacterView({
         <button
           type="button"
           className="icon-btn"
-          title={t("characters.fixer.openHint")}
+          title={t(activeGame?.id === "arknights" ? "arknights.fit.hint" : "characters.fixer.openHint")}
           onClick={() => handleFixAll("external")}
           disabled={fixRunning}
         >
           <Icon name="wrench" size={16} />
           <span className="sr-only">
-            {fixRunning ? t("common.status.opening") : t("characters.fixer.title")}
+            {activeGame?.id === "arknights"
+              ? t(fixRunning ? "arknights.fit.running" : "arknights.fit.title")
+              : fixRunning
+                ? t("common.status.opening")
+                : t("characters.fixer.title")}
           </span>
         </button>
       </div>

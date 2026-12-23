@@ -25,7 +25,7 @@ function writeSounds(directory) {
   });
 }
 
-module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, passed }) => {
+module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, passed, electron, handlers }) => {
   const tab = (scope, text) => evaluate(`[...document.querySelectorAll('${scope} .ak-preview-tab')].find(b => b.textContent === '${text}').click()`);
   const close = async () => {
     await click('.ak-preview-header .icon-btn');
@@ -117,7 +117,8 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
       fs.mkdirSync(path.join(cache, id));
       fs.writeFileSync(path.join(cache, id, 'image.png'), png);
       fs.writeFileSync(path.join(cache, id, 'result.json'), JSON.stringify({ image: 'image.png' }));
-      return { id, source, origin: 'game', kind: 'image', name: ['A.png', 'B.png'][i] };
+      // The first is the picture the Mod is for: only what a Mod really replaces is marked.
+      return { id, source, origin: 'game', kind: 'image', name: ['char_4215_buddy_mh_2', 'B.png'][i], title: ['A.png', 'B.png'][i] };
     });
     fs.writeFileSync(path.join(cache, 'index.json'), JSON.stringify({ items, bundles, warnings: [] }));
     const sample = (await call('get-mods', characterName)).mods.find(mod => mod.name === modName);
@@ -126,13 +127,18 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     const manifest = path.join(sample.path, '.qaqr-resources.json');
     fs.writeFileSync(manifest, JSON.stringify({ schemaVersion: 1, resources: [{ file, target: file, bundle: bundles[0] }] }));
     assert.equal((await call('toggle-mod', { characterName, modName: sample.name, enable: true })).success, true);
+    // The synthetic game has no bundle to lay the Mod over, so the pictures come from the cache above.
+    const extract = handlers.get('arknights:preview-extract');
+    electron.ipcMain.removeHandler('arknights:preview-extract');
+    electron.ipcMain.handle('arknights:preview-extract', (event, args) =>
+      extract(event, args.source?.effective ? { ...args, source: { ...args.source, effective: false }, key: index.key } : args));
     await click('[data-ak-view="game"]');
     const note = `document.querySelector('.ak-preview-replaced[role="note"]')?.textContent.includes('已启用的 Mod 替换') &&
       document.querySelector('.ak-preview-replaced-mod .link-btn')?.textContent === 'PC sample' &&
       document.querySelector('.ak-preview-replaced-mod [role="switch"]')?.getAttribute('aria-checked') === 'true'`;
     await waitFor(note, 'game resource shows the enabled Mod bound to its bundle');
     const marked = `document.querySelectorAll('.ak-preview .ak-preview-mod-dot').length === 1 &&
-      document.querySelector('.ak-preview-tab[title="A.png"] .ak-preview-mod-dot')?.closest('button').textContent === 'A.png'`;
+      document.querySelector('.ak-preview-tab[title="char_4215_buddy_mh_2"] .ak-preview-mod-dot')?.closest('button').textContent === 'A.png'`;
     assert.equal(await evaluate(marked), true, 'only the replaced tab gets a dot and its label stays unchanged');
     await captureUI('arknights-resource-replaced.png');
     await tab('.ak-preview', 'B.png');
@@ -141,10 +147,12 @@ module.exports = ({ window, evaluate, waitFor, click, captureUI, call, root, pas
     await tab('.ak-preview', 'A.png');
     await waitFor(note, 'returning to the bound resource restores the note');
     await click('.ak-preview-replaced-mod [role="switch"]');
-    await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="A.png"]') && !document.querySelector('.ak-preview-replaced, .ak-preview-mod-dot')`, 'disabling the Mod clears the note and the dot in place');
+    await waitFor(`document.querySelector('.ak-preview-tab.is-active[title="char_4215_buddy_mh_2"]') && !document.querySelector('.ak-preview-replaced, .ak-preview-mod-dot')`, 'disabling the Mod clears the note and the dot in place');
     assert.equal((await call('get-mods', characterName)).mods.find(mod => mod.name === sample.name).enabled, false);
     await click('[data-ak-view="parts"]');
     await waitFor(`!document.querySelector('.ak-preview')`, 'the parts replace the game resources');
+    electron.ipcMain.removeHandler('arknights:preview-extract');
+    electron.ipcMain.handle('arknights:preview-extract', extract);
     fs.unlinkSync(manifest);
     passed('Game resource replacements follow the selected bundle and refresh when the named Mod is disabled');
   }

@@ -65,7 +65,7 @@ test('a package without a build generation is keyed by its whole manifest', () =
   assert.deepEqual(evaluate(null, current('aaaa')), { reusable: false, unchanged: false });
 });
 
-test('a build that left Mods out is used as it is until the game has other bundles', () => {
+test('a build that left Mods out is used as it is until the game has other bundles or the tools fit more', () => {
   const skippedMods = [{ mod: 'lost', missing: ['gone.png'], ambiguous: [] }];
   const at = gameVersion => ({ ...current('aaaa'), gameVersion });
   const state = record(at('26-11-22'), { bundleCount: 1, resourceCount: 1, skippedMods });
@@ -74,8 +74,19 @@ test('a build that left Mods out is used as it is until the game has other bundl
   // Without a version to compare, and for builds recorded before versions were, it is tried again.
   assert.deepEqual(evaluate(record(at(''), { bundleCount: 1, resourceCount: 1, skippedMods }), at('')), { reusable: true, unchanged: false });
   assert.deepEqual(evaluate({ ...state, gameVersion: undefined }, at('26-11-22')), { reusable: true, unchanged: false });
-  // A build that left nothing out does not depend on the version: the loader compares its originals.
-  assert.deepEqual(evaluate(record(at('26-11-22'), { bundleCount: 1, resourceCount: 1 }), at('26-12-05')), { reusable: true, unchanged: true });
+  // Tools that fit more Mods try those again.
+  assert.deepEqual(evaluate(state, { ...at('26-11-22'), partialBindings: true }), { reusable: true, unchanged: false });
+  const partial = record({ ...at('26-11-22'), partialBindings: true }, state);
+  assert.deepEqual(evaluate(partial, { ...at('26-11-22'), partialBindings: true }), { reusable: true, unchanged: true });
+});
+
+test('a game update is built for even when no Mod was left out', () => {
+  const at = gameVersion => ({ ...current('aaaa'), gameVersion });
+  const state = record(at('26-11-22'), { bundleCount: 1, resourceCount: 1 });
+  assert.deepEqual(evaluate(state, at('26-11-22')), { reusable: true, unchanged: true });
+  // The originals it was made from may still be there, with newer ones beside them.
+  assert.deepEqual(evaluate(state, at('26-12-05')), { reusable: true, unchanged: false });
+  assert.deepEqual(evaluate(state, { ...at('26-11-22'), partialBindings: true }), { reusable: true, unchanged: true });
 });
 
 test('a directory being built in lends its bundles and is never launched from', () => {

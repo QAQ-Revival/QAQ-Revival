@@ -321,8 +321,8 @@
   "created": "已生成 {{name}}，共 {{count}} 项，默认禁用",
   "copyHint": "原 Mod 不变，副本默认禁用。名称匹配不代表视觉效果已验证",
   "syncFailed": "加载目录同步失败：{{error}}。修正后到游戏设置重新同步",
-  "skippedMods": "{{count}} 个 Mod 与当前游戏资源对不上，本次未加载：{{names}}。游戏更新后常见，可右键选择“诊断、修复与转 PC”",
-  "checkedSkippedMods": "明日方舟资源已更新，{{count}} 个 Mod 与新版本对不上，启动时不会加载：{{names}}。可右键选择“诊断、修复与转 PC”",
+  "skippedMods": "{{count}} 个 Mod 的主体在当前游戏版本里已改动，本次使用游戏原版：{{names}}。可在版本菜单里选择“诊断、修复与转 PC”",
+  "checkedSkippedMods": "明日方舟资源已更新，{{count}} 个 Mod 的主体在新版里已改动，启动时使用游戏原版：{{names}}。可在版本菜单里选择“诊断、修复与转 PC”",
   "sharedSection": "跨皮肤／角色共用",
   "sharedSubtitle": "多皮肤资源或范围待确认",
   "affectedAppearances": "资源影响范围：{{names}}",
@@ -545,5 +545,13 @@
     "restoreQuestion": "完成后 QAQR 会退出，请再打开旧版使用。再次打开当前版本会重新整理。",
     "removed": "备份已删除",
     "restored": "已还原，QAQR 即将退出"
+  },
+  "adaptedMods": "{{count}} 个 Mod 已套用到新版游戏，其中新版不再使用的特效贴图保留游戏自带的",
+  "fit": {
+    "title": "修复 Mod",
+    "hint": "按当前游戏版本重新套用已启用的 Mod",
+    "running": "正在修复 Mod",
+    "done": "已启用的 Mod 都已按当前游戏版本套用",
+    "failed": "修复 Mod 失败"
   }
 }

@@ -375,9 +375,19 @@ async function operatorCatalogue() {
   }
   return partCatalogue.result;
 }
+// Tools that let a Mod do without the effect textures an update took out of its bundle.
+const partialBindings = () => !!sourceComponent.packageInfo().manifest.capabilities?.includes("partial-bindings-v1");
+// Which files that concerned goes into the log. The Mods are used, so there is nothing to ask or say.
+function noteAdapted(adapted, entries) {
+  if (!Array.isArray(adapted) || !adapted.length) return;
+  const names = new Map(entries.map(entry => [modId(entry.path), entry.name]));
+  require("../../core/logger.cjs").logger.event("mod", i18n.t("arknights.adaptedMods", { count: adapted.length }), {
+    game: GAME, mods: adapted.map(item => ({ mod: names.get(item.mod) || item.mod, usesGameTextures: item.left }))
+  });
+}
 // A check is redone when the game's bundles or the tools change; a build in between records its own result.
 function bindingSignature(p) {
-  return crypto.createHash("sha256").update(JSON.stringify([p.gamePath.toLowerCase(), gameVersion(p.gamePath), buildGeneration()])).digest("hex");
+  return crypto.createHash("sha256").update(JSON.stringify([p.gamePath.toLowerCase(), gameVersion(p.gamePath), buildGeneration(), ...(partialBindings() ? ["partial"] : [])])).digest("hex");
 }
 function recordBindingCheck(p, signature, skippedMods) {
   const state = { signature, skippedMods, checkedAt: new Date().toISOString() };
@@ -474,7 +484,7 @@ async function prepare(launchCached) {
   if ((await sourceComponent.runNative(["--status"])).running) throw Error(i18n.t("arknights.errors.gameRunning"));
   initialize();
   const entries = enabledEntries();
-  const current = { generation: buildGeneration(), gamePath: p.gamePath, gameVersion: gameVersion(p.gamePath) };
+  const current = { generation: buildGeneration(), gamePath: p.gamePath, gameVersion: gameVersion(p.gamePath), partialBindings: partialBindings() };
   const previous = path.join(p.root, "PC-Bundles.previous");
   files.assertOutsideGame(p.bundleRoot, p.gamePath);
   files.assertOutsideGame(previous, p.gamePath);
@@ -522,6 +532,7 @@ async function prepare(launchCached) {
     job => runWorker({ action: "build-bundles", source: p.destination, gamePath: p.gamePath, output: p.bundleRoot, skipUnboundMods: true, resumeDirectories: [...reloadPatches(p.bundleRoot), ...leftovers], characterIds: [...new Set(entries.flatMap(entry => entry.characterIds || []))] }, job));
   if (pendingSync || buildGeneration() !== current.generation || generatedFingerprint(p.destination) !== current.resourceFingerprint) throw Error(i18n.t("arknights.errors.changed"));
   const skippedMods = Array.isArray(built.skippedMods) ? built.skippedMods : [];
+  noteAdapted(built.adaptedMods, entries);
   writeJson(path.join(p.bundleRoot, "bundle-index.json"), { schemaVersion: 1, bundles: built.bundles, skippedMods });
   fs.rmSync(path.join(p.bundleRoot, "bundle-index.partial.jsonl"), { force: true });
   // The loader reads the bundles this build added and remembers the others, which nothing touched.

@@ -5,7 +5,7 @@ const path = require('node:path');
 module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handlers, root, profile, passed, launchRequests, selectNativeAction }) => {
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const preview = require('./arknights-preview-smoke.cjs')({ window, evaluate, waitFor, click, captureUI, call, root, passed });
+  const preview = require('./arknights-preview-smoke.cjs')({ window, evaluate, waitFor, click, captureUI, call, root, passed, electron, handlers });
   const png = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
   const game = (await call('game:list')).games.find(item => item.id === 'arknights');
   assert.equal(game.launchMode, 'ARKNIGHTS');
@@ -450,6 +450,21 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   assert.equal(cached.cached, true, 'Unchanged launch preparation must reuse its build');
   assert.equal(fs.readFileSync(windowGamePath, 'utf8'), 'Synthetic window setting fixture, never executed');
   passed('Launch preparation invokes the real worker and native verifier, reuses an unchanged build, and never starts the synthetic game');
+  // An update adds its bundles beside the installed ones, which stay as they were.
+  const updates = path.join(windowFixture, 'Arknights_Data/PersistentData/Bundles');
+  fs.mkdirSync(updates, { recursive: true });
+  fs.writeFileSync(path.join(updates, 'hot_update_list.json'), '{"versionId":"26-12-17-00-00-00-abcdef","abInfos":[]}');
+  const updated = await call('arknights:prepare-loader');
+  assert.equal(updated.success, true, JSON.stringify(updated));
+  assert.notEqual(updated.cached, true, 'A build for the earlier version is not launched');
+  assert.equal((await call('arknights:prepare-loader')).cached, true, 'and the new one is kept');
+  await click('.character-rail-back');
+  await waitFor(`!!document.querySelector('.icon-btn[title="按当前游戏版本重新套用已启用的 Mod"]:not(:disabled)')`, 'Arknights repair button');
+  await click('.icon-btn[title="按当前游戏版本重新套用已启用的 Mod"]');
+  await waitFor(`document.body.textContent.includes('已启用的 Mod 都已按当前游戏版本套用')`, 'repair result');
+  await evaluate(`[...document.querySelectorAll('.character-card')].find(card => card.textContent.includes('罗德岛隐秘队')).click()`);
+  await waitFor(`!!document.querySelector('.mod-view-back-btn')`, 'back on the operator page');
+  passed('A game update is built for at the next launch, and the wrench fits the Mods to it without asking for a program');
   // Only the start operation is simulated. The rebuild and the checks run on
   // the isolated game fixture, including recovery from a rejected manifest.
   const loaderService = runtimeRequire('./out/main/games/arknights/service.cjs');
