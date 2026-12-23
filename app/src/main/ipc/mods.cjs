@@ -666,10 +666,12 @@ function registerIpc() {
   });
   electron.ipcMain.handle("delete-mod", async (_, {
     characterName,
-    modName
+    modName,
+    partKey
   }) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
+      if (partKey != null && gameId2 !== "arknights") return { error: i18n.t("arknights.version.shared") };
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
       if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
@@ -697,9 +699,12 @@ function registerIpc() {
       // operation with every other switch. It stays where it is when that cannot be done,
       // so nothing in the game is left over from a Mod that no longer exists.
       if (gameId2 === "arknights") {
+        const { canRemovePart } = require("../games/arknights/bundle-selection.cjs");
+        if (partKey != null && !canRemovePart(modPath, partKey)) return { error: i18n.t("arknights.version.shared") };
         const released = await require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable: false });
         if (!released.success) return { error: released.error };
         if (!fs.existsSync(modPath)) modPath = folderOf(`DISABLED_${modName}`);
+        if (partKey != null && !canRemovePart(modPath, partKey)) return { error: i18n.t("arknights.version.shared") };
       }
       if (persistTracking.isPersistBridgeEnabled(gameId2)) await persistService.prepare(gameId2, { publish: false });
       await systemFiles.movePathToRecycleBin(modPath, "delete mod");

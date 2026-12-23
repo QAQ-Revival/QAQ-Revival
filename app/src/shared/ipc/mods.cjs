@@ -22,7 +22,7 @@ module.exports = [
   main("addCharacter", "add-character", (name, coverImagePath) => ({ name, coverImagePath })),
   main("deleteCharacter", "delete-character", pass),
   main("renameCharacter", "rename-character", (oldName, newName) => ({ oldName, newName })),
-  main("deleteMod", "delete-mod", (characterName, modName) => ({ characterName, modName })),
+  main("deleteMod", "delete-mod", (characterName, modName, partKey) => ({ characterName, modName, ...(partKey == null ? {} : { partKey }) })),
   main("renameMod", "rename-mod", (characterName, oldName, newName) => ({ characterName, oldName, newName })),
   main("moveModToCharacter", "move-mod-to-character", (sourceCharacterName, modName, targetCharacterName, options) => ({
     sourceCharacterName,

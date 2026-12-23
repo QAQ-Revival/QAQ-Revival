@@ -90,6 +90,7 @@ export function useVersionMenu({ notify, onChanged, onTools }) {
     }
   }
   const { version, details } = menu || {};
+  const shared = (version?.mod.arknightsScope?.bundles || version?.mod.bundles || []).length > 1;
   const act = action => () => { setMenu(null); action(); };
   const { characterName, modName } = version?.owner || {};
   const element = <>
@@ -109,7 +110,8 @@ export function useVersionMenu({ notify, onChanged, onTools }) {
         {window.overlayApi?.openManagerView && <button type="button" role="menuitem" onClick={act(() => window.overlayApi.openManagerView(characterName, modName))}>{t("overlay.library.showManager")}</button>}
         {onTools && <button type="button" role="menuitem" onClick={act(() => onTools({ name: modName, displayName: modTitle(version.mod), characterName }))}>{t("arknights.tools")}</button>}
         <div className="mod-context-menu-content" />
-        <button type="button" role="menuitem" className="mod-context-menu-delete" onClick={act(() => setRemoving(version))}>{t("common.actions.delete")}</button>
+        {shared ? <div className="ak-version-about"><p>{label("shared")}</p></div> :
+          <button type="button" role="menuitem" className="mod-context-menu-delete" onClick={act(() => setRemoving(version))}>{t("common.actions.delete")}</button>}
       </div>
     </div>, document.body)}
     {edit && <EditDialog key={edit.field + edit.version.id} {...edit} onClose={() => setEdit(null)} onSave={value => run(() => edit.field === "name"
@@ -118,7 +120,7 @@ export function useVersionMenu({ notify, onChanged, onTools }) {
     {removing && <BundleQuestion title={label("remove", { name: modTitle(removing.mod) })} description={t("mods.delete.recycleHint")} items={[]}
       action={t("common.actions.recycle")} onAnswer={ok => {
         setRemoving(null);
-        if (ok) run(() => window.api.deleteMod(removing.owner.characterName, removing.owner.modName), () => t("mods.delete.recycled"));
+        if (ok) run(() => window.api.deleteMod(removing.owner.characterName, removing.owner.modName, removing.group?.key), () => t("mods.delete.recycled"));
       }} />}
   </>;
   return { open, element };

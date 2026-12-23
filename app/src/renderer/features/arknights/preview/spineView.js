@@ -49,9 +49,9 @@ export async function loadImage(url, straight = false) {
   return decodePage(await response.blob(), straight);
 }
 
-export async function decodePage(blob, straight = false) {
+export async function decodePage(blob, straight = false, resize) {
   const image = await createImageBitmap(blob, {
-    premultiplyAlpha: straight ? "premultiply" : "none", colorSpaceConversion: "none",
+    premultiplyAlpha: straight ? "premultiply" : "none", colorSpaceConversion: "none", ...resize,
   });
   if (straight) premultiplied.add(image);
   return image;

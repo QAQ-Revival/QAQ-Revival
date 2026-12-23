@@ -72,13 +72,13 @@ function Player({ versions, config }) {
     if (!lists) return;
     let active = true;
     setError(""); setPlaying(false); setLoaded(null);
-    (async () => {
+    async function load(limit) {
       const assets = [];
       try {
         for (const i of [0,1]) {
           const data = await api.load(versions[i], items[i]);
           if (!active) return;
-          assets.push(await decode(data));
+          assets.push(await decode(data, limit));
         }
         if (!active) return;
         if (!!assets[0].model !== !!assets[1].model) throw Error(word("mismatch"));
@@ -90,10 +90,18 @@ function Player({ versions, config }) {
         setDuration(view.animate(state.initial));
         view.reset(); setZoom(100);
         setLoaded(state);
-      } catch (err) {
-        if (active) setError(err.message);
       } finally { assets.forEach(asset => asset.close()); }
-    })();
+    }
+    const maxSide = stage.current?.maxSide;
+    load(maxSide).catch(async err => {
+      if (!active) return;
+      // Drop both full-size bitmaps before retrying. The file comparison still
+      // uses original resources, never these reduced previews.
+      if (maxSide > 2048 && (err instanceof RangeError || err.name === "InvalidStateError")) {
+        try { await load(2048); return; } catch (retryError) { err = retryError; }
+      }
+      if (active) setError(err.message);
+    });
     return () => { active = false; };
   }, [lists, items]);
 
@@ -174,6 +182,7 @@ function Player({ versions, config }) {
       {mode===3 && <label>{word("sensitivity")}<input type="range" min={1} max={32} value={gain}
         onChange={e => setGain(Number(e.target.value))} />{gain}×</label>}
       <div className="spacer"/>
+      {loaded?.sampled && <span className="hint">{word("sampled")}</span>}
       {isMod && <button onClick={inspect} disabled={details?.pending} aria-pressed={!!details}>{word("files")}</button>}
       {mode!==3 && <button onClick={() => setBackground(v=>!v)}>{word("paper")}</button>}
       <button onClick={reset}>{zoom}% · {word("reset")}</button>

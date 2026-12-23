@@ -53,6 +53,7 @@
     "blocked": "Disabled by a parent setting. Your preference is saved."
   },
   "visual": {
+    "sampled": "Reduced preview",
     "existing": "Existing",
     "incoming": "Incoming",
     "reviewHint": "The main images are similar. Details or companion images may differ. Keep the new version? Closing skips this item.",
@@ -516,6 +517,7 @@
     "more": "More actions",
     "package": "From {{name}}",
     "remove": "Delete “{{name}}”?",
+    "shared": "This folder contains other resources. This part cannot be deleted separately.",
     "useAll": "Use all ({{count}})",
     "allUsed": "All in use",
     "archive": {

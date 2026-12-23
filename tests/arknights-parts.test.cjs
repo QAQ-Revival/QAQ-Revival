@@ -6,6 +6,27 @@ const path = require('node:path');
 
 const model = import('../app/src/renderer/features/arknights/parts.js');
 
+test('oversized comparison textures use a bounded preview and preserve the source aspect ratio', async t => {
+  const { decode } = await import('../app/src/renderer/features/arknights/compare/stage.js');
+  const old = globalThis.createImageBitmap;
+  t.after(() => { if (old) globalThis.createImageBitmap = old; else delete globalThis.createImageBitmap; });
+  let closed = 0;
+  globalThis.createImageBitmap = async (_, options) => ({ ...options, close: () => closed++ });
+  const image = Buffer.alloc(24);
+  image.writeUInt32BE(8192, 16);
+  image.writeUInt32BE(4096, 20);
+  const full = await decode({ image }, 8192);
+  assert.equal(full.sampled, false);
+  assert.equal(full.pages[0].resizeWidth, undefined);
+  full.close();
+  const preview = await decode({ image }, 2048);
+  assert.equal(preview.sampled, true);
+  assert.equal(preview.pages[0].resizeWidth, 2048);
+  assert.equal(preview.pages[0].resizeHeight, 1024);
+  preview.close();
+  assert.equal(closed, 2);
+});
+
 test('comparisons always start from the effective version, including an original on either side', async () => {
   const { comparisonSides, settle } = await model;
   const first = { id: 'a', enabled: false, mod: { name: 'a' } }, second = { id: 'z', enabled: false, mod: { name: 'z' } };
@@ -21,6 +42,22 @@ test('comparisons always start from the effective version, including an original
 });
 const art = 'chararts/char_377_gdglow.ab', skins = 'skinpack/char_377_gdglow.ab', live = 'arts/dynchars/char_377_gdglow_summer#12.ab';
 const key = (bundle, role, outfit) => [bundle, role, outfit].join('::');
+
+test('deleting a part requires an exact, independent folder even after a manual edit', t => {
+  const { available, canRemovePart } = require('../app/src/main/games/arknights/bundle-selection.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-part-delete-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'illust_char_4133_logos_ambiencesynesthesia#6.png'), '');
+  const first = available(dir).bundles[0].key;
+  assert.equal(canRemovePart(dir, first), true);
+  assert.equal(canRemovePart(dir, first.replace('illustration', 'battle')), false);
+  fs.writeFileSync(path.join(dir, 'other.png'), '');
+  assert.equal(canRemovePart(dir, first), false);
+  fs.unlinkSync(path.join(dir, 'other.png'));
+  fs.writeFileSync(path.join(dir, 'build_char_4133_logos_ambiencesynesthesia#6.png'), '');
+  assert.equal(available(dir).bundles.length, 2);
+  assert.equal(canRemovePart(dir, first), false);
+});
 
 test('an operator lists every part the game has, outfit by outfit, with the Mods that offer each one', async () => {
   const { operatorParts, partCards, partRequest, partChanges, partSummary } = await model;

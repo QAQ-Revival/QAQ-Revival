@@ -60,6 +60,13 @@ function available(dir, wanted) {
   return { bundles: describeBundles(dir, wanted ? bound.filter(item => wanted.has(item.bundle)) : bound), loose: bound.length !== resources.length };
 }
 
+// Filing keeps an import together when even one loadable resource is unassigned.
+// A part card is not authority to recycle the other resources in that directory.
+function canRemovePart(dir, key) {
+  const { bundles, loose } = available(dir);
+  return !loose && bundles.length === 1 && bundles[0].key === key;
+}
+
 // The library and the game's extracted preview use the same grouping. A game
 // illustration can be named after its texture, without the worker's "illust_" prefix.
 function previewKey(item, bundle) {
@@ -103,4 +110,4 @@ function replacements(index, enabledBundles) {
   return result;
 }
 
-module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, mergedKey, normalize, describeBundles, available, previewKey, replacements };
+module.exports = { LOADABLE, logicalKey, selectionKey, bundleOf, mergedKey, normalize, describeBundles, available, canRemovePart, previewKey, replacements };

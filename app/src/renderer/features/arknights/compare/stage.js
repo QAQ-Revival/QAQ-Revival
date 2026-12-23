@@ -62,14 +62,31 @@ function program(gl) {
   return result;
 }
 
-export async function decode(content) {
+export async function decode(content, limit = Infinity) {
   const pages = [];
-  try {
-    if (content.image) pages.push(await decodePage(new Blob([content.image], { type: "image/png" }), true));
-    else for (const [i, bytes] of content.pages.entries()) {
-      pages.push(await decodePage(new Blob([bytes], { type: "image/png" }), content.model.atlas.pages[i].straight));
+  let sampled = false;
+  async function add(bytes, straight, atlas) {
+    const blob = new Blob([bytes], { type: "image/png" });
+    // Worker output is PNG. Read IHDR before allocating the decoded image.
+    const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+    const w = header.getUint32(16), h = header.getUint32(20);
+    const scale = Math.min(1, limit / Math.max(w, h));
+    if (scale < 1) {
+      sampled = true;
+      // Atlas coordinates still refer to the native image even after resizing.
+      if (atlas) { atlas.width ||= w; atlas.height ||= h; }
     }
-    return { pages, model: content.model, close: () => pages.forEach(page => page.close()) };
+    const resize = scale < 1 ? { resizeWidth: Math.max(1, Math.round(w * scale)),
+      resizeHeight: Math.max(1, Math.round(h * scale)), resizeQuality: "high" } : undefined;
+    pages.push(await decodePage(blob, straight, resize));
+  }
+  try {
+    if (content.image) await add(content.image, true);
+    else for (const [i, bytes] of content.pages.entries()) {
+      const atlas = content.model.atlas.pages[i];
+      await add(bytes, atlas.straight, atlas);
+    }
+    return { pages, sampled, model: content.model, close: () => pages.forEach(page => page.close()) };
   } catch (e) { pages.forEach(page => page.close()); throw e; }
 }
 
@@ -82,6 +99,7 @@ export class ComparisonStage {
     this.textures = [];
     const gl = this.gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw Error("WebGL 2");
+    this.maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.program = program(gl);
     gl.useProgram(this.program);
     this.u = Object.fromEntries("firstTex secondTex fitA fitB mode amount gain zoom pan paper cell".split(" ")
@@ -114,15 +132,19 @@ export class ComparisonStage {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pages[0]);
         gl.generateMipmap(gl.TEXTURE_2D);
       }
+      const context = model ? this.players[i].gl : gl;
+      const failure = context.getError();
+      if (failure !== context.NO_ERROR) throw new RangeError("WebGL texture upload failed (" + failure + ")");
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, model ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
       return [pages[0].width, pages[0].height];
     });
     this.ready = true;
-    if (!this.animated) return { names: [], initial: "" };
+    const sampled = assets.some(asset => asset.sampled);
+    if (!this.animated) return { names: [], initial: "", sampled };
     const [a,b] = this.players;
     const names = a.animations.map(anim => anim.name).filter(name => b.animations.some(anim => anim.name === name));
-    return { names, initial: names.includes(a.animation?.name) ? a.animation.name : names[0] || "" };
+    return { names, initial: names.includes(a.animation?.name) ? a.animation.name : names[0] || "", sampled };
   }
 
   animate(name) {

@@ -53,6 +53,7 @@
     "blocked": "上级高清开关已关闭，已保留此处的选择"
   },
   "visual": {
+    "sampled": "缩略对比",
     "existing": "已有版本",
     "incoming": "本次导入",
     "reviewHint": "主画面近似，附图或细节可能不同。是否保留新版本？关闭将跳过本项。",
@@ -517,6 +518,7 @@
     "more": "更多操作",
     "package": "来自 {{name}}",
     "remove": "删除“{{name}}”？",
+    "shared": "这个目录还包含其他资源，无法单独删除当前部位。",
     "useAll": "全部使用（{{count}}）",
     "allUsed": "已全部使用",
     "archive": {
