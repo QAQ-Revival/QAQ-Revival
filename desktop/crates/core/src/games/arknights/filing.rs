@@ -226,6 +226,8 @@ pub struct FiledVersion {
     pub item_id: String,
     /// An unconverted bundle.
     pub raw: bool,
+    /// The Electron manager also wrote an empty text for a part that was left off.
+    #[serde(deserialize_with = "truth")]
     pub enabled: bool,
     pub target: PathBuf,
     /// Its resources below the package, with slashes. Nothing for a package that stays whole.
@@ -234,6 +236,14 @@ pub struct FiledVersion {
     /// The binding documents cut down to its resources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub managed: Option<String>,
+}
+
+fn truth<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<bool, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Bool(value) => value,
+        Value::String(text) => !text.is_empty(),
+        value => !value.is_null(),
+    })
 }
 
 impl FiledVersion {
@@ -777,4 +787,20 @@ pub fn rename(directory: &Path, enabled: bool) -> Result<PathBuf> {
         files::rename_directory(directory, &target)?;
     }
     Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_journal_of_the_electron_manager_is_read_whole() {
+        let version = json!({ "key": "a.ab", "itemId": "x", "raw": false, "enabled": "", "target": "C:\\a", "files": ["b.png"] });
+        let mut plan = json!({ "source": "C:\\s", "owner": "o", "whole": false, "origin": "n", "versions": [version],
+            "attachments": ["readme.txt"], "shared": [], "manifests": [], "before": {}, "former": "C:\\f" });
+        let filed = Filed::deserialize(&plan).unwrap();
+        assert!(!filed.versions[0].enabled && filed.before.as_ref().unwrap().selection.is_none());
+        plan["versions"][0]["enabled"] = true.into();
+        assert!(Filed::deserialize(&plan).unwrap().versions[0].enabled);
+    }
 }

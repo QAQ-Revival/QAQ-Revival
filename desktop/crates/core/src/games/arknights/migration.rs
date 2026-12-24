@@ -12,7 +12,7 @@ use std::{
 use indexmap::IndexMap;
 
 use super::{
-    deployment::{self, MARKER as DEPLOYED, mod_id, now},
+    deployment::{MARKER as DEPLOYED, mod_id, now},
     files::{self, is_disabled, strip_disabled},
     filing::{self, Before, FileOptions, Filed, Folders},
     layout::{self, ModName, PENDING},
@@ -107,9 +107,18 @@ impl Journal {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(journal),
             Err(error) => return Err(error.into()),
         };
-        for line in bytes.split(|byte| *byte == b'\n') {
-            // The last line of an interrupted run can be cut short. Its package was not touched yet.
-            let Ok(line) = serde_json::from_slice::<Line>(line) else { continue };
+        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+            let line = match serde_json::from_slice::<Line>(line) {
+                Ok(line) => line,
+                Err(error) => {
+                    // The last line of an interrupted run can be cut short. Its package was not
+                    // touched yet.
+                    if line.ends_with(b"\n") {
+                        warn!("Arknights library, a line of the journal: {error}");
+                    }
+                    continue;
+                }
+            };
             if let (Some(id), Some(plan)) = (line.id, line.plan) {
                 journal.plans.insert(id, plan);
             }
@@ -536,7 +545,10 @@ fn join(library: &Path, id: &str, plan: &Filed, former: &Path, missing: &mut Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::arknights::testing::{ALBUM, Library, OUTFIT, SKINPACK};
+    use crate::games::arknights::{
+        deployment,
+        testing::{ALBUM, Library, OUTFIT, SKINPACK},
+    };
 
     fn migrate_all(library: &Library, destination: Option<&Path>) -> Migrated {
         let options = Options {
