@@ -9,7 +9,7 @@ use crate::{BAR, work::bytes};
 const ROW: Pixels = px(54.);
 const ACTIONS: Pixels = px(62.);
 const SIZE: Pixels = px(92.);
-const FORMAT: Pixels = px(104.);
+const FORMAT: Pixels = px(124.);
 const MEMORY: Pixels = px(76.);
 const CHANGE: Pixels = px(150.);
 

@@ -31,7 +31,7 @@ impl TexturesPage {
         let runs = report.map_or(&[][..], |report| &report.runs);
         let busy = self.working.is_some();
         let quiet = |text: String| div().py(px(12.)).text_size(text::SMALL).text_color(tokens.fg3).child(text);
-        div().flex().flex_col().children(more.map(quiet)).child(
+        div().w_full().flex().flex_col().children(more.map(quiet)).child(
             div().pt(px(28.)).child(
                 SettingGroup::new(label("runsTitle"))
                     .when(runs.is_empty(), |group| group.child(quiet(label("runsEmpty"))))

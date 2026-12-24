@@ -275,7 +275,7 @@ impl LogsPage {
                 choice.option(Some(area), label(area.name()))
             });
         let level = [Level::Info, Level::Warn, Level::Error].into_iter().fold(
-            Select::new("log-level", self.filter.level).width(px(112.)).option(None, label("level")),
+            Select::new("log-level", self.filter.level).width(px(92.)).option(None, label("level")),
             |choice, level| choice.option(Some(level), label(level_name(level))),
         );
         div()
@@ -291,7 +291,7 @@ impl LogsPage {
                 page.read(Duration::ZERO, cx);
                 cx.notify();
             })))
-            .child(div().flex_1().min_w(px(180.)).child(
+            .child(div().flex_1().min_w(px(96.)).child(
                 SearchField::new("log-search", self.filter.query.clone()).placeholder(label("search")).on_change(
                     cx.listener(|page, query: &SharedString, _, cx| {
                         page.filter.query = query.trim().to_owned();
