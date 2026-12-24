@@ -1,19 +1,20 @@
 //! The library page alone in a window: `cargo run -p qaqr-ui-library --example library`.
 //!
-//! `QAQR_CHARACTER` opens a character, `QAQR_IMPORT` imports the files it names, divided by `|`.
+//! `QAQR_CHARACTER` opens a character, `QAQR_COVER` cuts its cover out of a picture, `QAQR_IMPORT` imports
+//! the files it names, divided by `|`, and `QAQR_IMPORT_TO` says for which character.
 //! Set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to folders with made-up data.
 
 use std::{path::PathBuf, time::Duration};
 
 use qaqr_core::games;
 use qaqr_ui::{
-    ambient::{Ambient, Scene},
+    ambient::Ambient,
     prelude::*,
 };
 use qaqr_ui_library::{
     LibraryPage,
     imports::{self, ImportTarget},
-    open_character,
+    open_character, overview,
 };
 
 struct Frame {
@@ -54,6 +55,9 @@ fn main() {
                     cx.background_executor().timer(Duration::from_millis(1200)).await;
                     let _ = cx.update(|window, cx| {
                         if let Ok(name) = std::env::var("QAQR_CHARACTER") {
+                            if let Ok(picture) = std::env::var("QAQR_COVER") {
+                                overview::cover::edit_character(name.clone().into(), picture.into(), window, cx);
+                            }
                             open_character(name.into(), cx);
                         }
                         if let Ok(files) = std::env::var("QAQR_IMPORT") {
@@ -65,10 +69,7 @@ fn main() {
                 })
                 .detach();
             cx.new(|cx| {
-                let ambient = cx.new(|_| Ambient::default());
-                let icon = "D:/StudioProjects/QAQR-wt/fixtures/icons/endfield.jpg";
-                ambient.update(cx, |ambient, cx| ambient.show(Scene::Glow(icon.into()), cx));
-                Frame { ambient, page: cx.new(|cx| LibraryPage::new(window, cx)) }
+                Frame { ambient: cx.new(|_| Ambient::default()), page: cx.new(|cx| LibraryPage::new(window, cx)) }
             })
         })
         .detach_and_log_err(cx);

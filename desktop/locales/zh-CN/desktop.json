@@ -97,7 +97,10 @@
     "deleteQuestion": "将「{{name}}」移入回收站？",
     "moveTo": "把「{{name}}」移动到",
     "crop": "裁剪图片",
-    "sorting": "正在按分类整理 Mod 文件夹"
+    "sorting": "正在按分类整理 Mod 文件夹",
+    "asideHint": "不像完整的 Mod，会停用并移到单独的文件夹",
+    "aside": "停用并移走",
+    "foreignName": "名称里没有中文，可能是正常的 Mod，确认后再勾选"
   },
   "import": {
     "which": "导入哪些内容？",

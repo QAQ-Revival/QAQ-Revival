@@ -93,6 +93,9 @@ struct Item {
     path: String,
     /// It is a Mod for another character; otherwise it is put aside.
     misplaced: bool,
+    /// Nothing but its name speaks against it. Many Mods have an English one, and putting one aside
+    /// turns it off, so the user has to choose it.
+    doubtful: bool,
 }
 
 struct Review {
@@ -123,7 +126,7 @@ fn misplaced_reason(item: &MisplacedItem) -> String {
 
 fn loose_reason(reason: LooseReason) -> String {
     t!(match reason {
-        LooseReason::NonChineseFolder => "characters.organization.nonChineseReason",
+        LooseReason::NonChineseFolder => "desktop.library.foreignName",
         LooseReason::ResourceDirectory => "characters.organization.resourcesAtCategoryRoot",
         LooseReason::LooseFile => "characters.organization.filesOutsideMod",
         LooseReason::RootFile => "characters.organization.filesAtModsRoot",
@@ -138,6 +141,7 @@ fn loose(item: &LooseItem) -> Item {
         reason: loose_reason(item.reason),
         path: item.path.display().to_string(),
         misplaced: false,
+        doubtful: item.reason == LooseReason::NonChineseFolder,
     }
 }
 
@@ -158,6 +162,7 @@ impl Review {
                         reason: misplaced_reason(item),
                         path: item.path.display().to_string(),
                         misplaced: true,
+                        doubtful: false,
                     })
                     .collect(),
             });
@@ -178,7 +183,8 @@ impl Review {
             });
         }
         groups.retain(|group| !group.items.is_empty());
-        let chosen = groups.iter().flat_map(|group| &group.items).map(|item| item.id.clone()).collect();
+        let sure = groups.iter().flat_map(|group| &group.items).filter(|item| !item.doubtful);
+        let chosen = sure.map(|item| item.id.clone()).collect();
         Self { groups, chosen, busy: false, error: None }
     }
 
@@ -258,7 +264,7 @@ impl Render for Review {
                     let text = if misplaced {
                         t!("characters.organization.moveSuggestion")
                     } else {
-                        t!("characters.organization.quarantineSuggestion")
+                        t!("desktop.library.asideHint")
                     };
                     div().text_size(text::SMALL).text_color(tokens.fg2).child(text)
                 });
@@ -317,7 +323,7 @@ fn review(scan: LooseScan, misplaced: MisplacedScan, window: &mut Window, cx: &m
             let everything = moving + aside == all.len();
             let action = match (moving, aside) {
                 (_, 0) => t!("characters.organization.moveToCategory"),
-                (0, _) => t!("characters.organization.quarantineAndDisable"),
+                (0, _) => t!("desktop.library.aside"),
                 _ => t!("characters.organization.processSelected"),
             };
             let label = if everything { t!("common.actions.clearSelection") } else { t!("common.actions.selectAll") };
