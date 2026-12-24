@@ -1,9 +1,6 @@
 //! A library to test with, below the data folder of the tests.
 
-use std::{
-    fs,
-    sync::{Mutex, MutexGuard, PoisonError},
-};
+use std::{fs, sync::MutexGuard};
 
 use super::{
     deployment::{self, Deploy, ModEntry},
@@ -11,7 +8,7 @@ use super::{
     names::Names,
     placement, upkeep,
 };
-use crate::{mods::store, prelude::*};
+use crate::{mods::store, prelude::*, support::testing};
 
 pub const SKINPACK: &str = "skinpack/char_249_mlyss.ab";
 pub const ALBUM: &str = "avg/imgs/avg_img_40_0.ab";
@@ -26,7 +23,7 @@ pub const OUTFIT: [(&str, &str); 4] = [
 pub struct Library {
     _folder: tempfile::TempDir,
     /// The database keeps the packages of an older layout by name alone, and the service works
-    /// with one library.
+    /// with one library, which the configuration names.
     _turn: MutexGuard<'static, ()>,
     pub root: PathBuf,
     pub mods: PathBuf,
@@ -45,8 +42,7 @@ fn remove_kept_rows() {
 
 impl Library {
     pub fn new() -> Self {
-        static TURN: Mutex<()> = Mutex::new(());
-        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        let turn = testing::exclusive();
         remove_kept_rows();
         fs::create_dir_all(paths::data_root()).unwrap();
         let folder = tempfile::tempdir_in(paths::data_root()).unwrap();

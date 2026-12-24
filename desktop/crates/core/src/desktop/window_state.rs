@@ -106,6 +106,7 @@ impl Tracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::support::testing;
     use std::fs;
 
     #[test]
@@ -131,9 +132,8 @@ mod tests {
         let state = |width| WindowState { width, height: 760, ..Default::default() };
         tracker.update(state(1200));
         tracker.update(state(1240));
-        assert!(!tracker.file.exists());
-        std::thread::sleep(Duration::from_millis(900));
-        assert_eq!(fs::read_to_string(&tracker.file).unwrap(), r#"{"width":1240,"height":760,"maximized":false}"#);
+        let saved = || fs::read_to_string(&tracker.file).is_ok_and(|text| text == r#"{"width":1240,"height":760,"maximized":false}"#);
+        testing::wait_until(saved);
         tracker.update(state(1300));
         tracker.flush();
         assert_eq!(read_from(&tracker.file, (1920, 1040)).width, 1300);

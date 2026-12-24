@@ -4,7 +4,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const PREFIX: &str = "qaqr-core-tests-";
@@ -26,6 +26,16 @@ pub fn run_folder() -> &'static PathBuf {
         fs::create_dir_all(&folder).expect("a temporary folder");
         folder
     })
+}
+
+/// Waits for something another thread does. Fails when it did not happen for a long time, which
+/// a busy computer does not reach.
+pub fn wait_until(mut happened: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !happened() {
+        assert!(started.elapsed() < Duration::from_secs(30), "it did not happen");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Tests that change the configuration or registered services hold this while they run, because

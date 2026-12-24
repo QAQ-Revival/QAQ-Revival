@@ -523,14 +523,14 @@ mod tests {
 
     #[test]
     fn progress_is_sent_in_batches_and_an_outcome_at_once() {
-        let (jobs, changes, lines) = registry(40, 500, 40);
+        let (jobs, changes, lines) = registry(40, 500, 300);
         let job = jobs.start(JobSpec::new("a", "t"));
         job.progress(JobProgress::default().of(1, 4));
         job.progress(JobProgress::default().of(2, 4));
         job.log("one");
         job.log("two");
         assert_eq!(changes.lock().unwrap().len(), 1);
-        std::thread::sleep(Duration::from_millis(400));
+        crate::support::testing::wait_until(|| changes.lock().unwrap().len() > 1);
         assert_eq!(changes.lock().unwrap().len(), 2);
         assert_eq!(changes.lock().unwrap()[1][0].progress, Some(JobProgress::default().of(2, 4)));
         assert_eq!(lines.lock().unwrap().len(), 1);

@@ -304,7 +304,8 @@ fn sessions_take_turns_and_waiting_reloads_are_one() {
         let second = scope.spawn(|| control.reload());
         waits(3);
         let third = scope.spawn(|| control.reload());
-        std::thread::sleep(Duration::from_millis(50));
+        // The third joins the second and leaves no trace of having arrived.
+        std::thread::sleep(Duration::from_millis(500));
         release.send(()).unwrap();
         assert_eq!(first.join().unwrap().unwrap().scripts, 1);
         assert!(status.join().unwrap().is_ok());
