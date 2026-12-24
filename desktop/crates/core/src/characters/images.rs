@@ -141,24 +141,6 @@ impl NewImage {
         Some(Self::Bytes { mime: mime.to_ascii_lowercase(), bytes })
     }
 
-    /// A part of a picture as JPEG. `area` is x, y, width and height as parts of the picture, as
-    /// the user sees it: a photo is turned upright first.
-    pub fn cropped(file: &Path, area: [f32; 4]) -> Result<Self> {
-        let mut decoder = image::ImageReader::open(file)?.with_guessed_format()?.into_decoder()?;
-        let orientation = image::ImageDecoder::orientation(&mut decoder)?;
-        let mut picture = image::DynamicImage::from_decoder(decoder)?;
-        picture.apply_orientation(orientation);
-        let (width, height) = (picture.width(), picture.height());
-        let start = |part: f32, length: u32| ((part.clamp(0., 1.) * length as f32).round() as u32).min(length - 1);
-        let (x, y) = (start(area[0], width), start(area[1], height));
-        let reach = |part: f32, length: u32, start: u32| ((part * length as f32).round() as u32).clamp(1, length - start);
-        let part = picture.crop_imm(x, y, reach(area[2], width, x), reach(area[3], height, y));
-        let mut bytes = Vec::new();
-        // JPEG has no transparency.
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90).encode_image(&part.into_rgb8())?;
-        Ok(Self::Bytes { mime: "image/jpeg".into(), bytes })
-    }
-
     /// The extension to save the picture with, a dot in front. Nothing for bytes of another kind.
     pub fn extension(&self) -> Option<Cow<'_, str>> {
         Some(match self {
@@ -227,6 +209,24 @@ pub fn save_character_cover(character_name: &str, game_id: &str, image: &NewImag
     let cover = replace_cover(&character_images_dir(character_name, game_id)?, image)?;
     COVERS_CHANGED.emit(game_id.to_owned());
     Ok(cover)
+}
+
+/// A part of a picture as JPEG. `area` is x, y, width and height as parts of the picture as it is
+/// seen: a photo is turned upright first.
+pub fn crop_picture(bytes: &[u8], area: [f32; 4]) -> Result<Vec<u8>> {
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
+    let orientation = image::ImageDecoder::orientation(&mut decoder)?;
+    let mut picture = image::DynamicImage::from_decoder(decoder)?;
+    picture.apply_orientation(orientation);
+    let (width, height) = (picture.width(), picture.height());
+    let start = |part: f32, length: u32| ((part.clamp(0., 1.) * length as f32).round() as u32).min(length - 1);
+    let (x, y) = (start(area[0], width), start(area[1], height));
+    let reach = |part: f32, length: u32, start: u32| ((part * length as f32).round() as u32).clamp(1, length - start);
+    let part = picture.crop_imm(x, y, reach(area[2], width, x), reach(area[3], height, y));
+    let mut jpeg = Vec::new();
+    // JPEG has no transparency.
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90).encode_image(&part.into_rgb8())?;
+    Ok(jpeg)
 }
 
 /// The picture a user gave a character, or one lying in its Mod folder.
@@ -348,15 +348,14 @@ mod tests {
 
     #[test]
     fn a_part_of_a_picture_is_cut_out() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("picture.png");
         let picture = image::RgbImage::from_fn(80, 40, |x, _| image::Rgb(if x < 40 { [250, 0, 0] } else { [0, 0, 250] }));
-        picture.save(&file).unwrap();
-        let NewImage::Bytes { bytes, .. } = NewImage::cropped(&file, [0.5, 0., 0.375, 1.]).unwrap() else { panic!() };
-        let part = image::load_from_memory(&bytes).unwrap().into_rgb8();
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let part = crop_picture(png.get_ref(), [0.5, 0., 0.375, 1.]).unwrap();
+        let part = image::load_from_memory(&part).unwrap().into_rgb8();
         assert_eq!(part.dimensions(), (30, 40));
         assert!(part.get_pixel(15, 20).0[2] > 200);
-        assert!(NewImage::cropped(&folder.path().join("missing.png"), [0., 0., 1., 1.]).is_err());
+        assert!(crop_picture(b"no picture", [0., 0., 1., 1.]).is_err());
     }
 
     #[test]

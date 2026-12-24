@@ -138,7 +138,8 @@ impl Button {
         self.selected = selected;
         self
     }
-    /// Fills the width it is given.
+    /// Fills the width it is given. With a menu or panel it reads like a choice: the text at the
+    /// left, the arrow at the right.
     pub fn wide(mut self) -> Self {
         self.wide = true;
         self
@@ -160,6 +161,9 @@ impl Button {
     pub fn popover<E: IntoElement>(mut self, content: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
         let render = Rc::new(move |window: &mut Window, cx: &mut App| content(window, cx).into_any_element());
         self.popup = Some(Content::Panel { render, focus: None });
+        if self.trailing.is_none() {
+            self.trailing = Some(Lucide::ChevronDown);
+        }
         self
     }
     /// Lines the menu up with the right edge of the button.
@@ -177,6 +181,7 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
         let focus = focus_handle(&self.id, window, cx);
+        let choice = self.wide && self.popup.is_some();
         let trigger = self.popup.map(|content| {
             let trigger = PopupTrigger::of(&self.id, window, cx).align_end(self.align_end);
             trigger.content(content);
@@ -263,7 +268,9 @@ impl RenderOnce for Button {
                         .when_some(self.icon, |button, name| button.child(icon(name, icon_size, color)))
                 }
             })
-            .when_some(self.label, |button, label| button.child(label))
+            .when_some(self.label, |button, label| {
+                if choice { button.child(div().flex_1().min_w_0().truncate().child(label)) } else { button.child(label) }
+            })
             .when_some(self.trailing, |button, name| {
                 button.child(icon(name, px(14.), color.opacity(0.7)))
             })

@@ -17,14 +17,18 @@ use qaqr_core::{
     },
     desktop::notifications::{ChangeReason, MODS_CHANGED, ModsChanged},
     error::{Result, error_code},
-    task,
+    t, task,
     view::{
-        categories::LibraryCategories,
-        character_list::{CharacterIndex, CharacterPreferences, CharacterRow, move_name},
+        categories::{LibraryCategories, LibraryCategory, LibraryLayout, LibraryPlace},
+        character_list::{CharacterIndex, CharacterPreferences, CharacterRow, Place, place_name},
         loaders::LoaderFilter,
     },
 };
-use qaqr_ui::session::{SessionEvent, SessionExt as _};
+use qaqr_ui::{
+    icon::Lucide,
+    menu::{Menu, MenuItem},
+    session::{SessionEvent, SessionExt as _},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum LoadState {
@@ -77,6 +81,9 @@ pub struct Library {
     preferences: CharacterPreferences,
     /// Nothing for Arknights, which has categories of its own.
     categories: Option<LibraryCategories>,
+    layout: LibraryLayout,
+    /// The tab on view; nothing for all of them.
+    category: Option<LibraryCategory>,
     loaders: LoaderFilter,
     /// The lists of the games shown before, so that going back to one is immediate.
     earlier: HashMap<String, Listed>,
@@ -92,7 +99,7 @@ pub struct Library {
 
 impl EventEmitter<LibraryEvent> for Library {}
 
-struct Current(Entity<Library>);
+pub(crate) struct Current(pub(crate) Entity<Library>);
 
 impl Global for Current {}
 
@@ -107,6 +114,41 @@ impl LibraryExt for App {
             self.set_global(Current(library));
         }
         self.global::<Current>().0.clone()
+    }
+}
+
+/// The tabs of the library as a menu. `chosen` follows the choice, for a list that has to go back
+/// to its beginning.
+pub fn category_menu(library: &Entity<Library>, chosen: impl Fn(&mut App) + Clone + 'static, cx: &App) -> Menu {
+    let state = library.read(cx);
+    let shown = state.category();
+    let entry = |label: String, category: Option<LibraryCategory>| {
+        let (library, chosen) = (library.clone(), chosen.clone());
+        MenuItem::choice(label, category == shown).on_click(move |_, _, cx| {
+            library.update(cx, |library, cx| library.select_category(category, cx));
+            chosen(cx);
+        })
+    };
+    let tabs = state.layout().tabs.iter().map(|tab| entry(tab.label(), Some(*tab)));
+    Menu::new().item(entry(t!("characters.categories.all"), None)).separator().items(tabs)
+}
+
+/// What stands over a group of folders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heading {
+    /// The group is all there is on the page.
+    None,
+    Tab(LibraryCategory),
+    Kind(LibraryPlace),
+}
+
+impl Heading {
+    pub fn label(self) -> String {
+        match self {
+            Heading::None => String::new(),
+            Heading::Tab(tab) => tab.label(),
+            Heading::Kind(place) => place.kind.map_or_else(|| place.label(), |kind| kind.label()),
+        }
     }
 }
 
@@ -161,6 +203,8 @@ impl Library {
         let id = self.game_id().to_owned();
         self.preferences = CharacterPreferences::load(&id);
         self.categories = LibraryCategories::load(&id);
+        self.category = None;
+        self.lay_out();
         self.load_loaders(cx);
         self.stale = false;
         // An answer about the former game must not arrive any more.
@@ -233,6 +277,7 @@ impl Library {
                 self.state = LoadState::Ready;
                 if changed {
                     self.listed = Listed::new(found);
+                    self.lay_out();
                     cx.emit(LibraryEvent::Characters);
                 }
             }
@@ -241,6 +286,7 @@ impl Library {
                 let missing = matches!(error_code(&error), Some("MODS_PATH_NOT_SET" | "MODS_PATH_NOT_FOUND"));
                 self.state = if missing { LoadState::MissingFolder } else { LoadState::Failed(error.to_string().into()) };
                 self.listed = Listed::default();
+                self.lay_out();
                 cx.emit(LibraryEvent::Characters);
             }
         }
@@ -288,6 +334,95 @@ impl Library {
         self.categories.as_ref()
     }
 
+    /// The tabs, and what they are divided into.
+    pub fn layout(&self) -> &LibraryLayout {
+        &self.layout
+    }
+
+    fn lay_out(&mut self) {
+        let folders = self.listed.characters.iter().map(|character| (character.name.as_str(), character.counts.mod_count));
+        self.layout = self.categories.as_ref().map(|categories| categories.layout(folders)).unwrap_or_default();
+    }
+
+    /// The tab the user chose, nothing for all of them.
+    pub fn category(&self) -> Option<LibraryCategory> {
+        self.layout.tab(self.category)
+    }
+
+    fn place(&self, name: &str) -> LibraryPlace {
+        self.categories.as_ref().map(|categories| self.layout.offered(categories.place_of(name))).unwrap_or_default()
+    }
+
+    /// Whether a folder belongs to what is on view. One that only stands for its tab does while it
+    /// holds Mods.
+    pub fn is_on_view(&self, character: &CharacterSummary) -> bool {
+        let Some(categories) = &self.categories else { return true };
+        (character.counts.mod_count > 0 || !categories.is_loose(&character.name))
+            && self.category().is_none_or(|tab| categories.of(&character.name) == tab)
+    }
+
+    /// The name on a folder's card and row.
+    pub fn title(&self, name: &str) -> SharedString {
+        self.categories.as_ref().map_or_else(|| name.to_owned(), |categories| categories.label_of(name)).into()
+    }
+
+    /// What stands for a folder without a picture. Nothing for a character, whose initials do.
+    pub fn symbol(&self, name: &str) -> Option<Lucide> {
+        Some(match self.categories.as_ref()?.of(name) {
+            LibraryCategory::Characters => return None,
+            LibraryCategory::Npc => Lucide::UsersRound,
+            LibraryCategory::Weapons => Lucide::Sword,
+            LibraryCategory::World => Lucide::Mountain,
+            LibraryCategory::Interface => Lucide::PanelsTopLeft,
+            LibraryCategory::Shared => Lucide::Boxes,
+            LibraryCategory::Utilities => Lucide::SlidersHorizontal,
+            LibraryCategory::Other => Lucide::Folder,
+        })
+    }
+
+    /// Puts rows under their headings, in the order they come. With `by_kind` a tab that has kinds
+    /// is divided by them. `keep_empty` lists the kinds of the open tab that have nothing in them.
+    pub fn divide(
+        &self,
+        mut rows: Vec<CharacterRow>,
+        by_kind: bool,
+        keep_empty: bool,
+    ) -> (Vec<CharacterRow>, Vec<(Heading, usize)>) {
+        let open = self.category();
+        let place = |row: &CharacterRow| self.place(&self.listed.characters[row.index].name);
+        rows.sort_by_cached_key(|row| {
+            let place = place(row);
+            self.layout.places.iter().position(|other| *other == place)
+        });
+        let mut sections: Vec<(Heading, usize)> = Vec::new();
+        if let Some(tab) = open.filter(|_| by_kind && keep_empty) {
+            sections.extend(self.layout.kinds(tab).into_iter().map(|kind| (Heading::Kind(kind), 0)));
+        }
+        for row in &rows {
+            let place = place(row);
+            let heading = if by_kind && place.kind.is_some() {
+                Heading::Kind(place)
+            } else if open.is_none() && self.layout.tabs.len() > 1 {
+                Heading::Tab(place.category)
+            } else {
+                Heading::None
+            };
+            match sections.iter_mut().find(|section| section.0 == heading) {
+                Some(section) => section.1 += 1,
+                None => sections.push((heading, 1)),
+            }
+        }
+        (rows, sections)
+    }
+
+    pub fn select_category(&mut self, category: Option<LibraryCategory>, cx: &mut Context<Self>) {
+        if self.category != category {
+            self.category = category;
+            cx.emit(LibraryEvent::Arrangement);
+            cx.notify();
+        }
+    }
+
     pub fn loaders(&self) -> &LoaderFilter {
         &self.loaders
     }
@@ -315,19 +450,20 @@ impl Library {
         cx.notify();
     }
 
-    /// Changes which category folders belong to.
+    /// Changes which tab folders are under.
     pub fn categorize(&mut self, change: impl FnOnce(&mut LibraryCategories), cx: &mut Context<Self>) {
         if let Some(categories) = &mut self.categories {
             change(categories);
+            self.lay_out();
             cx.emit(LibraryEvent::Arrangement);
             cx.notify();
         }
     }
 
-    /// Puts a character where another one is and saves the order.
-    pub fn move_character(&mut self, dragged: &str, target: &str, cx: &mut Context<Self>) -> Task<Result<()>> {
+    /// Puts a character beside another one and saves the order.
+    pub fn move_character(&mut self, name: &str, place: Place, cx: &mut Context<Self>) -> Task<Result<()>> {
         let names: Vec<_> = self.listed.characters.iter().map(|character| character.name.clone()).collect();
-        let Some(order) = move_name(&names, dragged, target) else { return Task::ready(Ok(())) };
+        let Some(order) = place_name(&names, name, place) else { return Task::ready(Ok(())) };
         let mut characters = Vec::clone(&self.listed.characters);
         characters.sort_by_key(|character| order.iter().position(|name| *name == character.name));
         self.listed = Listed::new(Characters { characters, hidden_count: self.listed.hidden });
@@ -364,5 +500,62 @@ impl Library {
             cx.emit(LibraryEvent::Characters);
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library(tab: Option<LibraryCategory>, folders: &[(&str, usize)]) -> Library {
+        let characters = folders.iter().map(|(name, mods)| CharacterSummary {
+            name: (*name).into(),
+            counts: ModCounts { mod_count: *mods, enabled_count: 0 },
+            cover: None,
+            loaders: Vec::new(),
+            skin_count: 0,
+            search_terms: Vec::new(),
+            parts: None,
+        });
+        let mut library = Library {
+            listed: Listed::new(Characters { characters: characters.collect(), hidden_count: 0 }),
+            categories: LibraryCategories::load("wuthering-waves"),
+            category: tab,
+            ..Default::default()
+        };
+        library.lay_out();
+        library
+    }
+
+    fn divided(library: &Library, by_kind: bool, keep_empty: bool) -> (Vec<String>, Vec<(String, usize)>) {
+        let characters = library.characters();
+        let on_view = (0..characters.len()).filter(|index| library.is_on_view(&characters[*index]));
+        let (rows, sections) = library.divide(on_view.map(|index| library.row(index)).collect(), by_kind, keep_empty);
+        let names = rows.iter().map(|row| characters[row.index].name.clone()).collect();
+        (names, sections.into_iter().map(|(heading, count)| (heading.label(), count)).collect())
+    }
+
+    #[test]
+    fn folders_stand_under_their_tab_and_an_open_tab_shows_every_kind() {
+        let folders = [("风之翼", 0), ("今汐", 2), ("武器", 0), ("世界", 1), ("长离", 0)];
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        let sections = |sections: &[(&str, usize)]| -> Vec<(String, usize)> {
+            sections.iter().map(|(name, count)| (t!(*name), *count)).collect()
+        };
+        // The empty catch-all folder for weapons is not shown.
+        let (rows, found) = divided(&library(None, &folders), false, true);
+        assert_eq!(rows, names(&["今汐", "长离", "世界", "风之翼"]));
+        assert_eq!(found, sections(&[("characters.categories.characters", 2), ("characters.categories.world", 2)]));
+
+        let world = library(Some(LibraryCategory::World), &folders);
+        let (rows, found) = divided(&world, true, true);
+        assert_eq!(rows, names(&["世界", "风之翼"]));
+        let kinds = [("characters.kinds.scenes", 1), ("characters.kinds.gliders", 1), ("characters.kinds.vehicles", 0)];
+        assert_eq!(found, sections(&kinds));
+        // A search leaves out what has nothing in it.
+        assert_eq!(divided(&world, true, false).1, sections(&kinds[..2]));
+
+        let characters = library(Some(LibraryCategory::Characters), &folders);
+        assert_eq!(divided(&characters, true, true), (names(&["今汐", "长离"]), vec![(String::new(), 2)]));
     }
 }

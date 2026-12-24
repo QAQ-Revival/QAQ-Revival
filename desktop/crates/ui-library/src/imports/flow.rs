@@ -1,18 +1,24 @@
 //! The course of one import, from the chosen files to the result. The sheet draws it; the flow goes
 //! on when the sheet is put aside.
 
-use std::{collections::BTreeMap, path::PathBuf, rc::Rc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    rc::Rc,
+};
 
 use gpui_kit::{Context, EventEmitter, SharedString, Task};
 use qaqr_core::{
     api::imports::{
-        self, CharacterTerms, INSTALL_PROGRESS, ImportItem, ImportMode, ImportResult, ManagedInstallRequest,
+        self, CharacterTerms, INSTALL_PROGRESS, ImportItem, ImportMode, ImportResult, Installation, ManagedInstallRequest,
         OTHER_CHARACTER, PREPARE_PROGRESS, PasswordQuestion, Preparation, PrepareProgress, PrepareStatus,
         PreparedStatus, ReviewItem, SelectFilesOptions,
     },
-    error::{Result, anyhow},
+    characters::skins::{AppearanceSection, BASE_APPEARANCE_SECTION_ID, section_definitions},
+    error::{Result, anyhow, is_canceled},
     support::events::EventStream,
-    t, task,
+    t,
+    task::{self, CancelToken},
     view::character_list::CharacterPreferences,
 };
 
@@ -47,8 +53,6 @@ impl Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlowEvent {
     PhaseChanged,
-    /// Another character needs the list of its outfits.
-    TargetsChanged,
 }
 
 /// A row of the last question.
@@ -57,12 +61,22 @@ pub struct Row {
     pub item: ReviewItem,
     /// The outfit the user picked. Without one the Mod's name decides.
     pub section: Option<Section>,
+    /// What the row needed when it appeared: 0 a character, 1 nothing, 2 it cannot be imported.
+    pub(super) group: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Section {
     pub id: String,
     pub name: SharedString,
+}
+
+impl Section {
+    fn of(section: &AppearanceSection) -> Self {
+        let names = [&section.name_zh, &section.name, &section.name_en];
+        let name = names.into_iter().find(|name| !name.is_empty()).cloned();
+        Self { id: section.section_id.clone(), name: name.unwrap_or_else(|| t!("mods.sections.unnamed")).into() }
+    }
 }
 
 impl Row {
@@ -114,8 +128,12 @@ pub struct ImportFlow {
     pub(super) error: Option<SharedString>,
     /// All rows go to one character. Otherwise each has its own.
     pub(super) together: bool,
+    /// The outfits of the characters in the rows. A character with only one look has an empty list.
+    pub(super) sections: HashMap<String, Rc<Vec<Section>>>,
     game_id: String,
     preparation: Option<Preparation>,
+    /// Stops the work that is going on.
+    stop: Option<CancelToken>,
     work: Option<Task<()>>,
     listening: Option<Task<()>>,
 }
@@ -138,8 +156,10 @@ impl ImportFlow {
             progress: Progress::default(),
             outcomes: Vec::new(),
             error: None,
+            sections: HashMap::new(),
             game_id,
             preparation: None,
+            stop: None,
             work: None,
             listening: None,
         }
@@ -314,13 +334,17 @@ impl ImportFlow {
 
     fn run_preparation(&mut self, cx: &mut Context<Self>) {
         let Some(mut preparation) = self.preparation.take() else { return };
+        let stop = preparation.cancel_token();
+        self.stop = Some(stop.clone());
         self.enter(Phase::Preparing, cx);
         self.work(
             move || {
                 let questions = preparation.run();
+                stop.check()?;
                 Ok((preparation, questions))
             },
             |flow, result, cx| match result {
+                Err(error) if is_canceled(&error) => flow.enter(Phase::Choose, cx),
                 Err(error) => flow.fail(Phase::Choose, &error, cx),
                 Ok((preparation, questions)) if questions.is_empty() => flow.review(preparation, cx),
                 Ok((preparation, questions)) => {
@@ -366,11 +390,60 @@ impl ImportFlow {
                     Some(character) => character.to_string(),
                     None => imports::match_character(name, &characters),
                 });
-                Row { item, section: section.clone() }
+                let mut row = Row { item, section: section.clone(), group: 1 };
+                if !row.is_ready() {
+                    row.group = 2;
+                } else if row.is_unmatched() {
+                    row.group = 0;
+                }
+                row
             })
             .collect();
+        // Those without a character come first and failures last. The order stays while the user
+        // makes choices, so no row moves away from the pointer.
+        self.rows.sort_by_key(|row| row.group);
         self.enter(Phase::Confirm, cx);
-        cx.emit(FlowEvent::TargetsChanged);
+        self.load_sections(cx);
+    }
+
+    /// Reads the outfits of characters that are new in the rows.
+    fn load_sections(&mut self, cx: &mut Context<Self>) {
+        let mut missing: Vec<String> = self.rows.iter().filter(|row| row.has_character()).map(|row| row.item.character_name.clone()).collect();
+        missing.sort_unstable();
+        missing.dedup();
+        missing.retain(|name| !self.sections.contains_key(name));
+        if missing.is_empty() {
+            return;
+        }
+        let game = self.game_id.clone();
+        cx.spawn(async move |flow, cx| {
+            let found = task::attempt(move || {
+                let sections = |name: String| {
+                    let outfits = section_definitions(&name, &game);
+                    (name, outfits)
+                };
+                Ok(missing.into_iter().map(sections).collect::<Vec<_>>())
+            })
+            .await;
+            let Ok(found) = found else { return };
+            let _ = flow.update(cx, |flow, cx| {
+                for (name, outfits) in found {
+                    let outfits: Vec<_> = if outfits.len() > 1 { outfits.iter().map(Section::of).collect() } else { Vec::new() };
+                    for row in flow.rows.iter_mut().filter(|row| row.item.character_name == name) {
+                        // An outfit given from outside was known by its id only.
+                        if let Some(section) = &mut row.section {
+                            match outfits.iter().find(|outfit| outfit.id == section.id) {
+                                Some(outfit) if outfit.id != BASE_APPEARANCE_SECTION_ID => section.clone_from(outfit),
+                                _ => row.section = None,
+                            }
+                        }
+                    }
+                    flow.sections.insert(name, Rc::new(outfits));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn change_row(&mut self, index: usize, change: impl FnOnce(&mut Row), cx: &mut Context<Self>) {
@@ -389,7 +462,7 @@ impl ImportFlow {
                 entry.section = None;
             }
         }
-        cx.emit(FlowEvent::TargetsChanged);
+        self.load_sections(cx);
         cx.notify();
     }
 
@@ -444,19 +517,19 @@ impl ImportFlow {
         );
         self.enter(Phase::Installing, cx);
         let game_id = self.game_id.clone();
+        let requests = mods.iter().map(|row| {
+            let mut request = row.item.request();
+            if row.has_character() {
+                request.appearance_section_id = row.section.as_ref().map(|section| section.id.clone());
+            }
+            request
+        });
+        let installation = Installation::new(requests.collect());
+        self.stop = Some(installation.cancel_token());
         self.work(
             move || {
                 let mut outcomes: Vec<Finished> = managed.iter().map(|row| install_managed(row, &game_id)).collect();
-                if !mods.is_empty() {
-                    let requests = mods.iter().map(|row| {
-                        let mut request = row.item.request();
-                        if row.has_character() {
-                            request.appearance_section_id = row.section.as_ref().map(|section| section.id.clone());
-                        }
-                        request
-                    });
-                    outcomes.extend(imports::batch_add_mods(requests.collect()).into_iter().map(Finished::Mod));
-                }
+                outcomes.extend(installation.run().into_iter().map(Finished::Mod));
                 for finished in &outcomes {
                     if let Finished::Mod(result) = finished
                         && result.success
@@ -486,14 +559,29 @@ impl ImportFlow {
         self.enter(Phase::Done, cx);
     }
 
-    /// Removes the unpacked copies of an import that is given up.
-    pub(super) fn discard(&mut self) {
-        let mut unpacked: Vec<PathBuf> = self.rows.iter().filter_map(|row| row.item.prepared.prepared.clone()).collect();
-        if let Some(preparation) = self.preparation.take() {
-            unpacked.extend(preparation.finish().into_iter().filter_map(|item| item.prepared));
+    /// Asks the work that is going on to stop. Unpacking goes back to the choice; an install keeps
+    /// what is finished and shows it.
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        if let Some(stop) = &self.stop {
+            stop.cancel();
+            cx.notify();
         }
-        if self.phase != Phase::Done && !unpacked.is_empty() {
-            task::detach("import-discard", move || imports::batch_discard(&unpacked));
+    }
+
+    pub(super) fn is_stopping(&self) -> bool {
+        self.phase.is_busy() && self.stop.as_ref().is_some_and(CancelToken::is_canceled)
+    }
+
+    /// Removes what was unpacked and is not needed any more.
+    pub(super) fn discard(&mut self) {
+        let unpacked: Vec<PathBuf> = self.rows.iter().filter_map(|row| row.item.prepared.prepared.clone()).collect();
+        let preparation = self.preparation.take();
+        if preparation.is_some() || !unpacked.is_empty() {
+            task::detach("import-discard", move || {
+                // It deletes its folders when it is dropped.
+                drop(preparation);
+                imports::batch_discard(&unpacked);
+            });
         }
     }
 }
@@ -512,13 +600,7 @@ fn install_managed(row: &Row, game_id: &str) -> Finished {
         game_id: if managed.game_id.is_empty() { game_id.into() } else { managed.game_id },
         importer: managed.importer,
     };
-    let text = match imports::managed_package_install(&request) {
-        Err(error) => Err(format!("{error:#}")),
-        Ok(result) if !result.file_name.is_empty() => {
-            Ok(t!("mods.managedInstall.fixerUpdated", fileName = result.file_name))
-        }
-        Ok(result) => Ok(t!("mods.managedInstall.gamePackageUpdated", copiedFiles = result.copied_files)),
-    };
+    let text = imports::managed_package_install(&request).map(|result| result.message()).map_err(|error| format!("{error:#}"));
     Finished::Managed { name, text }
 }
 
