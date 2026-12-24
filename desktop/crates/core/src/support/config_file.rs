@@ -178,7 +178,7 @@ pub(super) fn initialize() -> Result<Config> {
     if managed_paths::remap_fields(&mut config.0, &mappings) > 0 {
         save(&mut config)?;
     }
-    for (file, error) in managed_paths::repair_runtime_files(profile, data, &mappings, None).errors {
+    for (file, error) in managed_paths::repair_runtime_files(profile, &mappings, None).errors {
         log::warn!("Runtime path migration deferred: {}: {error}", file.display());
     }
     let file = super::config::file();

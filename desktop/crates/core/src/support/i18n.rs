@@ -63,9 +63,9 @@ fn languages() -> &'static [(&'static str, Texts)] {
 
 static CURRENT: RwLock<&'static str> = RwLock::new(DEFAULT_LANGUAGE);
 
-/// The languages offered in settings. English texts are incomplete and stay hidden, as before.
+/// The languages offered in settings, each under its own name. English texts are incomplete and stay hidden, as before.
 pub fn available() -> Vec<(&'static str, String)> {
-    vec![(DEFAULT_LANGUAGE, translate("settings.language.simplifiedChinese", &[]))]
+    vec![(DEFAULT_LANGUAGE, "简体中文".to_owned())]
 }
 
 pub fn language() -> &'static str {

@@ -31,7 +31,6 @@ struct Report {
 struct Game {
     id: String,
     mod_folder_path: String,
-    mod_loader_path: String,
 }
 
 pub fn write() {
@@ -49,7 +48,7 @@ pub fn write() {
         games: config
             .games()
             .iter()
-            .map(|game| Game { id: game.id(), mod_folder_path: game.text("modFolderPath"), mod_loader_path: game.text("modLoaderPath") })
+            .map(|game| Game { id: game.id(), mod_folder_path: game.text("modFolderPath") })
             .collect(),
     };
     if let Err(error) = json_store::write_pretty(&paths::profile_dir().join("runtime-paths.json"), &report) {
