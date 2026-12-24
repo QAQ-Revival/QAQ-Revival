@@ -13,7 +13,7 @@ const shelves = require("./shelves.cjs");
 const itemMoves = require("./item-moves.cjs");
 const scripts = require("./script-paths.cjs");
 const { writeAtomic } = require("../install/mi-forks.cjs");
-const STAGING = ".qaqr-sorting", JOURNAL = "journal.json", REMOVED = ".removed";
+const STAGING = shelves.SORTING, JOURNAL = "journal.json", REMOVED = ".removed";
 // What the cleanup of loose files sets aside. It is no item and stays where it is.
 const SET_ASIDE = /^DISABLED_loose-/i;
 const COVER = /\.(?:png|jpe?g|webp|gif|bmp)$|^(?:desktop\.ini|thumbs\.db)$/i;

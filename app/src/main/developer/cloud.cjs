@@ -40,7 +40,9 @@ function registerIpc() {
       const resolvedModsDir = modsDir || gamesSettings.getModsPath(gameId2 || "endfield") || "";
       // The script is not part of QAQR. One that only knows <character>/<Mod> finds nothing in a library sorted into
       // tabs, takes every published Mod for deleted here and offers all of them for deletion from the market.
-      if (mode === "detect-ghosts" && shelves.isShelved(resolvedModsDir) && !(gate.status.config?.libraryLayout >= shelves.LAYOUT)) {
+      // While the sorting is unfinished no script finds them all.
+      const unfinished = fs.existsSync(path.join(resolvedModsDir, shelves.SORTING));
+      if (mode === "detect-ghosts" && (unfinished || shelves.isShelved(resolvedModsDir) && !(gate.status.config?.libraryLayout >= shelves.LAYOUT))) {
         return { success: false, error: i18n.t("backend.developer.cloud.libraryLayoutUnknown", { layout: shelves.LAYOUT }) };
       }
       if (resolvedModsDir) args.push("--mods-dir", resolvedModsDir);
