@@ -123,6 +123,15 @@ pub struct ArknightsLibrary {
     quality: Option<Rc<Quality>>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Contents(Rc<Directory>, Rc<HashMap<String, Operator>>);
+
+impl PartialEq for Contents {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) && Rc::ptr_eq(&self.1, &other.1)
+    }
+}
+
 impl EventEmitter<ArknightsEvent> for ArknightsLibrary {}
 
 struct Current(Entity<ArknightsLibrary>);
@@ -224,6 +233,12 @@ impl ArknightsLibrary {
         self.read_again(owner, cx);
     }
 
+    /// What lists are made of. It is another one only when a list has to be arranged again, not
+    /// with every cover that arrives.
+    pub(crate) fn contents(&self) -> Contents {
+        Contents(self.directory.clone(), self.roster.clone())
+    }
+
     /// Takes over what was changed in Explorer while the user was away.
     pub fn look_for_changes(&mut self, cx: &mut Context<Self>) {
         if !self.active || !self.has_mods || self.looking.is_some() {
@@ -242,7 +257,7 @@ impl ArknightsLibrary {
     }
 
     /// Every page and every list reads its Mods again.
-    fn everything_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn everything_changed(&mut self, cx: &mut Context<Self>) {
         self.revision += 1;
         cx.emit(ArknightsEvent::Mods(None));
         self.read_again(None, cx);

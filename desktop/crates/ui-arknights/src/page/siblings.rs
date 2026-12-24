@@ -12,7 +12,7 @@ use qaqr_ui::{label::tooltip, prelude::*};
 
 use super::{Links, Target, tiles::mod_counts};
 use crate::{
-    library::ArknightsLibrary,
+    library::{ArknightsLibrary, Contents},
     thumb::{Subject, Thumb, part_icon},
 };
 
@@ -29,12 +29,18 @@ pub(super) struct Siblings {
     /// Positions in the directory's items.
     rows: Vec<usize>,
     list: VirtualState,
+    /// What the rows were arranged from.
+    arranged: Option<Contents>,
 }
 
 impl Siblings {
     pub fn new(open: SharedString, links: Links, cx: &mut Context<Self>) -> Self {
         let library = ArknightsLibrary::global(cx);
-        cx.observe(&library, |this, _, cx| this.arrange(cx)).detach();
+        cx.observe(&library, |this, library, cx| {
+            let contents = library.read(cx).contents();
+            if this.arranged.as_ref() == Some(&contents) { cx.notify() } else { this.arrange(cx) }
+        })
+        .detach();
         let mut this = Self {
             library,
             links,
@@ -43,6 +49,7 @@ impl Siblings {
             query: SharedString::default(),
             rows: Vec::new(),
             list: VirtualState::new(cx),
+            arranged: None,
         };
         this.arrange(cx);
         if let Some(row) = this.current(cx) {
@@ -57,6 +64,7 @@ impl Siblings {
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
+        self.arranged = Some(self.library.read(cx).contents());
         let directory = self.library.read(cx).directory().clone();
         self.section = directory.item(&self.open).map(|item| item.section).or(self.section);
         let query = normalize(&self.query);
@@ -172,14 +180,17 @@ impl Render for Siblings {
         let height = if section.is_some_and(|section| Kind::Item(section).is_sound()) { SOUND_ROW } else { ROW };
         let body = cx.processor(move |this: &mut Self, insets: Insets, _: &mut Window, cx: &mut Context<Self>| {
             let current = this.current(cx);
-            let ids: Vec<_> = {
+            // Asked only for the rows on the screen; a kind can have thousands.
+            let own = cx.entity();
+            let id = move |row: usize, cx: &App| {
+                let this = own.read(cx);
                 let directory = this.library.read(cx).directory();
-                this.rows.iter().map(|at| directory.items[*at].id.clone()).collect()
+                this.rows.get(row).and_then(|at| directory.items.get(*at)).map(|item| item.id.clone())
             };
             VirtualList::new("siblings", &this.list, this.rows.len(), cx.processor(Self::row))
                 .item_height(height)
                 .top(insets.top)
-                .key(move |row, _, _| ids[row].clone())
+                .key(move |row, _, cx| id(row, cx))
                 .current(current)
                 .on_select(cx.listener(|this, row: &usize, window, cx| this.follow(*row, window, cx)))
         });

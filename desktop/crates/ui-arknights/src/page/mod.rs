@@ -295,6 +295,12 @@ impl Render for ArknightsPage {
             .flex()
             .flex_col()
             .gap(px(8.))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "f5" {
+                    cx.stop_propagation();
+                    this.overview.update(cx, |overview, cx| overview.refresh(window, cx));
+                }
+            }))
             .children(failed.map(|error| {
                 Notice::new(Tone::Danger, error).action(
                     Button::new("again", t!("common.actions.retry")).small().on_click({

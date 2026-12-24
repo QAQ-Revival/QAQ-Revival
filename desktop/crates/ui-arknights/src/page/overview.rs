@@ -28,7 +28,10 @@ use super::{
     filters::{Change, Choices, Filters, Group, character_sort, sort_of},
     tiles::{CAPTION, LONG_CAPTION, Line, Tile},
 };
-use crate::{library::ArknightsLibrary, preview};
+use crate::{
+    library::{ArknightsLibrary, Contents},
+    preview,
+};
 
 const OPERATOR_WIDTH: Pixels = px(152.);
 const TILE_WIDTH: Pixels = px(208.);
@@ -113,16 +116,32 @@ pub(super) struct Overview {
     /// Things with Mods of each kind.
     counts: HashMap<Tab, usize>,
     searching: bool,
+    /// One of the tools is at work.
+    working: bool,
+    /// What the lists were arranged from.
+    arranged: Option<Contents>,
 }
 
 impl Overview {
     pub fn new(compact: Option<CompactOptions>, links: Links, _: &mut Window, cx: &mut Context<Self>) -> Self {
         let library = ArknightsLibrary::global(cx);
-        cx.observe(&library, |this, _, cx| this.arrange(cx)).detach();
+        cx.observe(&library, |this, library, cx| {
+            let contents = library.read(cx).contents();
+            if this.arranged.as_ref() == Some(&contents) { cx.notify() } else { this.arrange(cx) }
+        })
+        .detach();
         let shared = library.read(cx).shared().clone();
         cx.subscribe(&shared, |this, _, _: &LibraryEvent, cx| this.arrange(cx)).detach();
         let tools = cx.new(LibraryTools::new);
-        cx.observe(&tools, |_, _, cx| cx.notify()).detach();
+        cx.observe(&tools, |this, tools, cx| {
+            // The user had everything read again, or tidied.
+            let working = tools.read(cx).is_busy();
+            if std::mem::replace(&mut this.working, working) && !working {
+                this.library.update(cx, |library, cx| library.everything_changed(cx));
+            }
+            cx.notify();
+        })
+        .detach();
         let mut this = Self {
             library,
             tools,
@@ -137,9 +156,16 @@ impl Overview {
             current: None,
             counts: HashMap::new(),
             searching: false,
+            working: false,
+            arranged: None,
         };
         this.arrange(cx);
         this
+    }
+
+    /// Reads everything from the disk again and says so.
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tools.update(cx, |tools, cx| tools.refresh(window, cx));
     }
 
     pub fn tab(&self) -> Tab {
@@ -212,6 +238,7 @@ impl Overview {
         let library = self.library.read(cx);
         let directory = library.directory().clone();
         let shared = library.shared().read(cx);
+        self.arranged = Some(library.contents());
         self.counts.clear();
         let operators = shared
             .characters()
@@ -452,8 +479,12 @@ impl Overview {
             && self.filter().query.is_empty()
             && self.choices(cx).sort == Sort::Recent
             && self.filter().group.is_none();
-        let ids: Vec<Option<Target>> =
-            (0..arranged.rows.len()).map(|at| self.target(tab, &arranged.rows, at, cx)).collect();
+        // Asked only for what is on the screen; a kind can have thousands.
+        let own = cx.entity();
+        let key = move |at: usize, cx: &App| {
+            let this = own.read(cx);
+            this.lists.first().and_then(|(_, arranged)| this.target(tab, &arranged.rows, at, cx))
+        };
         let gap = if self.compact.is_some() { px(10.) } else { px(14.) };
         VirtualGrid::new(
             "things",
@@ -468,7 +499,7 @@ impl Overview {
         .gap(gap)
         .top(insets.top)
         .when(counts.len() > 1, |grid| grid.sections(counts, HEADING, cx.processor(Self::heading)).section_gap(px(10.)))
-        .key(move |at, _, _| ids.get(at).cloned().flatten())
+        .key(move |at, _, cx| key(at, cx))
         .current(self.current)
         .on_select(cx.listener(|this, at: &usize, _, cx| {
             this.current = Some(*at);

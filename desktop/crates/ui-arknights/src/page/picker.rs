@@ -22,7 +22,7 @@ pub(super) fn title(title: SharedString, target: &Target, links: &Links, _: &mut
     let is_story = matches!(target, Target::Story(_));
     let (here, links) = (target.clone(), links.clone());
     let picker = links.clone();
-    let name = Button::new("title", title).ghost().large().trailing(Lucide::ChevronDown).popover(move |window, cx| {
+    let name = TitleMenu::new("title", title).popover(move |window, cx| {
         let (here, links) = (here.clone(), picker.clone());
         let view = window.use_keyed_state("picker", cx, |_, cx| Picker::new(here, links, cx));
         div().w(px(320.)).h(px(440.)).child(view)
@@ -193,6 +193,7 @@ impl Render for Picker {
             .child(
                 div().p(px(10.)).pb(px(4.)).child(
                     SearchField::new("pick", self.query.clone())
+                        .autofocus()
                         .placeholder(t!(hint))
                         .on_change(cx.listener(|this, query: &SharedString, _, cx| {
                             this.query = query.clone();
