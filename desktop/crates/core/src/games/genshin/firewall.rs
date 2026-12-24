@@ -1,5 +1,7 @@
 //! The outgoing rule that keeps a program off the network. Changing rules needs an administrator.
 
+use std::time::Duration;
+
 use windows::{
     Win32::{
         Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS},
@@ -9,7 +11,15 @@ use windows::{
 };
 
 use super::anticrash::FirewallRule;
-use crate::prelude::*;
+use crate::{prelude::*, system::launch::run_hidden};
+
+/// Runs `netsh advfirewall firewall`.
+fn netsh(args: &[&str]) -> Result<()> {
+    let args: Vec<&str> = ["advfirewall", "firewall"].into_iter().chain(args.iter().copied()).collect();
+    let output = run_hidden("netsh.exe", &args, Duration::from_secs(15))?;
+    ensure!(output.status.success(), "netsh: {}", output.status);
+    Ok(())
+}
 
 pub fn block(rule: &FirewallRule) -> Result<()> {
     let program = rule.program.to_string_lossy();
