@@ -27,12 +27,14 @@ impl<K: Ord, V> Outbox<K, V> {
     }
 }
 
+/// Carries values over, on a worker.
+pub type Delivery<K, V, A> = Box<dyn FnOnce(Vec<(K, V)>) -> Result<A> + Send>;
+
 /// A page that sends values while they are being chosen.
 pub trait Sends<K, V>: Sized + 'static {
     type Answer: Send + 'static;
     fn outbox(&mut self) -> &mut Outbox<K, V>;
-    /// Carries the values over, on a worker.
-    fn deliver(&self) -> impl FnOnce(Vec<(K, V)>) -> Result<Self::Answer> + Send + 'static;
+    fn deliver(&self) -> Delivery<K, V, Self::Answer>;
     /// The game, or the file it reads, has them.
     fn delivered(&mut self, answer: Result<Self::Answer>, cx: &mut Context<Self>);
 }

@@ -17,7 +17,7 @@ use qaqr_core::{
 use qaqr_ui::prelude::*;
 
 use crate::{
-    outbox::{Outbox, Sends, send},
+    outbox::{Delivery, Outbox, Sends, send},
     registry::{Head, groups},
     status::Status,
 };
@@ -121,7 +121,7 @@ impl Efmr {
     }
 
     /// Says how a change went. A running game reads it only on a reload.
-    fn saved(&mut self, answer: Result<()>, cx: &mut Context<Self>) {
+    pub fn saved(&mut self, answer: Result<()>, cx: &mut Context<Self>) {
         match answer {
             Ok(()) => {
                 Toast::new(t!("settings.efmr.options.saved")).success().key(SAVED).show(cx);
@@ -216,8 +216,8 @@ impl Sends<OptionField, String> for Efmr {
     fn outbox(&mut self) -> &mut Outbox<OptionField, String> {
         &mut self.options
     }
-    fn deliver(&self) -> impl FnOnce(Vec<(OptionField, String)>) -> Result<NativeOptions> + Send + 'static {
-        |changes| endfield::efmr_set_option(&changes)
+    fn deliver(&self) -> Delivery<OptionField, String, NativeOptions> {
+        Box::new(|changes| endfield::efmr_set_option(&changes))
     }
     fn delivered(&mut self, answer: Result<NativeOptions>, cx: &mut Context<Self>) {
         let answer = answer.map(|options| self.change(cx, |status| status.options = Some(options)));
@@ -231,8 +231,8 @@ impl Sends<CameraField, CameraValue> for Efmr {
     fn outbox(&mut self) -> &mut Outbox<CameraField, CameraValue> {
         &mut self.camera
     }
-    fn deliver(&self) -> impl FnOnce(Vec<(CameraField, CameraValue)>) -> Result<CameraSettings> + Send + 'static {
-        |changes| endfield::efmr_set_camera(&changes)
+    fn deliver(&self) -> Delivery<CameraField, CameraValue, CameraSettings> {
+        Box::new(|changes| endfield::efmr_set_camera(&changes))
     }
     fn delivered(&mut self, answer: Result<CameraSettings>, cx: &mut Context<Self>) {
         let answer = answer.map(|camera| self.change(cx, |status| status.camera = Some(camera)));

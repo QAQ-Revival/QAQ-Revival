@@ -16,8 +16,8 @@ use crate::{
         efmr_shortcuts::{Shortcut, key_by_code},
         native_camera::CameraAction,
     },
-    prelude::*,
     support::js,
+    t,
 };
 
 fn text(key: &str) -> String {

@@ -1,9 +1,11 @@
 //! EFMR and EFF, and the display of Endfield.
 
+mod eff;
 pub mod efmr;
+mod hdr;
 
 use crate::registry::PageDef;
 
 pub fn pages() -> Vec<PageDef> {
-    Vec::new()
+    efmr::pages().into_iter().chain(eff::pages()).chain([hdr::page()]).collect()
 }
