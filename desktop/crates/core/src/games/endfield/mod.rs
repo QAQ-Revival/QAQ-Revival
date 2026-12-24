@@ -1,6 +1,7 @@
 //! Arknights: Endfield: its loaders EFMR, EFF and EFMI, and what draws beside them.
 
 pub mod control_pipe;
+pub mod controls;
 pub mod eff;
 pub mod eff_control;
 pub mod eff_control_list;
@@ -15,6 +16,7 @@ pub mod efmr_key_files;
 pub mod efmr_keys;
 pub mod efmr_migration;
 pub mod efmr_shortcuts;
+pub mod efmr_weather;
 pub mod hdr;
 pub mod hdr_windows;
 pub mod native_camera;
