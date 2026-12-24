@@ -3,6 +3,7 @@
 #[macro_use]
 pub mod i18n;
 mod chromium_storage;
+pub mod collate;
 pub mod config;
 mod config_file;
 pub mod dialogs;
