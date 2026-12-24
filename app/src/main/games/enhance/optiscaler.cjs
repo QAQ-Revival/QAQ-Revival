@@ -9,19 +9,26 @@
 //   the game.
 // - proxy: the game is started by its own launcher, so the DLL sits beside the executable under the name of a
 //   system library the game loads. Only files placed here are ever replaced or removed.
+//
+// While a game runs, DLSS 5 is switched and tuned through dlss5-live.ini in the game's folder, which the DLL reads
+// when it changes; it answers in dlss5-status.json (native/optiscaler, dlssnr/DlssNr_Live.h).
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const i18n = require("../../../shared/i18n/core.cjs");
 const { replaceFiles } = require("../../install/mi-forks.cjs");
 const { inspectModel, MODEL } = require("./dlss-files.cjs");
+const { DLSS5_PARAMETERS, dlss5Defaults, validDlss5Value, DLSS5_HOTKEY, validDlss5Hotkey } = require("../../../shared/dlss5.mjs");
 const DLL = "OptiScaler.dll", FORWARDER = "nvngx.dll_dlssnr.dll", CONFIG = "OptiScaler.ini", PROXY = "winmm.dll", LOG = "OptiScaler.log";
+const LIVE = "dlss5-live.ini", LIVE_STATUS = "dlss5-status.json";
+// The DLL renews its status every second.
+const LIVE_AGE = 4000;
 const SOURCE = "https://github.com/Dagherbou/OptiScaler_DLSSNR";
 // The model's own floor: an RTX 50 card and the first driver that runs it.
 const MODEL_SERIES = 50, MODEL_DRIVER = 616.56;
 const UPSCALERS = ["dlss", "xess"];
-const LIMITS = { strength: [0, 1.5], colour: [0, 1], scale: [0.5, 1] };
-const DEFAULTS = { upscaler: "dlss", neural: false, strength: 1, colour: 1, scale: 0.5 };
+const DEFAULTS = { upscaler: "dlss", neural: false, ...dlss5Defaults };
+const parameters = Object.entries(DLSS5_PARAMETERS);
 // The game does its own DLSS without help. OptiScaler goes in for anything else and comes out again after it.
 const needed = ({ upscaler, neural }) => upscaler !== DEFAULTS.upscaler || neural;
 const fail = (key, values) => Error(i18n.t(`backend.enhance.${key}`, values));
@@ -63,18 +70,20 @@ function writeIni(text, changes) {
 }
 function options(text) {
   const ini = readIni(text);
-  const number = (key, fallback) => { const value = Number(ini[key]); return ini[key] && Number.isFinite(value) ? value : fallback; };
+  const read = ({ ini: name, toggle, fallback }) => {
+    const text = ini["DlssNr." + name] || "";
+    if (toggle) return /^(?:true|false)$/i.test(text) ? /^true$/i.test(text) : fallback;
+    return text && Number.isFinite(Number(text)) ? Number(text) : fallback;
+  };
   return {
     upscaler: /^xess/i.test(ini["Upscalers.Dx12Upscaler"] || "") ? "xess" : "dlss",
     neural: /^true$/i.test(ini["DlssNr.Enabled"] || ""),
-    strength: number("DlssNr.TransferStrength", DEFAULTS.strength),
-    colour: number("DlssNr.ColourStrength", DEFAULTS.colour),
-    scale: number("DlssNr.WorkingScale", DEFAULTS.scale)
+    ...Object.fromEntries(parameters.map(([name, item]) => [name, read(item)]))
   };
 }
 // Every key QAQR owns. The menu and its swapchain hooks stay off: they would sit between the game, its frame
 // generation and the HDR output of the Mod loader.
-function configuration(settings, { libraries, log }) {
+function configuration(settings, { libraries, log, live }) {
   const { upscaler, neural } = settings;
   return {
     "Upscalers.Dx11Upscaler": upscaler === "xess" ? "xess_12" : neural ? "dlss_12" : "dlss",
@@ -88,9 +97,8 @@ function configuration(settings, { libraries, log }) {
     "Log.LogFileName": log,
     "DlssNr.Enabled": String(neural),
     "DlssNr.AutoCapture": "false",
-    "DlssNr.TransferStrength": String(settings.strength),
-    "DlssNr.ColourStrength": String(settings.colour),
-    "DlssNr.WorkingScale": String(settings.scale)
+    "DlssNr.LiveFile": live,
+    ...Object.fromEntries(parameters.map(([name, item]) => ["DlssNr." + item.ini, String(settings[name])]))
   };
 }
 // What the last launch did, in OptiScaler's own words.
@@ -131,6 +139,34 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     const target = hosts[gameId].kind === "proxy" && state(gameId).placed && hosts[gameId].directory();
     return target && isFile(path.join(target, CONFIG)) ? path.join(target, CONFIG) : path.join(folder(gameId), CONFIG);
   }
+  const configured = (gameId, next) => {
+    const home = folder(gameId);
+    return Buffer.from(writeIni(readText(configFile(gameId)), configuration(next, { libraries, log: path.join(home, LOG), live: path.join(home, LIVE) })));
+  };
+  const hotkey = () => {
+    let saved;
+    try { saved = JSON.parse(readText(path.join(root, "dlss5.json"))).hotkey; } catch { /* Never changed. */ }
+    return validDlss5Hotkey(saved) ? saved : DLSS5_HOTKEY;
+  };
+  // What the running game last said about DLSS 5, or null without one. Its file goes stale when the game ends.
+  function running(gameId) {
+    const file = path.join(folder(gameId), LIVE_STATUS);
+    try {
+      if (Math.abs(Date.now() - fs.statSync(file).mtimeMs) > LIVE_AGE) return null;
+      const { enabled, running: working, cost, reason } = JSON.parse(readText(file));
+      return { enabled: enabled === true, running: working === true, cost: Number(cost) || 0, reason: String(reason || "") };
+    } catch { return null; }
+  }
+  // `on` flips the switch in the game; without it only values and key change, and a switch made in the game stays.
+  function writeLive(gameId, next, on) {
+    const record = state(gameId), before = record.live || { revision: 0, enabled: false };
+    const live = on === undefined ? before : { revision: before.revision + 1, enabled: on };
+    if (live !== before) saveState(gameId, { ...record, live });
+    const { key, modifiers } = hotkey();
+    const values = { revision: live.revision, enabled: Number(live.enabled), key, modifiers: modifiers || 0,
+      ...Object.fromEntries(parameters.map(([name, item]) => [item.ini, Number(next[name])])), end: 1 };
+    replaceFiles(folder(gameId), [{ relative: LIVE, bytes: Buffer.from(Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join("")) }]);
+  }
   function settings(gameId) {
     const saved = { ...DEFAULTS, ...(isFile(configFile(gameId)) ? options(readText(configFile(gameId))) : {}) };
     return state(gameId).enabled === true ? saved : { ...saved, upscaler: DEFAULTS.upscaler, neural: false };
@@ -146,6 +182,7 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
       model: held ? { path: model, version: held.version } : null,
       // Why DLSS 5 cannot run, in the order a user can do something about it.
       neuralBlocked: gpu?.series < MODEL_SERIES ? "card" : gpu?.driver && Number(gpu.driver) < MODEL_DRIVER ? "driver" : held ? null : "model",
+      live: running(gameId), hotkey: hotkey(),
       lastRun: lastRun(path.join(folder(gameId), LOG)), folder: folder(gameId)
     };
   }
@@ -169,11 +206,13 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     const { directory, manifest } = bundle(), host = hosts[gameId], home = folder(gameId);
     const from = name => ({ from: path.join(directory, name), digest: manifest.files[name] });
     copyChanged([{ ...from("libraries/libxess.dll"), to: path.join(libraries, "libxess.dll") }]);
-    const text = writeIni(readText(configFile(gameId)), configuration(next, { libraries, log: path.join(home, LOG) }));
+    const text = configured(gameId, next);
     fs.mkdirSync(home, { recursive: true });
+    // A game that is already running keeps the switch as it was set there.
+    writeLive(gameId, next, running(gameId) ? undefined : next.neural);
     if (host.kind === "loader") {
       copyChanged([{ ...from(DLL), to: path.join(home, DLL) }, { ...from(FORWARDER), to: path.join(home, FORWARDER) }]);
-      replaceFiles(home, [{ relative: CONFIG, bytes: Buffer.from(text) }]);
+      replaceFiles(home, [{ relative: CONFIG, bytes: text }]);
       if (next.neural) linkModel(home);
       return path.join(home, DLL);
     }
@@ -198,7 +237,7 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     saveState(gameId, { ...record, placed: { directory: target, files: placed } });
     copyChanged(Object.entries(wanted).map(([name, item]) => ({ ...item, to: path.join(target, name) })));
     if (next.neural) linkModel(target);
-    replaceFiles(target, [{ relative: CONFIG, bytes: Buffer.from(text) }]);
+    replaceFiles(target, [{ relative: CONFIG, bytes: text }]);
     return null;
   }
   // Takes back what was placed beside the game. The settings come home; a file changed since is not ours to delete.
@@ -234,9 +273,16 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
   const setOptions = (gameId, change, gpu) => locked(async () => {
     const host = hostOf(gameId), next = { ...settings(gameId) };
     for (const [name, value] of Object.entries(change || {})) {
-      const [low, high] = LIMITS[name] || [];
-      if (name === "upscaler" ? !UPSCALERS.includes(value) : name === "neural" ? typeof value !== "boolean" : low === undefined || typeof value !== "number" || !(value >= low && value <= high)) throw fail("invalidValue");
+      if (name === "upscaler" ? !UPSCALERS.includes(value) : name === "neural" ? typeof value !== "boolean" : !validDlss5Value(name, value)) throw fail("invalidValue");
       next[name] = value;
+    }
+    // A running game takes everything but another upscaler at once. OptiScaler stays loaded even when nothing needs
+    // it any more; the next launch goes without it.
+    if (running(gameId) && !Object.hasOwn(change, "upscaler")) {
+      const file = configFile(gameId);
+      replaceFiles(path.dirname(file), [{ relative: CONFIG, bytes: configured(gameId, next) }]);
+      writeLive(gameId, next, change.neural);
+      return;
     }
     if (change.neural) {
       const blocked = status(gameId, gpu).neuralBlocked;
@@ -252,10 +298,30 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
       return;
     }
     if (enabled && !wanted) release(gameId);
-    const home = folder(gameId);
-    replaceFiles(home, [{ relative: CONFIG, bytes: Buffer.from(writeIni(readText(configFile(gameId)), configuration(next, { libraries, log: path.join(home, LOG) }))) }]);
+    replaceFiles(folder(gameId), [{ relative: CONFIG, bytes: configured(gameId, next) }]);
   });
+  // The switch inside a running game, for comparing. It lasts until the game ends, like the key in the game.
+  const setLive = (gameId, on) => locked(async () => {
+    hostOf(gameId);
+    if (typeof on !== "boolean") throw fail("invalidValue");
+    if (!running(gameId)) throw fail("notRunning");
+    writeLive(gameId, settings(gameId), on);
+  });
+  const setHotkey = value => locked(async () => {
+    if (!validDlss5Hotkey(value)) throw fail("invalidValue");
+    const saved = { key: value.key, modifiers: value.key ? value.modifiers : 0 };
+    fs.mkdirSync(root, { recursive: true });
+    replaceFiles(root, [{ relative: "dlss5.json", bytes: Buffer.from(JSON.stringify({ hotkey: saved }) + "\n") }]);
+    for (const gameId of Object.keys(hosts)) if (state(gameId).enabled === true) writeLive(gameId, settings(gameId));
+  });
+  // What the overlay needs, without asking the driver.
+  function panel(gameId) {
+    const live = hosts[gameId] ? running(gameId) : null, now = hosts[gameId] ? settings(gameId) : null;
+    return { available: !!live || now?.neural === true, live, hotkey: hotkey(), settings: now };
+  }
   const importModel = file => locked(async () => {
+    // A loaded library cannot be replaced.
+    if (Object.keys(hosts).some(running)) throw fail("closeGame");
     const checked = await inspectModel(file, signature ? { signature } : {});
     if (!checked.ok) throw fail(`model.${checked.reason}`);
     fs.mkdirSync(path.dirname(model), { recursive: true });
@@ -269,7 +335,7 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     const dll = prepare(gameId);
     return dll ? [dll] : [];
   }
-  return { status, setOptions, importModel, prepareLaunch, model };
+  return { status, panel, setOptions, setLive, setHotkey, importModel, prepareLaunch, model };
 }
 
 module.exports = { createOptiScalerService, readIni, writeIni, lastRun };

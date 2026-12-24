@@ -1065,8 +1065,24 @@ html.overlay-compat .mod-item {
 }
 
 /* Mod controls through EFMR */
-#modControlsBtn[hidden] {
+#modControlsBtn[hidden],
+#dlss5Btn[hidden] {
   display: none;
+}
+
+.dlss5-switch {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+
+.dlss5-choices {
+  flex: none;
+  max-width: 240px;
+}
+
+#dlss5Body > .settings-group:last-child {
+  padding-bottom: 14px;
 }
 
 .mod-control-group {

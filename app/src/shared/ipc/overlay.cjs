@@ -33,6 +33,8 @@ module.exports = [
   overlay("toggleQuickCharacter", "overlay-quick-toggle-character", pass),
   overlay("getModControls", "overlay-mod-controls"),
   overlay("useModControl", "overlay-mod-control-use", pass),
+  overlay("getDlss5", "overlay-dlss5"),
+  overlay("setDlss5", "overlay-dlss5-set", pass),
   overlay("togglePin", "overlay-toggle-pin", pass),
   overlay("changeHotkey", "overlay-change-hotkey", pass),
   overlay("translateHotkeyNames", "overlay-translate-hotkey-names", pass),

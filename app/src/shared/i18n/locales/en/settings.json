@@ -1168,7 +1168,7 @@
   },
   "enhance": {
     "title": "Enhancement",
-    "summary": "Upscaling, frame generation and DLSS 5. Changes take effect the next time the game starts",
+    "summary": "Upscaling and frame generation change on the next launch. DLSS 5 can be tuned while the game runs",
     "recommend": "Use recommended",
     "recommendHint": "Uses the latest DLSS model. RTX 50 series cards also get 4× frame generation",
     "recommended": "Recommended settings applied for the next launch",
@@ -1218,14 +1218,8 @@
     "upscalerHint": "DLSS is the game's own and the better choice on NVIDIA cards. XeSS loads a third-party DLL into the game. Choosing it explains the risk first",
     "upscalerXess": "XeSS draws the picture, at the render resolution of the DLSS mode chosen in the game. Keep DLSS on in the game",
     "neuralHint": "Changes the look of the picture and leaves the interface alone. Very demanding. It loads a third-party DLL into the game and explains the risk first",
-    "strengthTitle": "Detail strength",
-    "strengthHint": "0% keeps the original picture, 100% takes the model's result",
-    "colourTitle": "Colour strength",
-    "colourHint": "Lower values keep the game's own hues and take only light and shade from the model",
-    "scaleTitle": "Model resolution",
-    "scaleHint": "The resolution the model works at. 50% is the cheapest, 100% the finest",
     "modelFileTitle": "DLSS 5 model file",
-    "modelFileHint": "NVIDIA does not offer nvngx_dlssnr.dll publicly and QAQR does not include it. Choose an original file you already have",
+    "modelFileHint": "Needs NVIDIA's nvngx_dlssnr.dll, which QAQR does not include. Choose an original file you have, or download it from GitHub",
     "modelFileReady": "Imported {{version}}, NVIDIA signature verified",
     "chooseModel": "Choose file",
     "replaceModel": "Replace",
@@ -1242,6 +1236,95 @@
         "on": "DLSS 5 was active.",
         "off": "DLSS 5 did not run.",
         "failed": "DLSS 5 did not start: {{detail}}"
+      }
+    },
+    "live": {
+      "title": "In-game switch",
+      "hint": "Affects only the game now running, for comparing the picture",
+      "on": "Running",
+      "off": "Switched off in the game",
+      "starting": "Starting",
+      "cost": "Running, {{cost}} ms per frame",
+      "failed": "Did not start: {{detail}}",
+      "absent": "The game is not running. Changes apply on the next launch",
+      "key": "Shortcut: {{key}}",
+      "unavailable": "DLSS 5 is not on yet. Turn it on in the Enhancement page of the manager"
+    },
+    "follows": "Structure",
+    "own": "Own",
+    "resetParameters": "Reset parameters",
+    "moreTitle": "More parameters",
+    "moreHint": "Model preset, skin, highlights and exposure",
+    "more": "Show",
+    "less": "Hide",
+    "hotkeyTitle": "In-game shortcut",
+    "hotkeyHint": "Switches DLSS 5 on and off while playing. Shared by both games",
+    "hotkeyRecord": "Press the new key. Letters and digits need Ctrl or Alt. Esc cancels",
+    "hotkeyPress": "Press a key",
+    "hotkeyNone": "None",
+    "hotkeyUnset": "Not set",
+    "hotkeyChange": "Change",
+    "savedLive": "Saved and applied in the game",
+    "downloadModel": "Download {{version}} from GitHub",
+    "modelDownloading": "Downloading {{progress}}",
+    "modelSource": "The download comes from the third-party repository RankFTW/rhi-repo, not from NVIDIA. Its hash and NVIDIA's signature are checked afterwards.",
+    "modelSourceLink": "View source",
+    "parameters": {
+      "strength": {
+        "title": "Detail strength",
+        "hint": "0% keeps the original picture, 100% takes the model's result"
+      },
+      "colour": {
+        "title": "Colour strength",
+        "hint": "Lower values keep the game's own hues and take only light and shade from the model"
+      },
+      "scale": {
+        "title": "Model resolution",
+        "hint": "The resolution the model works at. Higher is finer and more demanding"
+      },
+      "style": {
+        "title": "Style",
+        "hint": "Standard is the strongest, Natural stays closer to the game, Cinematic tones highlights down",
+        "options": {
+          "standard": "Standard",
+          "natural": "Natural",
+          "cinematic": "Cinematic"
+        }
+      },
+      "preset": {
+        "title": "Model preset",
+        "hint": "Default leaves the choice to the model",
+        "options": {
+          "automatic": "Default"
+        }
+      },
+      "intensity": {
+        "title": "Model intensity",
+        "hint": "The model's own strength, separate from detail strength"
+      },
+      "structure": {
+        "title": "Structure",
+        "hint": "How much outlines and surface texture are enhanced"
+      },
+      "tone": {
+        "title": "Tone",
+        "hint": "How much local contrast and lighting are enhanced"
+      },
+      "skin": {
+        "title": "Skin",
+        "hint": "Sets the structure enhancement of skin separately"
+      },
+      "autoMask": {
+        "title": "Detect skin",
+        "hint": "Lets the model find skin by itself"
+      },
+      "guard": {
+        "title": "Highlight guard",
+        "hint": "Limits how far the model may change the brightness of a pixel. Lower it when lights flicker or glare"
+      },
+      "exposure": {
+        "title": "Exposure trim",
+        "hint": "Adjusts the brightness the model sees when the picture turns out too dark or too bright"
       }
     }
   }

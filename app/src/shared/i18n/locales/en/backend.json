@@ -523,6 +523,14 @@
     "model": {
       "notModel": "This is not the DLSS 5 model. Choose nvngx_dlssnr.dll",
       "notSigned": "The file has no valid NVIDIA signature and may have been modified, so it cannot be used"
-    }
+    },
+    "download": {
+      "name": "DLSS 5 model",
+      "unavailable": "The model could not be downloaded (HTTP {{status}})",
+      "mismatch": "The downloaded file is not the expected one and was discarded",
+      "canceled": "Download canceled",
+      "stalled": "The download stopped making progress. Check the connection and try again"
+    },
+    "notRunning": "The game is not running DLSS 5"
   }
 }

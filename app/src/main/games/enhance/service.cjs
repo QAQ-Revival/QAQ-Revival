@@ -15,6 +15,8 @@ const runtimeDataPaths = require("../../runtime/data-paths.cjs");
 const { createDriverProfile } = require("./driver-profile.cjs");
 const { findDlss } = require("./dlss-files.cjs");
 const { createOptiScalerService } = require("./optiscaler.cjs");
+const { downloadModel, MODEL } = require("./model-download.cjs");
+const { jobs } = require("../../core/jobs.cjs");
 // The executable each NVIDIA profile names. Wuthering Waves' profile lists its launcher next to the generic name of
 // the game process, which alone finds no profile.
 const EXECUTABLES = {
@@ -22,7 +24,7 @@ const EXECUTABLES = {
   "honkai-star-rail": "StarRail.exe", "neverness-to-everness": "HTGame.exe", "genshin-impact": "GenshinImpact.exe"
 };
 const driver = createDriverProfile();
-let optiScaler;
+let optiScaler, downloading = null;
 const literal = value => "'" + String(value).replace(/'/g, "''") + "'";
 const fail = key => Error(i18n.t(`backend.enhance.${key}`));
 
@@ -87,7 +89,9 @@ async function view(gameId, profile) {
   return {
     success: true, gameId, driver: { ...profile, error },
     files: { upscaling: !!files.upscaling, frameGeneration: !!files.frameGeneration },
-    injection: optiScaler.status(gameId, profile)
+    injection: optiScaler.status(gameId, profile),
+    // The release QAQR can fetch, and whether the model in use is already that one.
+    download: { version: MODEL.version, page: MODEL.page, active: !!downloading }
   };
 }
 // The multiplier and model NVIDIA's newest DLL offers on this card. Frame generation stays the game's switch.
@@ -112,6 +116,39 @@ async function importModel(gameId) {
   await optiScaler.importModel(chosen.filePaths[0]);
   return view(gameId);
 }
+async function fetchModel(gameId) {
+  if (downloading) throw fail("busy");
+  const controller = new AbortController(), directory = path.join(path.dirname(optiScaler.model), ".incoming");
+  downloading = controller;
+  try {
+    await jobs.track({ kind: "component-update", title: "downloads.jobs.kinds.componentUpdate", values: { name: i18n.t("backend.enhance.download.name"), version: MODEL.version }, cancel: () => controller.abort() }, async job => {
+      const file = await downloadModel({
+        fetch: (...args) => electron.net.fetch(...args), directory, signal: controller.signal,
+        onBytes: (done, total) => job.progress({ phase: "downloads.jobs.phases.download", done, total, bytes: true })
+      });
+      job.progress({ phase: "downloads.jobs.phases.install" });
+      await optiScaler.importModel(file);
+    });
+  } catch (error) {
+    if (error.canceled) return { success: false, canceled: true };
+    throw error;
+  } finally {
+    downloading = null;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+  return view(gameId);
+}
+// The overlay belongs to the game it shows.
+const overlayGame = () => gamesSettings.getActiveGameScopeId();
+async function overlaySet(change) {
+  const gameId = overlayGame(), { live, ...rest } = change || {};
+  if (typeof live === "boolean") await optiScaler.setLive(gameId, live);
+  // Turning DLSS 5 on for good is the settings page's to do, where its requirements are checked.
+  delete rest.neural;
+  delete rest.upscaler;
+  if (Object.keys(rest).length) await optiScaler.setOptions(gameId, rest);
+  return { success: true, ...optiScaler.panel(gameId) };
+}
 // Files of a launch and what to say when the game goes without them. Enhancement never keeps a game from starting.
 function prepareLaunch(gameId) {
   try {
@@ -130,7 +167,14 @@ function registerIpc() {
       await optiScaler.setOptions(gameId, change, change.neural ? await driver.read(executableOf(gameId)) : undefined);
       return view(gameId);
     },
-    "enhance:import-model": gameId => importModel(gameId)
+    "enhance:import-model": gameId => importModel(gameId),
+    "enhance:download-model": gameId => fetchModel(gameId),
+    "enhance:cancel-download": () => { downloading?.abort(); return { success: true }; },
+    "enhance:set-live": async ({ gameId, enabled }) => { await optiScaler.setLive(gameId, enabled); return { success: true, injection: optiScaler.panel(gameId) }; },
+    "enhance:set-hotkey": async ({ gameId, hotkey }) => { await optiScaler.setHotkey(hotkey); return view(gameId); },
+    "enhance:live": gameId => ({ success: true, ...optiScaler.panel(gameId) }),
+    "overlay-dlss5": () => ({ success: true, ...optiScaler.panel(overlayGame()) }),
+    "overlay-dlss5-set": change => overlaySet(change)
   })) {
     electron.ipcMain.handle(channel, async (_, payload) => {
       try { return await action(payload); } catch (error) { return { success: false, error: error.message }; }
