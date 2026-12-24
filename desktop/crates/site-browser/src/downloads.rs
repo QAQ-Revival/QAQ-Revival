@@ -93,6 +93,13 @@ impl Downloads {
         }
     }
 
+    /// Ends a download that never began.
+    fn end(&self, id: u32, state: BrowserDownloadState) {
+        self.running.borrow_mut().remove(&id);
+        tell(&Event::Progress { id, report: DownloadReport { state, done: true, ..Default::default() } });
+        (self.ended)();
+    }
+
     pub fn follow(&self, order: &Order) {
         let id = match order {
             Order::Step { .. } => return,
@@ -108,16 +115,17 @@ impl Downloads {
         let result = unsafe {
             match (order, question) {
                 (Order::Save { path, .. }, Some((args, deferral))) => {
-                    args.SetResultFilePath(&HSTRING::from(path.as_path())).and_then(|()| deferral.Complete())
+                    let accepted = args.SetResultFilePath(&HSTRING::from(path.as_path()));
+                    if accepted.is_err() {
+                        // The browser would wait for a better answer forever.
+                        let _ = args.SetCancel(true);
+                        self.end(id, BrowserDownloadState::Interrupted);
+                    }
+                    accepted.and(deferral.Complete())
                 }
                 (Order::Refuse { .. } | Order::Cancel { .. }, Some((args, deferral))) => {
-                    self.running.borrow_mut().remove(&id);
                     let result = args.SetCancel(true).and_then(|()| deferral.Complete());
-                    if matches!(order, Order::Cancel { .. }) {
-                        let report = DownloadReport { state: BrowserDownloadState::Canceled, done: true, ..Default::default() };
-                        tell(&Event::Progress { id, report });
-                    }
-                    (self.ended)();
+                    self.end(id, BrowserDownloadState::Canceled);
                     result
                 }
                 (Order::Pause { .. }, _) => operation.Pause(),

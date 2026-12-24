@@ -176,7 +176,8 @@ impl BrowserDownload for ProcessDownload {
         !report.done && report.can_resume
     }
     fn set_save_path(&self, path: &Path) {
-        self.orders.write(&Order::Save { id: self.id, path: path.to_owned() });
+        // The browser takes only backslashes.
+        self.orders.write(&Order::Save { id: self.id, path: paths::resolve(path) });
     }
     fn pause(&self) {
         self.orders.write(&Order::Pause { id: self.id });
