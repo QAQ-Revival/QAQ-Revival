@@ -3,7 +3,7 @@
 use qaqr_core::api::imports::PrepareStatus;
 use qaqr_ui::{label::tooltip, prelude::*};
 
-use super::sheet::ImportSheet;
+use super::sheet::{INSET, ImportSheet};
 
 fn percent(done: usize, total: usize) -> Option<f32> {
     (total > 0).then(|| done as f32 / total as f32)
@@ -14,7 +14,7 @@ impl ImportSheet {
         let count = self.flow.read(cx).steps.len();
         VirtualList::new("steps", &self.list, count, cx.processor(Self::step))
             .item_height(px(46.))
-            .padding(px(12.))
+            .padding(INSET)
             .into_any_element()
     }
 

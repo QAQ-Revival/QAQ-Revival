@@ -14,6 +14,12 @@ use super::CharacterItem;
 use crate::library::{Heading, Library, LibraryEvent, LibraryExt as _, category_menu};
 
 const NARROW_KEY: &str = "qaqr.characterRailCollapsed";
+/// Where everything visible begins and ends: the arrow, the field, the portraits, the counts.
+const EDGE: Pixels = px(12.);
+/// The space of a row beside its content, which its fill covers.
+const INSET: Pixels = px(8.);
+/// A round button reaches this far beyond its icon.
+const BUTTON_RIM: Pixels = px(9.);
 const HEAD: Pixels = px(96.);
 const NARROW_HEAD: Pixels = px(88.);
 
@@ -27,8 +33,6 @@ pub struct CharacterList {
     sections: Vec<(Heading, usize)>,
     current: Option<usize>,
     narrow: bool,
-    /// The window has no room for names, whatever the user chose.
-    tight: bool,
 }
 
 /// The list was folded to pictures, or unfolded.
@@ -55,7 +59,6 @@ impl CharacterList {
             sections: Vec::new(),
             current: None,
             narrow: prefs::flag(NARROW_KEY, false),
-            tight: false,
         };
         this.arrange(cx);
         this.reveal();
@@ -73,16 +76,7 @@ impl CharacterList {
 
     /// Whether only pictures are shown.
     pub fn is_narrow(&self) -> bool {
-        self.narrow || self.tight
-    }
-
-    /// Tells the list that the window is too small for names. Returns [`is_narrow`](Self::is_narrow).
-    pub fn set_tight(&mut self, tight: bool, cx: &mut Context<Self>) -> bool {
-        if self.tight != tight {
-            self.tight = tight;
-            cx.notify();
-        }
-        self.is_narrow()
+        self.narrow
     }
 
     fn reveal(&self) {
@@ -134,7 +128,7 @@ impl CharacterList {
             .symbol(library.symbol(&character.name))
             .counts(row.counts)
             .active(character.name == *self.selected)
-            .narrow(self.is_narrow())
+            .narrow(self.narrow)
             .on_click(cx.listener(move |this, _, _, cx| this.open(index, cx)))
             .into_any_element()
     }
@@ -157,32 +151,51 @@ impl CharacterList {
             .bar(&tokens)
             .border_b_1()
             .border_color(tokens.line);
-        if self.is_narrow() {
+        if self.narrow {
             return bar
                 .h(NARROW_HEAD)
                 .items_center()
                 .justify_center()
                 .gap(px(4.))
                 .child(IconButton::new("back", Lucide::LayoutGrid, back).on_click(go_back))
-                .when(!self.tight, |bar| {
-                    bar.child(
-                        IconButton::new("fold", Lucide::PanelLeftOpen, t!("characters.rail.expand"))
-                            .on_click(cx.listener(|this, _, _, cx| this.fold(cx))),
-                    )
-                });
+                .child(
+                    IconButton::new("fold", Lucide::PanelLeftOpen, t!("characters.rail.expand"))
+                        .on_click(cx.listener(|this, _, _, cx| this.fold(cx))),
+                );
         }
         bar.h(HEAD)
-            .p(px(10.))
+            .py(px(10.))
+            .px(EDGE)
             .gap(px(8.))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(Button::new("back", back).ghost().icon(Lucide::ChevronLeft).on_click(go_back))
                     .child(
-                        IconButton::new("fold", Lucide::PanelLeftClose, t!("characters.rail.collapse"))
-                            .on_click(cx.listener(|this, _, _, cx| this.fold(cx))),
+                        div()
+                            .id("back")
+                            .ml(-INSET - px(2.))
+                            .h(height::CONTROL)
+                            .min_w_0()
+                            .pl(INSET)
+                            .pr(px(10.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .rounded(radius::CONTROL)
+                            .cursor_pointer()
+                            .text_color(tokens.fg2)
+                            .hover(|style| style.bg(tokens.hover).text_color(tokens.fg))
+                            .child(icon(Lucide::LayoutGrid, px(16.), tokens.fg2))
+                            .child(div().min_w_0().truncate().child(back))
+                            .on_click(go_back),
+                    )
+                    .child(
+                        div().mr(-BUTTON_RIM).child(
+                            IconButton::new("fold", Lucide::PanelLeftClose, t!("characters.rail.collapse"))
+                                .on_click(cx.listener(|this, _, _, cx| this.fold(cx))),
+                        ),
                     ),
             )
             .child(div().flex().items_center().gap(px(4.)).child(
@@ -200,12 +213,15 @@ impl CharacterList {
                     })),
             ).when(has_categories, |line| {
                 line.child(
-                    IconButton::new("category", Lucide::ListFilter, t!("characters.categories.choose"))
-                        .active(category.is_some())
-                        .menu(view_menu(cx, |this, _, cx| {
-                            let list = this.list.clone();
-                            category_menu(&this.library, move |_| list.scroll_to_top(), cx)
-                        })),
+                    div().mr(-BUTTON_RIM).child(
+                        IconButton::new("category", Lucide::ListFilter, t!("characters.categories.choose"))
+                            .active(category.is_some())
+                            .align_end()
+                            .menu(view_menu(cx, |this, _, cx| {
+                                let list = this.list.clone();
+                                category_menu(&this.library, move |_| list.scroll_to_top(), cx)
+                            })),
+                    ),
                 )
             }))
     }
@@ -216,7 +232,7 @@ impl Render for CharacterList {
         let tokens = cx.tokens().clone();
         let sections: Vec<usize> = self.sections.iter().map(|section| section.1).collect();
         let kinds: Vec<_> = self.sections.iter().map(|section| section.0).collect();
-        let headings = kinds.iter().any(|kind| *kind != Heading::None) && !self.is_narrow();
+        let headings = kinds.iter().any(|kind| *kind != Heading::None) && !self.narrow;
         let body = if self.rows.is_empty() {
             div()
                 .size_full()
@@ -230,13 +246,13 @@ impl Render for CharacterList {
         } else {
             VirtualList::new("character-list", &self.list, self.rows.len(), cx.processor(Self::row))
                 .item_height(px(52.))
-                .padding(px(8.))
-                .top(if self.is_narrow() { NARROW_HEAD } else { HEAD })
+                .padding(EDGE - INSET)
+                .top(if self.narrow { NARROW_HEAD } else { HEAD })
                 .when(headings, |list| {
                     list.sections(sections, px(32.), move |section, _, cx| {
                         div()
                             .h_full()
-                            .px(px(8.))
+                            .px(INSET)
                             .flex()
                             .items_center()
                             .text_size(text::SMALL)

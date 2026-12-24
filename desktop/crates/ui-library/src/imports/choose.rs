@@ -8,7 +8,7 @@ use qaqr_core::{
 };
 use qaqr_ui::{label::tooltip, prelude::*};
 
-use super::sheet::ImportSheet;
+use super::sheet::{INSET, ImportSheet};
 
 /// A line of the list.
 #[derive(Clone)]
@@ -89,7 +89,7 @@ impl ImportSheet {
         VirtualList::new("choices", &self.list, choices.len(), cx.processor(Self::choice))
             .heights(move |index, _, _| choices[index].height())
             .gap(px(2.))
-            .padding(px(12.))
+            .padding(INSET)
             .into_any_element()
     }
 

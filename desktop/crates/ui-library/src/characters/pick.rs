@@ -166,8 +166,9 @@ impl Render for CharacterPicker {
                 cx.notify();
             }))
             .child(
-                div().p(px(8.)).pb(px(4.)).child(
+                div().px(px(12.)).pt(px(10.)).pb(px(6.)).child(
                     SearchField::new("pick-search", self.query.clone())
+                        .autofocus()
                         .placeholder(t!(if self.options.any_name {
                             "characters.import.groupSearchPlaceholder"
                         } else {
@@ -186,7 +187,8 @@ impl Render for CharacterPicker {
             } else {
                 VirtualList::new("pick-list", &self.list, self.entries.len(), cx.processor(Self::entry))
                     .item_height(px(48.))
-                    .padding(px(8.))
+                    // The rows' own space makes the portraits start below the field.
+                    .padding(px(4.))
                     .into_any_element()
             }))
     }
@@ -221,8 +223,8 @@ pub fn pick(
                 .child(
                     div()
                         .flex_none()
-                        .pl(px(16.))
-                        .pr(px(10.))
+                        .pl(px(12.))
+                        .pr(px(2.))
                         .pt(px(12.))
                         .pb(px(4.))
                         .flex()

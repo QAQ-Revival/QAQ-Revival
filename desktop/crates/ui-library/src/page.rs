@@ -17,16 +17,11 @@ use crate::{
     overview::{LibraryTools, Overview, perform},
 };
 
-/// Below this width the list beside the Mods shows only pictures.
-const TIGHT: Pixels = px(1120.);
-
 /// The page. The window keeps it alive while another page is shown.
 pub struct LibraryPage {
     library: Entity<Library>,
     overview: Entity<Overview>,
     open: Option<Open>,
-    /// The window is too small for the names in the list.
-    tight: bool,
 }
 
 /// The character whose Mods are shown.
@@ -67,8 +62,7 @@ impl LibraryPage {
         })
         .detach();
         let overview = cx.new(|cx| Overview::new(window, cx));
-        let tight = window.viewport_size().width < TIGHT;
-        let mut this = Self { library, overview, open: None, tight };
+        let mut this = Self { library, overview, open: None };
         this.follow_route(window, cx);
         this
     }
@@ -114,8 +108,6 @@ impl LibraryPage {
     /// The list has another width now.
     fn place_list(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &self.open else { return };
-        let tight = self.tight;
-        open.list.update(cx, |list, cx| list.set_tight(tight, cx));
         let (list, narrow) = (open.list.clone(), open.list.read(cx).is_narrow());
         open.mods.update(cx, |mods, cx| mods.set_list(list.into(), narrow, cx));
     }
@@ -191,12 +183,7 @@ pub fn open_character(name: SharedString, cx: &mut App) {
 }
 
 impl Render for LibraryPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tight = window.viewport_size().width < TIGHT;
-        if tight != self.tight {
-            self.tight = tight;
-            self.place_list(cx);
-        }
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = match &self.open {
             Some(open) => open.mods.clone().into_any_element(),
             None => self.overview.clone().into_any_element(),

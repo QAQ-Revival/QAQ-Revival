@@ -6,7 +6,7 @@ use qaqr_ui::{label::tooltip, menu::close_popup, prelude::*};
 
 use super::{
     flow::{Row, Section},
-    sheet::ImportSheet,
+    sheet::{INSET, ImportSheet},
 };
 use crate::characters::{CharacterPick, CharacterPicker, Cover};
 
@@ -39,7 +39,7 @@ impl ImportSheet {
         VirtualList::new("rows", &self.list, count, cx.processor(Self::row))
             .item_height(ROW)
             .gap(px(2.))
-            .padding(px(12.))
+            .padding(INSET)
             .when(headings, |list| {
                 list.sections(sections, px(34.), move |section, _, cx| {
                     let filled = (0..3).filter(|group| groups[*group] > 0).nth(section).unwrap_or(0);

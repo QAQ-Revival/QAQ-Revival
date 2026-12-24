@@ -6,7 +6,7 @@ use qaqr_core::api::{
 };
 use qaqr_ui::{label::tooltip, prelude::*};
 
-use super::sheet::ImportSheet;
+use super::sheet::{INSET, ImportSheet};
 use crate::characters::Cover;
 
 impl ImportSheet {
@@ -14,7 +14,7 @@ impl ImportSheet {
         let count = self.flow.read(cx).outcomes.len();
         VirtualList::new("outcomes", &self.list, count, cx.processor(Self::outcome))
             .item_height(px(54.))
-            .padding(px(12.))
+            .padding(INSET)
             .into_any_element()
     }
 
@@ -24,7 +24,10 @@ impl ImportSheet {
         let failed = outcome.error.is_some();
         let note = outcome.error.clone().or_else(|| outcome.result.as_deref().and_then(remark));
         let place = outcome.result.as_ref().filter(|result| result.success && !result.integrated_package).cloned();
-        let cover = self.library.read(cx).character(&outcome.character).and_then(|character| character.cover.clone());
+        let library = self.library.read(cx);
+        let character = library.character(&outcome.character);
+        let cover = character.and_then(|character| character.cover.clone());
+        let symbol = character.and_then(|character| library.symbol(&character.name));
         let row = div()
             .id("outcome")
             .size_full()
@@ -52,8 +55,23 @@ impl ImportSheet {
                 .cursor_pointer()
                 .hover(|style| style.bg(tokens.hover))
                 .on_click(cx.listener(move |this, _, window, cx| this.show_installed(&result, window, cx)))
-                .child(div().size(px(24.)).child(Cover::new(&outcome.character, cover.as_ref()).rounded(px(7.)).letter(text::TINY)))
-                .child(div().max_w(px(160.)).truncate().text_color(tokens.fg2).child(outcome.character.clone()))
+                .child(
+                    div()
+                        .w(px(150.))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div().size(px(24.)).flex_none().child(
+                                Cover::new(&outcome.character, cover.as_ref())
+                                    .symbol(symbol)
+                                    .rounded(px(7.))
+                                    .letter(text::TINY),
+                            ),
+                        )
+                        .child(div().min_w_0().truncate().text_color(tokens.fg2).child(outcome.character.clone())),
+                )
                 .child(icon(Lucide::ChevronRight, px(14.), tokens.fg3))
                 .into_any_element(),
             None => row

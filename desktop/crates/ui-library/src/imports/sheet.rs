@@ -17,6 +17,10 @@ use crate::{
 };
 
 pub(super) const WIDTH: Pixels = px(660.);
+/// The space at both sides of everything in the sheet.
+const EDGE: Pixels = px(20.);
+/// The same for a list, whose rows have 12 of it themselves.
+pub(super) const INSET: Pixels = px(8.);
 
 pub struct ImportSheet {
     pub(super) flow: Entity<ImportFlow>,
@@ -175,7 +179,7 @@ impl ImportSheet {
             && self.flow.read(cx).chosen_rows().any(|row| row.item.mode == ImportMode::Integrated);
         div()
             .flex_none()
-            .px(px(20.))
+            .px(EDGE)
             .pt(px(16.))
             .pb(px(12.))
             .flex()
@@ -200,8 +204,11 @@ impl ImportSheet {
                             .child(self.question(cx)),
                     )
                     .child(
-                        IconButton::new("close", Lucide::X, t!("common.actions.close"))
-                            .on_click(|_, window, cx| super::dismiss(window, cx)),
+                        // The cross itself ends at the edge, not the round button around it.
+                        div().mr(px(-12.)).child(
+                            IconButton::new("close", Lucide::X, t!("common.actions.close"))
+                                .on_click(|_, window, cx| super::dismiss(window, cx)),
+                        ),
                     ),
             )
             .when(summary.is_some() || check.is_some() || bar.is_some(), |head| {
@@ -236,21 +243,17 @@ impl ImportSheet {
             Phase::Source | Phase::Scanning => return None,
             Phase::Choose => {
                 let (_, chosen) = Choice::totals(&self.choices, &self.flow.read(cx).items);
-                left.push(
-                    Button::new("add", t!("desktop.import.addMore")).ghost().icon(Lucide::Plus).menu(view_menu(cx, Self::sources))
-                        .into_any_element(),
-                );
+                let add = Button::new("add", t!("desktop.import.addMore")).ghost().icon(Lucide::Plus);
+                left.push(div().ml(px(-17.)).child(add.menu(view_menu(cx, Self::sources))).into_any_element());
                 right.push(cancel(t!("common.actions.cancel")).into_any_element());
                 right.push(go(t!("desktop.import.goOn", count = chosen), chosen > 0, cx).into_any_element());
             }
             Phase::Preparing | Phase::Installing => {
-                left.push(
-                    Button::new("stop", t!("desktop.import.stop"))
-                        .ghost()
-                        .loading(stopping)
-                        .on_click(cx.listener(|this, _, _, cx| this.flow.update(cx, |flow, cx| flow.stop(cx))))
-                        .into_any_element(),
-                );
+                let stop = Button::new("stop", t!("desktop.import.stop"))
+                    .ghost()
+                    .loading(stopping)
+                    .on_click(cx.listener(|this, _, _, cx| this.flow.update(cx, |flow, cx| flow.stop(cx))));
+                left.push(div().ml(px(-14.)).child(stop).into_any_element());
                 right.push(
                     Button::new("aside", t!("desktop.import.aside"))
                         .icon(Lucide::PanelRightClose)
@@ -327,7 +330,7 @@ impl ImportSheet {
         Some(
             div()
                 .flex_none()
-                .px(px(20.))
+                .px(EDGE)
                 .py(px(14.))
                 .flex()
                 .items_center()

@@ -124,6 +124,7 @@ impl Overview {
             .min_width(CARD_WIDTH)
             .aspect(COVER_ASPECT)
             .top(bar::HEIGHT)
+            .padding(bar::EDGE)
             .into_any_element(),
             LoadState::MissingFolder => self.missing_folder(cx),
             LoadState::Failed(error) => self.failed(error.clone()),
@@ -139,6 +140,7 @@ impl Overview {
             .min_width(CARD_WIDTH)
             .aspect(COVER_ASPECT)
             .top(bar::HEIGHT)
+            .padding(bar::EDGE)
             .when(headings, |grid| grid.sections(sections, px(44.), cx.processor(Self::heading)).section_gap(px(12.)))
             .key(cx.processor(|this, item: usize, _, cx| this.character(item, cx).map(|character| character.name.clone())))
             .current(self.current)
@@ -159,7 +161,7 @@ impl Render for Overview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
         let body = self.body(window, cx);
-        let bar = self.bar(window, cx);
+        let bar = self.bar(cx);
         let far = !self.rows.is_empty() && self.grid.offset().y < px(-600.);
         div()
             .size_full()

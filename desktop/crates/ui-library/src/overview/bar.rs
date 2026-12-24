@@ -11,14 +11,13 @@ use crate::{
 };
 
 pub const HEIGHT: Pixels = px(58.);
-/// Below this width the numbers are left out and the search is short.
-const ROOMY: Pixels = px(1180.);
+/// The space at the left and right of the bar and of the cards below it.
+pub const EDGE: Pixels = px(16.);
 
 impl Overview {
-    pub(super) fn bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let library = self.library.read(cx);
-        let roomy = window.viewport_size().width > ROOMY;
         let total: usize = self.rows.iter().map(|row| row.counts.mod_count).sum();
         let has_tabs = library.layout().tabs.len() > 1;
         let summary = if library.category() == Some(LibraryCategory::Characters) || !has_tabs {
@@ -32,7 +31,7 @@ impl Overview {
             .left_0()
             .right_0()
             .h(HEIGHT)
-            .px(px(12.))
+            .px(EDGE)
             .flex()
             .items_center()
             .gap(px(8.))
@@ -48,7 +47,6 @@ impl Overview {
                     bar.child(
                         div()
                             .flex_none()
-                            .pl(px(4.))
                             .font_family(theme::FONT_DISPLAY)
                             .text_size(text::TITLE)
                             .font_weight(FontWeight::SEMIBOLD)
@@ -57,14 +55,12 @@ impl Overview {
                 }
             })
             .child(self.filters(cx))
-            .when(roomy, |bar| {
-                bar.child(div().min_w_0().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(summary))
-            })
+            .child(div().min_w_0().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(summary))
             .child(div().flex_1().min_w_0())
             .child(
-                div().w(px(if roomy { 220. } else { 122. })).flex_none().child(
+                div().w(px(220.)).flex_none().child(
                     SearchField::new("search", self.query.clone())
-                        .placeholder(t!(if roomy { "characters.categories.search" } else { "characters.rail.search" }))
+                        .placeholder(t!("characters.categories.search"))
                         .on_change(cx.listener(|this, query: &SharedString, _, cx| this.search(query.clone(), cx)))
                         .on_submit(cx.listener(|this, _: &SharedString, _, cx| {
                             if let Some(item) = this.current {
@@ -80,8 +76,7 @@ impl Overview {
                     .menu(view_menu(cx, |this, _, cx| this.tools.update(cx, |tools, cx| tools.library_menu(cx)))),
             )
             .child(
-                Button::new("import", t!(if roomy { "characters.import.title" } else { "desktop.import.short" }))
-                    .primary()
+                Button::new("import", t!("characters.import.title"))
                     .icon(Lucide::Plus)
                     .on_click(|_, window, cx| imports::open(ImportTarget::default(), window, cx)),
             )

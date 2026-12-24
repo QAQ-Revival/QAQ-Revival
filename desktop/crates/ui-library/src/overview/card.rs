@@ -169,7 +169,7 @@ impl RenderOnce for PortraitCard {
             .child(
                 div()
                     .size_full()
-                    .when(self.faded, |cover| cover.opacity(0.4).group_hover(group.clone(), |style| style.opacity(0.8)))
+                    .when(self.faded, |cover| cover.opacity(0.62).group_hover(group.clone(), |style| style.opacity(1.)))
                     .child(
                         Cover::new(&name, self.cover.as_ref())
                             .symbol(self.symbol)
