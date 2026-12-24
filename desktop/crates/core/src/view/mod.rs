@@ -7,6 +7,7 @@ pub mod categories;
 pub mod character_list;
 pub mod loaders;
 pub mod names;
+pub mod publish;
 pub mod search;
 
 /// The name preferences are kept under while no game is active.

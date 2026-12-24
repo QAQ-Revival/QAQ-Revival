@@ -7,6 +7,7 @@ pub mod export;
 pub mod marked;
 pub mod marked_move;
 pub mod metadata;
+pub mod naming;
 pub mod publish;
 mod script;
 pub mod tags;
