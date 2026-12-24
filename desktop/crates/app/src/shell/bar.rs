@@ -71,7 +71,8 @@ impl Bar {
             _ => String::new(),
         };
         let loaders = game.filter(|game| session.switching().is_none() && !game.mod_loaders.is_empty()).map(|game| {
-            let on = game.mod_loaders.iter().filter(|loader| loader.enabled);
+            // A loader without a switch is always on.
+            let on = game.mod_loaders.iter().filter(|loader| loader.enabled || !loader.switchable);
             let on: Vec<&str> = on.map(|loader| loader.label.as_str()).collect();
             let label = if on.is_empty() { t!("desktop.bar.noLoader") } else { on.join(&t!("common.listSeparator")) };
             (label, on.is_empty())
@@ -120,9 +121,9 @@ impl Bar {
             .align_end()
             .request_open(show)
             .when(running > 0, |button| button.badge(badge(running, cx)));
-        div().relative().child(button).children(fraction.map(|fraction| {
-            div().absolute().inset_0().child(ProgressRing::new(fraction).size(height::CONTROL))
-        }))
+        // Below the button, so that its number stays readable.
+        let ring = fraction.map(|fraction| ProgressRing::new(fraction).size(height::CONTROL));
+        div().relative().children(ring.map(|ring| div().absolute().inset_0().child(ring))).child(button)
     }
 }
 
