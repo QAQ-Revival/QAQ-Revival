@@ -141,6 +141,24 @@ impl NewImage {
         Some(Self::Bytes { mime: mime.to_ascii_lowercase(), bytes })
     }
 
+    /// A part of a picture as JPEG. `area` is x, y, width and height as parts of the picture, as
+    /// the user sees it: a photo is turned upright first.
+    pub fn cropped(file: &Path, area: [f32; 4]) -> Result<Self> {
+        let mut decoder = image::ImageReader::open(file)?.with_guessed_format()?.into_decoder()?;
+        let orientation = image::ImageDecoder::orientation(&mut decoder)?;
+        let mut picture = image::DynamicImage::from_decoder(decoder)?;
+        picture.apply_orientation(orientation);
+        let (width, height) = (picture.width(), picture.height());
+        let start = |part: f32, length: u32| ((part.clamp(0., 1.) * length as f32).round() as u32).min(length - 1);
+        let (x, y) = (start(area[0], width), start(area[1], height));
+        let reach = |part: f32, length: u32, start: u32| ((part * length as f32).round() as u32).clamp(1, length - start);
+        let part = picture.crop_imm(x, y, reach(area[2], width, x), reach(area[3], height, y));
+        let mut bytes = Vec::new();
+        // JPEG has no transparency.
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90).encode_image(&part.into_rgb8())?;
+        Ok(Self::Bytes { mime: "image/jpeg".into(), bytes })
+    }
+
     /// The extension to save the picture with, a dot in front. Nothing for bytes of another kind.
     pub fn extension(&self) -> Option<Cow<'_, str>> {
         Some(match self {
@@ -326,6 +344,19 @@ mod tests {
         let files: Vec<_> =
             inventory::read_folder(folder.path()).unwrap().into_iter().map(|entry| entry.name).collect();
         assert_eq!(files, ["_cover.jpg"]);
+    }
+
+    #[test]
+    fn a_part_of_a_picture_is_cut_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("picture.png");
+        let picture = image::RgbImage::from_fn(80, 40, |x, _| image::Rgb(if x < 40 { [250, 0, 0] } else { [0, 0, 250] }));
+        picture.save(&file).unwrap();
+        let NewImage::Bytes { bytes, .. } = NewImage::cropped(&file, [0.5, 0., 0.375, 1.]).unwrap() else { panic!() };
+        let part = image::load_from_memory(&bytes).unwrap().into_rgb8();
+        assert_eq!(part.dimensions(), (30, 40));
+        assert!(part.get_pixel(15, 20).0[2] > 200);
+        assert!(NewImage::cropped(&folder.path().join("missing.png"), [0., 0., 1., 1.]).is_err());
     }
 
     #[test]

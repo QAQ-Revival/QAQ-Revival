@@ -243,21 +243,19 @@ pub fn in_game(
     rows
 }
 
-/// The first characters offered for a Mod being imported: pinned ones, then often used ones.
+/// The characters offered for a Mod being imported or moved: pinned ones, then often used ones.
 pub fn picker(
     characters: &[CharacterSummary],
     index: &CharacterIndex,
     preferences: &CharacterPreferences,
     query: &str,
 ) -> Vec<usize> {
-    const SHOWN: usize = 24;
     let query = super::search::normalize(query);
     let mut found: Vec<_> = (0..characters.len()).filter(|position| index.matches(*position, &query)).collect();
     found.sort_by_key(|position| {
         let name = &characters[*position].name;
         (!preferences.is_pinned(name), Reverse(preferences.usage(name)))
     });
-    found.truncate(SHOWN);
     found
 }
 
@@ -272,6 +270,29 @@ pub fn move_name(names: &[String], dragged: &str, target: &str) -> Option<Vec<St
     let name = names.remove(from);
     names.insert(to, name);
     Some(names)
+}
+
+/// Where a name is put: right before another one or right after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place<'a> {
+    Before(&'a str),
+    After(&'a str),
+}
+
+/// The names with one of them beside another. Nothing when nothing changes. Names between the two
+/// that are not on the screen keep their place.
+pub fn place_name(names: &[String], moved: &str, place: Place) -> Option<Vec<String>> {
+    let mut placed: Vec<_> = names.iter().filter(|name| *name != moved).cloned().collect();
+    let position = |other: &str| placed.iter().position(|name| name == other);
+    let at = match place {
+        Place::Before(other) => position(other)?,
+        Place::After(other) => position(other)? + 1,
+    };
+    if placed.len() == names.len() {
+        return None;
+    }
+    placed.insert(at, moved.to_owned());
+    (placed != names).then_some(placed)
 }
 
 /// Stands in for a missing cover. Compound Latin names stay distinguishable.
@@ -354,6 +375,10 @@ mod tests {
         assert_eq!(move_name(&names, "a", "c").unwrap(), ["b", "c", "a"]);
         assert_eq!(move_name(&names, "c", "a").unwrap(), ["c", "a", "b"]);
         assert_eq!(move_name(&names, "a", "x"), None);
+        assert_eq!(place_name(&names, "c", Place::Before("a")).unwrap(), ["c", "a", "b"]);
+        assert_eq!(place_name(&names, "a", Place::After("b")).unwrap(), ["b", "a", "c"]);
+        assert_eq!(place_name(&names, "a", Place::Before("b")), None);
+        assert_eq!(place_name(&names, "x", Place::Before("b")), None);
         assert_eq!(["ModularFollowMe", "NPC", "amy", "陈千语", ""].map(cover_initials), ["MFM", "N", "A", "陈", ""]);
     }
 }
