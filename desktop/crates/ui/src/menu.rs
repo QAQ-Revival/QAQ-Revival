@@ -5,7 +5,7 @@
 //!     Menu::new()
 //!         .item(MenuItem::new("打开文件夹").icon(Lucide::FolderOpen).on_click(cx.listener(Self::open)))
 //!         .separator()
-//!         .item(MenuItem::new("删除").icon(Lucide::Trash2).danger().on_click(cx.listener(Self::delete)))
+//!         .item(MenuItem::new("删除").icon(Lucide::Trash).danger().on_click(cx.listener(Self::delete)))
 //! }))
 //! ```
 

@@ -11,7 +11,7 @@ use gpui_kit::{
 use crate::{
     focus::{Focusable, focus_handle, focus_ring},
     icon::{Lucide, icon},
-    label::tooltip,
+    label::{Tone, tooltip},
     menu::Menu,
     overlay::popup::{Content, MenuBuilder, PopupTrigger},
     surface::Surface,
@@ -39,6 +39,8 @@ pub struct Button {
     id: ElementId,
     label: Option<SharedString>,
     icon: Option<Lucide>,
+    picture: Option<AnyElement>,
+    tone: Option<Tone>,
     trailing: Option<Lucide>,
     kind: ButtonKind,
     height: Pixels,
@@ -66,6 +68,8 @@ impl Button {
             id: id.into(),
             label: Some(label.into()),
             icon: None,
+            picture: None,
+            tone: None,
             trailing: None,
             kind: ButtonKind::Quiet,
             height: height::CONTROL,
@@ -95,6 +99,16 @@ impl Button {
     }
     pub fn icon(mut self, icon: Lucide) -> Self {
         self.icon = Some(icon);
+        self
+    }
+    /// Something else at the place of the icon, 18 pixels in size, such as a portrait.
+    pub fn picture(mut self, picture: impl IntoElement) -> Self {
+        self.picture = Some(picture.into_any_element());
+        self
+    }
+    /// Colours icon and text of a quiet button, to say that something about it needs attention.
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
         self
     }
     /// An icon after the text, such as the arrow of a menu.
@@ -174,6 +188,9 @@ impl RenderOnce for Button {
         let small = self.height <= height::SMALL;
         let inactive = self.disabled || self.loading;
         let color = match self.kind {
+            ButtonKind::Quiet | ButtonKind::Ghost if self.tone.is_some() => {
+                self.tone.unwrap_or_default().color(&tokens)
+            }
             ButtonKind::Quiet | ButtonKind::Ghost if self.selected => tokens.accent_text,
             ButtonKind::Primary => tokens.accent_fg,
             ButtonKind::Danger => tokens.danger,
@@ -241,7 +258,9 @@ impl RenderOnce for Button {
                 if self.loading {
                     button.child(Spinner::new().color(color))
                 } else {
-                    button.when_some(self.icon, |button, name| button.child(icon(name, icon_size, color)))
+                    button
+                        .children(self.picture.map(|picture| div().size(px(18.)).flex_none().child(picture)))
+                        .when_some(self.icon, |button, name| button.child(icon(name, icon_size, color)))
                 }
             })
             .when_some(self.label, |button, label| button.child(label))

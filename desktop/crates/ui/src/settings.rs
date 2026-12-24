@@ -24,6 +24,7 @@ use crate::{
     label::{Tone, tooltip},
     menu::Menu,
     motion::{self, animate},
+    overlay::popup::{Content, PopupTrigger},
     surface::hairline,
     theme::{FONT_DISPLAY, FONT_MONO, ThemeExt, Tokens, height, radius, text},
 };
@@ -83,6 +84,65 @@ impl RenderOnce for PageHead {
                     .children(self.description.map(|line| explanation(line, tokens))),
             )
             .children(self.actions)
+    }
+}
+
+/// A page title that opens a menu: which part of the library the page shows.
+#[derive(IntoElement)]
+pub struct TitleMenu {
+    id: ElementId,
+    title: SharedString,
+    build: Option<Rc<dyn Fn(&mut Window, &mut App) -> Menu>>,
+}
+
+impl TitleMenu {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), title: title.into(), build: None }
+    }
+    pub fn menu(mut self, build: impl Fn(&mut Window, &mut App) -> Menu + 'static) -> Self {
+        self.build = Some(Rc::new(build));
+        self
+    }
+}
+
+impl RenderOnce for TitleMenu {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.tokens().clone();
+        let focus = focus_handle(&self.id, window, cx);
+        let trigger = PopupTrigger::of(&self.id, window, cx);
+        if let Some(build) = self.build {
+            trigger.content(Content::Menu(build));
+        }
+        let open = trigger.is_open();
+        div()
+            .id(self.id)
+            .test_support()
+            .role(Role::Button)
+            .aria_label(self.title.clone())
+            .aria_expanded(open)
+            .relative()
+            .control(&focus)
+            // The fill is larger than the text, the text stays in line with what is below.
+            .ml(px(-8.))
+            .px(px(8.))
+            .h(height::CONTROL)
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .rounded(radius::CONTROL)
+            .cursor_pointer()
+            .hover(|style| style.bg(tokens.control))
+            .when(open, |title| title.bg(tokens.control_hover))
+            .font_family(FONT_DISPLAY)
+            .text_size(text::TITLE)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tokens.fg)
+            .child(div().min_w_0().truncate().child(self.title))
+            .child(icon(Lucide::ChevronDown, px(16.), tokens.fg3))
+            .child(trigger.measure())
+            .child(focus_ring(&focus, radius::CONTROL, &tokens))
+            .on_click(move |_, window, cx| trigger.toggle(window, cx))
     }
 }
 

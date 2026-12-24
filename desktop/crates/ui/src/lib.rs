@@ -7,11 +7,13 @@ pub mod ambient;
 pub mod button;
 pub mod check;
 pub mod choice;
+pub mod color_field;
 pub mod dialog;
 pub mod feedback;
 pub mod field;
 pub mod focus;
 pub mod icon;
+pub mod keys;
 pub mod label;
 pub mod menu;
 pub mod motion;
@@ -32,11 +34,13 @@ pub mod prelude {
         button::{Button, IconButton},
         check::{CheckList, Checkbox, Chip, RadioList, Stepper, chips},
         choice::{Segmented, Switch},
+        color_field::ColorField,
         dialog::{Dialog, DialogButton, LayerHandle, ProgressDialog, Question, Sheet, close_layer, confirm, finish},
         feedback::{EmptyState, InlineError, Notice, ProgressBar, ProgressRing, Skeleton, StatusDot},
         field::{InputState, Labeled, SearchField, TextArea, TextField, TextareaState},
         icon::{Lucide, icon},
-        label::{Badge, Tone},
+        keys::{Chord, KeyCapture},
+        label::{Badge, Key, Tone},
         menu::{ContextMenu as _, Menu, MenuItem, close_popup, open_menu_at, view_menu},
         motion::animate,
         number::{NumberField, Slider},
@@ -44,7 +48,7 @@ pub mod prelude {
         scroll::{Insets, ScrollArea, ScrollPage, scrollbar},
         select::{Combobox, FilterMenu, Select, SuggestField, Suggestion},
         session::{self, Route, Session, SessionEvent, SessionExt as _},
-        settings::{Disclosure, InfoRow, PageHead, PathRow, PathText, SettingGroup, SettingRow},
+        settings::{Disclosure, InfoRow, PageHead, PathRow, PathText, SettingGroup, SettingRow, TitleMenu},
         surface::Surface as _,
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
         toast::Toast,

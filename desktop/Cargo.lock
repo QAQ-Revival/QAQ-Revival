@@ -6064,6 +6064,7 @@ dependencies = [
  "qaqr-core",
  "rust-embed",
  "smallvec",
+ "windows 0.62.2",
 ]
 
 [[package]]

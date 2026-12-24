@@ -180,6 +180,7 @@ pub struct TextField {
     width: Option<Pixels>,
     clearable: bool,
     escape_clears: bool,
+    autofocus: bool,
     password: bool,
     mono: bool,
     search: bool,
@@ -205,6 +206,7 @@ impl TextField {
             width: None,
             clearable: false,
             escape_clears: false,
+            autofocus: false,
             password: false,
             mono: false,
             search: false,
@@ -266,6 +268,11 @@ impl TextField {
     /// Escape empties the field first and only then closes what the field is in.
     pub fn escape_clears(mut self) -> Self {
         self.escape_clears = true;
+        self
+    }
+    /// Has the keyboard when it first appears.
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
         self
     }
     /// Hides what is typed, with a button to show it.
@@ -448,6 +455,11 @@ impl RenderOnce for TextField {
                     state.set_validator(move |text, _| text.chars().count() <= limit, cx);
                 }
             });
+            if self.autofocus {
+                // It is in the window only after this frame.
+                let state = state.clone();
+                window.on_next_frame(move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+            }
         }
         if let Some(placeholder) = self.placeholder
             && *state.read(cx).presentation().placeholder() != placeholder
