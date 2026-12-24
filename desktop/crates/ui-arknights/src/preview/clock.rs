@@ -112,7 +112,11 @@ impl SharedClock {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::time::{Duration, Instant};
+
+    use qaqr_ui::prelude::EntityId;
+
+    use super::Clock;
 
     #[test]
     fn figures_begin_again_together_and_the_shorter_one_waits() {
