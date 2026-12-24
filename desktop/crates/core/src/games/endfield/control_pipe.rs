@@ -42,7 +42,7 @@ use super::{
     efmr_control_list::{MenuControls, ScriptKey},
     runtime_version::{Version, older_than},
 };
-use crate::{json_store, prelude::*, support::js};
+use crate::{i18n, json_store, prelude::*, support::js};
 
 const MAX_REQUEST: usize = 1024;
 const MAX_REPLY: usize = 1 << 20;

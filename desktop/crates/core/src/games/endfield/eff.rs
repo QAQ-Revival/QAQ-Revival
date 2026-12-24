@@ -29,7 +29,7 @@ use crate::{
     json_store,
     mods::loaders::{AdoptedMod, EffMod, LoaderMod, LoaderService, ModState, RestoredStates, StartGame},
     prelude::*,
-    support::{hash, js},
+    support::{collate, hash},
     system::files,
 };
 
@@ -272,7 +272,7 @@ pub fn find_mods(folder: &Path) -> Vec<FoundMod> {
     }
     let mut found = Vec::new();
     walk(folder, "", 0, &mut found);
-    found.sort_by(|left, right| js::compare(&left.id, &right.id));
+    found.sort_by(|left, right| collate::compare(&left.id, &right.id));
     found
 }
 

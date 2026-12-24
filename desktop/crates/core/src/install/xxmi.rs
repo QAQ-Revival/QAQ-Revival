@@ -2,6 +2,8 @@
 //! and switching between the official and QAQ-Revival's repaired builds. The files are in the importer's folder, the
 //! parent of the game's Mods folder.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::component_updates::PackageUpdates;
 use crate::prelude::*;
 
@@ -159,6 +161,14 @@ pub struct ForkUpdate {
     pub version: String,
     /// The repaired build in use was replaced with it.
     pub applied: bool,
+}
+
+/// Set for the length of an installation, switch or update of an importer.
+static OPERATING: AtomicBool = AtomicBool::new(false);
+
+/// Whether such an operation is under way. Changes of the other loaders are refused meanwhile.
+pub fn is_busy() -> bool {
+    OPERATING.load(Ordering::Acquire)
 }
 
 /// What is installed for a game, beside what the last check found.
