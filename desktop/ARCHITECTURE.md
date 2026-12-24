@@ -24,6 +24,7 @@ Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core
 - **Events.** `webContents.send` became a `pub static NAME: Topic<T>` beside the code that emits it; `api` re-exports it.
 - **State.** JavaScript ran on one thread. State that lived in module variables is a `static` with a `Mutex` or `RwLock`, and a sequence that must not interleave holds a lock for its whole length. Never hold a lock while asking the user, waiting for the network or emitting an event.
 - **Configuration.** `config::read` and `config::update`. Never write the file any other way.
+- **Operation log.** An `api` call that can fail goes through `operation_log::run(channel, input, || ..)`: changes are always recorded, reading calls only when they fail. `observe` also keeps the identifying fields of the result, `choose` is for dialogs. Never pass a password or key as input.
 - **Dialogs.** Electron's `dialog` is `support::dialogs`.
 - **Texts.** `t!("same.key", name = value)`. The JSON files are the ones in `../app/src/shared/i18n/locales`; do not edit them. A text only this version needs goes to `locales/zh-CN/desktop.json`.
 - **Processes.** Start them through `system::launch`; no console window may flash.
