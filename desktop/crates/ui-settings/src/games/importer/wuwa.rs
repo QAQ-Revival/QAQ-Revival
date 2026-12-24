@@ -5,7 +5,7 @@ use qaqr_ui::prelude::*;
 
 use super::{ImporterPage, Renderer};
 use crate::{
-    games::source_button,
+    games::{missing, source_button},
     status::say,
     versions::{Component, ForkRelease, VersionRow, VersionState},
 };
@@ -71,21 +71,17 @@ impl ImporterPage {
         let folder = (t!("settings.wuwaDx12.openGameDirectory"), status.paths.win64.clone());
         let menu = self.more("dx12-more", folder, None, cx);
         let checks = (!preview && !status.ready).then(|| {
-            let list = CheckList::new();
             let problems = status.checks.iter().filter(|check| !check.ok);
-            problems
-                .fold(list, |list, check| list.item(false, format!("{}：{}", check.title, check.message)))
-                .action(
-                    Button::new("complete", t!("settings.wuwaDx12.installMissing")).small().disabled(locked).on_click(
-                        cx.listener(|page, _, _, cx| page.apply_wuwa_renderer(Renderer::Dx12, cx)),
-                    ),
-                )
-                .action(
-                    Button::new("detect", t!("settings.wuwaDx12.detectAgain"))
-                        .ghost()
-                        .small()
-                        .on_click(cx.listener(|page, _, _, cx| page.refresh(cx))),
-                )
+            let problems = problems.map(|check| format!("{}：{}", check.title, check.message)).collect();
+            let complete = Button::new("complete", t!("settings.wuwaDx12.installMissing"))
+                .primary()
+                .small()
+                .disabled(locked)
+                .on_click(cx.listener(|page, _, _, cx| page.apply_wuwa_renderer(Renderer::Dx12, cx)));
+            let again = Button::new("detect", t!("settings.wuwaDx12.detectAgain"))
+                .small()
+                .on_click(cx.listener(|page, _, _, cx| page.refresh(cx)));
+            missing(t!("settings.wuwaDx12.needsCheck"), problems, [complete, again], cx)
         });
         shown.action(menu).note(status.updates.storage_error.clone().map(small)).note(checks)
     }

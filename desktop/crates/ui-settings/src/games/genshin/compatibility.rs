@@ -4,7 +4,7 @@ use qaqr_core::{
     api::genshin::{self, Check, CheckLevel, CheckReport, CheckSettingsChange, LogReport},
     task,
 };
-use qaqr_ui::prelude::*;
+use qaqr_ui::{label::tooltip, prelude::*};
 
 use crate::{
     games::{client::local_time, placeholder_rows},
@@ -41,7 +41,14 @@ fn check_row(check: &Check, tokens: &Tokens) -> impl IntoElement {
         .flex()
         .items_start()
         .gap(px(12.))
-        .child(div().pt(px(2.)).flex_none().child(icon(name, px(16.), color)))
+        .child(
+            div()
+                .id(SharedString::from(check.id.clone()))
+                .pt(px(2.))
+                .flex_none()
+                .tooltip(tooltip(t!(level)))
+                .child(icon(name, px(16.), color)),
+        )
         .child(
             div()
                 .flex_1()
@@ -62,7 +69,6 @@ fn check_row(check: &Check, tokens: &Tokens) -> impl IntoElement {
                     div().text_color(tokens.fg3).child(PathText::new(path))
                 })),
         )
-        .child(Badge::new(t!(level)).tone(tone))
 }
 
 fn log_entry(log: &LogReport, tokens: &Tokens) -> impl IntoElement {
@@ -181,7 +187,7 @@ impl Render for CompatibilityPage {
                     ),
                 )
             });
-        let start = SettingGroup::new(t!("settings.genshin.check.beforeLaunch"))
+        let start = SettingGroup::new("")
             .child(
                 SettingRow::new("preflight", t!("settings.genshin.check.beforeLaunch"))
                     .description(t!("settings.genshin.check.beforeLaunchHint"))

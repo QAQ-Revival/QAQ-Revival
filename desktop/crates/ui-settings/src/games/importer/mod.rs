@@ -264,10 +264,10 @@ impl ImporterPage {
     }
 
     /// The choice between the renderers. It shows the versions of one; a button puts that one into use.
-    fn renderers(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let other = match self.game_id.as_str() {
-            "endfield" => (Renderer::Vulkan, "settings.efmiVulkan.vulkanHint", "settings.efmiVulkan.dx11Hint"),
-            "wuthering-waves" => (Renderer::Dx12, "settings.wuwaDx12.dx12Hint", "settings.wuwaDx12.dx11Hint"),
+    fn renderers(&self, cx: &mut Context<Self>) -> Option<SettingRow> {
+        let (other, texts) = match self.game_id.as_str() {
+            "endfield" => (Renderer::Vulkan, "settings.efmiVulkan"),
+            "wuthering-waves" => (Renderer::Dx12, "settings.wuwaDx12"),
             _ => return None,
         };
         let (view, current) = (self.view(cx), self.renderer(cx));
@@ -276,21 +276,28 @@ impl ImporterPage {
         let apply = (view != current).then(|| {
             Button::new("apply-renderer", t!("games.updates.applyBackend", name = view.name()))
                 .primary()
-                .tooltip(t!("games.updates.activeBackend", name = current.name()))
                 .loading(self.acting.is("renderer"))
                 .disabled(!read || self.is_locked(cx))
                 .on_click(cx.listener(move |page, _, window, cx| page.apply_renderer(view, window, cx)))
         });
         let choice = Segmented::new("renderer", view)
             .option(Renderer::Dx11, Renderer::Dx11.name())
-            .hint(t!(other.2))
-            .option(other.0, other.0.name())
-            .hint(t!(other.1))
+            .option(other, other.name())
             .on_change(cx.listener(|page, renderer: &Renderer, _, cx| {
                 page.preview = Some(*renderer);
                 cx.notify();
             }));
-        Some(div().flex().items_center().gap(px(10.)).children(apply).child(choice).into_any_element())
+        let hint = match view {
+            Renderer::Dx11 => "dx11Hint",
+            Renderer::Vulkan => "vulkanHint",
+            Renderer::Dx12 => "dx12Hint",
+        };
+        let mut row = SettingRow::new("renderer-row", t!(format!("{texts}.backendLabel")))
+            .description(t!(format!("{texts}.{hint}")));
+        if let Some(apply) = apply {
+            row = row.note(Tone::Info, t!("games.updates.activeBackend", name = current.name())).control(apply);
+        }
+        Some(row.control(choice))
     }
 
     fn apply_renderer(&mut self, renderer: Renderer, window: &mut Window, cx: &mut Context<Self>) {
@@ -428,7 +435,7 @@ impl Render for ImporterPage {
         };
         let core = status.as_ref().filter(|_| installed).and_then(|status| part::find(status, ImporterPart::Core));
         let core = core.map(|core| self.part(core, false, cx));
-        page.children(renderers.map(|renderers| div().flex().justify_end().child(renderers)))
+        page.children(renderers.map(|row| SettingGroup::new("").child(row)))
             .children(progress.map(|text| Notice::new(Tone::Info, text)))
             .children(runtime)
             .when(missing, |page| page.child(self.install_prompt(cx)))

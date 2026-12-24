@@ -62,8 +62,8 @@ impl LoaderHotkeysPage {
     fn row(&self, row: &HotkeyRow, cx: &mut Context<Self>) -> SettingRow {
         let (id, restored) = (row.id.clone(), row.id.clone());
         let unset = || t!("common.status.unset");
-        let value = if row.value.is_empty() { unset() } else { row.value.clone() };
-        let mut capture = KeyCapture::new(SharedString::from(format!("key-{id}")), value)
+        let mut capture = KeyCapture::new(SharedString::from(format!("key-{id}")), &row.value)
+            .placeholder(unset())
             .busy(self.acting.is_busy())
             .on_change(cx.listener(move |page, chord: &Chord, _, cx| {
                 let chord = LoaderChord {

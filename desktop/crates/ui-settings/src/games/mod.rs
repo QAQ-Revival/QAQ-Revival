@@ -96,6 +96,22 @@ pub(crate) fn source_button(id: impl Into<ElementId>, address: &str) -> IconButt
         .on_click(move |_, _, cx| cx.open_url(&address))
 }
 
+/// What keeps a loader from working, below its versions, with the buttons that help.
+pub(crate) fn missing<const N: usize>(title: String, problems: Vec<String>, actions: [Button; N], cx: &App) -> Div {
+    let tokens = cx.tokens();
+    let list = problems.into_iter().fold(CheckList::new(), |list, problem| list.item(false, problem));
+    div()
+        .p(px(14.))
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .rounded(radius::CARD)
+        .bg(tokens.warning_soft)
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+        .child(list)
+        .child(div().flex().gap(px(8.)).children(actions))
+}
+
 /// Keeps the room of rows that are being read.
 pub(crate) fn placeholder_rows(count: usize) -> Div {
     div().flex().flex_col().children((0..count).map(|_| {

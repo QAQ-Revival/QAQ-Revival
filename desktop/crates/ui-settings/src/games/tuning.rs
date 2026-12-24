@@ -108,7 +108,6 @@ impl Render for TuningPage {
             cx.notify();
         }));
         let actions = div()
-            .pt(px(12.))
             .flex()
             .flex_wrap()
             .items_center()
@@ -133,10 +132,13 @@ impl Render for TuningPage {
                     })),
             );
         page.child(
-            SettingGroup::new("")
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(parameters))
                 .child(presets)
-                .child(actions)
-                .child(div().pt(px(10.)).text_size(text::SMALL).text_color(tokens.fg3).child(parameters)),
+                .child(actions),
         )
         .child(
             SettingGroup::new("").child(

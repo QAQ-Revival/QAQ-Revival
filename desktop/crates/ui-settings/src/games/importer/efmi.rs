@@ -8,7 +8,7 @@ use qaqr_ui::prelude::*;
 
 use super::{ImporterPage, Renderer, fork_updated};
 use crate::{
-    games::source_button,
+    games::{missing, source_button},
     status::say,
     versions::{Component, ForkRelease, VersionRow, VersionState},
 };
@@ -157,17 +157,13 @@ impl ImporterPage {
         let upstream = (t!("settings.efmiVulkan.upstreamInfo"), UPSTREAM);
         let folder = (t!("settings.efmiVulkan.openMiDirectory"), status.mi_root.clone());
         let menu = self.more("vulkan-more", folder, Some(upstream), cx);
-        let problems: Vec<_> = status.checks.iter().filter(|check| !check.ok).collect();
+        let problems = status.checks.iter().filter(|check| !check.ok).map(|check| (&check.title, &check.message));
+        let problems: Vec<_> = problems.map(|(title, message)| format!("{title}：{message}")).collect();
         let checks = (!preview && !problems.is_empty()).then(|| {
-            let list = problems.iter().fold(CheckList::new(), |list, check| {
-                list.item(false, format!("{}：{}", check.title, check.message))
-            });
-            list.action(
-                Button::new("detect", t!("settings.efmiVulkan.detectAgain"))
-                    .ghost()
-                    .small()
-                    .on_click(cx.listener(|page, _, _, cx| page.refresh(cx))),
-            )
+            let again = Button::new("detect", t!("settings.efmiVulkan.detectAgain"))
+                .small()
+                .on_click(cx.listener(|page, _, _, cx| page.refresh(cx)));
+            missing(t!("settings.efmiVulkan.needsCheck"), problems, [again], cx)
         });
         let small = |tone: Tone, text: String| {
             div().text_size(text::SMALL).text_color(tone.color(cx.tokens())).child(text)

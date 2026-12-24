@@ -190,13 +190,13 @@ impl Render for LoaderOverview {
                 )),
             )
         });
-        let start = switch.into_iter().chain(adjust).collect::<Vec<_>>();
 
         groups()
             .children(self.acting.notice())
             .children(failure)
-            .when(!start.is_empty(), |page| page.child(SettingGroup::new("").children(start)))
+            .children(switch.map(|row| SettingGroup::new("").child(row)))
             .child(folders)
+            .children(adjust.map(|row| SettingGroup::new("").child(row)))
             .children(self.files.clone())
     }
 }
