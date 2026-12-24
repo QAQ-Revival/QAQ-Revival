@@ -163,6 +163,11 @@ impl Updates {
         self.completed
     }
 
+    /// What a link asked to show and no version row has shown yet.
+    pub fn target(&self) -> Option<&UpdateItem> {
+        self.item(self.target.as_deref()?)
+    }
+
     /// True once for the version row a link asked to show.
     pub fn take_target(&mut self, id: &str) -> bool {
         let found = self.target.as_deref() == Some(id);
