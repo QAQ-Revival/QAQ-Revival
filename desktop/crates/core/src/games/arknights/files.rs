@@ -985,7 +985,7 @@ fn read_into(path: &Path, digest: &mut Sha256) -> io::Result<()> {
     }
 }
 
-pub(super) fn hexadecimal(bytes: &[u8]) -> String {
+pub(crate) fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -1010,7 +1010,36 @@ pub fn check_worker_bindings(managed: bool, answer: &Value) -> Result<()> {
 
 /// Renames a folder or a file, and tries again while Windows has it locked for a moment.
 pub fn rename_directory(from: &Path, to: &Path) -> Result<()> {
+    #[cfg(test)]
+    if stops_here() {
+        bail!("stopped");
+    }
     retry_locked(|| fs::rename(from, to)).with_context(|| format!("{} → {}", from.display(), to.display()))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many renames are left before the one that fails, and whether it was reached.
+    static STOP: std::cell::Cell<(Option<usize>, bool)> = const { std::cell::Cell::new((None, false)) };
+}
+
+/// Lets the given rename of this thread fail, to see what an interruption leaves.
+#[cfg(test)]
+pub(super) fn stop_at_rename(count: Option<usize>) {
+    STOP.set((count, false));
+}
+
+#[cfg(test)]
+pub(super) fn has_stopped() -> bool {
+    STOP.get().1
+}
+
+#[cfg(test)]
+fn stops_here() -> bool {
+    let (left, reached) = STOP.get();
+    let now = left == Some(1);
+    STOP.set((left.and_then(|left| left.checked_sub(1)), reached || now));
+    now
 }
 
 /// Runs a file operation, and again up to five times while something has the file open.

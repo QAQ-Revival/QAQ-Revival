@@ -69,6 +69,10 @@ pub struct ComponentState {
 }
 
 pub fn package() -> Result<Package> {
+    #[cfg(test)]
+    if let Some(tools) = worker::fake::tools() {
+        return Ok(Package { root: PathBuf::new(), manifest: json!({ "capabilities": tools.capabilities() }) });
+    }
     read_package(&paths::components_dir().join("arknights-tools"))
 }
 
@@ -122,6 +126,10 @@ pub const INVALID_MANIFEST: &str = "INVALID_MANIFEST";
 /// Runs `ArkLoader.exe` and returns its answer. The error's code is [`INVALID_MANIFEST`] when it
 /// refuses the bundles.
 pub fn run_native(arguments: &[&str]) -> Result<Value> {
+    #[cfg(test)]
+    if let Some(tools) = worker::fake::tools() {
+        return tools.native(arguments);
+    }
     let package = package()?;
     let program = package.file(LOADER)?;
     package.file(RUNTIME)?;

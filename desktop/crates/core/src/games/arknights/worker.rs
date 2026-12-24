@@ -177,6 +177,38 @@ impl Lines {
     }
 }
 
+/// Stands in for the tools and the game's names in tests of the service.
+#[cfg(test)]
+pub(super) mod fake {
+    use super::*;
+    use crate::games::arknights::names::Names;
+
+    pub trait Tools: Send + Sync {
+        fn capabilities(&self) -> Vec<&'static str>;
+        fn native(&self, arguments: &[&str]) -> Result<Value>;
+        fn worker(&self, request: &Value) -> Result<Value>;
+    }
+
+    type Fake = (Arc<dyn Tools>, Arc<Names>);
+    static FAKE: Mutex<Option<Fake>> = Mutex::new(None);
+
+    fn fake() -> Option<Fake> {
+        FAKE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set(fake: Option<Fake>) {
+        *FAKE.lock().unwrap_or_else(PoisonError::into_inner) = fake;
+    }
+
+    pub fn tools() -> Option<Arc<dyn Tools>> {
+        fake().map(|(tools, _)| tools)
+    }
+
+    pub fn names() -> Option<Arc<Names>> {
+        fake().map(|(_, names)| names)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

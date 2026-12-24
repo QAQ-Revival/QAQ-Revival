@@ -38,6 +38,8 @@ pub mod settings_migration;
 pub mod stat;
 pub mod story_index;
 pub mod subjects;
+#[cfg(test)]
+mod testing;
 pub mod thumbnails;
 pub mod upkeep;
 mod worker;
