@@ -3,6 +3,7 @@
 
 use std::time::SystemTime;
 
+pub use super::formats::TextureKind;
 use crate::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,13 +27,6 @@ impl Default for Steps {
     fn default() -> Self {
         Self { compress: true, downscale: true, mips: true }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TextureKind {
-    Dds,
-    Png,
-    Jpg,
 }
 
 /// Why a texture is marked, `settings.textures.flags.<name>`.
