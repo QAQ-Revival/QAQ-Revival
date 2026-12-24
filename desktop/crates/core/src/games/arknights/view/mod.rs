@@ -4,5 +4,6 @@ pub mod items;
 pub mod listed;
 pub mod parts;
 pub mod relations;
+pub mod roster;
 pub mod stories;
 pub mod tree;
