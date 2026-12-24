@@ -738,3 +738,6 @@ pub fn set_camera(root: &Path, changes: &[(CameraField, CameraValue)], version: 
         failure("cameraWriteFailed")
     })
 }
+
+#[cfg(test)]
+mod tests;

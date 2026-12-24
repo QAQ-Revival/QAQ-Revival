@@ -477,3 +477,92 @@ pub fn helper_token(key: &str) -> String {
     let operator = matches!(key, "add" | "subtract" | "multiply" | "divide" | "decimal");
     format!("{}{}", if operator { "VK_" } else { "" }, key.to_uppercase())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    const CURRENT: Option<&str> = Some("1.1.0.260");
+    const OLDER: Option<&str> = Some("1.1.0.255");
+
+    #[test]
+    fn uids_and_names_are_written_whole_and_changed_in_place() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        assert_eq!(uid_settings(root), UidSettings::default());
+        set_profile(root, ProfileChange::InheritUids).unwrap();
+        assert!(!root.join(UID_FILE).exists());
+        set_profile(root, ProfileChange::Uid(Place::Menu, Visibility::Hide)).unwrap();
+        let text = || fs::read_to_string(root.join(UID_FILE)).unwrap();
+        assert_eq!(text(), "[uid]\r\nwatermark=inherit\r\nmenu=hide\r\ncard=inherit\r\n");
+        fs::write(root.join(UID_FILE), "[uid]\n; mine\nwatermark = show\nmenu=hide\ncard=hide\n").unwrap();
+        set_profile(root, ProfileChange::Uid(Place::Watermark, Visibility::Hide)).unwrap();
+        assert_eq!(text(), "[uid]\n; mine\nwatermark = hide\nmenu=hide\ncard=hide\n");
+        set_profile(root, ProfileChange::InheritUids).unwrap();
+        assert_eq!(uid_settings(root), UidSettings::default());
+        assert!(set_profile(root, ProfileChange::Name(Place::Watermark, Visibility::Hide)).is_err());
+        set_profile(root, ProfileChange::Name(Place::Card, Visibility::Show)).unwrap();
+        assert_eq!(name_settings(root), NameSettings { card: Visibility::Show, ..Default::default() });
+        // The runtime wants all three entries.
+        fs::write(root.join(UID_FILE), "[uid]\nmenu=hide\n").unwrap();
+        assert!(uid_settings(root).read_only);
+        assert!(set_profile(root, ProfileChange::InheritUids).unwrap_err().to_string().contains(UID_FILE));
+        assert_eq!(text(), "[uid]\nmenu=hide\n");
+    }
+
+    #[test]
+    fn a_new_options_file_names_nothing_an_older_runtime_would_refuse() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let set = |field, value: &str, version| set_native_options(root, &[(field, value.into())], version);
+        assert!(native_options(root, OLDER).get(OptionField::Outline).is_none());
+        for (field, value, version) in [
+            (OptionField::Outline, "on", OLDER),
+            (OptionField::Glow, "yes", CURRENT),
+            (OptionField::TextureMaxSize, "512", CURRENT),
+            (OptionField::OutlineWidth, "0", CURRENT),
+            (OptionField::OutlineColor, "FFF", CURRENT),
+            (OptionField::SquadRain, "1.1", CURRENT),
+            (OptionField::OutlineColor1, "inherit", CURRENT),
+            (OptionField::Shortcut(Shortcut::HudKey), "prior", OLDER),
+        ] {
+            assert!(set(field, value, version).is_err(), "{field}={value}");
+        }
+        assert!(!root.join(OPTIONS_FILE).exists());
+        set(OptionField::Glow, "off", OLDER).unwrap();
+        let text = fs::read_to_string(root.join(OPTIONS_FILE)).unwrap();
+        assert!(text.starts_with("[native]\r\nhud_key=off\r\nmods_key=f11\r\ntexture_max_size=off\r\nglow=off\r\n"), "{text}");
+        assert!(!text.contains("outline") && !text.contains("reload_key") && !text.contains("squad"));
+        set(OptionField::OutlineWidth, ".5", CURRENT).unwrap();
+        let weather = [(OptionField::SquadRain, "0".to_owned()), (OptionField::SquadWet, "0.25".to_owned())];
+        set_native_options(root, &weather, CURRENT).unwrap();
+        let added = "outline_width=.5\r\nsquad_rain=0\r\nsquad_wet=0.25\r\n";
+        assert_eq!(fs::read_to_string(root.join(OPTIONS_FILE)).unwrap(), text + added);
+        assert!(!native_options(root, Some("1.1.0.277")).outline_saved && native_options(root, Some("1.1.0.278")).outline_saved);
+    }
+
+    #[test]
+    fn shortcuts_are_set_alone_and_never_share_a_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let (root, file) = (folder.path(), folder.path().join(OPTIONS_FILE));
+        let set = |shortcut, value: &str| set_native_options(root, &[(OptionField::Shortcut(shortcut), value.into())], CURRENT);
+        let manual = "\u{feff}[native]\r\n; unchanged\r\ncapture_key = ctrl f8  \r\nskip_key=off\r\n";
+        fs::write(&file, manual).unwrap();
+        set(Shortcut::CaptureKey, "ctrl add").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), manual.replace("ctrl f8", "ctrl add"));
+        set(Shortcut::ReloadKey, "r").unwrap();
+        assert!(set(Shortcut::HudKey, "r").unwrap_err().to_string().contains("另一个快捷键"));
+        set(Shortcut::SkipKey, "ctrl r").unwrap();
+        let two = [(OptionField::Shortcut(Shortcut::HudKey), "f7".to_owned()), (OptionField::Glow, "on".to_owned())];
+        assert!(set_native_options(root, &two, CURRENT).is_err());
+        for refused in ["reload_key=off", "skip_key=ctrl f10", "hud_key=escape", "capture_key=ctrl  p", "rain=on\nrain=on"] {
+            let text = format!("[native]\n{refused}\n");
+            fs::write(&file, &text).unwrap();
+            assert!(native_options(root, CURRENT).read_only, "{refused}");
+            assert!(set(Shortcut::HudKey, "f7").is_err());
+            assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        }
+        assert_eq!((helper_token("add"), helper_token("f8")), ("VK_ADD".into(), "F8".into()));
+    }
+}

@@ -505,4 +505,4 @@ fn loaded_scripts(control: &super::control_pipe::Control, generation: u32) -> Re
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
