@@ -7,6 +7,7 @@ pub mod clipboard_preview;
 pub mod conflicts;
 pub mod hotkeys;
 pub mod ini_files;
+pub mod library;
 pub mod loaders;
 pub mod metadata;
 pub mod preview_gallery;
