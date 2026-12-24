@@ -10,7 +10,10 @@ use super::{
     naming::{self, MissingTags, NamingTarget},
     publish,
 };
-use crate::{mods::library, prelude::*};
+use crate::{
+    mods::{library, metadata as store},
+    prelude::*,
+};
 
 /// The Mods that were named since the program started. Those with tags count as done as well.
 static NAMED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
@@ -63,7 +66,7 @@ pub fn name_mod(target: &NamingTarget, pool: &[String], images_only: bool) -> Re
     let answer = naming::suggest_names(target, pool, cover)?;
     let tags = answer.suggestions.tags;
     if !tags.is_empty() {
-        let mut all = metadata::mod_meta(&target.path)?.tags;
+        let mut all = store::read_mod_tags(&target.path);
         for tag in &tags {
             if !all.contains(tag) {
                 all.push(tag.clone());

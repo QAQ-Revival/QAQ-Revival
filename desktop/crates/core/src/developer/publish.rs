@@ -12,7 +12,7 @@ use super::{
     Cover, access,
     script::{self, LogLevel, ScriptOutput, ScriptProcess, ScriptRun},
 };
-use crate::{characters::directories, games::settings, prelude::*, support::hash};
+use crate::{characters::directories, games::settings, prelude::*};
 
 /// What is done with a Mod. A plain publish has no `--mode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -265,40 +265,6 @@ pub fn cancel(task_id: &str) -> Result<()> {
     process.with_context(|| t!("backend.developer.publish.publishTaskMissing"))?.stop()
 }
 
-/// The server knows a publisher's Mod by this key, so its form must never change.
-fn publish_key(folder: &Path, game_id: &str, character_name: &str, mod_name: &str) -> String {
-    let folder = paths::resolve(folder).to_string_lossy().replace('\\', "/").to_lowercase();
-    let identity = [&game_id.trim().to_lowercase(), character_name.trim(), mod_name.trim(), &folder].join("|");
-    let digest = hash::sha256(identity);
-    let game_id = if game_id.is_empty() { "endfield" } else { game_id };
-    format!("local-client:{game_id}:{}", &digest[..24])
-}
-
-/// The keys under which this computer published a Mod of the market. The server knows a
-/// publisher by them. Empty when the Mod is not in the library.
-pub fn market_publish_keys(
-    mod_id: u64,
-    game_id: Option<&str>,
-    character_name: Option<&str>,
-    mod_name: Option<&str>,
-) -> Result<Vec<String>> {
-    ensure!(mod_id > 0, t!("backend.developer.publish.invalidMarketModId"));
-    let Some(local) = super::local_mods()?.into_iter().find(|local| local.market_id == Some(mod_id)) else {
-        return Ok(Vec::new());
-    };
-    let given = |value: Option<&'_ str>| value.filter(|value| !value.is_empty()).map(str::to_owned);
-    let game_id = given(game_id).unwrap_or_else(settings::active_game_id);
-    let character_name = given(character_name).unwrap_or_else(|| local.character.clone());
-    let mod_name = given(mod_name).unwrap_or_else(|| local.name.clone());
-    // The names may have changed since it was published.
-    let mut keys = vec![
-        publish_key(&local.path, &game_id, &character_name, &mod_name),
-        publish_key(&local.path, &game_id, &local.character, &local.name),
-    ];
-    keys.dedup();
-    Ok(keys)
-}
-
 /// The cover of a Mod as a `data:` address.
 pub fn mod_preview(mod_folder: &Path) -> Result<Option<String>> {
     ensure!(mod_folder.exists(), t!("backend.developer.export.modFolderMissing"));
@@ -335,13 +301,6 @@ mod tests {
             "--tags", "a,b",
         ];
         assert_eq!(arguments(&request), [&folder[..], &options].concat());
-    }
-
-    #[test]
-    fn a_publish_key_stays_the_one_the_server_knows() {
-        let key = publish_key(Path::new("D:\\Mods\\陈千语\\Dress V1.0"), "Endfield", " 陈千语 ", "Dress V1.0");
-        assert_eq!(key, "local-client:Endfield:a3268bb7cb0202d8be063aee");
-        assert!(publish_key(Path::new("D:\\a"), "", "", "").starts_with("local-client:endfield:"));
     }
 
     #[test]

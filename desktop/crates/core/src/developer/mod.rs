@@ -20,7 +20,6 @@ pub use script::LogLevel;
 
 use crate::{
     characters::images::{ImageSource, image_mime_type},
-    games::settings,
     mods::preview_gallery,
     prelude::*,
 };
@@ -62,32 +61,4 @@ impl Cover {
     fn data_url(&self) -> String {
         format!("data:{};base64,{}", self.mime_type(), BASE64_STANDARD.encode(&self.bytes))
     }
-}
-
-/// The Mods folders of the active game: character, Mod folder and the id the market knows it by.
-/// Mods that did not come from the market have none.
-fn local_mods() -> Result<Vec<LocalMod>> {
-    let root = settings::existing_mods_path(&settings::active_game_id())?;
-    let folders = |folder: &Path| -> Vec<(String, PathBuf)> {
-        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
-        folders.map(|entry| (entry.file_name().to_string_lossy().into_owned(), entry.path())).collect()
-    };
-    let mut mods = Vec::new();
-    for (character, folder) in folders(&root) {
-        for (name, path) in folders(&folder) {
-            let id = std::fs::read_to_string(path.join(".qaqmod_id")).ok();
-            let id = id.and_then(|id| id.trim().parse().ok()).filter(|id| *id > 0);
-            mods.push(LocalMod { character: character.clone(), name, path, market_id: id });
-        }
-    }
-    Ok(mods)
-}
-
-struct LocalMod {
-    character: String,
-    /// The folder's name.
-    name: String,
-    path: PathBuf,
-    market_id: Option<u64>,
 }

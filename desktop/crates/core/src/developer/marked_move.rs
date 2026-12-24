@@ -8,15 +8,8 @@ use crate::{
     dialogs,
     prelude::*,
     support::{hash, json_store},
+    system::files,
 };
-
-// SHIM
-mod files {
-    use crate::prelude::*;
-    pub fn directory_has_any_file(_folder: &Path) -> bool { todo!() }
-    pub fn move_path_to_recycle_bin(_path: &Path, _context: &str) -> Result<()> { todo!() }
-}
-// SHIM END
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -47,13 +40,6 @@ pub struct RestoreOutcome {
     pub name: String,
     /// True when the Mod was in its place already.
     pub result: Result<bool, String>,
-}
-
-/// Lists the entries in `marked-mods-export.json` and returns its path.
-pub fn export_marked_mods(entries: &[MarkedMod]) -> Result<PathBuf> {
-    let file = paths::profile_dir().join("marked-mods-export.json");
-    json_store::write_pretty(&file, &json!({ "exportedAt": super::now(), "count": entries.len(), "mods": entries }))?;
-    Ok(file)
 }
 
 pub fn select_destination_folder() -> Option<PathBuf> {
@@ -346,5 +332,37 @@ mod tests {
         assert!(source.join("deep/mod.ini").exists());
         let left: Vec<_> = fs::read_dir(folder.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!(left.len(), 2, "{left:?}");
+    }
+
+    #[test]
+    fn marked_mods_move_by_character_and_come_back_by_the_record() {
+        let _exclusive = crate::support::testing::exclusive();
+        let folder = tempfile::tempdir().unwrap();
+        let (library, outside) = (folder.path().join("Mods"), folder.path().join("out/deep"));
+        write(&library, "Amy/DISABLED_a/mod.ini", "1");
+        write(&library, "Amy/b/mod.ini", "2");
+        write(&outside, "Amy/b/mod.ini", "another");
+        let entry = |name: &str, folder: &str| MarkedMod {
+            name: name.into(),
+            character_name: "Amy".into(),
+            path: library.join("Amy").join(folder),
+            ..Default::default()
+        };
+        let entries = vec![entry("a", "DISABLED_a"), entry("b", "b"), entry("", "gone")];
+        let outcomes = move_mods(entries, &outside).unwrap();
+        assert_eq!(outcomes.iter().map(|outcome| outcome.result.is_ok()).collect::<Vec<_>>(), [true, false, false]);
+        assert!(outside.join("Amy/DISABLED_a/mod.ini").exists() && !library.join("Amy/DISABLED_a").exists());
+        assert_eq!(fs::read_to_string(outside.join("Amy/b/mod.ini")).unwrap(), "another");
+        assert!(library.join("Amy/b/mod.ini").exists(), "a different Mod in the way keeps both");
+
+        let record = move_record().unwrap().unwrap();
+        assert_eq!((record.dest_folder.as_path(), record.moves.len()), (outside.as_path(), 1));
+        let restored = |already: bool| {
+            let outcomes = restore_mods(&record.moves);
+            assert_eq!(outcomes[0].result, Ok(already));
+        };
+        restored(false);
+        assert!(library.join("Amy/DISABLED_a/mod.ini").exists());
+        restored(true);
     }
 }

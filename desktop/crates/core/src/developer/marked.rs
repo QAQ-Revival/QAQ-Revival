@@ -1,8 +1,6 @@
 //! Mods a developer marked, kept in `markedMods` by game, character and Mod.
 
-use std::fs;
-
-use crate::{dialogs, prelude::*};
+use crate::prelude::*;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -17,25 +15,6 @@ pub struct MarkedMod {
     pub original_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marked_at: Option<String>,
-}
-
-/// A Mod that [`migrate`] moved out of the library.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct MigratedMod {
-    pub game_id: String,
-    pub character_name: String,
-    pub mod_name: String,
-    pub original_path: PathBuf,
-    pub current_path: PathBuf,
-}
-
-/// How one Mod of a migration went.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Migration {
-    pub mod_name: String,
-    pub destination: Option<PathBuf>,
-    pub error: Option<String>,
 }
 
 /// Sent when marks changed.
@@ -198,102 +177,6 @@ pub fn forget(game_id: &str, names: Option<&[(String, String)]>) -> Result<()> {
     Ok(())
 }
 
-/// Asks for the folder [`migrate`] moves to and remembers it.
-pub fn select_migration_folder() -> Result<Option<PathBuf>> {
-    let last = config::read(|config| config.text("lastMigrateTarget"));
-    let desktop = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Desktop"));
-    let folder = dialogs::pick_folder(&dialogs::PickOptions {
-        title: t!("backend.developer.marked.chooseMigrationDestination"),
-        default_path: if last.is_empty() { desktop } else { Some(last.into()) },
-        ..Default::default()
-    });
-    if let Some(folder) = &folder {
-        config::update(|config| {
-            config.set("lastMigrateTarget", folder);
-            Ok(())
-        })?;
-    }
-    Ok(folder)
-}
-
-/// Moves the marked Mods of a game into a folder and forgets the marks.
-pub fn migrate(game_id: &str, destination: &Path) -> Result<Vec<Migration>> {
-    let mut moved = Vec::new();
-    let mut results = Vec::new();
-    for entry in config::read(|config| entries(config, game_id)) {
-        let source = entry.original_path.filter(|source| source.exists());
-        let result = match source.as_deref().and_then(|source| Some((source, source.file_name()?))) {
-            None => Err(t!("backend.developer.marked.sourcePathMissing")),
-            Some((source, name)) => {
-                let target = destination.join(name);
-                fs::rename(source, &target).map(|()| (source.to_owned(), target)).map_err(|error| error.to_string())
-            }
-        };
-        let mut migration = Migration { mod_name: entry.name.clone(), ..Default::default() };
-        match result {
-            Ok((original_path, current_path)) => {
-                migration.destination = Some(current_path.clone());
-                let (character_name, mod_name) = (entry.character_name, entry.name);
-                moved.push(MigratedMod { game_id: game_id.into(), character_name, mod_name, original_path, current_path });
-            }
-            Err(error) => migration.error = Some(error),
-        }
-        results.push(migration);
-    }
-    config::update(|config| {
-        let mut migrated = config.value("migratedMods").as_array().cloned().unwrap_or_default();
-        for entry in &moved {
-            migrated.push(serde_json::to_value(entry)?);
-        }
-        config.set("migratedMods", migrated);
-        if let Some(games) = config.fields_mut().get_mut("markedMods").and_then(Value::as_object_mut) {
-            games.shift_remove(game_id);
-        }
-        Ok(())
-    })?;
-    Ok(results)
-}
-
-fn restore(entry: &MigratedMod) -> Result<()> {
-    ensure!(entry.current_path.exists(), t!("backend.developer.marked.currentPathMissing"));
-    if let Some(folder) = entry.original_path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    Ok(fs::rename(&entry.current_path, &entry.original_path)?)
-}
-
-/// Moves migrated Mods back, of one game or of all.
-pub fn migrate_back(game_id: Option<&str>) -> Result<Vec<Migration>> {
-    let mut restored = Vec::new();
-    let mut results = Vec::new();
-    for entry in migrated_mods(game_id) {
-        let error = restore(&entry).err().map(|error| error.to_string());
-        let destination = error.is_none().then(|| entry.original_path.clone());
-        results.push(Migration { mod_name: entry.mod_name.clone(), destination, error });
-        if results.last().is_some_and(|result| result.error.is_none()) {
-            restored.push(entry);
-        }
-    }
-    if !restored.is_empty() {
-        config::update(|config| {
-            if let Some(entries) = config.fields_mut().get_mut("migratedMods").and_then(Value::as_array_mut) {
-                entries.retain(|entry| MigratedMod::deserialize(entry).map_or(true, |entry| !restored.contains(&entry)));
-            }
-            Ok(())
-        })?;
-    }
-    Ok(results)
-}
-
-pub fn migrated_mods(game_id: Option<&str>) -> Vec<MigratedMod> {
-    let mut entries: Vec<MigratedMod> = config::read(|config| {
-        let entries = config.value("migratedMods").as_array().into_iter().flatten();
-        entries.filter_map(|entry| MigratedMod::deserialize(entry).ok()).collect()
-    });
-    entries.retain(|entry| game_id.is_none_or(|game_id| entry.game_id == game_id));
-    entries
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,5 +208,31 @@ mod tests {
         remove(&mut config, "endfield", "nobody", "b");
         remove(&mut config, "endfield", "陈千语", "b");
         assert_eq!(config.value("markedMods"), &json!({}));
+    }
+
+    #[test]
+    fn marks_older_managers_kept_with_the_interface_are_taken_over_once() {
+        let _exclusive = crate::support::testing::exclusive();
+        let mark = |name: &str, game: &str| json!({ "name": name, "characterName": "C", "gameId": game, "markedAt": "T" });
+        let stored = json!({ "C:\\a": mark("a", "marks-x"), "C:\\b": mark("b", "marks-y"), "C:\\c": { "gameId": "marks-x" } });
+        prefs::set_json("qaqm-marked-mods", &stored);
+        adopt_interface_marks("marks-x").unwrap();
+        let found = marked_mods("marks-x");
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].path.as_path(), found[0].marked_at.as_deref()), (Path::new("C:\\a"), Some("T")));
+        let left: Map<String, Value> = prefs::json("qaqm-marked-mods").unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["C:\\b"], "other games wait for their turn");
+
+        mark_and_check();
+        forget("marks-x", None).unwrap();
+        assert!(marked_mods("marks-x").is_empty());
+        prefs::remove("qaqm-marked-mods");
+    }
+
+    fn mark_and_check() {
+        mark("marks-x", "C", "new", Path::new("C:\\new"), false).unwrap();
+        assert!(is_mod_marked("marks-x", "C", "new") && !is_mod_marked("marks-x", "D", "new"));
+        unmark("marks-x", "C", "a", false).unwrap();
+        assert_eq!(marked_mods("marks-x").len(), 1);
     }
 }

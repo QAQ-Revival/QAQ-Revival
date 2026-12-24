@@ -202,4 +202,16 @@ mod tests {
     fn choices_are_kept_under_the_key_both_windows_use() {
         assert_eq!(CollectionChoices::key("", "陈千语"), r#"qaqm.collection-selection.v1:["default","陈千语"]"#);
     }
+
+    #[test]
+    fn a_choice_is_remembered_beside_the_others() {
+        let _exclusive = crate::support::testing::exclusive();
+        let mut choices = CollectionChoices::load("choices-x", "安可");
+        choices.choose("choices-x", "安可", "安可:夏日", "a");
+        choices.show("安可:冬日", "seen only");
+        CollectionChoices::load("choices-x", "安可").choose("choices-x", "安可", "安可:秋日", "b");
+        let loaded = CollectionChoices::load("choices-x", "安可");
+        assert_eq!((loaded.0.len(), loaded.0["安可:夏日"].as_str(), loaded.0["安可:秋日"].as_str()), (2, "a", "b"));
+        assert_eq!(CollectionChoices::load("choices-x", "other"), CollectionChoices::default());
+    }
 }

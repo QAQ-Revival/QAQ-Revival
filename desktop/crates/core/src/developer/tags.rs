@@ -1,9 +1,6 @@
 //! The tags a model suggested, collected per game for the people who keep the tag pool.
 
-use std::{
-    collections::BTreeMap,
-    sync::{Mutex, PoisonError},
-};
+use std::sync::{Mutex, PoisonError};
 
 use crate::{prelude::*, support::json_store};
 
@@ -16,20 +13,12 @@ pub struct SuggestedTags {
     pub timestamp: String,
 }
 
-/// Suggested tags by character and Mod.
-pub type SuggestedTagsOfGame = BTreeMap<String, BTreeMap<String, SuggestedTags>>;
-
 /// `docs\tags` beside the checkout or in the installation when somebody made it, else the profile.
 fn file() -> PathBuf {
     let base = paths::repository().and_then(Path::parent).unwrap_or(paths::install_dir());
     let shared = base.join("docs").join("tags");
     let folder = if shared.is_dir() { shared } else { paths::profile_dir().join("dev").join("tags") };
     folder.join("ai-tag-suggestions.json")
-}
-
-pub fn load_suggested_tags(game_id: &str) -> SuggestedTagsOfGame {
-    let mut games: Map<String, Value> = json_store::read(&file()).unwrap_or_default();
-    games.get_mut(game_id).map(Value::take).and_then(|tags| serde_json::from_value(tags).ok()).unwrap_or_default()
 }
 
 pub fn save_suggested_tags(game_id: &str, character_name: &str, mod_name: &str, tags: SuggestedTags) -> Result<()> {

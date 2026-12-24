@@ -4,7 +4,6 @@ use super::mod_list::section_of;
 use crate::{
     characters::skins::{AppearanceSection, BASE_APPEARANCE_SECTION_ID, SectionKind},
     mods::library::Mod,
-    t,
 };
 
 fn is_base(section: &AppearanceSection) -> bool {

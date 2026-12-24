@@ -1,6 +1,6 @@
 //! Operations of the developer kit on many published Mods at once.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fs};
 
 use reqwest::blocking::multipart::{Form, Part};
 
@@ -202,6 +202,18 @@ pub struct MissingImages {
     pub failed: Vec<ImageUpload>,
 }
 
+/// The folders of a library by the id the market knows their Mod by. Mods that did not come from
+/// the market have none.
+fn local_mods(library: &Path) -> HashMap<u64, PathBuf> {
+    let folders = |folder: &Path| {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path())
+    };
+    let id = |folder: &Path| -> Option<u64> { fs::read_to_string(folder.join(".qaqmod_id")).ok()?.trim().parse().ok() };
+    let mods = folders(library).flat_map(|character| folders(&character));
+    mods.filter_map(|folder| Some((id(&folder).filter(|id| *id > 0)?, folder))).collect()
+}
+
 /// A Mod as `/api/mods` lists it.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -226,8 +238,7 @@ enum PublishedMods {
 /// `server_url`, never to a replacement of that server.
 pub fn fill_missing_images(admin_key: &str, server_url: Option<&str>) -> Result<MissingImages> {
     let server = server_url.filter(|url| !url.is_empty()).unwrap_or(net::qaqm::DEFAULT_SERVER_URL).trim_end_matches('/');
-    let local = super::local_mods()?.into_iter().filter_map(|local| Some((local.market_id?, local.path)));
-    let local: HashMap<u64, PathBuf> = local.collect();
+    let local = local_mods(&settings::existing_mods_path(&settings::active_game_id())?);
     let answer = net::client().get(format!("{server}/api/mods")).send()?;
     let status = answer.status();
     ensure!(status.is_success(), t!("backend.developer.cloud.modListRequestFailed", status = status.as_u16()));

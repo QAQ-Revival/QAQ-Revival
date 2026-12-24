@@ -1,9 +1,6 @@
 //! Words for packages that are not Mods, and for the links of a published Mod.
 
-use crate::{
-    install::{managed::ManagedInstallResult, paths::InstallContentType},
-    t,
-};
+use crate::install::{managed::ManagedInstallResult, paths::InstallContentType};
 
 /// What a file can be installed as, in the order a menu lists them.
 pub const CONTENT_TYPES: [InstallContentType; 3] =

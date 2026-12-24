@@ -37,15 +37,6 @@ pub struct ImportedModInfo {
     pub preview: Option<ImageSource>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ModMeta {
-    pub tags: Vec<String>,
-    pub notes: String,
-    /// Names for keys, by ini section.
-    pub hotkey_aliases: BTreeMap<String, String>,
-}
-
 /// Changes to a Mod's metadata. A missing field stays as it is.
 #[derive(Clone, Debug, Default)]
 pub struct ModMetaPatch {
@@ -110,12 +101,6 @@ pub fn import_mod_info(mod_path: &Path) -> Result<ImportedModInfo> {
         None => None,
     };
     Ok(ImportedModInfo { source_mod_name: copied.source_mod_name.clone(), tags, preview })
-}
-
-pub fn mod_meta(mod_path: &Path) -> Result<ModMeta> {
-    ensure!(!mod_path.as_os_str().is_empty(), t!("backend.developer.metadata.modPathRequired"));
-    let metadata = store::read_mod_metadata(mod_path);
-    Ok(ModMeta { tags: metadata.tags(), notes: metadata.notes().into(), hotkey_aliases: metadata.hotkey_aliases() })
 }
 
 /// The names of all keys after a change to some of them.

@@ -1,19 +1,19 @@
-//! Tools for people who publish Mods. Everything here but Mod metadata needs the unlocked
+//! Tools for people who publish Mods. Everything here but [`set_mod_meta`] needs the unlocked
 //! developer kit and fails with a message otherwise.
 
 pub use crate::developer::{
     LogLevel,
-    access::{DevKit, DevKitStatus, DevPublishConfig},
+    access::DevPublishConfig,
     ai::{ChatMessage, ChatPart, ChatRole, ModSuggestions, NameGroup, NameSuggestion, SuggestRequest, Suggestion},
     cloud::{BATCH_CLOUD, BatchFailure, BatchMode, BatchRequest, BatchUpdate, CloudItem, ImageUpload, MissingImages},
     export::ExportedMod,
-    marked::{MARKED_MODS_CHANGED, MarkedMod, MarkedModsChanged, MigratedMod, Migration},
+    marked::{MARKED_MODS_CHANGED, MarkedMod, MarkedModsChanged},
     marked_move::{MoveOutcome, MoveRecord, MovedMod, RestoreOutcome},
-    metadata::{CopiedModInfo, CopyModInfo, ImportedModInfo, ModMeta, ModMetaPatch},
+    metadata::{CopiedModInfo, CopyModInfo, ImportedModInfo, ModMetaPatch},
     naming::{MissingTags, NamingAnswer, NamingTarget},
     naming_batch::{NamedMod, NamingCandidate},
     publish::{PUBLISH, PublishLinks, PublishMode, PublishRequest, PublishStep, PublishUpdate, UploadMetrics, new_task_id},
-    tags::{SuggestedTags, SuggestedTagsOfGame},
+    tags::SuggestedTags,
     uploads::UploadCheck,
 };
 use std::collections::{BTreeMap, HashSet};
@@ -26,10 +26,6 @@ use crate::{
 
 fn unlocked() -> Result<()> {
     access::require_dev_kit_unlocked().map(drop)
-}
-
-pub fn dev_get_dev_kit_status() -> DevKitStatus {
-    access::dev_kit_status()
 }
 
 /// Unlocks the kit until [`dev_lock`] or the end of the program.
@@ -49,11 +45,6 @@ pub fn dev_get_publish_config() -> Result<DevPublishConfig> {
 pub fn dev_save_publish_config(settings: DevPublishConfig) -> Result<()> {
     unlocked()?;
     access::save_publish_config(settings)
-}
-
-pub fn export_marked_mods(entries: &[MarkedMod]) -> Result<PathBuf> {
-    unlocked()?;
-    marked_move::export_marked_mods(entries)
 }
 
 /// Asks for a folder. Nothing when the dialog was closed.
@@ -108,29 +99,9 @@ pub fn dev_clear_marked_mods(game_id: &str) -> Result<()> {
     marked::forget(game_id, None)
 }
 
-pub fn dev_select_migrate_dest() -> Result<Option<PathBuf>> {
-    unlocked()?;
-    marked::select_migration_folder()
-}
-
-pub fn dev_migrate_mods(game_id: &str, destination: &Path) -> Result<Vec<Migration>> {
-    unlocked()?;
-    marked::migrate(game_id, destination)
-}
-
-pub fn dev_migrate_mods_back(game_id: Option<&str>) -> Result<Vec<Migration>> {
-    unlocked()?;
-    marked::migrate_back(game_id)
-}
-
-pub fn dev_get_migrated_mods(game_id: Option<&str>) -> Result<Vec<MigratedMod>> {
-    unlocked()?;
-    Ok(marked::migrated_mods(game_id))
-}
-
 pub fn dev_get_mod_tags(mod_path: &Path) -> Result<Vec<String>> {
     unlocked()?;
-    Ok(metadata::mod_meta(mod_path)?.tags)
+    Ok(crate::mods::metadata::read_mod_tags(mod_path))
 }
 
 pub fn dev_set_mod_tags(mod_path: &Path, tags: Vec<String>) -> Result<()> {
@@ -148,10 +119,6 @@ pub fn dev_import_mod_info(mod_path: &Path) -> Result<ImportedModInfo> {
     metadata::import_mod_info(mod_path)
 }
 
-pub fn get_mod_meta(mod_path: &Path) -> Result<ModMeta> {
-    metadata::mod_meta(mod_path)
-}
-
 pub fn set_mod_meta(mod_path: &Path, patch: ModMetaPatch) -> Result<()> {
     metadata::set_mod_meta(mod_path, patch)
 }
@@ -160,16 +127,6 @@ pub fn set_mod_meta(mod_path: &Path, patch: ModMetaPatch) -> Result<()> {
 pub fn dev_get_mod_preview(mod_folder: &Path) -> Result<Option<String>> {
     unlocked()?;
     publish::mod_preview(mod_folder)
-}
-
-pub fn dev_get_market_publish_key(
-    mod_id: u64,
-    game_id: Option<&str>,
-    character_name: Option<&str>,
-    mod_name: Option<&str>,
-) -> Result<Vec<String>> {
-    unlocked()?;
-    publish::market_publish_keys(mod_id, game_id, character_name, mod_name)
 }
 
 /// Starts publishing and returns the task's id. Listen to [`PUBLISH`] before calling it.
@@ -268,11 +225,6 @@ pub fn dev_export_encrypted_mod(mod_path: &Path, mod_name: &str) -> Result<Optio
 pub fn dev_save_ai_tags(game_id: &str, character_name: &str, mod_name: &str, tags: SuggestedTags) -> Result<()> {
     unlocked()?;
     tags::save_suggested_tags(game_id, character_name, mod_name, tags)
-}
-
-pub fn dev_load_ai_tags(game_id: &str) -> Result<SuggestedTagsOfGame> {
-    unlocked()?;
-    Ok(tags::load_suggested_tags(game_id))
 }
 
 pub fn dev_save_ai_suggest_cache(mod_path: &Path, suggestions: ModSuggestions) -> Result<()> {
