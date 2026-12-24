@@ -5,13 +5,14 @@ use std::{
     collections::HashMap,
     fs,
     hash::{DefaultHasher, Hash, Hasher},
+    panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::Arc,
     thread,
     time::{Duration, Instant, UNIX_EPOCH},
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, anyhow};
 use gpui_kit::{
     App, Bounds, Corners, EntityId, Global, Hsla, IntoElement, ObjectFit, Pixels, RenderImage, RenderOnce, Styled,
     Window, canvas, fill, point, px, size,
@@ -27,6 +28,9 @@ const CACHE_BYTES: usize = 320 * 1024 * 1024;
 const FADE: Duration = Duration::from_millis(160);
 /// Pictures are decoded at one of these widths, so resizing a window does not decode again and again.
 const EDGES: [u32; 13] = [48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2560, 4096];
+
+/// Loaders mostly wait for a site, so more of them run at once than there are decoders.
+const LOADERS: usize = 8;
 
 type Loader = Arc<dyn Fn() -> Result<Vec<u8>> + Send + Sync>;
 
@@ -58,7 +62,9 @@ struct Pictures {
     entries: HashMap<Key, Entry>,
     clock: u64,
     bytes: usize,
-    queue: Arc<Queue>,
+    files: Arc<Queue>,
+    /// Apart from the files, so that a slow site does not hold up pictures from the disk.
+    loaders: Arc<Queue>,
 }
 
 impl Global for Pictures {}
@@ -75,12 +81,25 @@ struct Queue {
 }
 
 pub(crate) fn init(cx: &mut App) {
-    let queue = Arc::new(Queue::default());
+    let (files, loaders) = (Arc::new(Queue::default()), Arc::new(Queue::default()));
     let (sender, receiver) = channel();
-    let workers = thread::available_parallelism().map_or(4, |count| count.get() / 2).clamp(2, 6);
-    for index in 0..workers {
+    let decoders = thread::available_parallelism().map_or(4, |count| count.get() / 2).clamp(2, 6);
+    start("picture", decoders, &files, &sender);
+    start("picture-loader", LOADERS, &loaders, &sender);
+    cx.set_global(Pictures { entries: HashMap::new(), clock: 0, bytes: 0, files, loaders });
+    cx.spawn(async move |cx| {
+        while let Ok((key, image)) = receiver.recv().await {
+            cx.update(|cx| finish(key, image, cx));
+        }
+    })
+    .detach();
+}
+
+/// Starts the threads that work through a queue.
+fn start(name: &str, count: usize, queue: &Arc<Queue>, sender: &async_channel::Sender<Decoded>) {
+    for index in 0..count {
         let (queue, sender) = (queue.clone(), sender.clone());
-        let _ = thread::Builder::new().name(format!("picture-{index}")).spawn(move || {
+        let _ = thread::Builder::new().name(format!("{name}-{index}")).spawn(move || {
             loop {
                 let job = {
                     let mut jobs = queue.jobs.lock();
@@ -92,7 +111,7 @@ pub(crate) fn init(cx: &mut App) {
                         queue.signal.wait(&mut jobs);
                     }
                 };
-                let result = decode(&job);
+                let result = catch_unwind(AssertUnwindSafe(|| decode(&job))).unwrap_or_else(|_| Err(anyhow!("panic")));
                 if let Err(error) = &result {
                     log::debug!("picture: {error:#}");
                 }
@@ -102,13 +121,12 @@ pub(crate) fn init(cx: &mut App) {
             }
         });
     }
-    cx.set_global(Pictures { entries: HashMap::new(), clock: 0, bytes: 0, queue });
-    cx.spawn(async move |cx| {
-        while let Ok((key, image)) = receiver.recv().await {
-            cx.update(|cx| finish(key, image, cx));
-        }
-    })
-    .detach();
+}
+
+/// Loads pictures that failed once more when they are drawn again. Call it when the user asks
+/// for a page anew.
+pub fn forget_failures(cx: &mut App) {
+    cx.global_mut::<Pictures>().entries.retain(|_, entry| !matches!(entry.state, State::Failed));
 }
 
 type Decoded = (Key, Option<(Arc<RenderImage>, usize)>);
@@ -361,8 +379,12 @@ impl Picture {
             }
         } else {
             pictures.entries.insert(key, Entry { state: State::Loading, used: clock, waiting: vec![view] });
-            pictures.queue.jobs.lock().push(Job { key, origin: origin.clone() });
-            pictures.queue.signal.notify_one();
+            let queue = match origin {
+                Origin::File(_) => &pictures.files,
+                Origin::Loader(_) => &pictures.loaders,
+            };
+            queue.jobs.lock().push(Job { key, origin: origin.clone() });
+            queue.signal.notify_one();
         }
         // Another size serves until this one is decoded.
         EDGES.into_iter().rev().find_map(|edge| match &pictures.entries.get(&Key { source: self.source, edge })?.state {
