@@ -257,25 +257,18 @@ test('a missing bundled copy is replaced by a downloaded one, and reported when 
 });
 
 test('the switch between the official runtime and the fix follows the downloaded package', async t => {
-  const f = fixture(t), launcherRoot = path.join(f.root, 'launcher'), miRoot = path.join(launcherRoot, 'WWMI');
+  const f = fixture(t), miRoot = path.join(f.root, 'WWMI'), download = path.join(f.root, 'download/d3d11.dll');
   f.write(path.join(miRoot, 'd3dx.ini'), '[Constants]\n');
   f.write(path.join(miRoot, 'd3d11.dll'), 'official');
-  f.write(path.join(launcherRoot, 'Resources/Packages/XXMI/d3d11.dll'), 'official');
-  f.write(path.join(launcherRoot, 'Resources/Packages/XXMI/Manifest.json'), JSON.stringify({ version: '1.3.3' }));
-  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'secp384r1' }), userName = 'qaqr-fixture';
-  const configuration = { Importers: { WWMI: { Migoto: { unsafe_mode: true, unsafe_mode_signature: crypto.sign('sha256', Buffer.from(userName), privateKey).toString('base64') } } } };
-  const configFile = path.join(launcherRoot, 'XXMI Launcher Config.json');
-  f.write(configFile, JSON.stringify(configuration));
-  f.write(path.join(launcherRoot, 'Resources/Security/public_key.der'), publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
-  const service = createMiForksService({ bundleRoots: [f.app], resolveInstallation: () => ({ launcherRoot, miRoot }), userName, runtimeBundle: () => f.updates.active() });
+  f.write(download, 'official');
+  const service = createMiForksService({ bundleRoots: [f.app], resolveInstallation: () => ({ miRoot }), officialRuntime: () => ({ version: '1.3.3', file: download }), runtimeBundle: () => f.updates.active() });
   const runtime = () => service.status('wuthering-waves').components.find(item => item.id === 'runtime');
   const onDisk = () => fs.readFileSync(path.join(miRoot, 'd3d11.dll'));
 
   service.change('wuthering-waves', 'runtime', 'fork');
   assert.deepEqual(runtime().local, { kind: 'fork', version: '1.3.3.14', build: 'a'.repeat(12) });
 
-  // The Launcher moved to an official build the bundled fix does not know; the released one does.
-  const next = build('1.3.3.15', 'b'.repeat(40), { hashes: [sha('official'), sha('official next')] });
+  const next = build('1.3.3.15', 'b'.repeat(40), { hashes: [sha('official')] });
   f.network.releases = [f.release(next)];
   await f.updates.check();
   await f.updates.update(runtime().fork.version);
@@ -286,17 +279,8 @@ test('the switch between the official runtime and the fix follows the downloaded
   assert.deepEqual(onDisk(), next.contents['d3d11.dll']);
   assert.equal(runtime().local.kind, 'fork');
 
-  f.write(path.join(launcherRoot, 'Resources/Packages/XXMI/d3d11.dll'), 'official next');
   service.change('wuthering-waves', 'runtime', 'official');
-  assert.equal(runtime().canUseFork, true, 'the hash the release accepted lets the fix back in');
+  assert.equal(onDisk().toString(), 'official');
   service.change('wuthering-waves', 'runtime', 'fork');
   assert.deepEqual(onDisk(), next.contents['d3d11.dll']);
-
-  // Consent stays the Launcher's: without it the download still lands, and the DLL in the game folder is left alone.
-  service.change('wuthering-waves', 'runtime', 'official');
-  configuration.Importers.WWMI.Migoto.unsafe_mode = false;
-  f.write(configFile, JSON.stringify(configuration));
-  assert.throws(() => service.change('wuthering-waves', 'runtime', 'fork'), { code: 'approvalRequired' });
-  assert.equal(onDisk().toString(), 'official next');
-  assert.deepEqual(JSON.parse(fs.readFileSync(configFile, 'utf8')), configuration, 'QAQR wrote nothing to the Launcher configuration');
 });

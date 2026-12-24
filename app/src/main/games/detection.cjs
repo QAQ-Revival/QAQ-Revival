@@ -1,11 +1,7 @@
 "use strict";
 
-const electron = require("electron");
 const path = require("path");
 const fs = require("fs");
-const configStore = require("../config/store.cjs");
-const gamesSettings = require("./settings.cjs");
-const installPaths = require("../install/paths.cjs");
 function readRegistryValue(keyPath, valueName) {
   try {
     const {
@@ -60,32 +56,7 @@ function buildHonkaiStarRailGamePathCandidates() {
   addCandidate("C:\\Program Files (x86)\\HoYoPlay\\games\\Honkai Star Rail Games\\StarRail.exe");
   return candidates;
 }
-function getGenshinLauncherCandidates() {
-  const preferred = gamesSettings.getGameById("genshin-impact")?.modLoaderPath;
-  const candidates = [preferred, ...(configStore.currentConfig.games || []).map(game => game.modLoaderPath)].filter(loader => installPaths.getWindowsPathLeaf(loader || "").toLowerCase() === "xxmi launcher.exe");
-  for (const root of [electron.app.getPath("appData"), process.env.LOCALAPPDATA].filter(Boolean)) {
-    candidates.push(path.join(root, "XXMI Launcher", "Resources", "Bin", "XXMI Launcher.exe"));
-  }
-  for (const drive of ["C", "D", "E", "F", "G"]) {
-    for (const folder of ["XXMI", "XXMI Launcher", "mod\\xxmi"]) {
-      candidates.push(path.join(`${drive}:\\`, folder, "Resources", "Bin", "XXMI Launcher.exe"));
-    }
-  }
-  const available = [...new Set(candidates)].filter(candidate => fs.existsSync(candidate));
-  const score = candidate => {
-    if (candidate === preferred) return 2;
-    const info = gamesSettings.readXxmiImporterPathInfo(candidate, "genshin-impact");
-    return info.importerPath && gamesSettings.isExistingDirectory(path.join(info.importerPath, "Mods")) ? 1 : 0;
-  };
-  return available.sort((a, b) => score(b) - score(a));
-}
-function buildGenshinGamePathCandidates() {
-  const folders = getGenshinLauncherCandidates().map(loader => {
-    const info = gamesSettings.readXxmiImporterPathInfo(loader, "genshin-impact");
-    return info.gameFolder ? path.resolve(info.xxmiRootDir, info.gameFolder) : "";
-  }).filter(Boolean);
-  return require("./genshin/catalog.cjs").buildGamePathCandidates(readRegistryValue, folders);
-}
+const buildGenshinGamePathCandidates = () => require("./genshin/catalog.cjs").buildGamePathCandidates(readRegistryValue, []);
 // The games QAQR starts by itself know their own folders and accept any file of theirs.
 const CLIENTS = {
   "neverness-to-everness": () => require("./neverness/paths.cjs"),
@@ -101,6 +72,5 @@ module.exports = {
   readRegistryValue,
   buildHonkaiStarRailGamePathCandidates,
   buildEndfieldGamePathCandidates: require("./official-launcher.cjs").buildEndfieldGamePathCandidates,
-  getGenshinLauncherCandidates,
   buildGenshinGamePathCandidates
 };

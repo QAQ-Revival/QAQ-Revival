@@ -491,12 +491,10 @@
   },
   "managedInstall": {
     "asMod": "作为 Mod",
-    "updateXxmi": "更新 XXMI",
     "updateGamePackage": "更新游戏包",
     "installFixer": "安装修复器",
     "failed": "安装失败",
     "fixerUpdated": "独立修复器已更新：{{fileName}}",
-    "xxmiUpdated": "XXMI 已更新，共覆盖 {{copiedFiles}} 个文件",
     "gamePackageUpdated": "游戏包已更新，共覆盖 {{copiedFiles}} 个文件（Mods 已保留）"
   },
   "types": {

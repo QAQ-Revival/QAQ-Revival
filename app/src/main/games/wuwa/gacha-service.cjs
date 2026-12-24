@@ -17,16 +17,7 @@ function registerIpc() {
     fetch: (...args) => electron.net.fetch(...args),
     getGamePaths: () => {
       const game = settings.getSettingsGame("wuthering-waves");
-      const info = settings.readXxmiImporterPathInfo(
-        game.modLoaderPath,
-        game.id,
-      );
-      return [
-        game.gamePath,
-        info.gameFolder && info.xxmiRootDir
-          ? path.resolve(info.xxmiRootDir, info.gameFolder)
-          : "",
-      ];
+      return [game.gamePath];
     },
     onProgress: (payload) => {
       for (const sender of approved) {

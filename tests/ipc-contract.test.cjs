@@ -63,11 +63,9 @@ test("both preload surfaces expose only their own named methods, and callbacks n
   for (const method of ["gameSetLoaderEnabled", "softwareUpdateAction", "devUnlock", "texturesOptimize", "getConfig"])
     assert.equal(overlayApi[method], undefined);
   assert.equal(preload("main").api.showSide, undefined);
-  // These are receiver-only compatibility wires, never renderer capabilities.
-  for (const name of ["selectEfmiPath", "notifyOverlayModsChanged"]) {
-    assert.equal(preload("main").api[name], undefined);
-    assert.equal(overlayApi[name], undefined);
-  }
+  // A receiver-only compatibility wire, never a renderer capability.
+  assert.equal(preload("main").api.notifyOverlayModsChanged, undefined);
+  assert.equal(overlayApi.notifyOverlayModsChanged, undefined);
 });
 
 test("wire shapes preserve defaults, overlays, spread fields, arrays, task filters and synchronous drag", () => {
@@ -83,7 +81,6 @@ test("wire shapes preserve defaults, overlays, spread fields, arrays, task filte
     [{ serverUrl: "url", forceFullSync: false, gameId: "g", authToken: "test", authServerUrl: "server" }]);
   assert.deepEqual(api.updateCharacterSection("c", 7, { name: "new" }).args, [{ characterName: "c", sectionId: 7, name: "new" }]);
   assert.deepEqual(api.gameSelectFolder("title").args, ["title", {}]);
-  assert.deepEqual(api.autoinstallSelectFolder("title").args, ["title", {}]);
   assert.deepEqual(api.persistBridgeList("g", { offset: 10 }).args, ["g", { offset: 10 }]);
   assert.deepEqual(api.setServerUrl("url").args, ["url", undefined]);
   assert.deepEqual(side.translateHotkeyNames(["x", "y"]).args, [["x", "y"]]);
@@ -210,8 +207,8 @@ test("outbound calls cover the push contract, direct handlers consume the mapped
       assert.ok(contract.messages.has(channel.value), file + " " + channel.value);
       if (method === "on") messages.add(channel.value);
     }
-    const relay = file.endsWith("/core/jobs.cjs") || file.endsWith("/market/pawchive.cjs");
-    if (method !== "send" && !(relay && callee.name === "broadcast")) return;
+    const relay = ["/core/jobs.cjs", "/market/pawchive.cjs", "/install/xxmi.cjs"].some(name => file.endsWith(name));
+    if (method !== "send" && !(relay && ["broadcast", "announce"].includes(callee.name))) return;
     if (relay && method === "send" && channel.name === "channel") {
       assert.equal(args.length, 2);
       relays.add(file);
@@ -246,7 +243,7 @@ test("outbound calls cover the push contract, direct handlers consume the mapped
       walk(parse(text, { sourceType: "unambiguous", allowReturnOutsideFunction: true }).program, file);
     }
   }
-  assert.equal(relays.size, 2);
+  assert.equal(relays.size, 3);
   assert.deepEqual(pushes, new Set(contract.pushes.keys()));
   assert.deepEqual(messages, new Set(contract.messages.keys()));
 });

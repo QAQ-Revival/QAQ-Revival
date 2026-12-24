@@ -42,9 +42,8 @@ function CheckRow({ item }) {
     </div>
   );
 }
-function GenshinCompatibilitySettings({ onPathsChanged }) {
-  const [data, setData] = React.useState(null),
-    [selected, setSelected] = React.useState([]);
+function GenshinCompatibilitySettings() {
+  const [data, setData] = React.useState(null);
   const [args, setArgs] = React.useState(""),
     [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState(""),
@@ -64,11 +63,9 @@ function GenshinCompatibilitySettings({ onPathsChanged }) {
       if (!alive.current) return;
       if (result.checks) {
         setData(result);
-        setSelected(result.repairs.map((item) => item.id));
         setArgs(result.launchArgs || "");
       }
       if (result.message) setMessage(result.message);
-      if (result.pathsChanged) onPathsChanged?.();
     } catch (e) {
       if (alive.current) setError(e.message);
     } finally {
@@ -149,69 +146,6 @@ function GenshinCompatibilitySettings({ onPathsChanged }) {
               </div>
             </details>
           )}
-          {data.repairs.length > 0 && (
-            <Row
-              title={t("settings.genshin.check.repairablePaths")}
-              description={t("settings.genshin.check.syncPathsHint")}
-              stacked={true}
-            >
-              <div className="compatibility-repairs">
-                {data.repairs.map((item) => (
-                  <label key={item.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(item.id)}
-                      disabled={busy}
-                      onChange={(e) =>
-                        setSelected((previous) =>
-                          e.target.checked
-                            ? [...previous, item.id]
-                            : previous.filter((id) => id !== item.id),
-                        )
-                      }
-                    />
-                    <span>
-                      <strong>{item.title}</strong>
-                      <code>{item.before}</code>
-                      <span aria-hidden={true}>{" → "}</span>
-                      <code>{item.after}</code>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <Button
-                primary={true}
-                disabled={busy || !selected.length}
-                onClick={() =>
-                  run(() =>
-                    window.api.genshinRepairEnvironment({
-                      revision: data.revision,
-                      ids: selected,
-                    }),
-                  )
-                }
-              >
-                {t("settings.genshin.check.backupAndSync")}
-              </Button>
-            </Row>
-          )}
-          <Row
-            title={t("settings.genshin.check.restorePaths")}
-            hint={t("settings.genshin.check.restoreHint")}
-          >
-            <Button
-              disabled={busy || !data.canRestore}
-              onClick={() =>
-                run(() =>
-                  window.api.genshinRestoreEnvironment({
-                    revision: data.revision,
-                  }),
-                )
-              }
-            >
-              {t("settings.genshin.check.restoreAction")}
-            </Button>
-          </Row>
           <Row
             title={t("settings.genshin.check.beforeLaunch")}
             hint={t("settings.genshin.check.beforeLaunchHint")}

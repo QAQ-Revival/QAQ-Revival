@@ -86,14 +86,9 @@ function createWuwaTuningService({
   const recordPath = path.join(backupDir, 'latest.json');
   let busy = false;
   function paths() {
-    const {
-      gameRoot,
-      launcherConfig
-    } = resolvePaths();
+    const { gameRoot } = resolvePaths();
     if (!gameRoot || !fs.existsSync(path.join(gameRoot, 'Wuthering Waves.exe')) || !fs.existsSync(path.join(gameRoot, 'Client'))) throw Error(i18n.t("backend.wuwaTuning.gameExecutableRequired"));
-    if (!launcherConfig || !fs.existsSync(launcherConfig)) throw Error(i18n.t("backend.wuwaTuning.launcherConfigurationRequired"));
     const result = {
-      launcher: path.resolve(launcherConfig),
       user: path.join(gameRoot, 'Client/Config/UserEngine.ini'),
       engine: path.join(gameRoot, 'Client/Saved/Config/WindowsNoEditor/Engine.ini'),
       device: path.join(gameRoot, 'Client/Saved/Config/WindowsNoEditor/DeviceProfiles.ini')
@@ -117,17 +112,17 @@ function createWuwaTuningService({
       file,
       bytes
     }) => [file, bytes === null ? null : sha(bytes)]))));
-    const launcher = JSON.parse(decode(files.launcher.bytes).text);
-    if (!launcher.Importers?.WWMI?.Importer) throw Error(i18n.t("backend.wuwaTuning.wwmiConfigMissing"));
     return {
       files,
-      revision,
-      launcher
+      revision
     };
   }
   function latest() {
     try {
-      return JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+      const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+      // Records of earlier versions also hold the XXMI Launcher's configuration, which no longer takes part.
+      if (Array.isArray(record.entries)) record.entries = record.entries.filter(entry => entry.key !== 'launcher');
+      return record;
     } catch {
       return null;
     }
@@ -151,14 +146,13 @@ function createWuwaTuningService({
       engine = decode(s.files.engine.bytes).text;
     const values = {
       fov: iniValue(user, FOV),
-      launcherFov: s.launcher.Importers.WWMI.Importer.mesh_lod_distance_lod_base_fov ?? 165,
       distance: iniValue(engine, DISTANCE),
       fullyLoad: iniValue(engine, FULL),
       hidden: iniValue(engine, HIDDEN),
       frames: iniValue(engine, FRAMES)
     };
     let preset = 'custom';
-    if (values.fov === 384 && values.launcherFov === 384 && values.hidden === 50 && values.frames === 0 && values.distance === null && values.fullyLoad === null) preset = 'community36';else if (values.hidden === 40 && values.frames === null && values.distance === null && values.fullyLoad === null) preset = 'stable-textures';else if (values.distance === 20 && values.fullyLoad === 1 && values.hidden === null && values.frames === null) preset = 'legacy2024';else if ((values.fov === null || values.fov === 165) && values.launcherFov === 165 && [values.distance, values.fullyLoad, values.hidden, values.frames].every(value => value === null)) preset = 'default';
+    if (values.fov === 384 && values.hidden === 50 && values.frames === 0 && values.distance === null && values.fullyLoad === null) preset = 'community36';else if (values.hidden === 40 && values.frames === null && values.distance === null && values.fullyLoad === null) preset = 'stable-textures';else if (values.distance === 20 && values.fullyLoad === 1 && values.hidden === null && values.frames === null) preset = 'legacy2024';else if ((values.fov === null || values.fov === 165) && [values.distance, values.fullyLoad, values.hidden, values.frames].every(value => value === null)) preset = 'default';
     const record = latest();
     const canRestore = !!record && ['applied', 'prepared'].includes(record.status) && record.entries?.every(entry => s.files[entry.key]?.file === entry.file && [entry.after, ...(record.status === 'prepared' ? [entry.before] : [])].includes(s.files[entry.key].bytes === null ? null : sha(s.files[entry.key].bytes)));
     const profile = managedDeviceProfile(record);
@@ -277,10 +271,8 @@ function createWuwaTuningService({
     return mutate(s => {
       if (revision !== s.revision) throw Error(i18n.t("backend.wuwaTuning.configChanged"));
       const user = decode(s.files.user.bytes),
-        engine = decode(s.files.engine.bytes),
-        launcher = decode(s.files.launcher.bytes);
-      const fov = preset === 'community36' ? 384 : preset === 'stable-textures' ? s.launcher.Importers.WWMI.Importer.mesh_lod_distance_lod_base_fov ?? 165 : 165;
-      s.launcher.Importers.WWMI.Importer.mesh_lod_distance_lod_base_fov = fov;
+        engine = decode(s.files.engine.bytes);
+      const fov = preset === 'community36' ? 384 : preset === 'stable-textures' ? iniValue(user.text, FOV) ?? 165 : 165;
       const sections = {
         ConsoleVariables: {
           [FOV]: null,
@@ -293,7 +285,6 @@ function createWuwaTuningService({
         }
       };
       const replacements = {
-        launcher: launcher.encode(JSON.stringify(s.launcher, null, 4) + '\n'),
         user: user.encode(editIni(user.text, {
           ConsoleVariables: {
             [FOV]: fov,
@@ -370,5 +361,7 @@ module.exports = {
   PRESETS,
   editIni,
   iniValue,
+  decode,
+  FOV,
   createWuwaTuningService
 };

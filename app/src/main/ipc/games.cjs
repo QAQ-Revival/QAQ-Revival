@@ -10,11 +10,10 @@ const configStore = require("../config/store.cjs");
 const desktopWindows = require("../desktop/windows.cjs");
 const gamesDetection = require("../games/detection.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const { findLauncherSettings } = require("../games/importers/migration.cjs");
 const { isOfficialLauncherPath, resolveOfficialLauncherPath } = require("../games/official-launcher.cjs");
-const installPaths = require("../install/paths.cjs");
 const marketSources = require("../market/sources.cjs");
 const dataPaths = require("../runtime/data-paths.cjs");
-const systemPaths = require("../system/paths.cjs");
 const { registerLoaderHandlers } = require("../../shared/ipc/loaders.cjs");
 const { createCapabilityQuery } = require("../system/capability-query.cjs");
 function registerIpc() {
@@ -30,10 +29,8 @@ function registerIpc() {
           // The folder the settings page edits, not the current primary loader's (see getResolvedGamePaths).
           modFolderPath: paths.folderModsPath,
           gamePath: paths.gamePath,
-          officialLauncherPath: resolveOfficialLauncherPath(game, { gamePath: paths.gamePath }),
-          modLoaderPath: paths.modLoaderPath
-        },
-        xxmiImporterInfo: gamesSettings.readXxmiImporterPathInfo(paths.modLoaderPath, game.id)
+          officialLauncherPath: resolveOfficialLauncherPath(game, { gamePath: paths.gamePath })
+        }
       };
     } catch (error) {
       return {
@@ -77,7 +74,7 @@ function registerIpc() {
         shortName: game.name.trim(),
         description: game.description || "",
         imageFile: game.icon || "",
-        defaultLaunchMode: game.launchMode || "XXMI",
+        defaultLaunchMode: game.launchMode || "VANILLA",
         marketGameId: game.marketGameId || id
       }, {
         id,
@@ -86,9 +83,8 @@ function registerIpc() {
         description: game.description || "",
         gamePath: game.gamePath || "",
         officialLauncherPath: game.officialLauncherPath || "",
-        modLoaderPath: game.modLoaderPath || "",
         modFolderPath: modsFolderResult.path,
-        launchMode: game.launchMode || "XXMI",
+        launchMode: game.launchMode || "VANILLA",
         launchArgs: game.launchArgs || "",
         icon: game.icon || null,
         marketGameId: game.marketGameId || id,
@@ -184,10 +180,10 @@ function registerIpc() {
       if (updates.name !== void 0) game.name = updates.name.trim();
       if (updates.gamePath !== void 0) game.gamePath = updates.gamePath;
       if (updates.officialLauncherPath !== void 0) game.officialLauncherPath = updates.officialLauncherPath;
-      if (updates.modLoaderPath !== void 0) game.modLoaderPath = updates.modLoaderPath;
       if (updates.modFolderPath !== void 0) game.modFolderPath = resolvedModFolderPath;
       if (updates.launchMode !== void 0) game.launchMode = updates.launchMode;
       if (updates.launchArgs !== void 0) game.launchArgs = updates.launchArgs;
+      if (typeof updates.adjustGameSettings === "boolean") game.adjustGameSettings = updates.adjustGameSettings;
       if (updates.icon !== void 0) game.icon = updates.icon;
       configStore.saveConfig(configStore.currentConfig);
       gamesSettings.notifyGamesChanged();
@@ -521,40 +517,6 @@ function registerIpc() {
       return { success: false, error: error.message };
     }
   });
-  electron.ipcMain.handle("select-loader-path", async () => {
-    try {
-      const activeGame = gamesSettings.getActiveGame();
-      const result = await electron.dialog.showOpenDialog({
-        title: i18n.t("backend.ipc.games.selectExecutable", {
-          modLoaderLabel: activeGame?.modLoaderLabel || "Loader"
-        }),
-        properties: ["openFile"],
-        filters: [{
-          name: "Executables",
-          extensions: ["exe"]
-        }],
-        buttonLabel: "Select"
-      });
-      if (!result.canceled && result.filePaths.length > 0) {
-        const selectedPath = result.filePaths[0];
-        gamesSettings.updateActiveGameConfig({
-          modLoaderPath: selectedPath
-        });
-        return {
-          success: true,
-          path: selectedPath
-        };
-      }
-      return {
-        success: false,
-        canceled: true
-      };
-    } catch (error) {
-      return {
-        error: error.message
-      };
-    }
-  });
   electron.ipcMain.handle("auto-detect-paths", async (_, gameId) => {
     try {
       const activeGame = gamesSettings.getSettingsGame(gameId);
@@ -568,17 +530,10 @@ function registerIpc() {
         require("../games/arknights/service.cjs").initialize();
         return { success: true, config: gamesSettings.buildRendererConfig() };
       }
-      const xxmiCandidates = [];
-      for (const drive of ["C", "D", "E", "F", "G"]) {
-        xxmiCandidates.push(`${drive}:\\XXMI\\Resources\\Bin\\XXMI Launcher.exe`);
-        xxmiCandidates.push(`${drive}:\\mod\\xxmi\\Resources\\Bin\\XXMI Launcher.exe`);
-        xxmiCandidates.push(`${drive}:\\XXMI Launcher\\Resources\\Bin\\XXMI Launcher.exe`);
-      }
       const clients = gamesDetection.buildClientPathCandidates();
       const gameDetection = {
         "genshin-impact": {
-          gameExeCandidates: gamesDetection.buildGenshinGamePathCandidates(),
-          loaderCandidates: gamesDetection.getGenshinLauncherCandidates()
+          gameExeCandidates: gamesDetection.buildGenshinGamePathCandidates()
         },
         endfield: {
           gameExeCandidates: gamesDetection.buildEndfieldGamePathCandidates()
@@ -609,8 +564,7 @@ function registerIpc() {
         "honkai-star-rail": {
           gameExeCandidates: gamesDetection.buildHonkaiStarRailGamePathCandidates()
         },
-        // QAQR starts these itself, so there is no launcher of theirs to look for.
-        ...Object.fromEntries(Object.entries(clients).map(([id, gameExeCandidates]) => [id, { gameExeCandidates, loaderCandidates: [] }]))
+        ...Object.fromEntries(Object.entries(clients).map(([id, gameExeCandidates]) => [id, { gameExeCandidates }]))
       };
       const detection = gameDetection[gameId2];
       if (!detection) {
@@ -636,29 +590,13 @@ function registerIpc() {
           }
         }
       }
-      if (!activeGame?.modLoaderPath || !fs.existsSync(activeGame.modLoaderPath)) {
-        const loaderCandidates = detection.loaderCandidates || xxmiCandidates;
-        for (const p of loaderCandidates) {
-          if (p && fs.existsSync(p)) {
-            gamesSettings.updateActiveGameConfig({
-              modLoaderPath: p
-            }, activeGame.id);
-            updatedFields.push(i18n.t("backend.paths.loader"));
-            break;
-          }
-        }
-      }
-      const importer = dataPaths.IMPORTERS[gameId2];
-      if (importer && (!activeGame.modFolderPath || !gamesSettings.isExistingDirectory(activeGame.modFolderPath) || dataPaths.isUnusedDefaultModsPath(activeGame.modFolderPath, gameId2))) {
-        const info = gamesSettings.readXxmiImporterPathInfo(activeGame.modLoaderPath, gameId2);
-        const root = installPaths.resolveXxmiRootFromLauncherPath(activeGame.modLoaderPath);
-        const importerPath = info.importerPath || (root ? path.join(root, importer) : "");
-        const modsPath = importerPath ? path.join(importerPath, "Mods") : "";
-        if (activeGame.modLoaderPath && gamesSettings.isExistingDirectory(modsPath) && !systemPaths.isSameResolvedPath(activeGame.modFolderPath, modsPath)) {
-          gamesSettings.updateActiveGameConfig({
-            modFolderPath: modsPath
-          }, activeGame.id);
-          charactersDirectories.ensureDefaultCharacterFolders(modsPath, gameId2);
+      // Mods someone already keeps for the XXMI Launcher go on where they are.
+      if (dataPaths.IMPORTERS[gameId2] && (!activeGame.modFolderPath || dataPaths.isUnusedDefaultModsPath(activeGame.modFolderPath, gameId2))) {
+        const found = { ...activeGame };
+        if (findLauncherSettings(found, { isUnusedDefault: dataPaths.isUnusedDefaultModsPath })) {
+          const { id, name, ...settings } = found;
+          gamesSettings.updateActiveGameConfig(settings, activeGame.id);
+          charactersDirectories.ensureDefaultCharacterFolders(found.modFolderPath, gameId2);
           updatedFields.push(i18n.t("backend.paths.mods"));
         }
       }
@@ -669,69 +607,6 @@ function registerIpc() {
         success: true,
         config: gamesSettings.buildRendererConfig(),
         message
-      };
-    } catch (error) {
-      return {
-        error: error.message
-      };
-    }
-  });
-  electron.ipcMain.handle("select-efmi-path", async () => {
-    try {
-      const result = await electron.dialog.showOpenDialog({
-        title: i18n.t("backend.ipc.games.selectEFMIQuickStartExe"),
-        properties: ["openFile"],
-        filters: [{
-          name: "Executables",
-          extensions: ["exe"]
-        }],
-        buttonLabel: "Select"
-      });
-      if (!result.canceled && result.filePaths.length > 0) {
-        const selectedPath = result.filePaths[0];
-        gamesSettings.updateActiveGameConfig({
-          modLoaderPath: selectedPath
-        });
-        return {
-          success: true,
-          path: selectedPath
-        };
-      }
-      return {
-        success: false,
-        canceled: true
-      };
-    } catch (error) {
-      return {
-        error: error.message
-      };
-    }
-  });
-  electron.ipcMain.handle("select-xxmi-path", async (_, gameId) => {
-    try {
-      const activeGame = gamesSettings.getSettingsGame(gameId);
-      const result = await electron.dialog.showOpenDialog({
-        title: i18n.t("backend.ipc.games.selectXXMILauncherExe"),
-        properties: ["openFile"],
-        filters: [{
-          name: "Executables",
-          extensions: ["exe"]
-        }],
-        buttonLabel: "Select"
-      });
-      if (!result.canceled && result.filePaths.length > 0) {
-        const selectedPath = result.filePaths[0];
-        gamesSettings.updateActiveGameConfig({
-          modLoaderPath: selectedPath
-        }, activeGame.id);
-        return {
-          success: true,
-          path: selectedPath
-        };
-      }
-      return {
-        success: false,
-        canceled: true
       };
     } catch (error) {
       return {

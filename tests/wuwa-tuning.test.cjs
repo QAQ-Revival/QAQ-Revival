@@ -7,39 +7,50 @@ const { createWuwaTuningService } = require('../app/src/main/games/wuwa/tuning.c
 function fixture(t, assertStopped) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaq-wuwa-tuning-'));
   t.after(() => { t.mock.restoreAll(); assert.equal(path.dirname(fs.realpathSync(root)), fs.realpathSync(os.tmpdir())); fs.rmSync(root, { recursive: true, force: true }); });
-  const gameRoot = path.join(root, 'Game'), launcherConfig = path.join(root, 'XXMI Launcher Config.json');
+  const gameRoot = path.join(root, 'Game');
   const write = (relative, text) => { const file = path.join(gameRoot, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
   write('Wuthering Waves.exe', 'fixture');
   const user = write('Client/Config/UserEngine.ini', '; keep user note\r\n[ConsoleVariables]\r\nr.Kuro.SkeletalMesh.DistanceLODBaseFOV=384\r\nr.Other=7\r\n');
   const engine = write('Client/Saved/Config/WindowsNoEditor/Engine.ini', '[Core.System]\nPaths=custom-path\n[SystemSettings]\nr.Streaming.HiddenPrimitiveScale=50\nr.Streaming.FramesForFullUpdate=0\nr.Other=9\n');
-  fs.writeFileSync(launcherConfig, JSON.stringify({ Launcher: { auto_update: true }, Importers: { WWMI: { Importer: { mesh_lod_distance_lod_base_fov: 384, unlock_fps: true } }, GIMI: { untouched: true } } }));
-  const service = createWuwaTuningService({ resolvePaths: () => ({ gameRoot, launcherConfig }), backupDir: path.join(root, 'backups'), assertStopped });
-  return { root, gameRoot, launcherConfig, user, engine, service, write };
+  const service = createWuwaTuningService({ resolvePaths: () => ({ gameRoot }), backupDir: path.join(root, 'backups'), assertStopped });
+  return { root, gameRoot, user, engine, service, write };
 }
-test('switching WuWa presets synchronizes XXMI and INIs, removes competing keys and restores exact original bytes', async t => {
-  const f = fixture(t); const original = [f.launcherConfig, f.user, f.engine].map(file => fs.readFileSync(file));
+test('switching WuWa presets synchronizes the INIs, removes competing keys and restores exact original bytes', async t => {
+  const f = fixture(t); const original = [f.user, f.engine].map(file => fs.readFileSync(file));
   assert.equal(f.service.get().preset, 'community36');
   let result = await f.service.apply({ preset: 'legacy2024', revision: f.service.get().revision });
   assert.equal(result.preset, 'legacy2024');
-  assert.equal(result.values.launcherFov, 165); assert.equal(result.values.fov, 165);
+  assert.equal(result.values.fov, 165);
   assert.equal(result.values.hidden, null); assert.equal(result.values.frames, null);
   assert.match(fs.readFileSync(f.engine, 'utf8'), /Paths=custom-path/); assert.match(fs.readFileSync(f.user, 'utf8'), /r.Other=7\r\n/);
-  const updated = JSON.parse(fs.readFileSync(f.launcherConfig)); assert.equal(updated.Importers.WWMI.Importer.unlock_fps, true); assert.equal(updated.Importers.GIMI.untouched, true);
   await f.service.restore({ revision: result.revision });
-  [f.launcherConfig, f.user, f.engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(original[i])));
+  [f.user, f.engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(original[i])));
   result = await f.service.apply({ preset: 'stable-textures', revision: f.service.get().revision });
-  assert.equal(result.values.hidden, 40); assert.equal(result.values.launcherFov, 384); assert.equal(result.values.frames, null);
+  assert.equal(result.values.hidden, 40); assert.equal(result.values.fov, 384); assert.equal(result.values.frames, null);
+});
+test('a record that also holds the launcher configuration still restores the game files', async t => {
+  const f = fixture(t), original = [f.user, f.engine].map(file => fs.readFileSync(file));
+  await f.service.apply({ preset: 'legacy2024', revision: f.service.get().revision });
+  const recordPath = path.join(f.root, 'backups', 'latest.json'), record = JSON.parse(fs.readFileSync(recordPath));
+  const launcherConfig = path.join(f.root, 'XXMI Launcher Config.json');
+  fs.writeFileSync(launcherConfig, '{"Launcher":{}}');
+  record.entries.unshift({ key: 'launcher', file: launcherConfig, before: '0'.repeat(64), after: '1'.repeat(64) });
+  fs.writeFileSync(recordPath, JSON.stringify(record));
+  const state = f.service.get(); assert.equal(state.canRestore, true);
+  await f.service.restore({ revision: state.revision });
+  [f.user, f.engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(original[i])));
+  assert.equal(fs.readFileSync(launcherConfig, 'utf8'), '{"Launcher":{}}');
 });
 test('stale changes, running programs and a mid-write failure preserve all files', async t => {
   let running = false; const f = fixture(t, async () => { if (running) throw Error('running'); });
   const revision = f.service.get().revision; fs.appendFileSync(f.engine, '; external edit\n');
   await assert.rejects(f.service.apply({ preset: 'default', revision }), /变化/);
   running = true; await assert.rejects(f.service.apply({ preset: 'default', revision: f.service.get().revision }), /running/); running = false;
-  const original = [f.launcherConfig, f.user, f.engine].map(file => fs.readFileSync(file));
+  const original = [f.user, f.engine].map(file => fs.readFileSync(file));
   const rename = fs.renameSync; let fail = true;
   t.mock.method(fs, 'renameSync', (from, to) => { if (fail && to === f.engine) { fail = false; throw Error('simulated write failure'); } return rename(from, to); });
   await assert.rejects(f.service.apply({ preset: 'default', revision: f.service.get().revision }), /simulated/);
-  [f.launcherConfig, f.user, f.engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(original[i])));
+  [f.user, f.engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(original[i])));
   const applied = await f.service.apply({ preset: 'default', revision: f.service.get().revision });
   fs.appendFileSync(f.user, '; newer user setting\n');
   await assert.rejects(f.service.restore({ revision: applied.revision }), /变化/);
@@ -52,7 +63,7 @@ test('DeviceProfiles imports are validated, backed up, and removed when switchin
   await assert.rejects(f.service.apply({ preset: 'device-profile', revision: f.service.get().revision, deviceProfilePath: invalid }), /有效配置/);
   const state = await f.service.apply({ preset: 'device-profile', revision: f.service.get().revision, deviceProfilePath: input });
   assert.equal(state.preset, 'device-profile'); assert.ok(fs.readFileSync(state.paths.device).equals(fs.readFileSync(input)));
-  assert.equal(state.values.hidden, null); assert.equal(state.values.launcherFov, 165);
+  assert.equal(state.values.hidden, null); assert.equal(state.values.fov, 165);
   const switched = await f.service.apply({ preset: 'community36', revision: state.revision });
   assert.equal(switched.preset, 'community36'); assert.equal(fs.existsSync(state.paths.device), false);
 });

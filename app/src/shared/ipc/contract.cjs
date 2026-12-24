@@ -19,8 +19,7 @@ const declarations = [
   ...require("./developer.cjs"),
   { channel: nativeDrop.ready, receive: true, count: 1, internal: true },
   { channel: nativeDrop.drag, message: true, count: 1, perWindow: true, internal: true },
-  // Old main-process receivers retained for compatibility, never published.
-  { channel: "select-efmi-path", internal: true, count: 0 },
+  // An old main-process receiver retained for compatibility, never published.
   { channel: "notify-overlay-mods-changed", message: true, internal: true, count: 1 }
 ];
 

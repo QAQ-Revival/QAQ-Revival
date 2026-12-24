@@ -8,7 +8,6 @@ const { createHash } = require("node:crypto");
 const { bundledPackage } = require("../games/importer-launch.cjs");
 const { PACKAGES, createComponentPackages } = require("../install/component-packages.cjs");
 const { bundleDirectory, peVersion, runtimeBackend, EFMR_MARK, FORK_MARK } = require("../install/mi-forks.cjs");
-const { resolveXxmiRootFromLauncherPath } = require("../install/paths.cjs");
 const { BUILTIN_GAMES, BUILTIN_GAME_MAP, currentPrimaryLoader } = require("../games/definitions.cjs");
 const { IMPORTERS } = require("../runtime/data-paths.cjs");
 const { getDirectLaunchMode } = require("./launch.cjs");
@@ -17,7 +16,6 @@ const { spec: eff } = require("../games/endfield/eff-control.cjs");
 const { peVersion: effVersion } = require("../games/endfield/eff.cjs");
 const { scan, snapshot } = require("../games/endfield/native-runtime.cjs");
 const { HDR_FILE, vulkanHdrSettings } = require("../games/endfield/native-hdr.cjs");
-const { rendererArgument } = require("../games/endfield/vulkan.cjs");
 const { supportsActivityChannel } = require("../overlay/activity-channel.cjs");
 const { loaderCapabilities } = require("./diagnostic-capabilities.cjs");
 
@@ -104,8 +102,6 @@ function packages(installRoot, dataRoot) {
   }
   tool("arknights-tools", ["https://github.com/QAQ-Revival/Arknights-Mod-Tools"],
     ["loader/ArkLoader.exe", "loader/ArkRuntime.dll", "ArknightsTools/ArknightsTools.exe"]);
-  tool("xxmi-installer", ["https://github.com/QAQ-Revival/XXMI-Launcher", "https://github.com/SpectrumQT/XXMI-Launcher"],
-    ["XxmiInstaller/XxmiInstaller.exe"]);
   inspect("apmi-core", () => ({ ...bundledPackage(() => roots, "apmi-core", "https://github.com/myparsleycat/APMI-Package").active(), origin: "bundled" }));
   return { components, bundles };
 }
@@ -165,30 +161,15 @@ function inspectEff(root, bundle) {
   };
 }
 
-// The same configured importer_folder as games/settings, without its config
-// singleton or migrations. A managed folder can exist before Launcher setup.
-function importerPaths(game, name, managed, configs) {
-  const custom = game?.modLoaderPath;
-  const launcherRoot = custom ? localPath(resolveXxmiRootFromLauncherPath(custom)) : managed;
-  if (!launcherRoot) return { configured: null, launcher: null };
-  if (!configs.has(launcherRoot)) {
-    const file = localPath("XXMI Launcher Config.json", launcherRoot);
-    configs.set(launcherRoot, { data: json(file), missing: present(file) === false });
-  }
-  const { data, missing } = configs.get(launcherRoot);
-  const importer = data?.Importers?.[name]?.Importer;
-  const folder = importer?.importer_folder;
-  const root = folder ? localPath(folder, launcherRoot) : localPath(name, launcherRoot);
-  return {
-    launcherRoot, root, importer,
-    configured: (!data && !missing) || !root ? null : !!folder,
-    launcher: present(localPath("Resources/Bin/XXMI Launcher.exe", launcherRoot))
-  };
+// The importer's folder is the parent of the game's Mods folder, as in install/xxmi.cjs, without the config singleton.
+function importerRoot(game, name, dataRoot) {
+  const mods = typeof game?.modFolderPath === "string" && game.modFolderPath ? localPath(game.modFolderPath) : localPath(`XXMI/${name}/Mods`, dataRoot);
+  return mods && path.basename(mods).toLowerCase() === "mods" ? path.dirname(mods) : null;
 }
 
-function inspectMi(id, { root, launcher, configured, importer }, bundles) {
+function inspectMi(id, root, bundles) {
   const file = localPath("d3d11.dll", root), bytes = read(file);
-  const installed = both(present(file), present(localPath("d3dx.ini", root)));
+  const installed = root ? both(present(file), present(localPath("d3dx.ini", root))) : null;
   const version = bytes && peVersion(bytes);
   const detected = bytes?.length ? runtimeBackend(bytes) : null;
   const backend = detected === "dx11" && !version && !bytes.includes(FORK_MARK) ? null : detected;
@@ -196,19 +177,11 @@ function inspectMi(id, { root, launcher, configured, importer }, bundles) {
   const matchesPackage = matches(bytes, bundles[pkg]?.manifest.files["d3d11.dll"]);
   const activityChannel = bytes?.length && bytes.length <= 32 * 1024 * 1024 ? supportsActivityChannel(root) : null;
   const info = {
-    installed, configured, launcher, version, backend, matchesPackage,
+    installed, version, backend, matchesPackage,
     fork: matchesPackage === true || bytes?.includes(FORK_MARK) ? true : null,
     capabilities: loaderCapabilities(id, { activityChannel })
   };
-  if (id === "efmi") {
-    const args = importer?.d3d11_mode_cmd_args;
-    // Unrelated switches may occur before the renderer selection.
-    const flags = typeof args === "string" ? args.toLowerCase().split(/\s+/)
-      .filter(word => /^-force-(?:d3d11|d3d12|vulkan)$/.test(word)) : null;
-    info.rendererMatches = pkg && configured && flags
-      ? rendererArgument("", backend === "vulkan") === flags.join(" ") : null;
-    info.core = inspectCore(root, bundles["efmi-core"]);
-  }
+  if (id === "efmi") info.core = inspectCore(root, bundles["efmi-core"]);
   return info;
 }
 
@@ -230,21 +203,20 @@ function inspectCore(root, bundle) {
   return { version, channel };
 }
 
-function inspectHdr(dataRoot, { importer, launcherRoot }) {
+function inspectHdr(dataRoot) {
   const root = localPath("RenoDX/Endfield", dataRoot);
   const manifest = json(localPath("component.json", root));
   const installed = manifest?.source === "https://github.com/QAQ-Revival/renodx" && !!buildOf(manifest.sourceCommit)
     && ["dxgi.dll", "renodx-endfield.addon64"].every(name => matches(read(localPath(name, root)), manifest.files?.[name]));
-  const libraries = typeof importer?.extra_libraries === "string" ? importer.extra_libraries.split(/\r?\n/) : [];
-  const enabled = root && importer ? importer.extra_libraries_enabled === true && libraries.some(item =>
-    item.trim() && path.resolve(launcherRoot, item.trim()).toLowerCase() === path.join(root, "dxgi.dll").toLowerCase()) : null;
+  const state = localPath("state.json", root), mode = json(state)?.mode;
+  const enabled = mode ? mode === "native" : present(state) === false ? false : null;
   return { installed, enabled, version: installed ? versionOf(manifest.version) : null };
 }
 
-function inspectDx12(game, info, bundle) {
+function inspectDx12(game, bundle) {
   const { resolveWuwaDx12Paths } = require("../games/wuwa/dx12.cjs");
   const { win64 } = resolveWuwaDx12Paths({
-    gamePath: localPath(game?.gamePath), gameFolder: localPath(info.importer?.game_folder, info.launcherRoot)
+    gamePath: localPath(game?.gamePath)
   });
   const root = localPath(win64);
   const ini = localPath("ReShade.ini", root);
@@ -287,8 +259,6 @@ function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "d
     activeGameId: BUILTIN_GAME_MAP.has(config?.activeGameId) ? config.activeGameId : null
   };
   const { components, bundles } = packages(installRoot, dataRoot);
-  const managed = config?.managedXxmiRoot ? localPath(config.managedXxmiRoot) : localPath("XXMI", dataRoot);
-  const configs = new Map();
   const loaders = {}, projections = [];
   for (const definition of BUILTIN_GAMES) {
     const { id, loaders: declared } = definition;
@@ -305,16 +275,15 @@ function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "d
     }
     if (IMPORTERS[id]) {
       const name = IMPORTERS[id], key = name.toLowerCase();
-      const info = importerPaths(game, name, managed, configs);
-      loaders[key] = { ...inspectMi(key, info, bundles), enabled: game ? primary === key && enabled && mode !== "WWMI-DX12" : null };
-      if (key === "efmi") loaders["endfield-hdr"] = inspectHdr(dataRoot, info);
-      if (key === "wwmi") loaders["wwmi-dx12"] = inspectDx12(game, info, bundles["wwmi-dx12-qaqr"]);
+      loaders[key] = { ...inspectMi(key, importerRoot(game, name, dataRoot), bundles), enabled: game ? primary === key && enabled && mode !== "WWMI-DX12" : null };
+      if (key === "efmi") loaders["endfield-hdr"] = inspectHdr(dataRoot);
+      if (key === "wwmi") loaders["wwmi-dx12"] = inspectDx12(game, bundles["wwmi-dx12-qaqr"]);
     } else if (id === "arknights") {
       const ark = components["arknights-tools"], protocols = bundles["arknights-tools"]?.manifest.capabilities;
       loaders.arknights = { installed: ark.status === "ok", enabled, version: ark.version, build: ark.build,
         capabilities: loaderCapabilities("arknights", { protocols }) };
     } else if (id === "azur-promilia") {
-      loaders.apmi = { ...inspectMi("apmi", { root: localPath("APMI", dataRoot), launcher: null, configured: null, importer: null }, bundles), enabled };
+      loaders.apmi = { ...inspectMi("apmi", localPath("APMI", dataRoot), bundles), enabled };
     } else if (mode === "PAK") {
       // Aurora is a program of its own. Without a picked copy only the registry knows its place, which is not asked here.
       loaders[`${id}/pak`] = { enabled, installed: game?.pakLoaderPath ? present(localPath(game.pakLoaderPath)) : null, version: null };
@@ -343,11 +312,9 @@ function diagnose({ manager, components, games, loaders }) {
   if (eff.enabled && (efmr.enabled || efmi.enabled && efmi.backend === "vulkan")) add("effVulkan", "eff");
   for (const [game, name] of Object.entries(IMPORTERS)) {
     const id = name.toLowerCase(), mi = loaders[id];
-    if (!mi.enabled || !(mi.installed || mi.configured || games.find(item => item.id === game).gameConfigured)) continue;
-    if (!mi.configured || !mi.launcher || !mi.installed) add("importerIncomplete", id);
+    if (mi.enabled && mi.installed === false && games.find(item => item.id === game).gameConfigured) add("importerIncomplete", id);
   }
   if (efmi.backend === "vulkan-native") add("legacyNative", "efmi");
-  if (efmi.enabled && efmi.rendererMatches === false) add("rendererMismatch", "efmi");
   const hdr = loaders["endfield-hdr"], dx12 = loaders["wwmi-dx12"];
   if (hdr.enabled && (!hdr.installed || efmi.enabled === false || efmi.backend === "vulkan")) add("hdrMismatch", "endfield-hdr");
   if (dx12.enabled && (!dx12.installed || !dx12.reshade || dx12.disabled)) add("addonUnavailable", "wwmi-dx12");

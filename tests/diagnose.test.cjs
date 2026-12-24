@@ -101,15 +101,13 @@ test("offline report separates selected package, disk files, last log, and launc
   assert.equal(run(["--json"]).loaders.efmr.build, "b".repeat(12));
 });
 
-test("legacy primary, configured XXMI importer, EFF and explicit direct launch are independent", t => {
-  const { write, run } = fixture(t);
-  const config = { games: [{ id: "endfield" }] };
+test("legacy primary, the importer beside the Mods folder, HDR, EFF and explicit direct launch are independent", t => {
+  const { at, write, run } = fixture(t);
+  const config = { games: [{ id: "endfield", gamePath: at("Endfield.exe"), modFolderPath: at("alternate/Mods") }] };
   write("profile/config.json", config);
-  write("store/XXMI/Resources/Bin/XXMI Launcher.exe", "stub");
-  const importer = { importer_folder: "alternate", d3d11_mode_cmd_args: "-force-d3d11 " + secret };
-  write("store/XXMI/XXMI Launcher Config.json", { Importers: { EFMI: { Importer: importer } } });
-  write("store/XXMI/alternate/d3dx.ini", "");
-  write("store/XXMI/alternate/d3d11.dll", dll(5, Buffer.concat([VULKAN_MARK, Buffer.from("Local\\QAQR.Activity.v1.%u", "utf16le")])));
+  write("alternate/d3dx.ini", "");
+  write("alternate/d3d11.dll", dll(5, Buffer.concat([VULKAN_MARK, Buffer.from("Local\\QAQR.Activity.v1.%u", "utf16le")])));
+  write("store/RenoDX/Endfield/state.json", { protocol: 1, mode: "native" });
   write("store/EFF/eff.dll", dll(13, Buffer.from("EFF_ExternalData_v1")));
   const { loaders, findings } = run(["--json"]);
   assert.equal(loaders.efmi.enabled, true);
@@ -117,7 +115,17 @@ test("legacy primary, configured XXMI importer, EFF and explicit direct launch a
   assert.equal(loaders.efmi.backend, "vulkan");
   assert.equal(loaders.efmi.capabilities[0].supported, true);
   assert.equal(loaders.eff.capabilities[0].supported, false);
-  for (const code of ["rendererMismatch", "effVulkan", "externalLoaderMissing"]) assert.ok(findings.some(item => item.code === code));
+  assert.equal(loaders["endfield-hdr"].enabled, true);
+  for (const code of ["effVulkan", "externalLoaderMissing", "hdrMismatch"]) assert.ok(findings.some(item => item.code === code));
+  assert.ok(!findings.some(item => item.code === "importerIncomplete"));
+  // Without a Mods folder of its own the importer belongs into the data folder, where there is none yet.
+  delete config.games[0].modFolderPath;
+  write("profile/config.json", config);
+  write("store/RenoDX/Endfield/state.json", { protocol: 1, mode: "off" });
+  const missing = run(["--json"]);
+  assert.equal(missing.loaders.efmi.installed, false);
+  assert.equal(missing.loaders["endfield-hdr"].enabled, false);
+  assert.ok(missing.findings.some(item => item.code === "importerIncomplete" && item.target === "efmi"));
   config.games[0].disabledLoaders = ["efmi"];
   write("profile/config.json", config);
   const direct = run(["--json"]);
@@ -136,7 +144,7 @@ test("unknowns stay unknown, CLI only exports allowlisted diagnostics and never 
   assert.equal(fs.existsSync(at("profile")), false);
   assert.equal(fs.existsSync(at("store")), false);
   write("profile/config.json", { clientId: secret, activeGameId: secret, games: [
-    { id: "endfield", name: secret, modLoaderPath: "\\\\network\\" + secret, launchArgs: "--key " + secret },
+    { id: "endfield", name: secret, modFolderPath: "\\\\network\\" + secret + "\\Mods", launchArgs: "--key " + secret },
     { id: secret, gamePath: "C:\\Users\\" + secret + "\\private" }
   ] });
   write("store/EFMR/loader-status.json", { state: "error", request: secret, pid: 123456789 });

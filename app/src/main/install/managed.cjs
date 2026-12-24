@@ -11,12 +11,10 @@ const electron = require("electron");
 const path = require("path");
 const fs = require("fs");
 const archivesExtract = require("../archives/extract.cjs");
-const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const fixesService = require("../fixes/service.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const installPaths = require("./paths.cjs");
-const installSetup = require("./setup.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
@@ -30,32 +28,41 @@ function getManagedTargetGameId(requestedGameId, importerName = "") {
 function getImporterNameForGame(gameId2) {
   return Object.entries(installPaths.IMPORTER_GAME_IDS).find(([, mappedGameId]) => mappedGameId === gameId2)?.[0] || "";
 }
-function resolveConfiguredXxmiRoot(gameId2) {
-  const candidateLoaders = [];
-  const requested = gamesSettings.getResolvedGamePaths(gameId2)?.modLoaderPath;
-  if (requested) candidateLoaders.push(requested);
-  for (const game of configStore.currentConfig.games || []) {
-    if (game?.modLoaderPath) candidateLoaders.push(game.modLoaderPath);
-  }
-  for (const legacyPath of [configStore.currentConfig.xxmiPath, configStore.currentConfig.loaderPath, configStore.currentConfig.efmiPath]) {
-    if (legacyPath) candidateLoaders.push(legacyPath);
-  }
-  const seen = new Set();
-  for (const loaderPath of candidateLoaders) {
-    const key = systemPaths.normalizeComparablePath(loaderPath);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    const root = installPaths.deriveXxmiRootFromLoaderPath(loaderPath);
-    if (!root) continue;
-    const resourcesDir = path.join(root, "Resources");
-    if (!fs.existsSync(resourcesDir) || !fs.statSync(resourcesDir).isDirectory()) continue;
+function getSingleDirectoryChild(dirPath) {
+  try {
+    const dirs = fs.readdirSync(dirPath, {
+      withFileTypes: true
+    }).filter(entry2 => entry2.isDirectory());
+    if (dirs.length !== 1) return null;
+    const entry = dirs[0];
     return {
-      root,
-      resourcesDir,
-      loaderPath
+      name: entry.name,
+      path: path.join(dirPath, entry.name)
     };
+  } catch (_) {
+    return null;
   }
-  return null;
+}
+function looksLikeGamePackageDir(dirPath) {
+  const markers = ["Core", "ShaderFixes", "Mods", "d3dx.ini", "3DMigoto Loader.exe"];
+  return markers.some(name => fs.existsSync(path.join(dirPath, name)));
+}
+function resolveGamePackageUpdateSourceDir(sourcePath, packageDir) {
+  if (!fs.existsSync(sourcePath) || !fs.statSync(sourcePath).isDirectory()) return null;
+  const packageName = path.basename(packageDir);
+  if (path.basename(sourcePath).toLowerCase() === packageName.toLowerCase()) return sourcePath;
+  const directPackageDir = path.join(sourcePath, packageName);
+  if (fs.existsSync(directPackageDir) && fs.statSync(directPackageDir).isDirectory()) {
+    return directPackageDir;
+  }
+  const singleChild = getSingleDirectoryChild(sourcePath);
+  if (singleChild) {
+    const reservedNames = new Set(["core", "shaderfixes", "mods", "resources", "bin"]);
+    if (!reservedNames.has(singleChild.name.toLowerCase()) && looksLikeGamePackageDir(singleChild.path)) {
+      return singleChild.path;
+    }
+  }
+  return sourcePath;
 }
 function describeManagedInstallTarget(contentType, requestedGameId, importerName = "") {
   const normalizedType = installPaths.normalizeManagedInstallContentType(contentType);
@@ -72,35 +79,13 @@ function describeManagedInstallTarget(contentType, requestedGameId, importerName
       })
     };
   }
-  if (normalizedType === "xxmi-update") {
-    const resolved = resolveConfiguredXxmiRoot(gameId2);
-    if (!resolved) {
-      return {
-        ok: false,
-        contentType: normalizedType,
-        gameId: gameId2,
-        importerName: "XXMI",
-        error: i18n.t("backend.install.managed.xxmiRootUnresolved")
-      };
-    }
-    return {
-      ok: true,
-      contentType: normalizedType,
-      gameId: gameId2,
-      importerName: "XXMI",
-      targetPath: resolved.resourcesDir,
-      rootPath: resolved.root,
-      label: i18n.t("backend.install.managed.xxmiResourcesTitle", {
-        root: resolved.root
-      })
-    };
-  }
   if (normalizedType === "game-package-update") {
-    const resolvedPaths = gamesSettings.getResolvedGamePaths(gameId2);
-    const packageRoot = installPaths.deriveGamePackageRootFromModsPath(resolvedPaths?.modsPath);
+    // The importer's own folder, also while EFMR is the current loader.
+    const modsPath = gamesSettings.getResolvedGamePaths(gameId2)?.folderModsPath;
+    const packageRoot = installPaths.deriveGamePackageRootFromModsPath(modsPath);
     const modsPathExists = (() => {
       try {
-        return !!resolvedPaths?.modsPath && fs.statSync(resolvedPaths.modsPath).isDirectory();
+        return !!modsPath && fs.statSync(modsPath).isDirectory();
       } catch (_) {
         return false;
       }
@@ -127,7 +112,7 @@ function describeManagedInstallTarget(contentType, requestedGameId, importerName
       gameId: gameId2,
       importerName: String(importerName || getImporterNameForGame(gameId2)).toUpperCase(),
       targetPath: packageRoot,
-      modsPath: path.resolve(resolvedPaths.modsPath),
+      modsPath: path.resolve(modsPath),
       label: i18n.t("backend.install.managed.gamePackageTitle", {
         fileName: path.basename(packageRoot),
         packageRoot
@@ -314,12 +299,7 @@ function copyManagedUpdateFiles(sourceDir, targetDir, protectedModsPath = "") {
 async function installManagedComponentUpdate(sourcePath, target) {
   const prepared = await prepareManagedUpdateSource(sourcePath);
   try {
-    let sourceDir = prepared.sourceDir;
-    if (target.contentType === "xxmi-update") {
-      sourceDir = installSetup.resolveXxmiUpdateSourceDir(sourceDir);
-    } else {
-      sourceDir = installSetup.resolveGamePackageUpdateSourceDir(sourceDir, target.targetPath);
-    }
+    const sourceDir = resolveGamePackageUpdateSourceDir(prepared.sourceDir, target.targetPath);
     if (!sourceDir || !fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
       throw new Error(i18n.t("backend.install.managed.updateContentUnrecognized"));
     }
@@ -336,7 +316,7 @@ async function installManagedComponentUpdate(sourcePath, target) {
       targetPath: target.targetPath,
       copiedFiles: copied.copiedFiles,
       copiedBytes: copied.totalBytes,
-      modName: target.contentType === "xxmi-update" ? i18n.t("backend.install.managed.xxmiUpdate") : i18n.t("backend.install.managed.gamePackageUpdate", {
+      modName: i18n.t("backend.install.managed.gamePackageUpdate", {
         importerName: target.importerName || path.basename(target.targetPath)
       })
     };

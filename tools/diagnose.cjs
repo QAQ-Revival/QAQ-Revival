@@ -24,10 +24,7 @@ const version = item => (item?.version || "版本未知") + (item?.build ? " (" 
 
 // The machine-readable codes stay language independent in the main module.
 function addAdvice(report) {
-  const findings = report.findings.map(item => {
-    const key = item.code === "rendererMismatch" && report.loaders.efmi.backend === "vulkan" ? "rendererVulkan" : item.code;
-    return { ...item, advice: advice[key] };
-  });
+  const findings = report.findings.map(item => ({ ...item, advice: advice[item.code] }));
   return { ...report, findings };
 }
 

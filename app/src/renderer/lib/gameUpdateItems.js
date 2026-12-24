@@ -18,10 +18,7 @@ export function gameUpdateItems(gameId, state, views) {
   const dx11 = ["endfield", "wuthering-waves"].includes(gameId) ? "dx11" : null;
   for (const item of state?.components || []) {
     if (!item.installed || !item.updateAvailable) continue;
-    if (item.id === "Launcher") {
-      add("launcher", "mi", "XXMI Launcher", null, item.installed, item.latest,
-        () => window.api.xxmiInstall({ gameId }));
-    } else if (item.id === "XXMI" || item.id === loaderName(gameId)) {
+    if (item.id === "XXMI" || item.id === loaderName(gameId)) {
       const component = item.id === "XXMI" ? "runtime" : "core";
       const name = component === "runtime" ? "XXMI-Libs" : item.id + "-Package";
       add(component + "-official", "mi", name, "official", item.installed, item.latest,

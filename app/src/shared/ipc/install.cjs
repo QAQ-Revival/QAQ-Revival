@@ -1,6 +1,6 @@
 "use strict";
 
-const { main, pass, pair, push } = require("./schema.cjs");
+const { main, pass, push } = require("./schema.cjs");
 
 module.exports = [
   main("batchScanFolder", "batch:scan-folder"),
@@ -18,23 +18,9 @@ module.exports = [
   main("xxmiForkSwitch", "xxmi:fork-switch", pass),
   main("xxmiForkUpdate", "xxmi:fork-update", pass),
   main("xxmiUpdateOfficial", "xxmi:update-official", pass),
-  main("autoinstallGetBundledPackages", "autoinstall:get-bundled-packages"),
-  main("autoinstallSelectFolder", "autoinstall:select-folder", pair((title, options) => [title, options || {}])),
-  main("autoinstallSelectZip", "autoinstall:select-zip", pass),
-  main("autoinstallSelectUpdateSource", "autoinstall:select-update-source", pass),
-  main("autoinstallSelectModSource", "autoinstall:select-mod-source", pass),
-  main("autoinstallInstallXxmi", "autoinstall:install-xxmi", pass),
-  main("autoinstallInstallGamePackage", "autoinstall:install-game-package", pass),
-  main("autoinstallConfigureXxmi", "autoinstall:configure-xxmi", pass),
-  main("autoinstallApplyPaths", "autoinstall:apply-paths", pass),
-  main("autoinstallImportMods", "autoinstall:import-mods", pass),
-  main("autoinstallUpdateXxmi", "autoinstall:update-xxmi", pass),
-  main("autoinstallUpdateGamePackage", "autoinstall:update-game-package", pass),
-  main("autoinstallDetectGamePath", "autoinstall:detect-game-path", pass),
   push("onBatchDecryptProgress", "batch:decrypt-progress"),
   push("onBatchProgress", "batch:progress"),
   push("onGameUpdatesChanged", "game-updates:changed"),
   push("onXxmiProgress", "xxmi:progress"),
   push("onXxmiChanged", "xxmi:changed"),
-  push("onAutoinstallProgress", "autoinstall:progress"),
 ];

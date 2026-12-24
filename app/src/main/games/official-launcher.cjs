@@ -44,7 +44,7 @@ function getLauncherNames(game) {
 function isOfficialLauncherPath(game, filePath) {
   if (!game || typeof filePath !== "string" || !path.isAbsolute(filePath) || /[\0\r\n]/.test(filePath)) return false;
   const name = path.basename(filePath).toLowerCase();
-  if (!getLauncherNames(game).some(candidate => candidate.toLowerCase() === name) || filePath.toLowerCase() === String(game.modLoaderPath || "").toLowerCase()) return false;
+  if (!getLauncherNames(game).some(candidate => candidate.toLowerCase() === name)) return false;
   try { return fs.statSync(filePath).isFile(); } catch { return false; }
 }
 
@@ -85,7 +85,7 @@ function resolveOfficialLauncherPath(game, { gamePath = game?.gamePath, roots, i
 }
 
 // The GRYPHLINK build of Endfield only starts under the launcher's Games.exe (<launcher>/<version>/Games.exe,
-// newest version wins, as the XXMI Launcher picks it). The Steam build has no such check.
+// newest version wins). The Steam build has no such check.
 function resolveEndfieldLaunchParent(game, { gamePath = game?.gamePath, roots, installPaths } = {}) {
   if (game?.id !== "endfield" || !gamePath || /[\\/]steamapps[\\/]/i.test(gamePath)) return "";
   const launcher = resolveOfficialLauncherPath(game, { gamePath, roots, installPaths });

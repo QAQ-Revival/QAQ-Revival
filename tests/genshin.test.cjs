@@ -34,7 +34,7 @@ test('Outfits exclude defaults and retain stable assignments when translated nam
   assert.throws(() => parseOutfits([{ ...outfit, images: {} }], []), /不完整/);
 });
 
-test('Detection supports both clients, custom XXMI folders, HoYoPlay and registry installs', () => {
+test('Detection supports both clients, custom game folders, HoYoPlay and registry installs', () => {
   const candidates = buildGamePathCandidates(key => key.endsWith('hk4e_cn') ? 'Z:\\自定义\\原神' : null, ['Y:\\Games & Mods\\GI']);
   for (const exe of ['YuanShen.exe', 'GenshinImpact.exe']) {
     assert.ok(candidates.includes('Z:\\自定义\\原神\\' + exe));

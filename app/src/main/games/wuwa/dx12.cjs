@@ -128,35 +128,28 @@ async function inspectReShade(file) {
     }) : i18n.t("backend.wuwaDx12.reShadeFullSupportRequired")
   };
 }
-async function assertStopped(paths) {
-  const launcherBin = paths.launcherPath ? path.dirname(paths.launcherPath) : '';
-  const result = await runPowerShell(`$ErrorActionPreference='Stop'; $bin=${literal(launcherBin)}; @(Get-Process | Where-Object { $_.ProcessName -in @('Client-Win64-Shipping','Wuthering Waves') -or ($bin -and $_.Path -and [IO.Path]::GetDirectoryName($_.Path) -eq $bin) }).Count`);
+async function assertStopped() {
+  const result = await runPowerShell(`$ErrorActionPreference='Stop'; @(Get-Process | Where-Object { $_.ProcessName -in @('Client-Win64-Shipping','Wuthering Waves','XXMI Launcher') }).Count`);
   if (result !== '0') throw Error(i18n.t("backend.wuwaDx12.closeGameBeforeDx12"));
 }
 function resolveWuwaDx12Paths({
   gamePath,
-  gameFolder,
-  importerPath,
-  modsPath,
-  launcherPath
+  modsPath
 }) {
-  let root = gamePath ? path.dirname(gamePath) : gameFolder || '';
+  let root = gamePath ? path.dirname(gamePath) : '';
   for (let level = 0; root && level < 6; level++) {
     if (isFile(path.join(root, 'Wuthering Waves.exe'))) break;
     const parent = path.dirname(root);
     root = parent === root ? '' : parent;
   }
   if (!root || !isFile(path.join(root, 'Wuthering Waves.exe'))) root = '';
-  const modsParent = modsPath ? path.dirname(modsPath) : '';
-  const validWwmi = dir => !!dir && isFile(path.join(dir, 'd3dx.ini')) && isDir(path.join(dir, 'Core/WWMI'));
-  const wwmi = [modsParent, importerPath].find(validWwmi) || importerPath || modsParent || '';
+  const wwmi = modsPath ? path.dirname(modsPath) : '';
   const win64 = root ? path.join(root, 'Client/Binaries/Win64') : '';
   return {
     gameRoot: root,
     win64,
     wwmi,
-    modsPath: modsPath || '',
-    launcherPath: launcherPath || ''
+    modsPath: modsPath || ''
   };
 }
 function buildWuwaDx12Args(paths, args = []) {

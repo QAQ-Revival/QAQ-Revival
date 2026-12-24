@@ -1,7 +1,8 @@
 "use strict";
 
-// A 3DMigoto importer that QAQR runs itself, without the XXMI Launcher: its folder is put together from component
-// packages, and EFMRLoader starts the game and loads the folder's d3d11.dll into it.
+// 3DMigoto importers that QAQR runs itself: EFMRLoader starts the game and loads the d3d11.dll of the importer's folder
+// into it (createLoaderLaunch). An importer whose files all ship with QAQR also has its folder put together here
+// (createImporterLauncher); those with official releases of their own are in games/importers.
 //
 // The folder is the importer's root: d3d11.dll, d3dx.ini and Core/ from the packages, next to the user's Mods,
 // d3dx_user.ini and QAQR's bridges (qaqm/). Only files of the packages are written. d3dx.ini comes from the package
@@ -12,7 +13,7 @@ const crypto = require("node:crypto");
 const i18n = require("../../shared/i18n/core.cjs");
 const { bundleDirectory, peVersion, replaceFiles } = require("../install/mi-forks.cjs");
 const RUNTIME = "d3d11.dll", CONFIG = "d3dx.ini", LOADER = "EFMRLoader.exe", STATUS = "loader-status.json";
-const ELEVATION_REQUIRED = 740;
+const ELEVATION_REQUIRED = 740, ALREADY_EXISTS = 183;
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const isFile = file => {
   try {
@@ -66,6 +67,61 @@ function coreVersion(file) {
   return match ? `${match[1]}.${match[2]}.${match[3] || 0}` : null;
 }
 
+// Starts games through EFMRLoader, which reports in loader-status.json beside the runtime.
+function createLoaderLaunch({
+  // The package with EFMRLoader.exe, which runs from where it lies.
+  loaderPackage,
+  // (executable, workingDirectory, args) => { success, error }, with administrator rights.
+  startLoader,
+  // The i18n group with packageMissing, gameRequired, loaderFailed, loaderElevation and loaderBusy.
+  texts,
+  // Longer than the loader itself waits: a minute for the game's process and 90 seconds for the hook.
+  launchTimeout = 160000,
+  pollInterval = 100,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = Date.now
+}) {
+  const fail = (key, values) => Error(i18n.t(`${texts}.${key}`, values));
+  async function readLoaderStatus(file, request) {
+    try {
+      const state = JSON.parse(fs.readFileSync(file, "utf8"));
+      return state?.request === request ? state : null;
+    } catch {
+      return null; // Not written yet, or caught mid-write.
+    }
+  }
+  // `root` is the importer's folder. `launchParent` is the launcher process a game insists on as its parent, `process`
+  // the program that gets the runtime when the one started only opens it, `folder` another working folder. `method` is
+  // "hook" for 3DMigoto's CBT hook, `start` "shell" or "manual". `earlier` and `libraries` are DLLs of other tools to
+  // load before and after the runtime; `skipped` tells that one did not load.
+  return async function launch({ root, gamePath, launchParent = null, process = null, method = null, start = null, folder = null, args = [], earlier = [], libraries = [] }) {
+    if (!isFile(gamePath)) throw fail("gameRequired");
+    let loader;
+    try {
+      loader = loaderPackage.active().files[LOADER];
+    } catch { /* Said below. */ }
+    if (!loader) throw fail("packageMissing");
+    const status = path.join(root, STATUS), request = crypto.randomUUID();
+    fs.rmSync(status, { force: true });
+    const option = (name, value) => value ? [name, value] : [];
+    const started = await startLoader(loader, root, ["--game", gamePath, "--dll", path.join(root, RUNTIME), "--request", request,
+      ...option("--launch", launchParent), ...option("--process", process), ...option("--method", method),
+      ...option("--start", start), ...option("--folder", folder),
+      ...earlier.flatMap(file => ["--before", file]), ...libraries.flatMap(file => ["--with", file]),
+      ...args.flatMap(word => ["--arg", word])]);
+    if (!started?.success) throw fail("loaderFailed", { code: started?.error || "start" });
+    const deadline = now() + launchTimeout;
+    while (now() < deadline) {
+      const state = await readLoaderStatus(status, request);
+      if (state?.state === "waiting") return { success: true, waiting: true };
+      if (state?.state === "loaded") return { success: true, pid: state.pid, ...(state.error ? { skipped: state.error } : {}) };
+      if (state?.state === "error") throw state.error === ELEVATION_REQUIRED ? fail("loaderElevation") : method === "hook" && state.error === ALREADY_EXISTS ? fail("loaderBusy") : fail("loaderFailed", { code: state.error });
+      await sleep(pollInterval);
+    }
+    throw fail("loaderFailed", { code: "timeout" });
+  };
+}
+
 function createImporterLauncher({
   root,
   // Component packages: `runtimePackage` holds d3d11.dll, `corePackage` Core/ and the default d3dx.ini, and
@@ -77,17 +133,14 @@ function createImporterLauncher({
   defaults = [],
   // Rejects while the game has the folder's files open.
   assertStopped,
-  // (executable, workingDirectory, args) => { success, error }, with administrator rights.
   startLoader,
-  // The i18n group with packageMissing, operationInProgress, gameRequired, loaderFailed and loaderElevation.
+  // The i18n group of createLoaderLaunch, with operationInProgress.
   texts,
   notifyChanged = () => {},
-  launchTimeout = 30000,
-  pollInterval = 100,
-  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  now = Date.now
+  ...timing
 }) {
   root = path.resolve(root);
+  const start = createLoaderLaunch({ loaderPackage, startLoader, texts, launchTimeout: 30000, ...timing });
   let busy = false;
   const at = relative => path.join(root, relative);
   const fail = (key, values) => Error(i18n.t(`${texts}.${key}`, values));
@@ -155,38 +208,8 @@ function createImporterLauncher({
     const bytes = fs.readFileSync(at(CONFIG)), next = editIni(bytes, "Loader", "target", target);
     if (!next.equals(bytes)) replaceFiles(root, [{ relative: CONFIG, bytes: next }]);
   });
-  async function readLoaderStatus(request) {
-    try {
-      const state = JSON.parse(fs.readFileSync(at(STATUS), "utf8"));
-      return state?.request === request ? state : null;
-    } catch {
-      return null; // Not written yet, or caught mid-write.
-    }
-  }
-  // Starts the game through EFMRLoader and waits until it reports the runtime loaded into it. `launchParent` is the
-  // launcher process a game insists on as its parent. `libraries` are DLLs of other tools the loader takes along;
-  // `skipped` tells that one did not load.
-  async function launch({ gamePath, launchParent = null, args = [], libraries = [] }) {
-    if (!isFile(gamePath)) throw fail("gameRequired");
-    const loader = active(loaderPackage)?.files[LOADER];
-    if (!loader) throw fail("packageMissing");
-    const request = crypto.randomUUID();
-    fs.rmSync(at(STATUS), { force: true });
-    const started = await startLoader(loader, root, ["--game", gamePath, "--dll", at(RUNTIME), "--request", request,
-      ...(launchParent ? ["--launch", launchParent] : []),
-      ...libraries.flatMap(file => ["--with", file]),
-      ...args.flatMap(word => ["--arg", word])]);
-    if (!started?.success) throw fail("loaderFailed", { code: started?.error || "start" });
-    const deadline = now() + launchTimeout;
-    while (now() < deadline) {
-      const state = await readLoaderStatus(request);
-      if (state?.state === "loaded") return { success: true, pid: state.pid, ...(state.error ? { skipped: state.error } : {}) };
-      if (state?.state === "error") throw state.error === ELEVATION_REQUIRED ? fail("loaderElevation") : fail("loaderFailed", { code: state.error });
-      await sleep(pollInterval);
-    }
-    throw fail("loaderFailed", { code: "timeout" });
-  }
+  const launch = options => start({ root, ...options });
   return { root, installed, inspect, install, prepareLaunch, launch };
 }
 
-module.exports = { createImporterLauncher, bundledPackage, setIniValue, RUNTIME, CONFIG, LOADER };
+module.exports = { createImporterLauncher, createLoaderLaunch, bundledPackage, setIniValue, coreVersion, isFile, RUNTIME, CONFIG, LOADER };
