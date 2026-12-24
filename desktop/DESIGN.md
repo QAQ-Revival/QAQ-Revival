@@ -35,7 +35,7 @@ The program is a manager for pictures of characters. The pictures are the colour
 11. Something that takes longer than 150 ms shows that it runs: the control that started it turns, longer work becomes a job in the bar. Content never jumps when data arrives: keep its space with a placeholder.
 12. Empty places say in one sentence what would be here, with the action that fills it.
 13. Movement lasts 120 to 280 ms, eased out, and only explains a change: a selection glides, a sheet slides, a picture fades in. Nothing moves by itself.
-14. Both themes, 125 % and 150 % scale, a 960 × 640 window and long names have to work. Names get an ellipsis and a tooltip.
+14. The window is at least 1280 × 760 (`MIN_WINDOW` in `crates/ui/src/theme`): the rail, a list, three whole cards, the details and all margins fit. Nothing is made for less; on a smaller screen the window takes the work area. Margins are equal on opposite sides: 8 around and between islands, and the same padding left and right, above the first and below the last item inside one. Both themes, 100 %, 125 % and 150 % scale and long names have to work. Names get an ellipsis and a tooltip.
 15. Several Mods on for one thing is 「有冲突」.
 16. Everything can be reached with the keyboard: Escape closes, Enter confirms, arrows move in lists, Ctrl+F searches.
 

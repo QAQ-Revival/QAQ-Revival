@@ -163,6 +163,9 @@ pub const FONT_DISPLAY: &str = "Segoe UI Variable Display";
 pub const FONT_CJK: &str = "Microsoft YaHei UI";
 pub const FONT_MONO: &str = "Cascadia Mono";
 
+/// The smallest main window, in logical pixels: the rail, a list, three whole cards, the details and the margins.
+pub const MIN_WINDOW: (f32, f32) = (1280., 760.);
+
 /// Corner radii.
 pub mod radius {
     use gpui_kit::{Pixels, px};
