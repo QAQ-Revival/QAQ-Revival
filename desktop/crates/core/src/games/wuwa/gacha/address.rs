@@ -199,7 +199,7 @@ pub fn extract(input: &Path) -> Result<(Address, PathBuf)> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(in crate::games::wuwa) mod tests {
     use std::time::Duration;
 
     use super::*;

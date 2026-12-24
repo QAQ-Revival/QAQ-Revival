@@ -286,7 +286,7 @@ pub fn summarize(snapshot: &Snapshot) -> Summary {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(in crate::games::wuwa) mod tests {
     use super::*;
 
     pub fn record(quality: impl Into<Value>, count: impl Into<Value>, time: &str, name: &str) -> Value {
