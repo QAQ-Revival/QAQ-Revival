@@ -11,7 +11,7 @@ use std::{
 };
 
 use super::{
-    catalog, fallbacks, hidden,
+    catalog, catalog_source, fallbacks, hidden,
     images::{CoverLookup, ImageSource},
     inventory::{self, DISABLED_PREFIX, EntryKind, Listing, Listings, ModFolder},
     organization,
@@ -578,6 +578,25 @@ pub fn ensure_default_character_folders(mods_path: &Path, game_id: &str) -> Resu
         }
     }
     Ok(created)
+}
+
+/// Creates what a library is missing when it opens. Hidden characters and groups stay away.
+/// Arknights files its library itself.
+pub fn ensure_library_groups(mods_path: &Path, game_id: &str) -> Result<()> {
+    if is_by_part(game_id) {
+        return Ok(());
+    }
+    let entries = inventory::read_folder(mods_path).with_context(|| mods_path.display().to_string())?;
+    let folders = entries.into_iter().filter(|entry| entry.kind == EntryKind::Folder && !entry.name.starts_with('.'));
+    let folders: Vec<String> = folders.map(|entry| entry.name).collect();
+    let hidden = hidden::HiddenNames::of(game_id);
+    for name in catalog_source::missing_groups(&folders, &catalog::character_config(game_id).default_characters) {
+        if !hidden.contains(&name) {
+            let folder = mods_path.join(name);
+            fs::create_dir_all(&folder).with_context(|| folder.display().to_string())?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

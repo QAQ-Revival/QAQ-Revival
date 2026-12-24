@@ -114,6 +114,17 @@ pub(super) fn resource_folder(game_id: &str) -> Option<&'static str> {
 /// Entries of the roster that are no characters. New characters are listed before them.
 const CATEGORIES: [&str; 9] = ["NPC", "其他", "UI", "功能", "大世界", "武器", "载具", "滑翔翼", "光锥"];
 
+/// The folders a library opens with: an empty one gets the game's whole roster, one with
+/// characters but no group for anything else (NPC, weapons, interface …) gets those groups. One of
+/// them on disk leaves the rest to the user.
+pub(crate) fn missing_groups(folders: &[String], roster: &[String]) -> Vec<String> {
+    if folders.is_empty() {
+        return roster.to_vec();
+    }
+    let groups: Vec<String> = roster.iter().filter(|name| CATEGORIES.contains(&name.as_str())).cloned().collect();
+    if groups.iter().any(|name| folders.contains(name)) { Vec::new() } else { groups }
+}
+
 /// A name from the network that can become a folder.
 fn is_safe_name(name: &str) -> bool {
     name.encode_utf16().count() <= 100 && !name.ends_with(' ') && is_safe_path_segment(name)

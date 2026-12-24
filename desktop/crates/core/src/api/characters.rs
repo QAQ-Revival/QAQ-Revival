@@ -17,7 +17,7 @@ use crate::{
 pub use crate::characters::{
     catalog_source::CatalogRefresh,
     cleanup::{CleanupResult, LooseItem, LooseReason, LooseScan, MisplacedItem, MisplacedScan},
-    context_menu::{CharacterCategory, CharacterMenuAction, CharacterMenuEntry, CharacterMenuOptions, character_menu},
+    context_menu::{CharacterFiling, CharacterMenuAction, CharacterMenuEntry, CharacterMenuOptions, character_menu},
     directories::{CharacterParts, CharacterSummary, LoaderCounts, ModCounts},
     images::{COVERS_CHANGED, ImageSource, NewImage},
     organization::{ImportPreview, ImportSummary},
@@ -96,6 +96,9 @@ pub fn get_characters() -> Result<Characters> {
     let mods_path = settings::existing_mods_path(&game_id)?;
     if game_id == arknights::GAME {
         arknights::service::ready()?;
+    }
+    if let Err(error) = directories::ensure_library_groups(&mods_path, &game_id) {
+        warn!("default groups could not be created: {error:#}");
     }
     let characters = directories::read_character_list(&mods_path, &game_id)?.characters;
     Ok(Characters { characters, hidden_count: hidden::hidden_characters(&game_id).len() })

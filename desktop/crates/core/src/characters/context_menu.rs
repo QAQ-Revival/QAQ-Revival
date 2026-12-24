@@ -1,60 +1,13 @@
 //! The entries of a character's context menu.
 
-use crate::prelude::*;
-
-/// The categories a character can be put under.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CharacterCategory {
-    Auto,
-    Characters,
-    Npc,
-    Weapons,
-    World,
-    Interface,
-    Shared,
-    Utilities,
-    Other,
-}
-
-impl CharacterCategory {
-    pub const ALL: [Self; 9] = [
-        Self::Auto,
-        Self::Characters,
-        Self::Npc,
-        Self::Weapons,
-        Self::World,
-        Self::Interface,
-        Self::Shared,
-        Self::Utilities,
-        Self::Other,
-    ];
-
-    /// The name preferences and translations use.
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Characters => "characters",
-            Self::Npc => "npc",
-            Self::Weapons => "weapons",
-            Self::World => "world",
-            Self::Interface => "interface",
-            Self::Shared => "shared",
-            Self::Utilities => "utilities",
-            Self::Other => "other",
-        }
-    }
-
-    pub fn label(self) -> String {
-        t!(format!("characters.categories.{}", self.key()))
-    }
-}
+use crate::{prelude::*, view::categories::LibraryPlace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CharacterMenuAction {
     Pin,
     OpenFolder,
-    Category(CharacterCategory),
+    /// Files the folder there. Nothing leaves it to the folder's name.
+    Category(Option<LibraryPlace>),
     MoveHere,
     Fix,
     ResetModIni,
@@ -79,11 +32,20 @@ pub enum CharacterMenuEntry {
     },
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+/// The choice of a place for a folder.
+#[derive(Clone, Debug, Default)]
+pub struct CharacterFiling {
+    /// The one the user chose, nothing while the folder's name decides.
+    pub chosen: Option<LibraryPlace>,
+    /// What the library offers, `LibraryLayout::places`.
+    pub places: Vec<LibraryPlace>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct CharacterMenuOptions {
     pub pinned: bool,
-    /// Shows the choice of categories with this one checked.
-    pub category: Option<CharacterCategory>,
+    /// Nothing for a library without tabs.
+    pub filing: Option<CharacterFiling>,
     /// While arranging, a character can be moved here.
     pub can_move: bool,
     /// The game has no Mod fixer.
@@ -104,12 +66,13 @@ pub fn character_menu(options: CharacterMenuOptions) -> Vec<CharacterMenuEntry> 
         item(Action::Pin, if options.pinned { "unpin" } else { "pin" }, true),
         item(Action::OpenFolder, "openSourceFolder", true),
     ];
-    if let Some(current) = options.category {
+    if let Some(CharacterFiling { chosen, places }) = options.filing {
+        let label =
+            |place: Option<LibraryPlace>| place.map_or_else(|| t!("characters.categories.auto"), LibraryPlace::label);
+        let places = std::iter::once(None).chain(places.into_iter().map(Some));
         entries.push(CharacterMenuEntry::Submenu {
             label: t!("characters.categories.choose"),
-            items: CharacterCategory::ALL
-                .map(|category| (Action::Category(category), category.label(), category == current))
-                .to_vec(),
+            items: places.map(|place| (Action::Category(place), label(place), place == chosen)).collect(),
         });
     }
     if options.can_move {

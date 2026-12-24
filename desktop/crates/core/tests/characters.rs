@@ -59,6 +59,8 @@ fn a_library_is_listed_tidied_and_edited() {
     assert!(characters["猫又"].search_terms.contains(&"Nekomata".to_owned()));
     assert!(characters.contains_key("洛茜") && !characters.contains_key("佩丽卡"));
     assert!(matches!(characters["艾莲"].cover, Some(ImageSource::Remote { .. })));
+    // A library with characters only gets the game's groups for everything else.
+    assert!(library.join("NPC").is_dir() && library.join("武器").is_dir());
 
     let preview = preview_character_organization().unwrap();
     assert_eq!(preview.legacy_import.target_characters, ["猫又"]);
