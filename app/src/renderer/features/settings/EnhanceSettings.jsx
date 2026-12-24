@@ -17,62 +17,83 @@ import {
 const text = (key, values) => t("settings.enhance." + key, values);
 const MODELS = ["inherit", "latest", "k", "l", "m", "game"];
 const QUALITIES = ["inherit", "game", "dlaa", "quality", "balanced", "performance", "ultra"];
+const UPSCALERS = [{ value: "dlss", label: "DLSS" }, { value: "xess", label: "XeSS" }];
 const SCALES = [0.5, 0.75, 1];
 const modelName = (id) => (/^[a-z]$/i.test(id) ? text("preset", { name: id.toUpperCase() }) : text("models." + id));
 // Chinese sentences follow each other without a space, English ones do not.
 const sentences = (...parts) => parts.filter(Boolean).reduce((first, next) => text("joined", { first, next }));
 const framesName = (id) => (/^\d$/.test(id) ? `${id}×` : text("frames." + id));
 
-// The driver's overrides. A value another tool wrote that has no button here is said in words.
-function DriverSettings({ data, disabled, save }) {
-  const { profile, maxFrames, gpu, driver, supported, error } = data.driver;
-  if (!supported) return <Section id="enhance-driver" title={text("driverTitle")}><Notice>{text("nvidiaOnly")}</Notice></Section>;
-  if (!data.files.upscaling) return null;
-  const multipliers = ["inherit", "game", ...["2", "3", "4", "5", "6"].filter((id) => Number(id) <= maxFrames), ...(maxFrames > 2 ? ["dynamic"] : [])];
-  const locked = disabled || !profile;
-  const row = (field, ids, name) => (
+// A value of the NVIDIA profile. One another tool wrote that has no button here is said in words.
+function DriverRow({ field, ids, name, profile, disabled, save }) {
+  return (
     <Row
-      stacked
       title={text(field + "Title")}
       description={sentences(text(field + "Hint"), profile?.global[field] && text("globalNow", { value: name(profile.global[field]) }))}
       details={profile?.[field] === "custom" && <p className="settings-footnote">{text("custom")}</p>}
     >
-      <Choices
-        label={text(field + "Title")}
-        value={profile?.[field]}
-        disabled={locked}
-        options={ids.map((id) => ({ value: id, label: name(id) }))}
-        onChange={(value) => value !== profile[field] && save({ [field]: value })}
-      />
+      <span data-enhance={field}>
+        <Choices
+          label={text(field + "Title")}
+          value={profile?.[field]}
+          disabled={disabled || !profile}
+          options={ids.map((id) => ({ value: id, label: name(id) }))}
+          onChange={(value) => value !== profile[field] && save({ [field]: value })}
+        />
+      </span>
     </Row>
   );
+}
+
+const footnote = (words) => words && <p className="settings-footnote">{words}</p>;
+function lastUpscaler({ lastRun: run }) {
+  if (!run) return "";
+  const time = new Date(run.time).toLocaleString();
+  return run.upscaler ? text("lastRun.upscaler", { time, name: run.upscaler === "xess" ? "XeSS" : "DLSS" }) : text("lastRun.idle", { time });
+}
+
+// DLSS and XeSS do the same job, so they are one choice. What the driver can tune belongs to DLSS alone: with XeSS
+// the game's own DLSS mode decides the render resolution.
+function Upscaling({ data, disabled, saveDriver, saveOptions }) {
+  const { profile, gpu, driver, error } = data.driver;
+  const { available, blocked, enabled, settings } = data.injection;
+  const xess = available && settings.upscaler === "xess";
   return (
-    <Section
-      id="enhance-driver"
-      title={text("driverTitle")}
-      description={sentences(text("driverSummary"), gpu && [gpu, driver].filter(Boolean).join(" · "))}
-    >
+    <Section id="enhance-upscaling" title={text("upscalingTitle")}
+      description={sentences(text(available ? "upscalingSummary" : "upscalingDlss"), gpu && [gpu, driver].filter(Boolean).join(" · "))}>
       {(error || !profile) && <Notice kind="warning" role="status">{error || text("noProfile")}</Notice>}
-      {row("model", MODELS, modelName)}
-      {row("quality", QUALITIES, (id) => text("qualities." + id))}
-      {data.files.frameGeneration && maxFrames > 1 && row("frames", multipliers, framesName)}
+      {available && (
+        <Row title={text("upscalerTitle")} description={text(xess ? "upscalerXess" : "upscalerHint")}
+          details={blocked ? footnote(t("backend.enhance." + blocked)) : enabled && footnote(lastUpscaler(data.injection))}>
+          <span data-enhance="upscaler">
+            <Choices label={text("upscalerTitle")} value={settings.upscaler} disabled={disabled}
+              options={UPSCALERS.map((option) => ({ ...option, disabled: !!blocked && option.value === "xess" }))}
+              onChange={(value) => value !== settings.upscaler && saveOptions({ upscaler: value })} />
+          </span>
+        </Row>
+      )}
+      {!xess && <DriverRow field="model" ids={MODELS} name={modelName} profile={profile} disabled={disabled} save={saveDriver} />}
+      {!xess && <DriverRow field="quality" ids={QUALITIES} name={(id) => text("qualities." + id)} profile={profile} disabled={disabled} save={saveDriver} />}
     </Section>
   );
 }
 
-function LastRun({ run, wanted }) {
-  if (!run) return null;
-  const when = new Date(run.time).toLocaleString();
-  const parts = [run.upscaler ? text("lastRun.upscaler", { time: when, name: run.upscaler === "xess" ? "XeSS" : "DLSS" }) : text("lastRun.idle", { time: when })];
-  if (run.upscaler && wanted.neural) parts.push(text("lastRun.neural." + run.neural, { detail: run.detail }));
-  return <p className="settings-footnote">{sentences(...parts)}</p>;
+function FrameGeneration({ data, disabled, save }) {
+  const { profile, maxFrames } = data.driver;
+  if (!data.files.frameGeneration || maxFrames <= 1) return null;
+  const ids = ["inherit", "game", ...["2", "3", "4", "5", "6"].filter((id) => Number(id) <= maxFrames), ...(maxFrames > 2 ? ["dynamic"] : [])];
+  return (
+    <Section id="enhance-frames" title={text("frameGenerationTitle")}>
+      <DriverRow field="frames" ids={ids} name={framesName} profile={profile} disabled={disabled} save={save} />
+    </Section>
+  );
 }
 
-function InjectionSettings({ gameName, data, disabled, save, enable, importModel }) {
-  const { injection } = data;
-  if (!injection.available || !data.driver.supported) return null;
-  const { settings, blocked, neuralBlocked, model } = injection;
+function NeuralRendering({ data, disabled, save, importModel }) {
+  const { available, enabled, blocked, settings, neuralBlocked, model, lastRun } = data.injection;
+  if (!available) return null;
   const locked = disabled || !!blocked;
+  const reason = blocked ? t("backend.enhance." + blocked) : neuralBlocked && t("backend.enhance.neural." + neuralBlocked, { driver: 616.56 });
   const percent = (field, max) => (
     <Row title={text(field + "Title")} description={text(field + "Hint")}>
       <Range label={text(field + "Title")} value={Math.round(settings[field] * 100)} min={0} max={max} step={5} disabled={locked}
@@ -80,30 +101,16 @@ function InjectionSettings({ gameName, data, disabled, save, enable, importModel
     </Row>
   );
   return (
-    <Section id="enhance-injection" title={text("injectionTitle")} description={text("injectionSummary")}>
-      <Row
-        title={text("enableTitle")}
-        description={text(injection.kind === "proxy" ? "enableProxy" : "enableLoader")}
-        details={injection.enabled && <LastRun run={injection.lastRun} wanted={settings} />}
-      >
-        <Switch label={text("enableTitle")} checked={injection.enabled} disabled={disabled || (!injection.enabled && !!blocked)} onChange={enable} />
+    <Section id="enhance-neural" title="DLSS 5" description={text("neuralSummary")}>
+      <Row title={text("neuralTitle")} description={text("neuralHint")}
+        details={reason ? footnote(reason) : enabled && settings.neural && lastRun &&
+          footnote(lastRun.upscaler ? text("lastRun.neural." + lastRun.neural, { detail: lastRun.detail }) : lastUpscaler(data.injection))}>
+        <span data-enhance="neural">
+          <Switch label={text("neuralTitle")} checked={settings.neural} disabled={disabled || (!settings.neural && !!reason)} onChange={(neural) => save({ neural })} />
+        </span>
       </Row>
-      {blocked && <Notice>{t("backend.enhance." + blocked)}</Notice>}
-      <Row title={text("upscalerTitle")} description={text("upscalerHint", { game: gameName })}>
-        <Choices
-          label={text("upscalerTitle")}
-          value={settings.upscaler}
-          disabled={locked}
-          options={[{ value: "dlss", label: "DLSS" }, { value: "xess", label: "XeSS" }]}
-          onChange={(value) => value !== settings.upscaler && save({ upscaler: value })}
-        />
-      </Row>
-      <Row
-        title="DLSS 5"
-        description={text("neuralHint")}
-        details={neuralBlocked && <p className="settings-footnote">{t("backend.enhance.neural." + neuralBlocked, { driver: 616.56 })}</p>}
-      >
-        <Switch label="DLSS 5" checked={settings.neural} disabled={locked || (!settings.neural && !!neuralBlocked)} onChange={(neural) => save({ neural })} />
+      <Row title={text("modelFileTitle")} description={model ? text("modelFileReady", { version: model.version || "—" }) : text("modelFileHint")}>
+        <Button disabled={disabled} onClick={importModel}>{text(model ? "replaceModel" : "chooseModel")}</Button>
       </Row>
       {settings.neural && (
         <React.Fragment>
@@ -120,9 +127,6 @@ function InjectionSettings({ gameName, data, disabled, save, enable, importModel
           </Row>
         </React.Fragment>
       )}
-      <Row title={text("modelFileTitle")} description={model ? text("modelFileReady", { version: model.version || "—" }) : text("modelFileHint")}>
-        <Button disabled={disabled} onClick={importModel}>{text(model ? "replaceModel" : "chooseModel")}</Button>
-      </Row>
     </Section>
   );
 }
@@ -133,7 +137,8 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
   const [error, setError] = usePageResult("");
   const [notice, setNotice] = usePageResult("");
   const [busy, setBusy] = React.useState(true);
-  const [confirming, setConfirming] = React.useState(false);
+  // The change that would bring OptiScaler into the game for the first time.
+  const [confirming, setConfirming] = React.useState(null);
   const run = React.useCallback(async (action, message) => {
     setBusy(true);
     setError("");
@@ -154,7 +159,12 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
     if (shown) run(() => window.api.enhanceStatus(gameId));
   }, [shown, gameId, primaryLoader, run]);
   const saved = text("saved");
-  const plain = data && !data.files.upscaling;
+  const supported = data?.driver.supported;
+  const plain = data && supported && !data.files.upscaling;
+  const saveDriver = (change) => run(() => window.api.enhanceSetDriver(gameId, change), saved);
+  const applyOptions = (change) => run(() => window.api.enhanceSetOptions(gameId, change), saved);
+  const saveOptions = (change) =>
+    !data.injection.enabled && (change.upscaler === "xess" || change.neural) ? setConfirming(change) : applyOptions(change);
   return (
     <React.Fragment>
       <PageHead
@@ -176,35 +186,31 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
       {!data && busy && (
         <div className="settings-state" role="status"><span className="spinner" />{text("loading")}</div>
       )}
-      {(error || notice || plain) && (
+      {(error || notice || plain || (data && !supported)) && (
         <Section id="enhance-result" plain>
           {error && <Notice kind="danger" role="alert">{error}</Notice>}
           {notice && <Notice kind="success" role="status">{notice}</Notice>}
           {plain && <Notice>{text("noDlss", { game: gameName })}</Notice>}
+          {data && !supported && <Notice>{text("nvidiaOnly")}</Notice>}
         </Section>
       )}
-      {data && (
-        <DriverSettings data={data} disabled={busy} save={(change) => run(() => window.api.enhanceSetDriver(gameId, change), saved)} />
-      )}
-      {data && !plain && (
-        <InjectionSettings
-          gameName={gameName}
-          data={data}
-          disabled={busy}
-          save={(change) => run(() => window.api.enhanceSetOptions(gameId, change), saved)}
-          importModel={() => run(() => window.api.enhanceImportModel(gameId), text("modelImported"))}
-          enable={(enabled) => enabled ? setConfirming(true) : run(() => window.api.enhanceSetEnabled(gameId, false), text("disabled"))}
-        />
+      {data && supported && !plain && (
+        <React.Fragment>
+          <Upscaling data={data} disabled={busy} saveDriver={saveDriver} saveOptions={saveOptions} />
+          <FrameGeneration data={data} disabled={busy} save={saveDriver} />
+          <NeuralRendering data={data} disabled={busy} save={saveOptions}
+            importModel={() => run(() => window.api.enhanceImportModel(gameId), text("modelImported"))} />
+        </React.Fragment>
       )}
       {confirming && (
         <Dialog
-          title={text("confirmTitle", { game: gameName })}
-          description={text("confirmBody")}
-          onClose={() => setConfirming(false)}
+          title={text("confirmTitle", { game: gameName, feature: confirming.neural ? "DLSS 5" : "XeSS" })}
+          description={sentences(text("confirmBody"), text(data.injection.kind === "proxy" ? "confirmProxy" : "confirmLoader"))}
+          onClose={() => setConfirming(null)}
           actions={
             <React.Fragment>
-              <Button onClick={() => setConfirming(false)}>{t("common.actions.cancel")}</Button>
-              <Button primary onClick={() => { setConfirming(false); run(() => window.api.enhanceSetEnabled(gameId, true), text("enabled")); }}>
+              <Button onClick={() => setConfirming(null)}>{t("common.actions.cancel")}</Button>
+              <Button primary onClick={() => { setConfirming(null); applyOptions(confirming); }}>
                 {text("confirm")}
               </Button>
             </React.Fragment>

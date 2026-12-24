@@ -46,7 +46,6 @@ module.exports = [
   main("enhanceStatus", "enhance:status", pass),
   main("enhanceRecommend", "enhance:recommend", pass),
   main("enhanceSetDriver", "enhance:set-driver", (gameId, change) => ({ gameId, change })),
-  main("enhanceSetEnabled", "enhance:set-enabled", (gameId, enabled) => ({ gameId, enabled })),
   main("enhanceSetOptions", "enhance:set-options", (gameId, change) => ({ gameId, change })),
   main("enhanceImportModel", "enhance:import-model", pass),
   main("endfieldHdrStatus", "endfield:hdr-status"),

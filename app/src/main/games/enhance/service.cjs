@@ -126,7 +126,6 @@ function registerIpc() {
     "enhance:status": gameId => view(gameId),
     "enhance:recommend": gameId => recommend(gameId),
     "enhance:set-driver": ({ gameId, change }) => setDriver(gameId, change),
-    "enhance:set-enabled": async ({ gameId, enabled }) => { await optiScaler.setEnabled(gameId, enabled === true); return view(gameId); },
     "enhance:set-options": async ({ gameId, change }) => {
       await optiScaler.setOptions(gameId, change, change.neural ? await driver.read(executableOf(gameId)) : undefined);
       return view(gameId);

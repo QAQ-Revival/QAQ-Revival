@@ -22,6 +22,8 @@ const MODEL_SERIES = 50, MODEL_DRIVER = 616.56;
 const UPSCALERS = ["dlss", "xess"];
 const LIMITS = { strength: [0, 1.5], colour: [0, 1], scale: [0.5, 1] };
 const DEFAULTS = { upscaler: "dlss", neural: false, strength: 1, colour: 1, scale: 0.5 };
+// The game does its own DLSS without help. OptiScaler goes in for anything else and comes out again after it.
+const needed = ({ upscaler, neural }) => upscaler !== DEFAULTS.upscaler || neural;
 const fail = (key, values) => Error(i18n.t(`backend.enhance.${key}`, values));
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const isFile = file => { try { return fs.statSync(file).isFile(); } catch { return false; } };
@@ -129,7 +131,10 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     const target = hosts[gameId].kind === "proxy" && state(gameId).placed && hosts[gameId].directory();
     return target && isFile(path.join(target, CONFIG)) ? path.join(target, CONFIG) : path.join(folder(gameId), CONFIG);
   }
-  const settings = gameId => ({ ...DEFAULTS, ...(isFile(configFile(gameId)) ? options(readText(configFile(gameId))) : {}) });
+  function settings(gameId) {
+    const saved = { ...DEFAULTS, ...(isFile(configFile(gameId)) ? options(readText(configFile(gameId))) : {}) };
+    return state(gameId).enabled === true ? saved : { ...saved, upscaler: DEFAULTS.upscaler, neural: false };
+  }
   function status(gameId, gpu) {
     const host = hosts[gameId];
     if (!host) return { available: false };
@@ -222,15 +227,10 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     if (!hosts[gameId]) throw fail("unsupported");
     return hosts[gameId];
   }
-  const setEnabled = (gameId, enabled) => locked(async () => {
-    const host = hostOf(gameId);
-    if (enabled && !host.ready()) throw fail(host.reason);
-    // DLLs of a running game cannot be replaced, and it would not notice them either.
-    await host.assertStopped();
-    if (enabled) prepare(gameId);
-    else unplace(gameId);
-    saveState(gameId, { ...state(gameId), enabled });
-  });
+  function release(gameId) {
+    unplace(gameId);
+    saveState(gameId, { ...state(gameId), enabled: false });
+  }
   const setOptions = (gameId, change, gpu) => locked(async () => {
     const host = hostOf(gameId), next = { ...settings(gameId) };
     for (const [name, value] of Object.entries(change || {})) {
@@ -241,9 +241,17 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     if (change.neural) {
       const blocked = status(gameId, gpu).neuralBlocked;
       if (blocked) throw fail(`neural.${blocked}`, { driver: MODEL_DRIVER });
-      if (state(gameId).enabled) await host.assertStopped();
     }
-    if (state(gameId).enabled && host.ready()) { prepare(gameId, next); return; }
+    const enabled = state(gameId).enabled === true, wanted = needed(next);
+    if (wanted && !enabled && !host.ready()) throw fail(host.reason);
+    // DLLs of a running game cannot be replaced, and it would not notice them either.
+    if (enabled !== wanted || enabled && change.neural) await host.assertStopped();
+    if (wanted && host.ready()) {
+      prepare(gameId, next);
+      if (!enabled) saveState(gameId, { ...state(gameId), enabled: true });
+      return;
+    }
+    if (enabled && !wanted) release(gameId);
     const home = folder(gameId);
     replaceFiles(home, [{ relative: CONFIG, bytes: Buffer.from(writeIni(readText(configFile(gameId)), configuration(next, { libraries, log: path.join(home, LOG) }))) }]);
   });
@@ -254,13 +262,14 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
     const bytes = fs.readFileSync(file);
     replaceFiles(path.dirname(model), [{ relative: MODEL, bytes }, { relative: MODEL + ".json", bytes: Buffer.from(JSON.stringify({ version: checked.version, sha256: hash(bytes) }) + "\n") }]);
   });
-  // Before a launch: the DLLs the loader takes along. A game whose OptiScaler is off gets none.
+  // Before a launch: the DLLs the loader takes along. A game that does not need OptiScaler gets none.
   function prepareLaunch(gameId) {
     if (!hosts[gameId] || state(gameId).enabled !== true) return [];
+    if (!needed(settings(gameId))) { release(gameId); return []; }
     const dll = prepare(gameId);
     return dll ? [dll] : [];
   }
-  return { status, setEnabled, setOptions, importModel, prepareLaunch, model };
+  return { status, setOptions, importModel, prepareLaunch, model };
 }
 
 module.exports = { createOptiScalerService, readIni, writeIni, lastRun };
