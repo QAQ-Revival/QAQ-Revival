@@ -6058,6 +6058,7 @@ dependencies = [
  "async-channel",
  "blocking",
  "gpui-kit",
+ "gpui_renderer_d3d11",
  "image",
  "log",
  "parking_lot",
@@ -6095,6 +6096,7 @@ name = "qaqr-ui-extras"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "gpui-kit",
  "log",
  "qaqr-core",

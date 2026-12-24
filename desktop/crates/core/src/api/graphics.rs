@@ -15,7 +15,10 @@ pub use crate::games::{
     endfield::{
         hdr::{HdrForkUpdate, HdrMode, HdrStatus, VulkanHdrState},
         native_hdr::{HdrCurve, Level, VulkanHdr, VulkanHdrChange},
-        preview3d::{self as preview_3d, Controls, CoverResult, ModelInfo, Preview, Scene},
+        preview3d::{
+            self as preview_3d, Bounds, Controls, CoverResult, Mesh, ModelInfo, Part, Preview, Scene, Shape, Switch,
+            Texture, Values, View,
+        },
         vulkan::{BackendChange, Check, ForkBuild, RuntimeChannel, VulkanForkUpdate, VulkanStatus},
         vulkan_packages::OfficialUpdates,
     },

@@ -216,6 +216,29 @@ pub(super) fn add_normals(positions: &[[f32; 3]], indices: &[u32], normals: &mut
 }
 
 impl Scene {
+    /// A model made in code, one part that is always shown.
+    pub fn solid(name: &str, positions: Vec<[f32; 3]>, uvs: Option<Vec<[f32; 2]>>, indices: Vec<u32>) -> Self {
+        let mut normals = vec![[0.; 3]; positions.len()];
+        let part = Part {
+            name: name.into(),
+            offset: 0,
+            count: indices.len() as u32,
+            bounds: add_normals(&positions, &indices, &mut normals).unwrap_or_default(),
+            lod: 0,
+            outfit: None,
+            guard: Arc::new(Condition::Known(true)),
+            diffuse: None,
+            normal: None,
+            cutout: None,
+            mask: None,
+            mask_channel: 3,
+            mask_inverted: false,
+            opacity: 1.,
+        };
+        let mesh = Mesh { name: name.into(), positions, normals, uvs, indices, parts: vec![part], shapes: Vec::new() };
+        Self { meshes: vec![mesh], ..Default::default() }
+    }
+
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.meshes.iter().flat_map(|mesh| &mesh.parts)
     }

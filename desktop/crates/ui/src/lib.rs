@@ -15,6 +15,7 @@ pub mod feedback;
 pub mod field;
 pub mod file_drop;
 pub mod focus;
+pub mod gpu;
 pub mod icon;
 pub mod keys;
 pub mod label;
