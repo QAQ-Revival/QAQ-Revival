@@ -367,12 +367,18 @@ mod tests {
 
     #[test]
     fn a_taken_key_is_reported_and_free_again_after_release() {
-        let accelerator: Accelerator = "Ctrl+Alt+Shift+F23".parse().unwrap();
         let (pressed, presses) = mpsc::channel();
-        let first = register(accelerator, move || pressed.send(()).unwrap()).unwrap();
+        // Another run of the tests may hold one.
+        let first = (13..=24)
+            .find_map(|key| {
+                let pressed = pressed.clone();
+                register(format!("Ctrl+Alt+Shift+F{key}").parse().unwrap(), move || pressed.send(()).unwrap()).ok()
+            })
+            .unwrap();
+        let accelerator = first.accelerator;
         let error = register(accelerator, || {}).unwrap_err();
         assert_eq!(error_code(&error), Some(TAKEN));
-        assert!(error.to_string().contains("Ctrl+Alt+Shift+F23"), "{error}");
+        assert!(error.to_string().contains(&accelerator.to_string()), "{error}");
         let thread = Service::get().unwrap().thread;
         // SAFETY: what Windows posts when the key goes down.
         unsafe { PostThreadMessageW(thread, WM_HOTKEY, WPARAM(first.id as usize), LPARAM(0)) }.unwrap();
