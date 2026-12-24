@@ -4,7 +4,7 @@ use super::{
     Hit,
     modules::{LoaderState, Module, Page},
 };
-use crate::{Scope, SettingsPage};
+use crate::{Asked, Scope, SettingsPage};
 
 impl SettingsPage {
     pub(crate) fn navigation(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -152,8 +152,7 @@ impl SettingsPage {
                 row.child(counter(tokens, count)).tooltip(tooltip(t!("games.updates.availableCount", count = count)))
             })
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.clicked = true;
-                this.choose(scope, id, "", cx);
+                this.choose(scope, id, "", Asked::Click, cx);
             }))
     }
 

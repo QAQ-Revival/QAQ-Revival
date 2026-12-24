@@ -58,6 +58,14 @@ impl Scope {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    /// What was clicked is in view.
+    Click,
+    Keys,
+    Search,
+}
+
 /// Pages of every game that need no loader of their own.
 fn own_pages() -> Vec<PageDef> {
     vec![
@@ -88,8 +96,8 @@ pub struct SettingsPage {
     query: SharedString,
     hits: Vec<Hit>,
     selected_hit: usize,
-    /// The navigation was clicked, so what was clicked is in view.
-    clicked: bool,
+    /// How the navigation asked for the page that is about to open.
+    asked: Option<Asked>,
     /// The list of pages has it after a click there; the arrow keys then open the next page.
     focus: FocusHandle,
 }
@@ -140,7 +148,7 @@ impl SettingsPage {
             query: SharedString::default(),
             hits: Vec::new(),
             selected_hit: 0,
-            clicked: false,
+            asked: None,
             focus: cx.focus_handle().tab_stop(true),
         };
         this.read_game(window, cx);
@@ -237,7 +245,12 @@ impl SettingsPage {
         }
         if self.shown != Some(key) {
             self.leave(window, cx);
-            if !std::mem::take(&mut self.clicked) {
+            let asked = self.asked.take();
+            if asked.is_some() {
+                // The window takes the keyboard from a page that is left, but the list goes on.
+                self.focus.focus(window, cx);
+            }
+            if asked != Some(Asked::Click) {
                 self.reveal_in_navigation();
             }
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -255,7 +268,8 @@ impl SettingsPage {
         cx.notify();
     }
 
-    pub(crate) fn choose(&mut self, scope: Scope, id: &'static str, part: &'static str, cx: &mut Context<Self>) {
+    fn choose(&mut self, scope: Scope, id: &'static str, part: &'static str, asked: Asked, cx: &mut Context<Self>) {
+        self.asked = (self.shown != Some((scope, id))).then_some(asked);
         let section = if part.is_empty() { id.into() } else { format!("{id}:{part}").into() };
         cx.defer(move |cx| session::open(scope.route(section), cx));
     }
@@ -277,7 +291,7 @@ impl SettingsPage {
         let Some(index) = pages.iter().position(|page| *page == open) else { return };
         let next = if down { index + 1 } else { index.wrapping_sub(1) };
         if let Some((scope, id)) = pages.get(next) {
-            self.choose(*scope, id, "", cx);
+            self.choose(*scope, id, "", Asked::Keys, cx);
         }
     }
 
@@ -302,7 +316,7 @@ impl SettingsPage {
         if hit.row {
             qaqr_ui::settings::seek(hit.title, &self.scroll, cx);
         }
-        self.choose(hit.scope, hit.page, hit.part, cx);
+        self.choose(hit.scope, hit.page, hit.part, Asked::Search, cx);
     }
 
     fn end_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
