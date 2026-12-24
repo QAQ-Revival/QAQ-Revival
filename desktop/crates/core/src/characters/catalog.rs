@@ -78,10 +78,17 @@ impl Catalog {
                 display_name: zh,
                 canonical_en_name: en,
                 jasm_name: Some(jasm).filter(|name| !name.is_empty()),
-                aliases: pair.aliases.iter().map(|alias| alias.trim().to_owned()).filter(|alias| !alias.is_empty()).collect(),
+                aliases: pair
+                    .aliases
+                    .iter()
+                    .map(|alias| alias.trim().to_owned())
+                    .filter(|alias| !alias.is_empty())
+                    .collect(),
             };
             by_display_name.insert(normalize_name(&entry.display_name), pairs.len());
-            for name in [Some(&entry.canonical_en_name), entry.jasm_name.as_ref()].into_iter().flatten().chain(&entry.aliases) {
+            for name in
+                [Some(&entry.canonical_en_name), entry.jasm_name.as_ref()].into_iter().flatten().chain(&entry.aliases)
+            {
                 by_other_name.insert(normalize_name(name), pairs.len());
             }
             pairs.push(entry);
@@ -166,9 +173,9 @@ fn load(game_id: &str) -> CharacterConfig {
             return fallback;
         }
     };
-    let roster = bundled.default_characters.map(|names| {
-        names.iter().map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect()
-    });
+    let roster = bundled
+        .default_characters
+        .map(|names| names.iter().map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).collect());
     let config = CharacterConfig {
         default_characters: roster.unwrap_or(fallback.default_characters),
         manual_mappings: bundled.manual_mappings.unwrap_or(fallback.manual_mappings),

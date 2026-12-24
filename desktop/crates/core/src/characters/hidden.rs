@@ -162,7 +162,10 @@ mod tests {
             ensure!(from != plan[1].from, "file locked");
             rename(from, to)
         };
-        assert_eq!(apply_disable_plan(&plan, || panic!("must not save"), locked).unwrap_err().to_string(), "file locked");
+        assert_eq!(
+            apply_disable_plan(&plan, || panic!("must not save"), locked).unwrap_err().to_string(),
+            "file locked"
+        );
         untouched();
     }
 }

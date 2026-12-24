@@ -4,8 +4,7 @@ use std::fs;
 
 use crate::{
     characters::{
-        catalog, catalog_source, cleanup,
-        directories, editing, hidden, images,
+        catalog, catalog_source, cleanup, directories, editing, hidden, images,
         inventory::{EntryKind, read_folder},
         organization, skins,
     },
@@ -18,9 +17,7 @@ use crate::{
 pub use crate::characters::{
     catalog_source::CatalogRefresh,
     cleanup::{CleanupResult, LooseItem, LooseReason, LooseScan, MisplacedItem, MisplacedScan},
-    context_menu::{
-        CharacterCategory, CharacterMenuAction, CharacterMenuEntry, CharacterMenuOptions, character_menu,
-    },
+    context_menu::{CharacterCategory, CharacterMenuAction, CharacterMenuEntry, CharacterMenuOptions, character_menu},
     directories::{CharacterParts, CharacterSummary, LoaderCounts, ModCounts},
     images::{COVERS_CHANGED, ImageSource, NewImage},
     organization::{ImportPreview, ImportSummary},

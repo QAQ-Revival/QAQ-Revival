@@ -15,8 +15,9 @@ use windows::{
         System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree},
         UI::Shell::{
             FILEOPERATION_FLAGS, FOF_NO_UI, FOFX_ADDUNDORECORD, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation,
-            IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName,
-            SHOpenFolderAndSelectItems, SHParseDisplayName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+            IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+            SHCreateItemFromParsingName, SHOpenFolderAndSelectItems, SHParseDisplayName,
+            TSF_DELETE_RECYCLE_IF_POSSIBLE,
         },
     },
     core::{HRESULT, HSTRING, PCWSTR, Ref, implement},
@@ -68,7 +69,11 @@ fn recycle(path: &Path) -> Result<()> {
         operation.PerformOperations().map_err(os_error)?;
         if operation.GetAnyOperationsAborted()?.as_bool() {
             // Aborted by the sink or because a file is in use.
-            bail!(if fs::symlink_metadata(path).is_ok() { crate::t!("desktop.files.notRecyclable") } else { String::new() });
+            bail!(if fs::symlink_metadata(path).is_ok() {
+                crate::t!("desktop.files.notRecyclable")
+            } else {
+                String::new()
+            });
         }
     }
     Ok(())
@@ -104,19 +109,42 @@ impl IFileOperationProgressSink_Impl for OnlyRecycle_Impl {
     fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
         Ok(())
     }
-    fn PostRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows::core::Result<()> {
+    fn PostRenameItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
     fn PreMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
         Ok(())
     }
-    fn PostMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows::core::Result<()> {
+    fn PostMoveItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
     fn PreCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
         Ok(())
     }
-    fn PostCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> windows::core::Result<()> {
+    fn PostCopyItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
     fn PostDeleteItem(&self, _: u32, _: Ref<IShellItem>, _: HRESULT, _: Ref<IShellItem>) -> windows::core::Result<()> {
@@ -125,7 +153,16 @@ impl IFileOperationProgressSink_Impl for OnlyRecycle_Impl {
     fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
         Ok(())
     }
-    fn PostNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Ref<IShellItem>) -> windows::core::Result<()> {
+    fn PostNewItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        _: &PCWSTR,
+        _: &PCWSTR,
+        _: u32,
+        _: HRESULT,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
     fn UpdateProgress(&self, _: u32, _: u32) -> windows::core::Result<()> {
@@ -149,7 +186,8 @@ pub fn reveal(path: &Path) -> Result<()> {
     let mut item = std::ptr::null_mut();
     // SAFETY: the list Windows returned is freed once.
     unsafe {
-        SHParseDisplayName(&HSTRING::from(path.as_path()), None, &mut item, 0, None).with_context(|| failed_to_open(&path))?;
+        SHParseDisplayName(&HSTRING::from(path.as_path()), None, &mut item, 0, None)
+            .with_context(|| failed_to_open(&path))?;
         let shown = SHOpenFolderAndSelectItems(item, None, 0);
         CoTaskMemFree(Some(item.cast()));
         shown.with_context(|| failed_to_open(&path))
@@ -173,7 +211,8 @@ pub fn open_path(path: &Path) -> Result<()> {
 pub fn open_url(address: &str) -> Result<()> {
     let url = url::Url::parse(address.trim()).ok().filter(|url| url.scheme().len() > 1 && url.scheme() != "file");
     let Some(url) = url else { bail!(crate::t!("desktop.files.openFailed", path = address)) };
-    super::launch::open_document(OsStr::new(url.as_str())).with_context(|| crate::t!("desktop.files.openFailed", path = address))
+    super::launch::open_document(OsStr::new(url.as_str()))
+        .with_context(|| crate::t!("desktop.files.openFailed", path = address))
 }
 
 /// Copies a folder with everything in it over what is at the target. A file of the target gives
@@ -231,7 +270,11 @@ pub fn move_directory_with_fallback(source: &Path, target: &Path) -> Result<()> 
 
 /// Moves a file or folder over what `target` holds. `before_removal` runs when the files were
 /// copied and only the source is left to remove. Returns how many files were moved.
-pub fn move_path_with_fallback(source: &Path, target: &Path, before_removal: impl FnOnce() -> Result<()>) -> Result<usize> {
+pub fn move_path_with_fallback(
+    source: &Path,
+    target: &Path,
+    before_removal: impl FnOnce() -> Result<()>,
+) -> Result<usize> {
     let files = count_files_in_path(source);
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder)?;
@@ -241,7 +284,11 @@ pub fn move_path_with_fallback(source: &Path, target: &Path, before_removal: imp
         Err(error) if !needs_copy(&error) => return Err(Error::new(error).context(describe_move(source, target))),
         Err(_) => {}
     }
-    let copied = if source.is_dir() { copy_directory_recursive(source, target)? } else { fs::copy(source, target).map(|_| 1)? };
+    let copied = if source.is_dir() {
+        copy_directory_recursive(source, target)?
+    } else {
+        fs::copy(source, target).map(|_| 1)?
+    };
     before_removal()?;
     if let Err(error) = remove_path(source) {
         log::warn!("the moved source {} was not removed: {error}", source.display());
@@ -257,7 +304,8 @@ pub fn retry<T>(delays: &[u64], mut operation: impl FnMut() -> io::Result<T>) ->
             Ok(value) => return Ok(value),
             Err(error) => error,
         };
-        let is_brief = matches!(error.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION | NOT_EMPTY));
+        let is_brief =
+            matches!(error.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION | NOT_EMPTY));
         match delays.next().filter(|_| is_brief) {
             Some(delay) => std::thread::sleep(Duration::from_millis(*delay)),
             None => return Err(error),
@@ -273,7 +321,9 @@ pub fn rename_mod_directory_with_retry(source: &Path, target: &Path) -> Result<(
         if !source.exists() && target.exists() { Ok(()) } else { fs::rename(source, target) }
     });
     match result {
-        Err(error) if matches!(error.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION | NOT_EMPTY)) => {
+        Err(error)
+            if matches!(error.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION | NOT_EMPTY)) =>
+        {
             Err(anyhow!(crate::t!("backend.system.files.renameRetriesExhausted", reason = error)))
         }
         result => result.with_context(|| describe_move(source, target)),
@@ -321,7 +371,10 @@ pub fn directory_has_any_file(folder: &Path) -> bool {
 /// Fails when unpacking produced nothing. `context` names the package.
 pub fn assert_has_files(folder: &Path, context: &str) -> Result<()> {
     if !directory_has_any_file(folder) {
-        bail!(crate::t!("backend.system.files.extractedNoFilesThePackageMayBeIncompleteOrCorrupted", context = context));
+        bail!(crate::t!(
+            "backend.system.files.extractedNoFilesThePackageMayBeIncompleteOrCorrupted",
+            context = context
+        ));
     }
     Ok(())
 }

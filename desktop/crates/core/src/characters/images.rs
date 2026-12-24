@@ -1,11 +1,6 @@
 //! Covers of characters.
 
-use std::{
-    borrow::Cow,
-    collections::HashMap,
-    fs,
-    time::UNIX_EPOCH,
-};
+use std::{borrow::Cow, collections::HashMap, fs, time::UNIX_EPOCH};
 
 use base64::Engine as _;
 
@@ -217,12 +212,20 @@ pub fn save_character_cover(character_name: &str, game_id: &str, image: &NewImag
 }
 
 /// The picture a user gave a character, or one lying in its Mod folder.
-pub fn find_character_cover_file(character_name: &str, game_id: &str, known: Option<&CharacterEntry>) -> Option<PathBuf> {
+pub fn find_character_cover_file(
+    character_name: &str,
+    game_id: &str,
+    known: Option<&CharacterEntry>,
+) -> Option<PathBuf> {
     let mut names = catalog::alias_candidates(character_name, game_id, known);
     names.retain(|name| is_safe_path_segment(name));
     // Pictures of a time before games had folders of their own lie right in the folder of all.
     let roots = [Some(images_dir().join(game_id)), Some(images_dir()), games::settings::mods_path(game_id)];
-    roots.iter().flatten().flat_map(|root| names.iter().map(|name| root.join(name))).find_map(|folder| find_cover_in_dir(&folder))
+    roots
+        .iter()
+        .flatten()
+        .flat_map(|root| names.iter().map(|name| root.join(name)))
+        .find_map(|folder| find_cover_in_dir(&folder))
 }
 
 /// The user's picture of a character, or its portrait from the catalogue.
@@ -244,7 +247,9 @@ fn portrait(display_name: &str, game_id: &str, folder: impl FnOnce() -> Option<P
     }
     let folder = folder()?;
     games::arknights::files::assert_no_links(&folder).ok()?;
-    directories::mod_folders(&folder, game_id).iter().find_map(|version| preview_gallery::find_preview_image(&version.path, &Default::default()))
+    directories::mod_folders(&folder, game_id)
+        .iter()
+        .find_map(|version| preview_gallery::find_preview_image(&version.path, &Default::default()))
 }
 
 /// Covers of a whole list. Most names of a character have neither a picture nor a folder, so
@@ -300,7 +305,9 @@ mod tests {
 
     #[test]
     fn a_cover_begins_with_its_name_and_is_a_picture() {
-        for (name, expected) in [("_cover.png", true), ("_cover-2.JPG", true), ("cover.png", false), ("_cover.txt", false)] {
+        for (name, expected) in
+            [("_cover.png", true), ("_cover-2.JPG", true), ("cover.png", false), ("_cover.txt", false)]
+        {
             assert_eq!(is_cover(name), expected, "{name}");
         }
     }
@@ -316,20 +323,25 @@ mod tests {
         assert_eq!(find_cover_in_dir(folder.path()).unwrap().file_name().unwrap(), "_cover.png");
         let cover = replace_cover(folder.path(), &new("image/jpeg", b"new")).unwrap();
         assert_eq!(cover.load().unwrap(), b"new");
-        let files: Vec<_> = inventory::read_folder(folder.path()).unwrap().into_iter().map(|entry| entry.name).collect();
+        let files: Vec<_> =
+            inventory::read_folder(folder.path()).unwrap().into_iter().map(|entry| entry.name).collect();
         assert_eq!(files, ["_cover.jpg"]);
     }
 
     #[test]
     fn a_source_reads_the_way_the_pages_saved_it() {
-        let source = ImageSource::remote("https://enka.network/ui/a.png", &["file:///x", "https://api.encore.moe/a.png"]).unwrap();
+        let source =
+            ImageSource::remote("https://enka.network/ui/a.png", &["file:///x", "https://api.encore.moe/a.png"])
+                .unwrap();
         let ImageSource::Remote { fallbacks, cache, .. } = &source else { panic!() };
         assert_eq!(fallbacks, &["https://api.encore.moe/a.png"]);
         assert_eq!(cache.file_name().unwrap().len(), 68);
         let text = serde_json::to_string(&source).unwrap();
         assert!(text.starts_with(r#"{"kind":"remote","url":"#), "{text}");
         assert_eq!(serde_json::from_str::<ImageSource>(&text).unwrap(), source);
-        let NewImage::Bytes { mime, bytes } = NewImage::from_data_url("data:image/png;base64,AAEC").unwrap() else { panic!() };
+        let NewImage::Bytes { mime, bytes } = NewImage::from_data_url("data:image/png;base64,AAEC").unwrap() else {
+            panic!()
+        };
         assert_eq!((mime.as_str(), bytes.as_slice()), ("image/png", [0, 1, 2].as_slice()));
     }
 }

@@ -165,7 +165,8 @@ fn normalize_records(records: Vec<CharacterRecord>) -> Result<Vec<CharacterRecor
 /// The entries of an object in the order JavaScript gives them: numbers first, ascending. Which
 /// of two characters with one name counts depends on it.
 pub(super) fn entries(value: &Value) -> Vec<(&str, &Value)> {
-    let mut entries: Vec<_> = value.as_object().into_iter().flatten().map(|(key, value)| (key.as_str(), value)).collect();
+    let mut entries: Vec<_> =
+        value.as_object().into_iter().flatten().map(|(key, value)| (key.as_str(), value)).collect();
     entries.sort_by_key(|(key, _)| match key.parse::<u32>() {
         Ok(number) if *key == number.to_string() => u64::from(number),
         _ => u64::MAX,
@@ -428,7 +429,8 @@ pub(super) fn merge_characters(mut base: CharacterConfig, records: &[CharacterRe
     } = &mut base;
     for record in records {
         let en = record.en.to_lowercase();
-        let known = |key: &str| mappings.get(key).map(|mapping| mapping.display_name.clone()).filter(|_| !key.is_empty());
+        let known =
+            |key: &str| mappings.get(key).map(|mapping| mapping.display_name.clone()).filter(|_| !key.is_empty());
         // A saved list may still carry a name that has become an alias.
         let name = if roster.contains(&record.name) {
             record.name.clone()
@@ -516,7 +518,9 @@ impl Service {
 
     fn refresh(&self, game_id: &str, force: bool) -> Result<CatalogRefresh> {
         ensure!(resource_folder(game_id).is_some(), t!("backend.characterCatalog.gameSourceUnavailable"));
-        self.running.run(game_id, || self.download(game_id, force).map_err(|error| format!("{error:#}"))).map_err(Error::msg)
+        self.running
+            .run(game_id, || self.download(game_id, force).map_err(|error| format!("{error:#}")))
+            .map_err(Error::msg)
     }
 
     fn download(&self, game_id: &str, force: bool) -> Result<CatalogRefresh> {
@@ -549,9 +553,7 @@ impl Service {
             }
             Ok(refresh)
         };
-        update().map_err(|error| {
-            Error::msg(t!("backend.characterCatalog.updateFailed", reason = format!("{error:#}")))
-        })
+        update().map_err(|error| Error::msg(t!("backend.characterCatalog.updateFailed", reason = format!("{error:#}"))))
     }
 }
 
@@ -631,8 +633,11 @@ mod tests {
     fn merging_keeps_custom_categories_canonical_aliases_and_the_order() {
         let base = CharacterConfig {
             default_characters: ["人工分类", "安可", "NPC"].map(String::from).to_vec(),
-            manual_mappings: [("character 0".to_owned(), ManualMapping { display_name: "人工分类".into(), ..Default::default() })]
-                .into(),
+            manual_mappings: [(
+                "character 0".to_owned(),
+                ManualMapping { display_name: "人工分类".into(), ..Default::default() },
+            )]
+            .into(),
             ..Default::default()
         };
         let merged = merge_characters(base, &records());
@@ -693,9 +698,7 @@ mod tests {
 
     #[test]
     fn neverness_lists_every_playable_character_once_and_names_both_leads() {
-        let row = |name: &str, icon: &str| {
-            json!({ "ItemName": { "SourceString": name }, "ItemIcon": { "AssetPathName": format!("/Game/UI/A/{icon}.{icon}") } })
-        };
+        let row = |name: &str, icon: &str| json!({ "ItemName": { "SourceString": name }, "ItemIcon": { "AssetPathName": format!("/Game/UI/A/{icon}.{icon}") } });
         let table = json!([{ "Rows": {
             "1091": row("安魂曲", "story"), "1004": row("安魂曲", "player_004"), "1046": row("「零」", "a"),
             "1051": row("「零」", "b"), "1078": row("妮夏", "c"), "1074": row("Exe", "d"),
@@ -708,7 +711,8 @@ mod tests {
 
     #[test]
     fn promilia_splits_its_lead_and_waits_for_the_release_of_announced_characters() {
-        let row = |id: &str, en: &str, date: &str| json!({ "printouts": { "Id": [id], "英文名": [en], "实装日期": [date] } });
+        let row =
+            |id: &str, en: &str, date: &str| json!({ "printouts": { "Id": [id], "英文名": [en], "实装日期": [date] } });
         let characters = json!({ "query": { "results": {
             "源千代": row("104001", "MINAMOTO CHIYO", "2026年12月17日"), "星临者": row("199001", "STARBORN", "2026年11月26日"),
             "洛卿": row("101006", "LUO QING", "2027年xx月xx日"), "佩佩": row("101008", "PEIPEI", "2026年11月26日"),

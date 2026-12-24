@@ -155,7 +155,8 @@ impl<T, R> Shared<T, R> {
         const PIECE: usize = 8;
         loop {
             let start = self.next.fetch_add(PIECE, Relaxed);
-            let Some(piece) = self.items.get(start..(start + PIECE).min(self.items.len())).filter(|piece| !piece.is_empty())
+            let Some(piece) =
+                self.items.get(start..(start + PIECE).min(self.items.len())).filter(|piece| !piece.is_empty())
             else {
                 return;
             };
@@ -264,6 +265,9 @@ mod tests {
         assert_eq!(listings[&folders[7]], Listing::default());
         let listing = &listings[&folders[150]];
         assert_eq!(listing.counts(), ModCounts { mod_count: 1, enabled_count: 0 });
-        assert_eq!((listing.mods[0].mod_name.as_str(), listing.files.as_slice()), ("150", ["info.json".to_owned()].as_slice()));
+        assert_eq!(
+            (listing.mods[0].mod_name.as_str(), listing.files.as_slice()),
+            ("150", ["info.json".to_owned()].as_slice())
+        );
     }
 }

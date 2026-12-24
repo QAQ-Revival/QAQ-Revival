@@ -117,10 +117,16 @@ pub struct PreviewMove {
 /// The character a folder name stands for, nothing when the game has none of that name.
 pub fn known_character_name(name: &str, game_id: &str) -> Option<String> {
     let key = catalog::normalize_name(name);
-    catalog::mapping_entry(name, game_id).map(|entry| entry.display_name).filter(|name| !name.is_empty()).or_else(|| {
-        let config = catalog::character_config(game_id);
-        config.default_characters.iter().find(|known| !key.is_empty() && catalog::normalize_name(known) == key).cloned()
-    })
+    catalog::mapping_entry(name, game_id).map(|entry| entry.display_name).filter(|name| !name.is_empty()).or_else(
+        || {
+            let config = catalog::character_config(game_id);
+            config
+                .default_characters
+                .iter()
+                .find(|known| !key.is_empty() && catalog::normalize_name(known) == key)
+                .cloned()
+        },
+    )
 }
 
 pub fn is_legacy_container(name: &str) -> bool {
@@ -248,7 +254,8 @@ pub fn migrate(mods_path: &Path, game_id: &str, token: &str) -> Result<ImportSum
     let scan = scan_import_candidates(mods_path, game_id);
     {
         let mut tokens = TOKENS.lock().unwrap_or_else(PoisonError::into_inner);
-        let current = tokens.get(game_id).is_some_and(|last| last == token) && self::token(&scan, mods_path, game_id) == token;
+        let current =
+            tokens.get(game_id).is_some_and(|last| last == token) && self::token(&scan, mods_path, game_id) == token;
         ensure!(current, t!("backend.ipc.organization.scanExpired"));
         tokens.remove(game_id);
     }
@@ -263,11 +270,13 @@ mod tests {
     fn characters_in_containers_and_under_other_names_are_found_and_moved() {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path();
-        for path in ["安可/A", "Encore/A", "Encore/B", "characters/安可/C", "characters/未知/D", "jinhsi", ".git/x"] {
+        for path in ["安可/A", "Encore/A", "Encore/B", "characters/安可/C", "characters/未知/D", "jinhsi", ".git/x"]
+        {
             fs::create_dir_all(root.join(path)).unwrap();
             fs::write(root.join(path).join("mod.ini"), path).unwrap();
         }
-        let character = |name: &str| ["安可", "encore"].contains(&name.to_lowercase().as_str()).then(|| "安可".to_owned());
+        let character =
+            |name: &str| ["安可", "encore"].contains(&name.to_lowercase().as_str()).then(|| "安可".to_owned());
         let found = scan(root, character);
         assert_eq!((found.categories.len(), found.existing.len(), found.mod_count()), (2, 1, 3));
         assert_eq!(found.source_roots(), [".", "characters"]);

@@ -121,7 +121,8 @@ pub fn rename_character(game_id: &str, old_name: &str, new_name: &str) -> Result
     }
     let folder = directories::resolve_character_path(&old_name, game_id);
     // WWMI finds its Mods by the English folder names.
-    let is_fixed = game_id == "wuthering-waves" && folder.is_some() && catalog::mapping_entry(&old_name, game_id).is_some();
+    let is_fixed =
+        game_id == "wuthering-waves" && folder.is_some() && catalog::mapping_entry(&old_name, game_id).is_some();
     ensure!(!is_fixed, t!("backend.ipc.characters.wuwaMappedCharacterRenameUnsupported"));
     // Under its new name the character still gets the outfits and names of the catalogue.
     let identity = Some(skins::catalog_identity(&old_name, game_id)).filter(|name| !name.is_empty()).or_else(|| {
@@ -182,7 +183,11 @@ fn disable_plan(character_name: &str, game_id: &str) -> Result<Vec<DisableMove>>
     if game_id == arknights::GAME {
         let folder = directories::resolve_character_path(character_name, game_id);
         let versions = folder.map(|folder| mod_folders(&folder, game_id)).unwrap_or_default();
-        return Ok(versions.into_iter().filter(|version| version.enabled).map(|version| disabled(version.path)).collect());
+        return Ok(versions
+            .into_iter()
+            .filter(|version| version.enabled)
+            .map(|version| disabled(version.path))
+            .collect());
     }
     let Some(mods_path) = settings::mods_path(game_id) else { return Ok(Vec::new()) };
     let names = catalog::alias_candidates(character_name, game_id, None);
@@ -239,7 +244,10 @@ pub fn set_character_hidden(game_id: &str, character_name: &str, hide: bool) -> 
         prepare(game_id, PrepareOptions::default())?;
     }
     clear_conflict_cache(Some(&name), game_id);
-    notify_character_list_changed(ModsChanged { resources_unchanged: plan.is_empty(), ..ModsChanged::of(game_id, name) });
+    notify_character_list_changed(ModsChanged {
+        resources_unchanged: plan.is_empty(),
+        ..ModsChanged::of(game_id, name)
+    });
     if hide && game_id == settings::active_game_id() {
         overlay::window::hide_side();
     }
@@ -259,7 +267,10 @@ mod tests {
         fs::write(root.path().join("安可/_cover.png"), "").unwrap();
         let plan = disable_plan_in(root.path(), &["安可".into(), "encore".into()]).unwrap();
         let moves: Vec<_> = plan.iter().map(|step| step.to.strip_prefix(root.path()).unwrap().to_owned()).collect();
-        assert_eq!(moves, [Path::new("安可").join("DISABLED_A"), Path::new("characters").join("Encore").join("DISABLED_C")]);
+        assert_eq!(
+            moves,
+            [Path::new("安可").join("DISABLED_A"), Path::new("characters").join("Encore").join("DISABLED_C")]
+        );
     }
 
     #[test]

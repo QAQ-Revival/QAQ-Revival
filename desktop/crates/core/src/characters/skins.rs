@@ -194,7 +194,8 @@ fn official_section(skin: skin_catalog_source::CatalogSkin) -> Option<Appearance
         Some(Value::String(kind)) => vec![kind.clone()],
         _ => Vec::new(),
     };
-    let section_id = if skin.section_id.is_empty() { format!("skin:{id}") } else { normalize_section_id(&skin.section_id) };
+    let section_id =
+        if skin.section_id.is_empty() { format!("skin:{id}") } else { normalize_section_id(&skin.section_id) };
     let (name_zh, name_en) = (skin.name_zh.trim().to_owned(), skin.name_en.trim().to_owned());
     let name = [&name_zh, &name_en].into_iter().find(|name| !name.is_empty()).unwrap_or(&id).clone();
     Some(AppearanceSection {
@@ -219,7 +220,9 @@ fn official_section(skin: skin_catalog_source::CatalogSkin) -> Option<Appearance
 static SKINS: RwLock<Option<HashMap<String, Arc<Skins>>>> = RwLock::new(None);
 
 fn skins(game_id: &str) -> Arc<Skins> {
-    if let Some(skins) = SKINS.read().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|cache| cache.get(game_id)) {
+    if let Some(skins) =
+        SKINS.read().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|cache| cache.get(game_id))
+    {
         return skins.clone();
     }
     // Loading holds the lock: a catalogue read before an update must not be kept after it.
@@ -281,12 +284,17 @@ pub fn custom_sections(character_name: &str, game_id: &str) -> Vec<CustomSection
             return Vec::new();
         }
     };
-    let sections = saved.as_array().into_iter().flatten().filter_map(|section| CustomSection::deserialize(section).ok());
+    let sections =
+        saved.as_array().into_iter().flatten().filter_map(|section| CustomSection::deserialize(section).ok());
     normalize_custom_sections(sections)
 }
 
 /// Saves the user's sections and returns them as they were kept.
-pub fn set_custom_sections(character_name: &str, sections: Vec<CustomSection>, game_id: &str) -> Result<Vec<CustomSection>> {
+pub fn set_custom_sections(
+    character_name: &str,
+    sections: Vec<CustomSection>,
+    game_id: &str,
+) -> Result<Vec<CustomSection>> {
     let name = canonical_character_key(character_name, game_id);
     let sections = normalize_custom_sections(sections);
     config::update(|config| {
@@ -330,7 +338,12 @@ pub fn section_cover(character_name: &str, section_id: &str, game_id: &str) -> O
 }
 
 /// Replaces the cover of a section. The old one stays when anything fails.
-pub fn save_section_cover(character_name: &str, section_id: &str, image: &NewImage, game_id: &str) -> Result<ImageSource> {
+pub fn save_section_cover(
+    character_name: &str,
+    section_id: &str,
+    image: &NewImage,
+    game_id: &str,
+) -> Result<ImageSource> {
     let folder = section_images_dir(character_name, section_id, game_id)?;
     images::replace_cover(&folder, image)
 }
@@ -449,8 +462,14 @@ mod tests {
     #[test]
     fn mods_of_unknown_sections_count_as_the_characters_own_look() {
         let section = |id: &str| AppearanceSection { section_id: id.into(), ..Default::default() };
-        let counted = count_sections(vec![section("base"), section("skin:a")], [("skin:a", true), ("gone", true), ("base", false)]);
-        assert_eq!(counted.iter().map(|section| (section.mod_count, section.enabled_count)).collect::<Vec<_>>(), [(2, 1), (1, 1)]);
+        let counted = count_sections(
+            vec![section("base"), section("skin:a")],
+            [("skin:a", true), ("gone", true), ("base", false)],
+        );
+        assert_eq!(
+            counted.iter().map(|section| (section.mod_count, section.enabled_count)).collect::<Vec<_>>(),
+            [(2, 1), (1, 1)]
+        );
     }
 
     #[test]

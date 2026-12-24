@@ -8,7 +8,6 @@ use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
     fs,
-    sync::Arc,
 };
 
 use super::{
@@ -16,7 +15,6 @@ use super::{
     images::{CoverLookup, ImageSource},
     inventory::{self, DISABLED_PREFIX, EntryKind, Listing, Listings, ModFolder},
     organization,
-    single_flight::SingleFlight,
     skins::{self, assert_safe_path_segment, is_safe_path_segment},
 };
 use crate::{
@@ -211,7 +209,11 @@ fn foreign_characters(game_id: &str) -> HashSet<String> {
 }
 
 /// One entry per character out of the folders found, in their order.
-fn character_entries(folders: impl IntoIterator<Item = (String, PathBuf)>, listings: &Listings, game_id: &str) -> Vec<CharacterEntry> {
+fn character_entries(
+    folders: impl IntoIterator<Item = (String, PathBuf)>,
+    listings: &Listings,
+    game_id: &str,
+) -> Vec<CharacterEntry> {
     let foreign = foreign_characters(game_id);
     let mut entries: Vec<CharacterEntry> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
@@ -235,7 +237,9 @@ fn character_entries(folders: impl IntoIterator<Item = (String, PathBuf)>, listi
     entries
 }
 
-fn read_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
+/// The whole library as it is on disk now. A reading that another caller began is not shared: it
+/// may be from before the folders changed.
+pub fn read_character_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
     if is_by_part(game_id) {
         let layout::Inventory { characters, listings, containers } = layout::inventory(mods_path)?;
         let folders = characters.into_iter().map(|folder| (folder.name, folder.root));
@@ -254,14 +258,6 @@ fn read_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
     let roots: Vec<_> = folders.iter().map(|(_, root)| root.clone()).collect();
     let listings = inventory::scan_folders(&roots);
     Ok(Inventory { entries: character_entries(folders, &listings, game_id), listings, containers: Vec::new() })
-}
-
-/// The whole library. Callers at the same time share one reading; a finished one is never reused.
-pub fn read_character_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
-    static READING: SingleFlight<Result<Arc<Inventory>, String>> = SingleFlight::new();
-    let key = format!("{game_id}|{}", mods_path.display());
-    let read = || read_inventory(mods_path, game_id).map(Arc::new).map_err(|error| format!("{error:#}"));
-    READING.run(&key, read).map(Arc::unwrap_or_clone).map_err(Error::msg)
 }
 
 /// The entries of [`read_character_inventory`], none when the folder cannot be read.
@@ -311,7 +307,9 @@ pub fn sort_character_entries(entries: Vec<CharacterEntry>, game_id: &str) -> Ve
 }
 
 fn sort_by_ranks(mut entries: Vec<CharacterEntry>, ranks: &HashMap<String, usize>) -> Vec<CharacterEntry> {
-    let rank = |entry: &CharacterEntry| ranks.get(&catalog::normalize_name(&entry.display_name)).copied().unwrap_or(usize::MAX);
+    let rank = |entry: &CharacterEntry| {
+        ranks.get(&catalog::normalize_name(&entry.display_name)).copied().unwrap_or(usize::MAX)
+    };
     entries.sort_by(|left, right| {
         rank(left)
             .cmp(&rank(right))
@@ -619,7 +617,9 @@ mod tests {
     #[test]
     fn a_saved_value_is_found_under_an_alias_and_in_another_case() {
         let store = json!({ "Encore": ["a"], "JINHSI": ["b"] });
-        let find = |names: &[&str]| find_in_store(&store, &names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>(), "正名".into());
+        let find = |names: &[&str]| {
+            find_in_store(&store, &names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>(), "正名".into())
+        };
         assert_eq!(find(&["安可", "Encore"]).key, "Encore");
         assert_eq!(find(&["jinhsi"]).value, Some(json!(["b"])));
         assert_eq!(find(&["其他"]), StoreEntry { key: "正名".into(), value: None, canonical_key: "正名".into() });

@@ -24,7 +24,8 @@ const MAX_DOWNLOADS: usize = 4;
 /// Whether these are the complete bytes of a picture. A page of text and a file that was cut
 /// short are not.
 fn is_image(bytes: &[u8]) -> bool {
-    let number = |at: usize| bytes.get(at..at + 4).map(|part| u32::from_le_bytes([part[0], part[1], part[2], part[3]]) as usize);
+    let number =
+        |at: usize| bytes.get(at..at + 4).map(|part| u32::from_le_bytes([part[0], part[1], part[2], part[3]]) as usize);
     let length = bytes.len();
     match bytes {
         [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => {
@@ -66,9 +67,8 @@ impl ImageCache {
     }
 
     pub fn shared() -> &'static Self {
-        static CACHE: LazyLock<ImageCache> = LazyLock::new(|| {
-            ImageCache::new(paths::profile_dir().join("character-image-cache"), Box::new(download))
-        });
+        static CACHE: LazyLock<ImageCache> =
+            LazyLock::new(|| ImageCache::new(paths::profile_dir().join("character-image-cache"), Box::new(download)));
         &CACHE
     }
 
@@ -140,7 +140,8 @@ fn download(url: &str) -> Result<Vec<u8>> {
     let deadline = Instant::now() + TIMEOUT;
     let mut url = url.to_owned();
     for _ in 0..=5 {
-        let response = net::get(&url).no_redirects().timeout(deadline.saturating_duration_since(Instant::now())).send()?;
+        let response =
+            net::get(&url).no_redirects().timeout(deadline.saturating_duration_since(Instant::now())).send()?;
         if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             let location = response.headers().get("location").and_then(|value| value.to_str().ok());
             let next = location.and_then(|location| Url::parse(&url).ok()?.join(location).ok());

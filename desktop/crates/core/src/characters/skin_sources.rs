@@ -1,10 +1,6 @@
 //! Where outfits are looked up: Fandom wikis for three games, data tables for the others.
 
-use std::{
-    collections::HashMap,
-    sync::LazyLock,
-    time::Duration,
-};
+use std::{collections::HashMap, sync::LazyLock, time::Duration};
 
 use fancy_regex::Regex as LookRegex;
 use indexmap::IndexMap;
@@ -35,13 +31,10 @@ struct Wiki {
 
 fn wiki(game_id: &str) -> Option<Wiki> {
     let (host, categories) = match game_id {
-        "wuthering-waves" => {
-            ("wutheringwaves.fandom.com", ["Signature Outfits", "Deluxe Outfits", "Premium Outfits"])
+        "wuthering-waves" => ("wutheringwaves.fandom.com", ["Signature Outfits", "Deluxe Outfits", "Premium Outfits"]),
+        "zzz" => {
+            ("zenless-zone-zero.fandom.com", ["Paid Outfits", "Event Reward Outfits", "Commission Reward Outfits"])
         }
-        "zzz" => (
-            "zenless-zone-zero.fandom.com",
-            ["Paid Outfits", "Event Reward Outfits", "Commission Reward Outfits"],
-        ),
         "honkai-star-rail" => (
             "honkai-star-rail.fandom.com",
             ["Alternate Outfits", "Outfit Trailblaze Fashion", "Stellar Couture Outfits"],
@@ -192,11 +185,7 @@ impl Gender {
 fn picture_rank(file: &str) -> u8 {
     static PORTRAIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Portrait|Splash Art").unwrap());
     static ICON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Icon|^Item ").unwrap());
-    if PORTRAIT.is_match(file) {
-        2
-    } else {
-        u8::from(ICON.is_match(file))
-    }
+    if PORTRAIT.is_match(file) { 2 } else { u8::from(ICON.is_match(file)) }
 }
 
 fn page_text(page: &Value) -> &str {
@@ -252,10 +241,9 @@ fn parse_wiki_page(game_id: &str, page: &Value, base: &SkinCatalog, config: &Cha
     let page_url = title.replace(' ', "_");
     let page_url = format!("https://{}/wiki/{}", wiki.host, utf8_percent_encode(&page_url, COMPONENT));
     let owners: Vec<(&str, &str, Option<Gender>)> = match (game_id, owner.as_str()) {
-        ("wuthering-waves", "Rover") => vec![
-            ("男主", "Rover (Male)", Some(Gender::Male)),
-            ("女主", "Rover (Female)", Some(Gender::Female)),
-        ],
+        ("wuthering-waves", "Rover") => {
+            vec![("男主", "Rover (Male)", Some(Gender::Male)), ("女主", "Rover (Female)", Some(Gender::Female))]
+        }
         ("honkai-star-rail", "Trailblazer") => {
             vec![("男主", "Caelus", Some(Gender::Male)), ("女主", "Stelle", Some(Gender::Female))]
         }
@@ -287,8 +275,8 @@ fn parse_wiki_page(game_id: &str, page: &Value, base: &SkinCatalog, config: &Cha
                 files.sort_by_key(|file| std::cmp::Reverse(picture_rank(file)));
                 files.into_iter().next()
             });
-            let image_file = image_file
-                .with_context(|| t!("backend.characterSkinSources.usableImageMissing", title = title))?;
+            let image_file =
+                image_file.with_context(|| t!("backend.characterSkinSources.usableImageMissing", title = title))?;
             let suffix = gender.map(|gender| format!("-{}", gender.code())).unwrap_or_default();
             let mut details = json!({
                 "type": kind.split(';').map(clean).collect::<Vec<_>>(),
@@ -403,8 +391,7 @@ fn fetch_wiki_skins(game_id: &str, wiki: &Wiki, base: &SkinCatalog, config: &Cha
     for files in files.chunks(40) {
         let titles: Vec<_> = files.iter().map(|file| format!("File:{file}")).collect();
         let titles = titles.join("|");
-        let answer =
-            api(&[("action", "query"), ("titles", &titles), ("prop", "imageinfo"), ("iiprop", "url")])?;
+        let answer = api(&[("action", "query"), ("titles", &titles), ("prop", "imageinfo"), ("iiprop", "url")])?;
         for page in answered(&answer) {
             let title = text(&page, "/title");
             let file = title.split_once(':').filter(|(space, _)| space.eq_ignore_ascii_case("file"));
@@ -467,11 +454,9 @@ fn parse_nte_skins(
             .iter()
             .find(|character| character.skins.iter().any(|skin| skin.text("sourceCharacterId") == character_id));
         let owner = match known {
-            Some(known) => Owner {
-                name_zh: known.name_zh.clone(),
-                name_en: known.name_en.clone(),
-                aliases: known.aliases.clone(),
-            },
+            Some(known) => {
+                Owner { name_zh: known.name_zh.clone(), name_en: known.name_en.clone(), aliases: known.aliases.clone() }
+            }
             None => {
                 let names = [text(owner, "/SourceString"), text(owner, "/LocalizedString")];
                 let names: Vec<&str> = names.into_iter().filter(|name| !name.is_empty()).collect();
@@ -592,12 +577,16 @@ mod tests {
         let text = "{{Outfit Infobox\n|character = Rover\n|type = Signature\n|image = <!-- old.png --> Combined.png\n}}\n<gallery>\n\
                     Outfit Male Rover Splash Art.png|Male\nOutfit Female Rover Splash Art.png|Female\n</gallery>\n\
                     {{Other Languages\n|en = New Outfit\n|zhs = 新外观\n}}";
-        let parse = |text: &str, config| parse_wiki_page("wuthering-waves", &page(text), &SkinCatalog::default(), &config);
+        let parse =
+            |text: &str, config| parse_wiki_page("wuthering-waves", &page(text), &SkinCatalog::default(), &config);
         let found = parse(text, CharacterConfig::default()).unwrap();
         assert_eq!(found.iter().map(|outfit| outfit.owner.name_zh.as_str()).collect::<Vec<_>>(), ["男主", "女主"]);
         assert_eq!(found[0].skin.text("sourceImageFile"), "Outfit Male Rover Splash Art.png");
         assert_eq!(found[1].skin.text("sourceImageFile"), "Outfit Female Rover Splash Art.png");
-        assert_eq!((found[0].skin.id.as_str(), found[1].skin.id.as_str()), ("wuthering-waves-wiki-42-m", "wuthering-waves-wiki-42-f"));
+        assert_eq!(
+            (found[0].skin.id.as_str(), found[1].skin.id.as_str()),
+            ("wuthering-waves-wiki-42-m", "wuthering-waves-wiki-42-f")
+        );
         assert_eq!((found[0].skin.name_zh.as_str(), found[0].skin.name_en.as_str()), ("新外观", "New Outfit"));
 
         let single = parse(&text.replace("Rover\n", "Encore\n"), mapping("encore", "安可", "Encore")).unwrap();
@@ -617,17 +606,24 @@ mod tests {
             row[field] = value;
             row
         };
-        let known = CatalogSkin::new("nte-fashion-first".into(), "旧", "", json!({ "sourceFashionId": "Fashion_first", "sourceCharacterId": "1051" }));
+        let known = CatalogSkin::new(
+            "nte-fashion-first".into(),
+            "旧",
+            "",
+            json!({ "sourceFashionId": "Fashion_first", "sourceCharacterId": "1051" }),
+        );
         let base = SkinCatalog {
             game_id: "neverness-to-everness".into(),
             characters: vec![CatalogCharacter { name_zh: "男主".into(), skins: vec![known], ..Default::default() }],
             ..Default::default()
         };
-        let characters = json!([{ "Rows": { "1051": { "ItemName": { "SourceString": "零", "LocalizedString": "Zero" } } } }]);
+        let characters =
+            json!([{ "Rows": { "1051": { "ItemName": { "SourceString": "零", "LocalizedString": "Zero" } } } }]);
         let defaults = json!([{ "Rows": { "1051": { "DefaultFashionID": "Fashion_default_table" } } }]);
         let parse = |rows: Value| {
             let table = json!([{ "Rows": rows }]);
-            parse_nte_skins([&table, &characters, &defaults], &"a".repeat(40), &base, &CharacterConfig::default()).unwrap()
+            parse_nte_skins([&table, &characters, &defaults], &"a".repeat(40), &base, &CharacterConfig::default())
+                .unwrap()
         };
         let found = parse(json!({
             "Fashion_first": row, "Fashion_second": with("Name", json!({ "SourceString": "另一套" })),
@@ -637,24 +633,39 @@ mod tests {
         assert_eq!((found.characters[0].name_zh.as_str(), found.characters[0].skins.len()), ("男主", 2));
         assert_eq!(found.characters[0].skins[0].name_en, "New outfit");
         assert!(found.characters[0].skins[0].image().ends_with("/UI/Appearance/skin.png"));
-        let mainland = parse(json!({ "Fashion_third": with("Name", json!({ "SourceString": "新外观", "LocalizedString": "新外观" })) }));
+        let mainland = parse(
+            json!({ "Fashion_third": with("Name", json!({ "SourceString": "新外观", "LocalizedString": "新外观" })) }),
+        );
         assert_eq!(mainland.characters[0].skins[0].name_en, "");
         let merged = merge_skin_catalog(base.clone(), &found);
-        assert_eq!((merged.characters[0].skins.len(), merged.characters[0].skins[0].id.as_str()), (2, "nte-fashion-first"));
+        assert_eq!(
+            (merged.characters[0].skins.len(), merged.characters[0].skins[0].id.as_str()),
+            (2, "nte-fashion-first")
+        );
     }
 
     #[test]
     fn silver_palace_lists_outfits_beyond_the_default_one_and_skips_trial_copies() {
-        let outfit = |id: u32, zh: &str, is_default: bool, icons: Value| {
-            json!({ "id": id, "is_default": is_default, "names": { "zh": zh, "en": format!("Outfit {id}") }, "icons": icons })
-        };
-        let skins = json!([outfit(1, "灰姑娘", true, json!({})), outfit(2, "魔法一夜", false, json!({ "unlock_illustration": "/icons/a.png" })),
-            outfit(3, "新任助手", false, json!({ "card": "/icons/b.png" }))]);
-        let item = |kind: &str| json!({ "display_type": kind, "names": { "zh": "厄什栗", "en": "Ashley" }, "skins": skins });
+        let outfit = |id: u32, zh: &str, is_default: bool, icons: Value| json!({ "id": id, "is_default": is_default, "names": { "zh": zh, "en": format!("Outfit {id}") }, "icons": icons });
+        let skins = json!([
+            outfit(1, "灰姑娘", true, json!({})),
+            outfit(2, "魔法一夜", false, json!({ "unlock_illustration": "/icons/a.png" })),
+            outfit(3, "新任助手", false, json!({ "card": "/icons/b.png" }))
+        ]);
+        let item =
+            |kind: &str| json!({ "display_type": kind, "names": { "zh": "厄什栗", "en": "Ashley" }, "skins": skins });
         let config = mapping("厄什栗", "厄什栗", "Cinderella");
-        let found = parse_silver_palace_skins(&json!({ "characters": [item("2"), item("1")] }), &SkinCatalog::default(), &config).unwrap();
+        let found = parse_silver_palace_skins(
+            &json!({ "characters": [item("2"), item("1")] }),
+            &SkinCatalog::default(),
+            &config,
+        )
+        .unwrap();
         assert_eq!((found.characters.len(), found.characters[0].name_en.as_str()), (1, "Cinderella"));
-        assert_eq!(found.characters[0].skins.iter().map(|skin| skin.name_zh.as_str()).collect::<Vec<_>>(), ["魔法一夜", "新任助手"]);
+        assert_eq!(
+            found.characters[0].skins.iter().map(|skin| skin.name_zh.as_str()).collect::<Vec<_>>(),
+            ["魔法一夜", "新任助手"]
+        );
         assert!(found.characters[0].skins[0].image().ends_with("public/icons/a.webp"));
         assert_eq!(merge_skin_catalog(found.clone(), &found).characters[0].skins.len(), 2);
     }

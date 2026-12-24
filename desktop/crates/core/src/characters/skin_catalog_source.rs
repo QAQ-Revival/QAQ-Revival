@@ -190,9 +190,8 @@ pub(super) fn merge_skin_catalog(mut base: SkinCatalog, incoming: &SkinCatalog) 
             base.characters.len() - 1
         });
         let target = &mut base.characters[index];
-        target.aliases = unique(
-            target.aliases.iter().chain(&names).chain([&next.name_zh, &next.name_en]).map(String::as_str),
-        );
+        target.aliases =
+            unique(target.aliases.iter().chain(&names).chain([&next.name_zh, &next.name_en]).map(String::as_str));
         for skin in &next.skins {
             let Some(known) = target.skins.iter_mut().find(|known| is_same_skin(known, skin)) else {
                 target.skins.push(skin.clone());
@@ -291,16 +290,13 @@ impl Service {
                 catalog: next,
             };
             crate::json_store::write(&self.file(game_id), &saved)?;
-            self.loaded
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(game_id.to_owned(), Some(saved.catalog));
+            self.loaded.lock().unwrap_or_else(PoisonError::into_inner).insert(game_id.to_owned(), Some(saved.catalog));
             (self.changed)(game_id);
             Ok(skins::SkinRefresh { added: count - before, count })
         };
-        self.running.run(game_id, || update().map_err(|error| format!("{error:#}"))).map_err(|reason| {
-            Error::msg(t!("backend.characterSkinCatalog.updateFailed", reason = reason))
-        })
+        self.running
+            .run(game_id, || update().map_err(|error| format!("{error:#}")))
+            .map_err(|reason| Error::msg(t!("backend.characterSkinCatalog.updateFailed", reason = reason)))
     }
 }
 
@@ -360,7 +356,10 @@ mod tests {
             let mut renamed = skin("new-generated-id", json!({ "sourcePageUrl": PAGE.replace('_', "%20") }));
             renamed.name_zh = "更新后的名称".into();
             let private = json!({ "image": "file:///private" });
-            Ok(catalog(vec![renamed, skin("new-skin", if answer.load(Ordering::SeqCst) == 2 { private } else { json!({}) })]))
+            Ok(catalog(vec![
+                renamed,
+                skin("new-skin", if answer.load(Ordering::SeqCst) == 2 { private } else { json!({}) }),
+            ]))
         };
         let service = Service::new(folder.path().into(), Box::new(fetch), |_| {});
         let config = CharacterConfig::default();
@@ -385,7 +384,8 @@ mod tests {
     fn outfits_of_one_data_table_stay_apart_by_their_own_ids() {
         let details = |id: &str| json!({ "sourceFashionId": id, "sourcePageUrl": "https://github.com/a/table.json" });
         let base = catalog(vec![skin("nte-first", details("First"))]);
-        let merged = merge_skin_catalog(base, &catalog(vec![skin("x", details("First")), skin("y", details("Second"))]));
+        let merged =
+            merge_skin_catalog(base, &catalog(vec![skin("x", details("First")), skin("y", details("Second"))]));
         let ids: Vec<_> = merged.characters[0].skins.iter().map(|skin| skin.id.as_str()).collect();
         assert_eq!(ids, ["nte-first", "y"]);
     }
@@ -393,7 +393,9 @@ mod tests {
     #[test]
     fn bundled_catalogues_survive_a_round_trip() {
         let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime-resources/games");
-        for folder in ["arknights", "genshin-impact", "honkai-star-rail", "neverness-to-everness", "silver-palace", "wuwa", "zzz"] {
+        for folder in
+            ["arknights", "genshin-impact", "honkai-star-rail", "neverness-to-everness", "silver-palace", "wuwa", "zzz"]
+        {
             let text = crate::json_store::read_text(&games.join(folder).join("character-skins/catalog.json")).unwrap();
             let catalog: SkinCatalog = serde_json::from_str(&text).unwrap();
             let game_id = catalog.game_id.clone();

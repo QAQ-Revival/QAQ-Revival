@@ -67,9 +67,16 @@ pub enum CharacterMenuAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CharacterMenuEntry {
     Separator,
-    Item { action: CharacterMenuAction, label: String, enabled: bool },
+    Item {
+        action: CharacterMenuAction,
+        label: String,
+        enabled: bool,
+    },
     /// One of the items is checked.
-    Submenu { label: String, items: Vec<(CharacterMenuAction, String, bool)> },
+    Submenu {
+        label: String,
+        items: Vec<(CharacterMenuAction, String, bool)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default)]

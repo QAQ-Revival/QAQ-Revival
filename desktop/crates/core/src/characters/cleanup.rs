@@ -144,9 +144,33 @@ pub fn contains_chinese(value: &str) -> bool {
 /// Folders right in the Mod folder that belong there without being a character's.
 fn belongs_to_root(name: &str) -> bool {
     const NAMES: [&str; 27] = [
-        "character", "characters", "shaderfixes", "shaderfix", "buffer", "buffers", "resources", "resource", "qaqm",
-        "mods", "npc", "ui", "功能", "大世界", "world", "openworld", "overworld", "weapon", "weapons", "武器", "vehicle",
-        "vehicles", "载具", "lightcone", "lightcones", "光椎", "光锥",
+        "character",
+        "characters",
+        "shaderfixes",
+        "shaderfix",
+        "buffer",
+        "buffers",
+        "resources",
+        "resource",
+        "qaqm",
+        "mods",
+        "npc",
+        "ui",
+        "功能",
+        "大世界",
+        "world",
+        "openworld",
+        "overworld",
+        "weapon",
+        "weapons",
+        "武器",
+        "vehicle",
+        "vehicles",
+        "载具",
+        "lightcone",
+        "lightcones",
+        "光椎",
+        "光锥",
     ];
     let key = catalog::normalize_name(name);
     key.is_empty() || NAMES.contains(&key.as_str())
@@ -155,8 +179,21 @@ fn belongs_to_root(name: &str) -> bool {
 /// A folder that is a part of a Mod and no Mod of its own.
 fn is_resource_folder(name: &str) -> bool {
     const NAMES: [&str; 15] = [
-        "mesh", "meshes", "texture", "textures", "resource", "resources", "shader", "shaders", "shaderfix",
-        "shaderfixes", "buffer", "buffers", "buf", "paks", "pak",
+        "mesh",
+        "meshes",
+        "texture",
+        "textures",
+        "resource",
+        "resources",
+        "shader",
+        "shaders",
+        "shaderfix",
+        "shaderfixes",
+        "buffer",
+        "buffers",
+        "buf",
+        "paks",
+        "pak",
     ];
     NAMES.contains(&catalog::normalize_name(without_disabled_prefix(name)).as_str())
 }
@@ -233,7 +270,12 @@ impl Aliases {
                     return None;
                 }
                 let whole = length == 1;
-                seen.insert((character_name.clone(), compact.clone())).then_some(Alias { character_name, alias, compact, whole })
+                seen.insert((character_name.clone(), compact.clone())).then_some(Alias {
+                    character_name,
+                    alias,
+                    compact,
+                    whole,
+                })
             })
             .collect();
         aliases.sort_by_key(|alias| std::cmp::Reverse(alias.compact.chars().count()));
@@ -290,7 +332,8 @@ fn scan_character(folder: &Path, character_name: &str, aliases: &Aliases) -> Vec
                 EntryKind::Folder if !is_quarantine_folder(&entry.name) && directory_has_any_file(&entry.path) => {
                     if is_resource_folder(&entry.name) {
                         LooseReason::ResourceDirectory
-                    } else if contains_chinese(&entry.name) || aliases.misplaced(&entry.name, character_name).is_some() {
+                    } else if contains_chinese(&entry.name) || aliases.misplaced(&entry.name, character_name).is_some()
+                    {
                         // The other page offers to move those of another character.
                         return None;
                     } else {
@@ -316,8 +359,7 @@ fn root_entries(mods_path: &Path, game_id: &str) -> Result<Vec<Entry>> {
 }
 
 pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> {
-    let mut found =
-        LooseScan { target_character_name: canonical_character_key(OTHER, game_id), ..Default::default() };
+    let mut found = LooseScan { target_character_name: canonical_character_key(OTHER, game_id), ..Default::default() };
     let entries = root_entries(mods_path, game_id)?;
     let aliases = if entries.is_empty() { Aliases(Vec::new()) } else { Aliases::of(game_id) };
     for entry in entries {
@@ -534,14 +576,24 @@ mod tests {
     use super::*;
 
     fn aliases() -> Aliases {
-        let names = [("安可", "安可"), ("安可", "Encore"), ("椿", "椿"), ("椿", "Camellya"), ("秧秧", "秧秧"), ("秧秧·玄翎", "秧秧·玄翎"), ("简", "Jane"), ("X", "Yi")];
+        let names = [
+            ("安可", "安可"),
+            ("安可", "Encore"),
+            ("椿", "椿"),
+            ("椿", "Camellya"),
+            ("秧秧", "秧秧"),
+            ("秧秧·玄翎", "秧秧·玄翎"),
+            ("简", "Jane"),
+            ("X", "Yi"),
+        ];
         Aliases::new(names.map(|(name, alias)| (name.to_owned(), alias.to_owned())).to_vec())
     }
 
     #[test]
     fn a_folder_belongs_to_the_character_its_name_begins_with() {
         let aliases = aliases();
-        let target = |folder: &str, source: &str| aliases.misplaced(folder, source).map(|alias| alias.character_name.as_str());
+        let target =
+            |folder: &str, source: &str| aliases.misplaced(folder, source).map(|alias| alias.character_name.as_str());
         assert_eq!(target("DISABLED_Encore Swimsuit", "椿"), Some("安可"));
         assert_eq!(target("ＥＮＣＯＲＥ-v2", "椿"), Some("安可"));
         assert_eq!(target("安可泳装", "安可"), None);
@@ -568,14 +620,17 @@ mod tests {
     fn a_character_folder_gives_up_loose_parts_but_no_mods() {
         let root = tempfile::tempdir().unwrap();
         let folder = root.path().join("安可");
-        for name in ["泳装", "Textures", "Encore Dress", "Camellya Dress", "empty", "DISABLED_loose-files-20260101-000000"] {
+        for name in
+            ["泳装", "Textures", "Encore Dress", "Camellya Dress", "empty", "DISABLED_loose-files-20260101-000000"]
+        {
             fs::create_dir_all(folder.join(name)).unwrap();
             if name != "empty" {
                 fs::write(folder.join(name).join("a.dds"), "").unwrap();
             }
         }
         fs::write(folder.join("mod.ini"), "").unwrap();
-        let mut found: Vec<_> = scan_character(&folder, "安可", &aliases()).into_iter().map(|item| (item.id, item.reason)).collect();
+        let mut found: Vec<_> =
+            scan_character(&folder, "安可", &aliases()).into_iter().map(|item| (item.id, item.reason)).collect();
         found.sort_by(|left, right| left.0.cmp(&right.0));
         let expected = [
             ("character:安可:directory:Encore Dress", LooseReason::NonChineseFolder),
