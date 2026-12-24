@@ -362,7 +362,7 @@ pub fn apply(appearance: Appearance, cx: &mut App) {
         Mode::Light => false,
         Mode::System => system_is_dark(cx),
     };
-    let tokens = Tokens::resolve(&appearance, dark, true /* TEMP config::compatibility_level() == 0 */);
+    let tokens = Tokens::resolve(&appearance, dark, config::compatibility_level() == 0);
     sync_components(&tokens, cx);
     cx.set_global(Look { appearance, tokens });
     cx.refresh_windows();
