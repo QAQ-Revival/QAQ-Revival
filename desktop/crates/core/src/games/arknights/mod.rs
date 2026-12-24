@@ -20,6 +20,7 @@ pub mod game_bundles;
 pub mod import_pc;
 pub mod import_review;
 pub mod launch_option;
+pub(crate) mod character_library;
 pub mod layout;
 pub mod library;
 pub mod library_cache;

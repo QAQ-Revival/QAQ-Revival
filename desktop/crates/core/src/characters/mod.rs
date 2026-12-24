@@ -14,6 +14,7 @@ pub mod images;
 pub mod inventory;
 pub(crate) mod item_moves;
 pub mod libraries;
+pub(crate) mod library;
 pub mod organization;
 pub(crate) mod single_flight;
 pub mod skin_catalog_source;

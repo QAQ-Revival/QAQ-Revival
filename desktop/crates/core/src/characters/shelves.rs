@@ -11,8 +11,8 @@
 //! working until [`libraries`](super::libraries) has it sorted.
 //!
 //! Everything else in the manager knows an item by its name alone. A name found under two tabs
-//! belongs to the first; the other is called `<name> (<Tab>)`. Arknights has a layout of its own,
-//! `games::arknights::layout`. The Electron manager reads and writes the same folders.
+//! belongs to the first; the other is called `<name> (<Tab>)`. Arknights is the exception, see
+//! [`library`](super::library). The Electron manager reads and writes the same folders.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -220,7 +220,8 @@ pub fn tabs(mods_path: &Path) -> io::Result<Vec<Tab>> {
         };
         let mut kinds: Vec<Kind> =
             folders(&entries).map(|kind| Kind { name: kind.name.clone(), directory: kind.path.clone() }).collect();
-        let known: Vec<&str> = SHELVES.iter().filter(|shelf| shelf.tab == name).filter_map(|shelf| shelf.kind).collect();
+        let known: Vec<&str> =
+            SHELVES.iter().filter(|shelf| shelf.tab == name).filter_map(|shelf| shelf.kind).collect();
         put_in_order(&mut kinds, &known, |kind| &kind.name);
         found.push(Tab {
             name: name.to_owned(),
@@ -432,7 +433,9 @@ impl Arrangement {
         let is_kept = |shelf: &&Shelf| match shelf.kind {
             None => shelf.tab != SHARED || is_used(shelf),
             Some(kind) => {
-                kind == SCENES || is_used(shelf) || shelf.loose.iter().any(|name| roster.iter().any(|known| known == name))
+                kind == SCENES
+                    || is_used(shelf)
+                    || shelf.loose.iter().any(|name| roster.iter().any(|known| known == name))
             }
         };
         let kept: Vec<&Shelf> = SHELVES.iter().filter(is_kept).collect();

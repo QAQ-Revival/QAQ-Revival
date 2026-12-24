@@ -295,7 +295,11 @@ impl<'a> CoverLookup<'a> {
                 items.unwrap_or_default().into_iter().map(|item| (item.name.to_lowercase(), item.root)).collect()
             }
         };
-        Self { game_id, listings: library.map(|(_, listings)| listings), roots: [folders(images_dir().join(game_id)), folders(images_dir()), own] }
+        Self {
+            game_id,
+            listings: library.map(|(_, listings)| listings),
+            roots: [folders(images_dir().join(game_id)), folders(images_dir()), own],
+        }
     }
 
     /// `aliases` are all names of the character and `folder` is where its Mods are.
@@ -349,7 +353,8 @@ mod tests {
 
     #[test]
     fn a_part_of_a_picture_is_cut_out() {
-        let picture = image::RgbImage::from_fn(80, 40, |x, _| image::Rgb(if x < 40 { [250, 0, 0] } else { [0, 0, 250] }));
+        let picture =
+            image::RgbImage::from_fn(80, 40, |x, _| image::Rgb(if x < 40 { [250, 0, 0] } else { [0, 0, 250] }));
         let mut png = std::io::Cursor::new(Vec::new());
         picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
         let part = crop_picture(png.get_ref(), [0.5, 0., 0.375, 1.]).unwrap();

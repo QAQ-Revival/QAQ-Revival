@@ -1,9 +1,7 @@
 //! Where a character's Mods are, and the list of characters.
 //!
 //! Several folders may stand for one character, named by any of its aliases. Where they lie in the
-//! library is up to [`shelves`]; everything else goes by the name alone. Arknights keeps
-//! its library by category, item, part and version: there a character is an operator or a
-//! category, and a Mod is a version whose name is the path below the character.
+//! library is up to [`library`](super::library); everything else goes by the name alone.
 
 use std::{
     cmp::Ordering,
@@ -14,14 +12,15 @@ use std::{
 use super::{
     catalog, fallbacks, hidden,
     images::{CoverLookup, ImageSource},
-    inventory::{self, DISABLED_PREFIX, Listing, Listings, ModFolder},
-    libraries, organization,
-    shelves::{self, Finder, LibraryShelves, Place},
+    inventory::{Listing, Listings, ModFolder},
+    libraries,
+    library::{Contents, FoundMod, library_of},
+    shelves::{self, Item, LibraryShelves, Place},
     skins::{self, assert_safe_path_segment, is_safe_path_segment},
 };
 use crate::{
     games::{
-        arknights::{self, layout},
+        arknights::layout::Container,
         settings::{self, mods_path},
     },
     mods::loaders,
@@ -55,7 +54,7 @@ pub struct CharacterEntry {
     /// The catalogue knows this character.
     pub mapped: bool,
     pub root: PathBuf,
-    /// Nothing for Arknights and in a library that is not sorted into tabs yet.
+    /// Nothing where the folders do not decide the tabs, and in a library that is not sorted yet.
     pub place: Option<Place>,
     /// Mods of all loaders together once `mods::loaders::with_counts` went over the list.
     pub counts: ModCounts,
@@ -74,7 +73,7 @@ pub struct Inventory {
     /// Every folder with the name the library knows it by.
     pub folders: Vec<(String, PathBuf)>,
     /// Arknights only: the folders above the versions, for `upkeep`.
-    pub containers: Vec<layout::Container>,
+    pub containers: Vec<Container>,
 }
 
 /// A row of the character list.
@@ -142,23 +141,14 @@ pub struct StoreEntry {
     pub canonical_key: String,
 }
 
-/// Arknights keeps its library by part; see the head of this module.
-pub(super) fn is_by_part(game_id: &str) -> bool {
-    game_id == arknights::GAME
-}
-
 /// The Mods in a character's folder.
 pub fn mod_folders(character_path: &Path, game_id: &str) -> Vec<ModFolder> {
-    if is_by_part(game_id) {
-        layout::versions(character_path).unwrap_or_default()
-    } else {
-        inventory::read_listing(character_path).unwrap_or_default().mods
-    }
+    library_of(game_id).listing(character_path).mods
 }
 
 /// The folder of a Mod by its name, which may carry the `DISABLED_` prefix.
 pub fn mod_folder_path(character_path: &Path, name: &str, game_id: &str) -> PathBuf {
-    if is_by_part(game_id) { layout::folder_path(character_path, name) } else { character_path.join(name) }
+    library_of(game_id).mod_path(character_path, name)
 }
 
 impl CharacterEntry {
@@ -182,12 +172,7 @@ impl CharacterEntry {
     }
 
     fn count_from_disk(&mut self, game_id: &str) {
-        let listing = if is_by_part(game_id) {
-            Listing { mods: mod_folders(&self.root, game_id), ..Default::default() }
-        } else {
-            inventory::read_listing(&self.root).unwrap_or_default()
-        };
-        self.count(&listing);
+        self.count(&library_of(game_id).listing(&self.root));
     }
 }
 
@@ -217,15 +202,11 @@ fn foreign_characters(game_id: &str) -> HashSet<String> {
 }
 
 /// One entry per character out of the folders found, in their order.
-fn character_entries(
-    folders: impl IntoIterator<Item = (String, PathBuf, Option<Place>)>,
-    listings: &Listings,
-    game_id: &str,
-) -> Vec<CharacterEntry> {
+fn character_entries(items: impl IntoIterator<Item = Item>, listings: &Listings, game_id: &str) -> Vec<CharacterEntry> {
     let foreign = foreign_characters(game_id);
     let mut entries: Vec<CharacterEntry> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
-    for (name, root, place) in folders {
+    for Item { name, root, place } in items {
         let mut entry = CharacterEntry::new(&name, root, place, game_id);
         if let Some(listing) = listings.get(&entry.root) {
             entry.count(listing);
@@ -249,20 +230,9 @@ fn character_entries(
 /// may be from before the folders changed.
 pub fn read_character_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
     libraries::settled();
-    if is_by_part(game_id) {
-        let layout::Inventory { characters, listings, containers } = layout::inventory(mods_path)?;
-        let folders = characters.iter().map(|folder| (folder.name.clone(), folder.root.clone())).collect();
-        let found = characters.into_iter().map(|folder| (folder.name, folder.root, None));
-        let entries = character_entries(found, &listings, game_id);
-        return Ok(Inventory { entries, listings, folders, containers });
-    }
-    let mut items = shelves::items(mods_path).with_context(|| mods_path.display().to_string())?;
-    items.retain(|item| !organization::is_legacy_container(&item.name));
-    let roots: Vec<_> = items.iter().map(|item| item.root.clone()).collect();
-    let listings = inventory::scan_folders(&roots);
+    let Contents { items, listings, containers } = library_of(game_id).contents(mods_path)?;
     let folders = items.iter().map(|item| (item.name.clone(), item.root.clone())).collect();
-    let found = items.into_iter().map(|item| (item.name, item.root, item.place));
-    Ok(Inventory { entries: character_entries(found, &listings, game_id), listings, folders, containers: Vec::new() })
+    Ok(Inventory { entries: character_entries(items, &listings, game_id), listings, folders, containers })
 }
 
 /// The entries of [`read_character_inventory`], none when the folder cannot be read.
@@ -274,12 +244,8 @@ pub fn list_character_directories(mods_path: &Path, game_id: &str) -> Vec<Charac
 pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterList> {
     let inventory = read_character_inventory(mods_path, game_id)?;
     let covers = CoverLookup::new(game_id, Some((&inventory.folders, &inventory.listings)));
-    let parts = if is_by_part(game_id) {
-        let roster = arknights::part_counts::Roster::new(mods_path, &inventory.listings)?;
-        Some((roster, arknights::preview::operator_catalogue()))
-    } else {
-        None
-    };
+    let library = library_of(game_id);
+    let count_parts = library.count_parts(mods_path, &inventory.listings)?;
     let mut visible = sort_character_entries(loaders::with_counts(inventory.entries.clone(), game_id), game_id);
     let hidden = hidden::HiddenNames::of(game_id);
     visible.retain(|entry| !hidden.contains(&entry.display_name));
@@ -289,7 +255,7 @@ pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterL
             let search_terms = catalog::alias_candidates(&entry.display_name, game_id, Some(&entry));
             CharacterSummary {
                 cover: covers.cover(&entry.display_name, &search_terms, || Some(entry.root.clone())),
-                parts: parts.as_ref().and_then(|(roster, originals)| roster.parts(&entry, &search_terms, originals)),
+                parts: count_parts.as_ref().and_then(|count_parts| count_parts(&entry, &search_terms)),
                 skin_count: skins::official_skin_count(&entry.display_name, game_id),
                 search_terms,
                 loose: entry.place.is_some() && shelves::is_loose(&entry.disk_name),
@@ -300,23 +266,22 @@ pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterL
             }
         })
         .collect();
-    let library = if is_by_part(game_id) { None } else { Some(shelve(mods_path, game_id, &mut characters)?) };
+    let names: Vec<&str> = characters.iter().map(|row| row.name.as_str()).collect();
+    let library = library.shelves(mods_path, &catalog::default_characters(game_id), &names)?;
+    if let Some(shelves) = library.as_ref().filter(|shelves| !shelves.sorted) {
+        show_sorted(shelves, &mut characters);
+    }
     Ok(CharacterList { characters, library, entries: inventory.entries })
 }
 
-/// The tabs of the library. While it is not sorted its rows get the places they will have, and the
-/// empty folders that only stood for what is a tab now are left out.
-fn shelve(mods_path: &Path, game_id: &str, rows: &mut Vec<CharacterSummary>) -> Result<LibraryShelves> {
-    let roster = catalog::default_characters(game_id);
-    let library = LibraryShelves::read(mods_path, &roster, rows.iter().map(|row| row.name.as_str()))?;
-    if !library.sorted {
-        for row in rows.iter_mut() {
-            row.place = Some(library.default_place(&row.name));
-            row.loose = shelves::is_loose(&row.name);
-        }
-        rows.retain(|row| !row.loose || row.counts.mod_count > 0);
+/// Gives the rows of a library that is not sorted yet the places they will have, and leaves out the
+/// empty folders that only stood for what is a tab now.
+fn show_sorted(library: &LibraryShelves, rows: &mut Vec<CharacterSummary>) {
+    for row in rows.iter_mut() {
+        row.place = Some(library.default_place(&row.name));
+        row.loose = shelves::is_loose(&row.name);
     }
-    Ok(library)
+    rows.retain(|row| !row.loose || row.counts.mod_count > 0);
 }
 
 /// The user's own order first, then by the number of Mods, then by name.
@@ -351,11 +316,7 @@ fn resolve_directly(character_name: &str, mods_path: &Path, game_id: &str) -> Op
         names.extend([entry.display_name.as_str(), &entry.canonical_en_name]);
         names.extend(entry.jasm_name.iter().chain(&entry.aliases).map(String::as_str));
     }
-    let finder = if is_by_part(game_id) { None } else { Some(Finder::new(mods_path).ok()?) };
-    let folder_of = |name: &str| match &finder {
-        Some(finder) => finder.find(name),
-        None => Some(layout::character_root(mods_path, name)),
-    };
+    let folder_of = library_of(game_id).finder(mods_path).ok()?;
     let mut seen = HashSet::new();
     let mut found = names
         .into_iter()
@@ -400,10 +361,8 @@ pub fn resolve_character_folder(character_name: &str, game_id: &str) -> Option<C
     }
     libraries::settled();
     let mods_path = mods_path(game_id).filter(|folder| folder.exists())?;
-    if is_by_part(game_id)
-        && let Err(error) = arknights::service::validate_library(&mods_path, None)
-    {
-        warn!("Arknights library: {error:#}");
+    if let Err(error) = library_of(game_id).assert_usable(&mods_path) {
+        warn!("the library of {game_id}: {error:#}");
         return None;
     }
     resolve_directly(character_name, &mods_path, game_id).or_else(|| {
@@ -423,7 +382,7 @@ pub fn resolve_character_path(character_name: &str, game_id: &str) -> Option<Pat
 }
 
 /// The folder an import of this character goes to, created when missing. Fails for a hidden
-/// character. An Arknights package goes beside the library; what it holds decides its place.
+/// character.
 pub fn resolve_install_target(character_name: &str, game_id: &str) -> Result<InstallTarget> {
     let name = assert_safe_path_segment(character_name, &t!("backend.validation.characterName"))?;
     hidden::assert_character_visible(&name, game_id)?;
@@ -447,16 +406,11 @@ pub fn preview_install_target(character_name: &str, game_id: &str) -> Result<Ins
     let Some(mods_path) = mods_path(game_id) else {
         return Ok(InstallTarget { character_name: canonical, character_path: None });
     };
-    let folder = if is_by_part(game_id) {
-        arknights::service::validate_library(&mods_path, None)?;
-        mods_path.join(layout::INCOMING).join(&canonical)
-    } else {
-        // Collections use aliases for their folders. An import joins the Mods that are there.
-        match resolve_character_path(&name, game_id) {
-            Some(folder) => folder,
-            None => shelves::new_root(&mods_path, &canonical, None)?,
-        }
-    };
+    let library = library_of(game_id);
+    library.assert_usable(&mods_path)?;
+    // Collections use aliases for their folders. An import joins the Mods that are there.
+    let folder = library.incoming_root(&mods_path, &canonical).or_else(|| resolve_character_path(&name, game_id));
+    let folder = folder.map_or_else(|| library.new_root(&mods_path, &canonical, None), Ok)?;
     ensure!(paths::is_inside(&folder, &mods_path), t!("backend.characters.directories.invalidCharacterPath"));
     Ok(InstallTarget { character_name: canonical, character_path: Some(folder) })
 }
@@ -476,19 +430,13 @@ pub fn resolve_existing_mod(character_name: &str, mod_name: &str, game_id: &str)
 }
 
 fn find_mod(character_path: &Path, mod_name: &str, game_id: &str) -> Option<ResolvedMod> {
-    let found = |mod_path: PathBuf, enabled: bool| ResolvedMod {
+    let FoundMod { path, enabled } = library_of(game_id).find_mod(character_path, mod_name)?;
+    Some(ResolvedMod {
         character_path: character_path.to_path_buf(),
-        folder_name: mod_path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-        mod_path,
+        folder_name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        mod_path: path,
         enabled,
-    };
-    if is_by_part(game_id) {
-        return layout::resolve_mod(character_path, mod_name).map(|version| found(version.path, version.enabled));
-    }
-    [(mod_name.to_owned(), true), (format!("{DISABLED_PREFIX}{mod_name}"), false)]
-        .into_iter()
-        .map(|(folder, enabled)| found(character_path.join(folder), enabled))
-        .find(|found| found.mod_path.exists())
+    })
 }
 
 /// The name a character is saved under in the configuration.
@@ -587,9 +535,8 @@ pub fn track_character_usage(character_name: &str, game_id: &str) -> Result<Stri
 /// Creates a folder for every character of the game that has none and is not hidden. Returns
 /// how many were created.
 pub fn ensure_default_character_folders(mods_path: &Path, game_id: &str) -> Result<usize> {
-    if is_by_part(game_id) {
-        arknights::service::validate_library(mods_path, None)?;
-    }
+    let library = library_of(game_id);
+    library.assert_usable(mods_path)?;
     fs::create_dir_all(mods_path).with_context(|| mods_path.display().to_string())?;
     let mut present = HashSet::new();
     for entry in list_character_directories(mods_path, game_id) {
@@ -597,26 +544,16 @@ pub fn ensure_default_character_folders(mods_path: &Path, game_id: &str) -> Resu
         present.extend(names.iter().chain([&entry.disk_name]).map(|name| catalog::normalize_name(name)));
     }
     let hidden = hidden::HiddenNames::of(game_id);
-    let sorted = !is_by_part(game_id) && shelves::is_sorted(mods_path);
-    let finder = Finder::new(mods_path)?;
+    let find = library.finder(mods_path)?;
     let mut created = 0;
     for name in catalog::default_characters(game_id) {
-        // The roster also names the older folders for what is no character. Those have tabs now, or
-        // categories in an Arknights library.
-        let obsolete = match game_id {
-            arknights::GAME => name == "UI" || layout::is_category_folder(&name),
-            _ => sorted && shelves::is_loose(&name),
-        };
-        if obsolete || present.contains(&catalog::normalize_name(&name)) || hidden.contains(&name) {
+        if present.contains(&catalog::normalize_name(&name))
+            || hidden.contains(&name)
+            || library.skips_default(mods_path, &name)
+        {
             continue;
         }
-        let folder = if is_by_part(game_id) {
-            layout::character_root(mods_path, &name)
-        } else if finder.find(&name).is_some() {
-            continue;
-        } else {
-            shelves::new_root(mods_path, &name, None)?
-        };
+        let folder = find(&name).map_or_else(|| library.new_root(mods_path, &name, None), Ok)?;
         if !folder.exists() {
             fs::create_dir_all(&folder).with_context(|| folder.display().to_string())?;
             created += 1;

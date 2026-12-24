@@ -128,7 +128,10 @@ fn a_library_is_listed_tidied_and_edited() {
     assert!(add_character("新角色", None, None).is_err() && add_character("a/b", None, None).is_err());
     assert!(add_character("外面", None, Some(Place::tab(".."))).is_err());
     let added = &listed()["新角色"];
-    assert_eq!((added.place.as_ref(), added.cover.as_ref().unwrap().load().unwrap()), (Some(&place), b"picture".to_vec()));
+    assert_eq!(
+        (added.place.as_ref(), added.cover.as_ref().unwrap().load().unwrap()),
+        (Some(&place), b"picture".to_vec())
+    );
     set_character_place("新角色", &Place::tab("NPC")).unwrap();
     assert!(library.join("NPC/新角色").is_dir() && !library.join("其他/新角色").exists());
     // The name is taken there.

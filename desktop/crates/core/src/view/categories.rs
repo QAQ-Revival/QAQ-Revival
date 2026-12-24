@@ -110,7 +110,8 @@ impl LibraryLayout {
         let mut sections: Vec<(&str, Vec<usize>)> = self.tabs().map(|tab| (tab, Vec::new())).collect();
         for (index, row) in rows.into_iter().enumerate() {
             let place = row.place.as_ref();
-            if let Some(section) = sections.iter_mut().find(|section| place.is_some_and(|place| place.tab == section.0)) {
+            if let Some(section) = sections.iter_mut().find(|section| place.is_some_and(|place| place.tab == section.0))
+            {
                 section.1.push(index);
             }
         }
@@ -127,8 +128,11 @@ impl LibraryLayout {
     ) -> Vec<(Option<Place>, Vec<usize>)> {
         let kinds = self.kinds(tab);
         let divided = !kinds.is_empty();
-        let mut groups: Vec<(Option<Place>, Vec<usize>)> =
-            if divided { kinds.into_iter().map(|kind| (Some(kind), Vec::new())).collect() } else { vec![(None, Vec::new())] };
+        let mut groups: Vec<(Option<Place>, Vec<usize>)> = if divided {
+            kinds.into_iter().map(|kind| (Some(kind), Vec::new())).collect()
+        } else {
+            vec![(None, Vec::new())]
+        };
         for (index, row) in rows.into_iter().enumerate() {
             let Some(place) = row.place.as_ref().filter(|place| place.tab == tab) else { continue };
             let wanted = divided.then_some(place);
@@ -143,7 +147,8 @@ impl LibraryLayout {
 /// Before the tabs were folders, the interface kept what the user had filed by hand, as
 /// `{ "云海": "world.gliders" }`. Each folder with the place it was shown at.
 pub(crate) fn former_places(saved: &Map<String, Value>) -> Vec<(String, Place)> {
-    let name_of = |known: &[(&'static str, &str)], key: &str| known.iter().find(|entry| entry.1 == key).map(|entry| entry.0);
+    let name_of =
+        |known: &[(&'static str, &str)], key: &str| known.iter().find(|entry| entry.1 == key).map(|entry| entry.0);
     let place = |choice: &str| {
         let (tab, kind) = choice.split_once('.').unwrap_or((choice, ""));
         let kind = name_of(&KINDS, kind).map(str::to_owned);

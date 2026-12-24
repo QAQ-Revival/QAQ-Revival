@@ -103,10 +103,8 @@ fn plan(mods_path: &Path, sorting: &Sorting, found: Found) -> Result<Journal> {
     }
     let places: Vec<Place> = items.iter().map(|(_, place)| place.clone()).collect();
     let arrangement = Arrangement::new(sorting.roster, &places);
-    let planned = |(name, place): (String, Place)| PlannedItem {
-        to: format!("{}/{name}", arrangement.folder_of(&place)),
-        name,
-    };
+    let planned =
+        |(name, place): (String, Place)| PlannedItem { to: format!("{}/{name}", arrangement.folder_of(&place)), name };
     Ok(Journal {
         items: items.into_iter().map(planned).collect(),
         removed,
@@ -281,12 +279,8 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let root = folder.path().join("WWMI");
             let roster = ["今汐", "千咲", "NPC", "UI", "武器", "大世界", "滑翔翼", "载具", "功能"];
-            let library = Self {
-                mods: root.join("Mods"),
-                root,
-                _folder: folder,
-                roster: roster.map(str::to_owned).to_vec(),
-            };
+            let library =
+                Self { mods: root.join("Mods"), root, _folder: folder, roster: roster.map(str::to_owned).to_vec() };
             files.iter().for_each(|file| drop(library.write(file, file)));
             library
         }
@@ -372,9 +366,10 @@ mod tests {
         store::with(|db| {
             let (name, id) = (r"今汐\a\mod.ini", r"local:mods\今汐\a\mod.ini");
             let namespace = r"mods\今汐\a\mod.ini";
-            db.execute("INSERT INTO states(scope,id,kind,name,ns,defaults,modified,removed) VALUES(?,?,'local',?,?,'{}',1,0)", [
-                scope.as_str(), id, name, namespace,
-            ])?;
+            db.execute(
+                "INSERT INTO states(scope,id,kind,name,ns,defaults,modified,removed) VALUES(?,?,'local',?,?,'{}',1,0)",
+                [scope.as_str(), id, name, namespace],
+            )?;
             db.execute("INSERT INTO bindings VALUES(?,?,?,'今汐/A/mod.ini')", [scope.as_str(), &owner, id])?;
             db.execute("INSERT INTO layers VALUES(?,'shared',?,'{}',1)", [scope.as_str(), namespace])?;
             Ok(())
@@ -410,10 +405,15 @@ mod tests {
         assert_eq!(fs::read_to_string(library.user_file()).unwrap(), expected);
         let moved = store::owner(&mods.join("角色").join("今汐").join("A"));
         assert_eq!(store::text(&moved, "selection").unwrap().as_deref(), Some("one.png"));
-        let row = |sql: &str| {
-            store::with(|db| Ok(db.query_row(sql, [&scope], |row| Ok([0, 1, 2].map(|column| row.get(column).unwrap_or_default())))?))
+        let row =
+            |sql: &str| {
+                store::with(|db| {
+                    Ok(db.query_row(sql, [&scope], |row| {
+                        Ok([0, 1, 2].map(|column| row.get(column).unwrap_or_default()))
+                    })?)
+                })
                 .unwrap()
-        };
+            };
         let name = r"角色\今汐\a\mod.ini";
         let id = format!(r"local:mods\{name}");
         let states: [String; 3] = row("SELECT id,name,ns FROM states WHERE scope=?");
@@ -470,7 +470,8 @@ mod tests {
             };
             let steps = Steps { rename: &rename, carry_along: &item_moves::carry_along };
             assert_eq!(library.sort_with(Some(steps)).is_ok(), stop == 7);
-            assert_eq!(library.mods.join(STAGING).exists(), stop < 7);
+            // With the very first one nothing has moved yet.
+            assert_eq!(library.mods.join(STAGING).exists(), (1..7).contains(&stop));
             assert_eq!(library.sort().unwrap().is_some(), stop < 7);
             assert_eq!(library.tree(), after, "after {stop} renames");
         }
@@ -482,16 +483,19 @@ mod tests {
         let write = |file: &str, lines: &[&str]| library.write(file, &lines.join("\r\n"));
         let untouched = [r"[CommandListDraw]", r"run = CommandList\NPC\Draw", r"filename = ..\Other\a.dds"];
         let untouched = fs::metadata(write("露帕/Lupa/mod.ini", &untouched)).unwrap().modified().unwrap();
-        write("露帕/Lupa/NPC/mod.ini", &[
-            r"; from E:\WWMI\Mods\露帕\x.ini and CommandList\Mods\露帕\Lupa\mod.ini\Old",
-            r"run = CommandList\Mods\露帕\Lupa\mod.ini\Draw",
-            r"if $\mods\露帕\lupa\a.ini\on == $\Mods\Shared\Lib\lib.ini\on",
-            r"filename = E:\WWMI\Mods\露帕\x.dds",
-            r"filename = ..\..\..\Shared\Lib\s.dds",
-            r"filename = ../../../../ShaderFixes/x.hlsl",
-            r"filename = ..\a.dds",
-            r"run = CommandList\Mods\露帕\Named\n.ini\Draw",
-        ]);
+        write(
+            "露帕/Lupa/NPC/mod.ini",
+            &[
+                r"; from E:\WWMI\Mods\露帕\x.ini and CommandList\Mods\露帕\Lupa\mod.ini\Old",
+                r"run = CommandList\Mods\露帕\Lupa\mod.ini\Draw",
+                r"if $\mods\露帕\lupa\a.ini\on == $\Mods\Shared\Lib\lib.ini\on",
+                r"filename = E:\WWMI\Mods\露帕\x.dds",
+                r"filename = ..\..\..\Shared\Lib\s.dds",
+                r"filename = ../../../../ShaderFixes/x.hlsl",
+                r"filename = ..\a.dds",
+                r"run = CommandList\Mods\露帕\Named\n.ini\Draw",
+            ],
+        );
         write("露帕/Named/n.ini", &[r"namespace = Mods\露帕\Named\n.ini ; kept", r"filename = res\a.dds"]);
         let user = "$\\mods\\露帕\\named\\n.ini\\on = 1\n$\\mods\\露帕\\lupa\\mod.ini\\on = 2\n$\\mods\\露帕2\\x.ini\\on = 3\n";
         fs::write(library.user_file(), user).unwrap();
@@ -502,16 +506,19 @@ mod tests {
 
         library.sort().unwrap();
         let read = |folder: &str| fs::read_to_string(join(mods, folder).join(r"露帕\Lupa\NPC\mod.ini")).unwrap();
-        assert_eq!(read("角色").split("\r\n").collect::<Vec<_>>(), [
-            r"; from E:\WWMI\Mods\露帕\x.ini and CommandList\Mods\露帕\Lupa\mod.ini\Old",
-            r"run = CommandList\Mods\角色\露帕\Lupa\mod.ini\Draw",
-            r"if $\mods\角色\露帕\lupa\a.ini\on == $\Mods\公用\Shared\Lib\lib.ini\on",
-            r"filename = E:\WWMI\Mods\露帕\x.dds",
-            r"filename = ..\..\..\..\公用\Shared\Lib\s.dds",
-            r"filename = ../../../../../ShaderFixes/x.hlsl",
-            r"filename = ..\a.dds",
-            r"run = CommandList\Mods\露帕\Named\n.ini\Draw",
-        ]);
+        assert_eq!(
+            read("角色").split("\r\n").collect::<Vec<_>>(),
+            [
+                r"; from E:\WWMI\Mods\露帕\x.ini and CommandList\Mods\露帕\Lupa\mod.ini\Old",
+                r"run = CommandList\Mods\角色\露帕\Lupa\mod.ini\Draw",
+                r"if $\mods\角色\露帕\lupa\a.ini\on == $\Mods\公用\Shared\Lib\lib.ini\on",
+                r"filename = E:\WWMI\Mods\露帕\x.dds",
+                r"filename = ..\..\..\..\公用\Shared\Lib\s.dds",
+                r"filename = ../../../../../ShaderFixes/x.hlsl",
+                r"filename = ..\a.dds",
+                r"run = CommandList\Mods\露帕\Named\n.ini\Draw",
+            ]
+        );
         let time = fs::metadata(join(mods, "角色/露帕/Lupa/mod.ini")).unwrap().modified().unwrap();
         assert_eq!(time, untouched);
         let expected = user.replace(r"露帕\lupa", r"角色\露帕\lupa");

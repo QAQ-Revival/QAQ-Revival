@@ -12,9 +12,10 @@ use sha2::{Digest, Sha256};
 use super::{
     catalog,
     inventory::{self, EntryKind},
+    library::library_of,
     shelves,
 };
-use crate::{games::arknights, prelude::*, system::files};
+use crate::{prelude::*, system::files};
 
 /// Folders that used to hold the characters.
 pub const LEGACY_CONTAINERS: [&str; 2] = ["character", "characters"];
@@ -140,9 +141,8 @@ fn folders_in(folder: &Path) -> impl Iterator<Item = inventory::Entry> {
 }
 
 pub fn scan_import_candidates(mods_path: &Path, game_id: &str) -> ImportScan {
-    // Arknights files its library by itself, see `games::arknights::upkeep`. In a sorted one nothing is
-    // left to file.
-    if game_id == arknights::GAME || shelves::is_sorted(mods_path) {
+    // In a sorted library nothing is left to file.
+    if !library_of(game_id).folders_decide() || shelves::is_sorted(mods_path) {
         return ImportScan::default();
     }
     scan(mods_path, |name| known_character_name(name, game_id))

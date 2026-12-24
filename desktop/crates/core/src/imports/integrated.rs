@@ -9,7 +9,7 @@ use super::{
     target,
 };
 use crate::{
-    characters::{catalog::normalize_name, directories, hidden, organization, shelves},
+    characters::{catalog::normalize_name, directories, hidden, library::library_of, organization, shelves},
     desktop::notifications,
     games::{arknights, definitions::ARKNIGHTS, settings},
     mods::{
@@ -139,11 +139,10 @@ fn plan(library: &Path, mods: &Path, game_id: &str) -> Result<Vec<Entry>> {
     for (item, folder) in items(&library) {
         let given = item.name;
         let character = directories::canonical_character_key(&given, game_id);
-        // Arknights packages are unpacked beside the library and filed by what they hold.
-        let target = if game_id == ARKNIGHTS {
-            mods.join(arknights::layout::INCOMING).join(&character)
-        } else {
-            shelves::new_root(mods, &character, item.place.as_ref())?
+        let home = library_of(game_id);
+        let target = match home.incoming_root(mods, &character) {
+            Some(folder) => folder,
+            None => home.new_root(mods, &character, item.place.as_ref())?,
         };
         let shown = if character == given { character.clone() } else { format!("{given} -> {character}") };
         // Mods of a hidden character stay off. In the other library their state is the author's.

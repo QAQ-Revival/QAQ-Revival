@@ -11,7 +11,7 @@ use super::{
     turns::Turns,
 };
 use crate::{
-    characters::{directories, hidden, images::ImageSource, skins},
+    characters::{directories, hidden, images::ImageSource, library::library_of, skins},
     desktop::notifications::{ModsChanged, notify_character_list_changed, notify_mods_changed},
     developer::marked_move::move_directory_with_integrity_check,
     games::{
@@ -269,10 +269,8 @@ pub fn delete_mod(character_name: &str, mod_name: &str, part_key: Option<&str>) 
         persist::prepare(&game_id, PrepareOptions { publish: false, ..Default::default() })?;
     }
     files::move_path_to_recycle_bin(&path, "delete mod")?;
-    if is_arknights
-        && let (Some(library), Some(folder)) = (settings::mods_path(&game_id), path.parent())
-    {
-        layout::prune(&library, folder);
+    if let Some(library) = settings::mods_path(&game_id) {
+        library_of(&game_id).mod_removed(&library, &path);
     }
     metadata::unpin(&character_name, &mod_name, &game_id)?;
     clear_conflict_cache(Some(&character_name), &game_id);

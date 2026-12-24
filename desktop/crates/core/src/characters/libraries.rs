@@ -10,6 +10,7 @@ use std::{
 
 use super::{
     catalog, directories, editing, hidden,
+    library::library_of,
     script_paths::{self, Found},
     shelf_migration::{self, STAGING, Sorting},
     shelves,
@@ -54,7 +55,8 @@ fn is_running(game_id: &str) -> Result<bool> {
 
 /// Every folder a game's loaders keep Mods in.
 fn roots_of(game_id: &str) -> Vec<PathBuf> {
-    let declared = definitions::game_loaders(game_id).iter().map(|loader| loaders::loader_mods_root(game_id, loader.id));
+    let declared =
+        definitions::game_loaders(game_id).iter().map(|loader| loaders::loader_mods_root(game_id, loader.id));
     let own = [settings::mods_path(game_id), settings::game_paths(game_id).folder_mods];
     let mut seen = HashSet::new();
     let roots = own.into_iter().flatten().chain(declared).filter(|root| !root.as_os_str().is_empty());
@@ -84,8 +86,7 @@ fn is_moving(game_id: &str) -> bool {
 
 /// The libraries of a game that still have to be sorted, unless that has to wait for the next start.
 fn to_sort(game_id: &str) -> Result<Vec<PathBuf>> {
-    // Arknights files its library itself.
-    if directories::is_by_part(game_id) || is_moving(game_id) {
+    if !library_of(game_id).folders_decide() || is_moving(game_id) {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
@@ -227,7 +228,7 @@ pub fn initialize() {
     games.sort_by_key(|game_id| *game_id != active);
     let all = games.clone();
     sort_all(games, move || {
-        for game_id in all.iter().filter(|game_id| !directories::is_by_part(game_id)) {
+        for game_id in all.iter().filter(|game_id| library_of(game_id).folders_decide()) {
             let Some(root) = settings::mods_path(game_id).filter(|root| root.exists()) else { continue };
             if let Err(error) = prepare_empty(&root, game_id) {
                 warn!("[Library] {game_id}: the tabs could not be made: {error:#}");
@@ -238,7 +239,7 @@ pub fn initialize() {
 
 /// Gets the library of a game ready to be shown.
 pub fn open(mods_path: &Path, game_id: &str) -> Result<()> {
-    if directories::is_by_part(game_id) {
+    if !library_of(game_id).folders_decide() {
         return Ok(());
     }
     settled();

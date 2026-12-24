@@ -11,12 +11,13 @@ use super::{
     catalog,
     directories::{canonical_character_key, resolve_install_target},
     inventory::{Entry, EntryKind, read_folder, without_disabled_prefix},
+    library::library_of,
     organization::{is_legacy_container, known_character_name},
     shelves,
 };
 use crate::{
     desktop::notifications::{ALL_CHARACTERS, notify_all_mods_changed},
-    games::{arknights, settings},
+    games::settings,
     mods::conflicts::clear_conflict_cache,
     prelude::*,
     system::files::{directory_has_any_file, move_directory_with_fallback},
@@ -361,8 +362,7 @@ fn relative(mods_path: &Path, path: &Path) -> String {
 
 pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> {
     let mut found = LooseScan { target_character_name: canonical_character_key(OTHER, game_id), ..Default::default() };
-    // Arknights files its library by itself, see `games::arknights::upkeep`.
-    if game_id == arknights::GAME || !mods_path.exists() {
+    if !library_of(game_id).folders_decide() || !mods_path.exists() {
         return Ok(found);
     }
     let mut entries = read_folder(mods_path).with_context(|| mods_path.display().to_string())?;
@@ -411,7 +411,7 @@ pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> 
 }
 
 pub fn scan_misplaced_mods(mods_path: &Path, game_id: &str) -> Result<MisplacedScan> {
-    let entries = if game_id == arknights::GAME { Vec::new() } else { items(mods_path)? };
+    let entries = if library_of(game_id).folders_decide() { items(mods_path)? } else { Vec::new() };
     if entries.is_empty() {
         return Ok(MisplacedScan::default());
     }

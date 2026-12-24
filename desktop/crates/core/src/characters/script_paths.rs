@@ -99,7 +99,9 @@ pub(super) fn scan(mods_path: &Path, folder: &Path) -> Result<Found> {
 
 /// Whether a name is, or lies below, a declared one. Both in lower case.
 pub(super) fn is_owned(name: &str, owned: &[String]) -> bool {
-    owned.iter().any(|own| name.strip_prefix(own.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\')))
+    owned
+        .iter()
+        .any(|own| name.strip_prefix(own.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\')))
 }
 
 /// Finds the new place of a path in a library after folders of it moved.
@@ -253,7 +255,8 @@ mod tests {
         let read = |line: &str| String::from_utf8(rewrite(line.as_bytes(), &places)).unwrap();
         let line = r"if $\mods\a\x.ini\on == $\Mods\B\y.ini\on && $\mods\a\named.ini\z";
         assert_eq!(read(line), r"if $\mods\角色\a\x.ini\on == $\Mods\公用\B\y.ini\on && $\mods\a\named.ini\z");
-        for same in [r"filename = E:\Mods\a\x.dds", r"; $\mods\a\x", r"run = CustomShader\x\mods\a\y", r"x = ..\m.dds"] {
+        for same in [r"filename = E:\Mods\a\x.dds", r"; $\mods\a\x", r"run = CustomShader\x\mods\a\y", r"x = ..\m.dds"]
+        {
             assert_eq!(read(same), same);
         }
         assert_eq!(read(r"x = ..\../b/s.dds"), r"x = ..\..\..\公用\b\s.dds");

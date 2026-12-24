@@ -24,6 +24,7 @@ use crate::{
         catalog, directories, hidden,
         images::{self, ImageSource},
         inventory::ModFolder,
+        library::library_of,
         skins::{self, AppearanceSection, BASE_APPEARANCE_SECTION_ID},
     },
     desktop::notifications::{
@@ -249,8 +250,8 @@ impl Page<'_> {
             resource_section: scope.as_ref().map(|scope| scope.scope.section_id.as_str()),
         });
         let mut item = described(&folder.mod_name, &folder.path, &metadata);
-        if !item.custom_display_name && is_arknights {
-            item.display_name = arknights::layout::version_label(&folder.mod_name).to_owned();
+        if !item.custom_display_name {
+            item.display_name = library_of(self.game_id).mod_label(&folder.mod_name).to_owned();
         }
         Mod {
             original_name: folder.name.clone(),

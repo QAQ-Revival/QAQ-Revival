@@ -8,10 +8,12 @@ use crate::{
         directories::{self, CharacterList},
         editing, hidden, images,
         inventory::{EntryKind, read_folder},
-        libraries, organization, shelves, skins,
+        libraries,
+        library::library_of,
+        organization, shelves, skins,
     },
     desktop::notifications::{ALL_CHARACTERS, ModsChanged, notify_character_list_changed},
-    games::{arknights, settings},
+    games::settings,
     mods::hotkeys::invalidate_hotkeys_for_game,
     prelude::*,
 };
@@ -103,9 +105,7 @@ pub fn get_characters() -> Result<Characters> {
 fn read_characters() -> Result<Characters> {
     let game_id = settings::active_game_id();
     let mods_path = settings::existing_mods_path(&game_id)?;
-    if game_id == arknights::GAME {
-        arknights::service::ready()?;
-    }
+    library_of(&game_id).ready()?;
     if let Err(error) = libraries::open(&mods_path, &game_id) {
         warn!("the library could not be prepared: {error:#}");
     }

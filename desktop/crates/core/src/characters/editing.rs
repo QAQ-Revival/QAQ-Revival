@@ -9,17 +9,14 @@ use super::{
     images::{self, NewImage},
     inventory::{DISABLED_PREFIX, EntryKind, read_folder, without_disabled_prefix},
     item_moves, libraries,
+    library::library_of,
     organization::LEGACY_CONTAINERS,
     shelves::{self, Place},
     skins::{self, assert_safe_path_segment},
 };
 use crate::{
     desktop::notifications::{ModsChanged, notify_character_list_changed},
-    games::{
-        arknights::{self, layout},
-        definitions::ENDFIELD,
-        settings,
-    },
+    games::{definitions::ENDFIELD, settings},
     mods::conflicts::clear_conflict_cache,
     overlay,
     persist::{
@@ -45,11 +42,7 @@ pub fn add_character(game_id: &str, name: &str, cover: Option<&NewImage>, place:
     let name = assert_safe_path_segment(name, &t!("backend.validation.characterName"))?;
     let mods_path = settings::existing_mods_path(game_id)?;
     libraries::settled();
-    let folder = if directories::is_by_part(game_id) {
-        layout::character_root(&mods_path, &name)
-    } else {
-        shelves::new_root(&mods_path, &name, place.map(safe_place).transpose()?.as_ref())?
-    };
+    let folder = library_of(game_id).new_root(&mods_path, &name, place.map(safe_place).transpose()?.as_ref())?;
     ensure!(paths::is_inside(&folder, &mods_path), t!("backend.characters.directories.invalidCharacterPath"));
     let is_taken = folder.exists() || directories::resolve_character_folder(&name, game_id).is_some();
     ensure!(!is_taken, t!("backend.ipc.characters.characterAlreadyExists"));
@@ -149,13 +142,9 @@ pub fn rename_character(game_id: &str, old_name: &str, new_name: &str) -> Result
     });
     let mods_path = settings::existing_mods_path(game_id)?;
     let from = folder.with_context(|| t!("backend.ipc.characters.characterMissing"))?;
-    // An item stays under its tab.
-    let (to, is_taken) = if directories::is_by_part(game_id) {
-        (layout::character_root(&mods_path, &new_name), false)
-    } else {
-        (from.with_file_name(&new_name), shelves::root_of(&mods_path, &new_name)?.is_some())
-    };
-    let is_taken = is_taken || to.exists();
+    let library = library_of(game_id);
+    let to = library.renamed_root(&mods_path, &from, &new_name);
+    let is_taken = to.exists() || library.folders_decide() && shelves::root_of(&mods_path, &new_name)?.is_some();
     ensure!(!is_taken, t!("backend.ipc.characters.namedCharacterAlreadyExists", trimmed = new_name));
     let saved = SavedNames::of(&old_name, game_id);
 
@@ -199,7 +188,7 @@ pub(super) fn place_character(game_id: &str, name: &str, place: &Place) -> Resul
     let mods_path = settings::existing_mods_path(game_id)?;
     let folder = directories::resolve_character_path(name, game_id);
     let folder = folder
-        .filter(|_| !directories::is_by_part(game_id) && shelves::is_sorted(&mods_path))
+        .filter(|_| library_of(game_id).folders_decide() && shelves::is_sorted(&mods_path))
         .with_context(|| t!("backend.ipc.characters.characterNotFound"))?;
     let name = folder.file_name().unwrap_or_default();
     let target = shelves::directory_of(&mods_path, &safe_place(place)?)?.join(name);
@@ -220,7 +209,7 @@ pub fn set_character_place(game_id: &str, name: &str, place: &Place) -> Result<(
 /// The enabled Mods of a character, also those in folders under its other names, and the names
 /// they get when they are switched off.
 fn disable_plan(character_name: &str, game_id: &str) -> Result<Vec<DisableMove>> {
-    if game_id == arknights::GAME {
+    if !library_of(game_id).folders_decide() {
         let folder = directories::resolve_character_path(character_name, game_id);
         let versions = folder.map(|folder| mod_folders(&folder, game_id)).unwrap_or_default();
         return Ok(versions
