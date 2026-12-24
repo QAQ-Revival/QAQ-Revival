@@ -100,7 +100,7 @@ impl AppearancePage {
         SettingGroup::new(t!("settings.theme.title"))
             .when(!usual, |group| {
                 group.action(
-                    Button::new("palette-reset", t!("common.actions.restoreDefault")).small().ghost().on_click(
+                    Button::new("palette-reset", t!("common.actions.restoreDefault")).small().on_click(
                         cx.listener(|page, _, _, cx| {
                             let mode = cx.appearance().mode;
                             page.choose(Appearance { mode, preset: PRESETS[0].id, accent: None }, cx);
@@ -134,7 +134,7 @@ impl AppearancePage {
         );
         SettingGroup::new(t!("settings.scale.title"))
             .when(zoom != 100. || cards != 100, |group| {
-                group.action(Button::new("scale-reset", t!("settings.scale.restoreFull")).small().ghost().on_click(
+                group.action(Button::new("scale-reset", t!("settings.scale.restoreFull")).small().on_click(
                     cx.listener(|page, _, _, cx| {
                         let show = |settings: &mut Settings| {
                             (settings.ui_zoom, settings.mod_market_card_size) = (1., 100);

@@ -144,7 +144,6 @@ impl MaintenancePage {
         let group = SettingGroup::new(t!("settings.maintenance.storage")).action(
             Button::new("rescan", t!("settings.maintenance.rescan"))
                 .small()
-                .ghost()
                 .icon(Lucide::RefreshCw)
                 .loading(self.working == Some(Work::Scan))
                 .disabled(busy)

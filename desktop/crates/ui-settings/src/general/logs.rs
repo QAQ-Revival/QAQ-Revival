@@ -17,8 +17,6 @@ use crate::{
 /// Typing pauses this long before the logs are searched.
 const PAUSE: Duration = Duration::from_millis(180);
 const ROW: Pixels = px(46.);
-/// Below this width the details take the lower half instead of the right side.
-const NARROW: Pixels = px(860.);
 
 pub struct LogsPage {
     filter: LogFilter,
@@ -275,7 +273,7 @@ impl LogsPage {
                 choice.option(Some(area), label(area.name()))
             });
         let level = [Level::Info, Level::Warn, Level::Error].into_iter().fold(
-            Select::new("log-level", self.filter.level).width(px(92.)).option(None, label("level")),
+            Select::new("log-level", self.filter.level).width(px(112.)).option(None, label("level")),
             |choice, level| choice.option(Some(level), label(level_name(level))),
         );
         div()
@@ -283,7 +281,6 @@ impl LogsPage {
             .px(px(24.))
             .pb(px(12.))
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(px(8.))
             .child(area.on_change(cx.listener(|page, area: &Option<Area>, _, cx| {
@@ -291,7 +288,7 @@ impl LogsPage {
                 page.read(Duration::ZERO, cx);
                 cx.notify();
             })))
-            .child(div().flex_1().min_w(px(96.)).child(
+            .child(div().flex_1().min_w_0().child(
                 SearchField::new("log-search", self.filter.query.clone()).placeholder(label("search")).on_change(
                     cx.listener(|page, query: &SharedString, _, cx| {
                         page.filter.query = query.trim().to_owned();
@@ -319,7 +316,7 @@ impl LogsPage {
                 .child(
                     div()
                         .flex_none()
-                        .px(px(18.))
+                        .px(px(24.))
                         .pt(px(14.))
                         .pb(px(12.))
                         .flex()
@@ -359,7 +356,7 @@ impl LogsPage {
                         .min_h_0()
                         .overflow_y_scroll()
                         .track_scroll(&self.details)
-                        .px(px(18.))
+                        .px(px(24.))
                         .py(px(12.))
                         .font_family(theme::FONT_MONO)
                         .text_size(text::SMALL)
@@ -387,17 +384,17 @@ impl SettingsPart for LogsPage {
                     .on_click(cx.listener(|page, _, _, cx| page.read(Duration::ZERO, cx))),
             )
             .action(
-                Button::new("log-export", label("export"))
-                    .icon(Lucide::Download)
-                    .disabled(self.busy || none)
-                    .on_click(cx.listener(|page, _, _, cx| page.export(cx))),
-            )
-            .action(
                 Button::new("log-clear", label("clear"))
                     .ghost()
                     .icon(Lucide::Trash)
                     .disabled(self.busy || none)
                     .on_click(cx.listener(|page, _, window, cx| page.clear(window, cx))),
+            )
+            .action(
+                Button::new("log-export", label("export"))
+                    .icon(Lucide::Download)
+                    .disabled(self.busy || none)
+                    .on_click(cx.listener(|page, _, _, cx| page.export(cx))),
             )
     }
 
@@ -409,10 +406,8 @@ impl SettingsPart for LogsPage {
 }
 
 impl Render for LogsPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        // The rail and the navigation take the rest of the window.
-        let narrow = window.viewport_size().width - px(330.) < NARROW;
         let count = self.rows.get().map(Vec::len);
         let list = match count {
             None => {
@@ -434,7 +429,6 @@ impl Render for LogsPage {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .when(narrow, |body| body.flex_col())
                     .child(
                         div()
                             .flex_1()
@@ -447,12 +441,7 @@ impl Render for LogsPage {
                             .child(list),
                     )
                     .children(self.entry(&tokens, cx).map(|entry| {
-                        let pane = div().flex_none().border_color(tokens.line).child(entry);
-                        if narrow {
-                            pane.w_full().h(relative(0.45)).border_t_1()
-                        } else {
-                            pane.w(relative(0.42)).h_full().border_l_1()
-                        }
+                        div().w(relative(0.42)).h_full().flex_none().border_l_1().border_color(tokens.line).child(entry)
                     })),
             )
     }
