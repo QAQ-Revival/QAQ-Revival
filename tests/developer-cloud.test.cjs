@@ -37,4 +37,7 @@ test('the external script never judges a library it does not know, and gets the 
   assert.equal((await run('check-links')).success, true);
   status.config.libraryLayout = shelves.LAYOUT;
   assert.equal((await run('detect-ghosts')).success, true);
+  // Cut off while folders were on their way: even a script that knows the layout would miss some.
+  fs.mkdirSync(path.join(mods, shelves.SORTING));
+  assert.equal((await run('detect-ghosts')).success, false);
 });

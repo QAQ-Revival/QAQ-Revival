@@ -79,8 +79,9 @@ function LinkCheckerPanel({ gameId, onClose }) {
           } else if (msg.type === "result") {
             if (Array.isArray(msg.items)) {
               if (msg.mode === "ghosts") {
+                // They are only candidates for deletion. Each is the user's to pick.
                 setGhostItems(msg.items);
-                setSelectedGhostIds(new Set(msg.items.map((i) => i.id)));
+                setSelectedGhostIds(new Set());
               } else {
                 setBrokenItems(msg.items);
                 setSelectedIds(new Set(msg.items.map((i) => i.id)));

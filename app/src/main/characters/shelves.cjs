@@ -11,6 +11,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const MARKER = ".qaqr-layout.json", LAYOUT = 3;
+// The folder a library that is being sorted has until it is done (shelf-migration.cjs).
+const SORTING = ".qaqr-sorting";
 const WITH_KINDS = /^_(.+)_$/;
 // A folder with files like these at its top is a Mod someone dropped in, not a tab or an item.
 const MOD_FILE = /\.(?:ini|pak|utoc|ucas|buf|ib|vb|dds|efvk)(?:\.disabled)?$/i;
@@ -160,6 +162,6 @@ function overview(modsPath, roster, names) {
   } };
 }
 module.exports = {
-  MARKER, LAYOUT, CHARACTERS, TABS, isShelved, looksSorted, tabs, items, finder, rootOf, newRoot, placeOf, strays, modDepth, directoryOf, identify, arrange, createTabs, overview, writeMarker,
+  MARKER, LAYOUT, SORTING, CHARACTERS, TABS, isShelved, looksSorted, tabs, items, finder, rootOf, newRoot, placeOf, strays, modDepth, directoryOf, identify, arrange, createTabs, overview, writeMarker,
   placeOfName, defaultPlace, isLoose: name => loose.has(name), isMod, read, folders
 };
