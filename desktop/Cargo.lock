@@ -5968,6 +5968,7 @@ dependencies = [
  "image",
  "log",
  "md-5",
+ "memchr",
  "notify",
  "percent-encoding",
  "pinyin",
