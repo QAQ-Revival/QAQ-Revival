@@ -68,6 +68,11 @@ impl FullWindow {
     }
 }
 
+/// When the view that covers the window was opened. Dialogs that are older lie beneath it.
+pub(crate) fn open_since(window: &Window, cx: &App) -> Option<Instant> {
+    layer(window, cx)?.read(cx).open.as_ref().map(|open| open.since)
+}
+
 #[derive(Default)]
 struct Layers(Vec<(WindowId, WeakEntity<Layer>)>);
 

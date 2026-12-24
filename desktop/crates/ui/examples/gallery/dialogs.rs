@@ -18,6 +18,18 @@ pub fn view(window: &mut Window, cx: &mut App) -> AnyView {
     cx.new(|_| Dialogs { name, last: "".into() }).into()
 }
 
+/// Covers the window, also a sheet it was opened from.
+struct Cover;
+
+impl Render for Cover {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().flex().items_center().justify_center().child(
+            Button::new("above", "在上面提问")
+                .on_click(|_, window, cx| Question::new("在大图上面").then(window, cx, |_, _| {})),
+        )
+    }
+}
+
 impl Dialogs {
     fn ask(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
         let answer = question.ask(window, cx);
@@ -69,7 +81,12 @@ impl Dialogs {
     fn sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         Sheet::new("围巾与长外套")
             .subtitle("佩丽卡 · EFMR")
-            .tools(|_, _| IconButton::new("folder", Lucide::FolderOpen, "打开文件夹"))
+            .tools(|_, _| {
+                IconButton::new("cover", Lucide::Maximize2, "铺满窗口").on_click(|_, window, cx| {
+                    let cover = cx.new(|_| Cover);
+                    FullWindow::open(cover, None, |_, _| {}, window, cx);
+                })
+            })
             .body_with(|_, _| {
                 div().flex().flex_col().children((0..18usize).map(|index| {
                     SettingRow::new(("row", index), format!("第 {} 个选项", index + 1))

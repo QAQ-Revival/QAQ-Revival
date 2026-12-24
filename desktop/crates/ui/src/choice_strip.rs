@@ -4,8 +4,9 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, ElementId, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, black, div, prelude::FluentBuilder, px,
+    App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, black, div,
+    prelude::FluentBuilder, px,
     white,
 };
 use qaqr_core::t;
@@ -102,15 +103,15 @@ impl RenderOnce for ChoiceStrip {
         let thumb = if tokens.dark { tokens.surface3 } else { white() };
         let focus = focus_handle(&self.id, window, cx);
         let track = window.use_keyed_state(part(&self.id, "track"), cx, |_, _| Track::default());
-        let (handle, overflows) = {
-            let mut track = track.as_mut(cx);
+        // Without a notification, which would draw the page again and again.
+        let (handle, overflows) = track.update(cx, |track, _| {
             let shown = Some((self.selected, self.choices.len()));
             if track.shown != shown {
                 track.shown = shown;
                 track.handle.scroll_to_item(self.selected);
             }
             (track.handle.clone(), track.overflows)
-        };
+        });
         let measured = handle.clone();
         // What is hidden is only known once the line was laid out.
         window.on_next_frame(move |_, cx| {
@@ -155,6 +156,7 @@ impl RenderOnce for ChoiceStrip {
                 let handler = self.on_change.clone().filter(|_| !chosen);
                 div()
                     .id(index)
+                    .test_support()
                     .role(Role::Tab)
                     .aria_label(choice.label.clone())
                     .aria_selected(chosen)
@@ -166,7 +168,6 @@ impl RenderOnce for ChoiceStrip {
                     .gap(px(6.))
                     .rounded(radius::CONTROL - px(2.))
                     .text_size(text::SMALL)
-                    .font_weight(if chosen { FontWeight::MEDIUM } else { FontWeight::NORMAL })
                     .text_color(if chosen { tokens.fg } else { tokens.fg2 })
                     .whitespace_nowrap()
                     .when(chosen, |item| {

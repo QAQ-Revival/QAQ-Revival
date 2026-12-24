@@ -7,11 +7,11 @@ pub(crate) mod layer;
 pub(crate) mod popup;
 
 use gpui_kit::{
-    App, Context, Entity, Global, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Styled, WeakEntity, Window,
-    WindowId, base, deferred, div,
+    App, Context, Entity, Global, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Styled, WeakEntity,
+    Window, WindowId, base, deferred, div, prelude::FluentBuilder,
 };
 
-use crate::toast::ToastEntry;
+use crate::{toast::ToastEntry, viewer::open_since};
 use layer::Layer;
 use popup::Popup;
 
@@ -19,6 +19,8 @@ use popup::Popup;
 pub(crate) const NARROW: gpui_kit::Pixels = gpui_kit::px(560.);
 /// Above what pages defer, below what their dialogs defer.
 const PRIORITY: usize = 50;
+/// Below a view that covers the window, which draws at 40.
+const BENEATH: usize = 30;
 
 #[derive(Default)]
 struct Overlays(Vec<(WindowId, WeakEntity<Overlay>)>);
@@ -99,16 +101,23 @@ impl base::RootPlugin for Overlay {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let layers = self.render_layers(window, cx);
+        let covered = open_since(window, cx).map_or(0, |since| self.opened_before(since));
+        let mut beneath = self.render_layers(window, cx);
+        let above = beneath.split_off(covered);
         let popups = self.render_popups(window, cx);
         let toasts = self.render_toasts_list(window, cx);
-        if layers.is_empty() && popups.is_none() && toasts.is_none() {
-            return div().into_any_element();
-        }
-        deferred(
-            div().id("overlay").absolute().inset_0().children(layers).children(popups).children(toasts),
-        )
-        .with_priority(PRIORITY)
-        .into_any_element()
+        let nothing_above = above.is_empty() && popups.is_none() && toasts.is_none();
+        // Both have the same id, so a sheet keeps its state when it moves from one to the other.
+        let plane = || div().id("overlay").absolute().inset_0();
+        div()
+            .size_full()
+            .when(!beneath.is_empty(), |root| {
+                root.child(deferred(plane().children(beneath)).with_priority(BENEATH))
+            })
+            .when(!nothing_above, |root| {
+                root.child(
+                    deferred(plane().children(above).children(popups).children(toasts)).with_priority(PRIORITY),
+                )
+            })
     }
 }

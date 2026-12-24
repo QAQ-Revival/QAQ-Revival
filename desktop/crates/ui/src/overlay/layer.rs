@@ -99,6 +99,11 @@ impl Overlay {
         self.layers.iter().any(|layer| layer.id == id && layer.leaving.is_none())
     }
 
+    /// How many layers, counted from the lowest, were opened before `since`.
+    pub(super) fn opened_before(&self, since: Instant) -> usize {
+        self.layers.iter().take_while(|layer| layer.opened < since).count()
+    }
+
     pub(crate) fn has_sheet(&self) -> bool {
         self.layers.iter().any(|layer| {
             layer.leaving.is_none() && matches!(&layer.content, Content::Parts(Parts { shape: Shape::Sheet, .. }))

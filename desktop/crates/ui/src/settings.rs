@@ -97,15 +97,22 @@ impl RenderOnce for PageHead {
 pub struct TitleMenu {
     id: ElementId,
     title: SharedString,
-    build: Option<Rc<dyn Fn(&mut Window, &mut App) -> Menu>>,
+    popup: Option<Content>,
 }
 
 impl TitleMenu {
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), build: None }
+        Self { id: id.into(), title: title.into(), popup: None }
     }
     pub fn menu(mut self, build: impl Fn(&mut Window, &mut App) -> Menu + 'static) -> Self {
-        self.build = Some(Rc::new(build));
+        self.popup = Some(Content::Menu(Rc::new(build)));
+        self
+    }
+    /// Opens a panel with any content, such as a list to search in.
+    /// [`close_popup`](crate::menu::close_popup) closes it.
+    pub fn popover<E: IntoElement>(mut self, content: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        let render = Rc::new(move |window: &mut Window, cx: &mut App| content(window, cx).into_any_element());
+        self.popup = Some(Content::Panel { render, focus: None });
         self
     }
 }
@@ -115,8 +122,8 @@ impl RenderOnce for TitleMenu {
         let tokens = cx.tokens().clone();
         let focus = focus_handle(&self.id, window, cx);
         let trigger = PopupTrigger::of(&self.id, window, cx);
-        if let Some(build) = self.build {
-            trigger.content(Content::Menu(build));
+        if let Some(content) = self.popup {
+            trigger.content(content);
         }
         let open = trigger.is_open();
         div()

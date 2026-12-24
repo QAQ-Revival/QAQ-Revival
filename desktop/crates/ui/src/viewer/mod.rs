@@ -22,7 +22,7 @@ use qaqr_core::t;
 pub use compare::Comparison;
 pub use crop::{Cropper, CropperState};
 pub use full_window::FullWindow;
-pub(crate) use full_window::init;
+pub(crate) use full_window::{init, open_since};
 pub use lightbox::{Lightbox, LightboxPage};
 pub use state::{ViewTransform, ViewerState};
 

@@ -53,6 +53,7 @@ pub mod prelude {
         chart::{BarChart, LineChart, RankBars, ShareBar},
         check::{CheckList, Checkbox, Chip, RadioList, Stepper, chips},
         choice::{Segmented, Switch},
+        choice_strip::ChoiceStrip,
         collection::{ItemDrag, Lift, Moved, Received, Selection, VirtualGrid, VirtualList, VirtualState},
         color_field::ColorField,
         dialog::{Dialog, DialogButton, LayerHandle, ProgressDialog, Question, Sheet, close_layer, confirm, finish},
