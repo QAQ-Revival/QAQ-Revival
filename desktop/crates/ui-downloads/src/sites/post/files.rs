@@ -230,7 +230,7 @@ pub(super) fn task_button(task: &DownloadTask, character: Option<String>) -> Opt
                 })
                 .into_any_element()
         }
-        _ => IconButton::new("list", Lucide::ListVideo, t!("downloads.center.title"))
+        _ => IconButton::new("list", Lucide::Download, t!("downloads.center.title"))
             .small()
             .on_click(|_, _, cx| session::show_downloads(cx))
             .into_any_element(),
