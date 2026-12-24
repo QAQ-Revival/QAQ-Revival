@@ -1099,17 +1099,19 @@ mod tests {
     }
 
     #[test]
-    fn a_session_of_an_earlier_version_restores_the_launcher() {
+    fn a_session_of_an_earlier_version_restores_the_launcher_unless_it_changed_since() {
         let fixture = Fixture::new();
         let config = fixture.path("XXMI Launcher Config.json");
-        fs::write(&config, "after").unwrap();
         let session = json!({ "version": 1, "twinName": "", "gameExeName": "YuanShen.exe", "rules": [], "configPath": config,
             "configBeforeBytes": BASE64_STANDARD.encode("before"), "configBeforeHash": sha256("before"),
             "configAfterHash": sha256("after"), "launcher": { "executable": "x" } });
         fs::create_dir_all(fixture.path("state")).unwrap();
-        fs::write(fixture.path("state/session.json"), session.to_string()).unwrap();
-        fixture.service.recover();
-        assert!(fixture.service.session().is_none());
-        assert_eq!(fs::read_to_string(config).unwrap(), "before");
+        for (now, then, notes) in [("after", "before", 0), ("before", "before", 0), ("edited", "edited", 1)] {
+            fs::write(&config, now).unwrap();
+            fs::write(fixture.path("state/session.json"), session.to_string()).unwrap();
+            let cleanup = fixture.service.cleanup(false, false);
+            assert!(cleanup.cleaned && fixture.service.session().is_none());
+            assert_eq!((fs::read_to_string(&config).unwrap().as_str(), cleanup.notes.len()), (then, notes));
+        }
     }
 }
