@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use qaqr_core::t;
 
-use super::Overlay;
+use super::{NARROW, Overlay};
 use crate::{
     button::{Button, ButtonKind, IconButton},
     check::Checkbox,
@@ -406,7 +406,11 @@ impl Layer {
         let body = parts.body.as_ref().map(|build| build(window, cx));
         let sheet = parts.shape == Shape::Sheet;
         let view = window.viewport_size();
-        let width = if sheet { parts.width.min((view.width - px(SHEET_REST)).max(px(300.))) } else { parts.width };
+        let width = match sheet {
+            true if view.width < NARROW => view.width,
+            true => parts.width.min(view.width - px(SHEET_REST)),
+            false => parts.width,
+        };
         let corner = if sheet { radius::ISLAND } else { radius::DIALOG };
         let surface = div()
             .glass(tokens, corner)

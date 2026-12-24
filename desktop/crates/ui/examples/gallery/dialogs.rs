@@ -1,5 +1,9 @@
 use std::time::Duration;
 
+use qaqr_core::support::{
+    dialogs::{self, MessageKind},
+    task,
+};
 use qaqr_ui::prelude::*;
 
 use crate::{line, shelf};
@@ -113,6 +117,17 @@ impl Render for Dialogs {
                     }))
                 });
                 this.ask(question, window, cx);
+            })))
+            .child(Button::new("worker", "来自后台").on_click(cx.listener(|_, _, _, cx| {
+                let answer = task::run(|| dialogs::confirm(MessageKind::Warning, "游戏正在运行", "关闭后再更新加载器？", "关闭游戏"));
+                cx.spawn(async move |this, cx| {
+                    let answer = answer.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.last = format!("后台得到 {answer}").into();
+                        cx.notify();
+                    });
+                })
+                .detach();
             })))
             .child(self.last.clone());
         let layers = line()

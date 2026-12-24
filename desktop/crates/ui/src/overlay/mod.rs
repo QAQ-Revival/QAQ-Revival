@@ -15,6 +15,8 @@ use crate::toast::ToastEntry;
 use layer::Layer;
 use popup::Popup;
 
+/// A window below this width, such as the one over a game, has no room for things side by side.
+pub(crate) const NARROW: gpui_kit::Pixels = gpui_kit::px(560.);
 /// Above what pages defer, below what their dialogs defer.
 const PRIORITY: usize = 50;
 

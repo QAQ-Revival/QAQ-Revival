@@ -17,7 +17,7 @@ use crate::{
     icon::icon,
     label::Tone,
     motion,
-    overlay::Overlay,
+    overlay::{NARROW, Overlay},
     surface::Surface,
     theme::{ThemeExt, text},
 };
@@ -226,7 +226,7 @@ impl Overlay {
         if self.toasts.is_empty() {
             return None;
         }
-        let narrow = window.viewport_size().width < px(560.);
+        let narrow = window.viewport_size().width < NARROW;
         let this = cx.entity();
         let toasts: Vec<AnyElement> =
             self.toasts.iter().map(|entry| entry.render(&this, window, cx).into_any_element()).collect();
@@ -234,7 +234,7 @@ impl Overlay {
             div()
                 .absolute()
                 .map(|stack| match (narrow, self.has_sheet()) {
-                    (true, _) => stack.bottom(px(12.)).left(px(12.)).right(px(12.)),
+                    (true, sheet) => stack.bottom(px(if sheet { 78. } else { 12. })).left(px(12.)).right(px(12.)),
                     // At the right they would cover the buttons of the sheet.
                     (false, true) => stack.bottom(px(20.)).left(px(20.)).w(px(372.)),
                     (false, false) => stack.bottom(px(20.)).right(px(20.)).w(px(372.)),
