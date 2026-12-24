@@ -35,6 +35,8 @@ pub fn view(_: &mut Window, cx: &mut App) -> AnyView {
     let scene = cube();
     let view = View::of(scene.parts()).map(|view| View { yaw: 0.6, pitch: 0.4, ..view });
     let camera = Camera::new(view.unwrap_or(View { center: [0.; 3], radius: 1., width: 1., height: 1., yaw: 0., pitch: 0. }));
+    // Turned on its corner, the cube is wider than its sides.
+    let camera = Camera { zoom: 0.55, ..camera };
     cx.new(|_| Models { cube: MeshModel::new(Arc::new(scene)), camera, last: None }).into()
 }
 
