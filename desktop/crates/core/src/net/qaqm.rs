@@ -1,18 +1,25 @@
 //! The QAQM server, with its replacement when it cannot be reached.
 
-use std::time::Duration;
+use std::{sync::LazyLock, time::Duration};
 
 use anyhow::Result;
-use reqwest::Method;
+use regex::Regex;
+use reqwest::{Method, Url};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use super::session::{AuthSession, auth_session, auth_session_for, client_id};
-use crate::support::{error::Context, task::CancelToken};
+use crate::support::{
+    config::{self, Fields},
+    error::Context,
+    task::CancelToken,
+};
 
 pub const DEFAULT_SERVER_URL: &str = "https://qaqm.top";
 /// Without a certificate: bodies are encrypted and requests signed, and it never gets a token.
 pub const BARE_FALLBACK_SERVER_URL: &str = "http://129.211.14.231:18080";
+const RETIRED_HOST: &str = "direct.qaqm.top";
+const DIRECT_HOST: &str = "129.211.14.231";
 /// How long one server may take to begin its answer before the next one is asked.
 pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -88,21 +95,64 @@ pub fn server_candidates(_server: &str, _secure_only: bool) -> Vec<String> {
 }
 
 /// An address as the user may write it. QAQM's own names become [`DEFAULT_SERVER_URL`].
-pub fn normalize_server_url(_value: &str) -> String {
-    todo!()
+pub fn normalize_server_url(value: &str) -> String {
+    static SCHEME: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)^[a-z][a-z0-9+.-]*://").unwrap());
+    let raw = value.trim();
+    if raw.is_empty() {
+        return String::new();
+    }
+    let address = if SCHEME.is_match(raw) { raw.to_owned() } else { format!("https://{raw}") };
+    let Some(url) = Url::parse(&address).ok().filter(Url::has_host) else {
+        return raw.trim_end_matches('/').to_owned();
+    };
+    if matches!(url.host_str(), Some("qaqm.top" | "www.qaqm.top")) {
+        return DEFAULT_SERVER_URL.to_owned();
+    }
+    format!("{}{}", origin(&url), url.path()).trim_end_matches('/').to_owned()
+}
+
+/// `https://host:port`, without the port when it is the usual one.
+fn origin(url: &Url) -> String {
+    let port = url.port().map(|port| format!(":{port}")).unwrap_or_default();
+    format!("{}://{}{port}", url.scheme(), url.host_str().unwrap_or_default())
 }
 
 /// Like [`normalize_server_url`] for the saved address: retired direct addresses become
 /// [`DEFAULT_SERVER_URL`]. Empty when there is none.
-pub fn normalize_persisted_server_url(_value: &str) -> String {
-    todo!()
+pub fn normalize_persisted_server_url(value: &str) -> String {
+    let normalized = normalize_server_url(value);
+    match Url::parse(&normalized).ok().as_ref().and_then(Url::host_str) {
+        Some(RETIRED_HOST | DIRECT_HOST) => DEFAULT_SERVER_URL.to_owned(),
+        _ => normalized,
+    }
 }
 
 /// The address in the configuration, or [`DEFAULT_SERVER_URL`].
 pub fn server_url() -> String {
-    todo!()
+    let saved = config::read(|config| config.text("serverUrl"));
+    if saved.trim().is_empty() { DEFAULT_SERVER_URL.to_owned() } else { saved }
 }
 
 pub fn client() -> &'static reqwest::blocking::Client {
     super::client()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_are_completed_and_retired_ones_replaced() {
+        for (written, normal, saved) in [
+            ("", "", ""),
+            ("WWW.qaqm.top/market/", DEFAULT_SERVER_URL, DEFAULT_SERVER_URL),
+            ("http://127.0.0.1:3000/api//", "http://127.0.0.1:3000/api", "http://127.0.0.1:3000/api"),
+            ("example.com:443", "https://example.com", "https://example.com"),
+            ("http://129.211.14.231:3000", "http://129.211.14.231:3000", DEFAULT_SERVER_URL),
+            ("https://direct.qaqm.top", "https://direct.qaqm.top", DEFAULT_SERVER_URL),
+        ] {
+            assert_eq!(normalize_server_url(written), normal, "{written}");
+            assert_eq!(normalize_persisted_server_url(written), saved, "{written}");
+        }
+    }
 }

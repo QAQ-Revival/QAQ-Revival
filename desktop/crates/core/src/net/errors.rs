@@ -20,15 +20,15 @@ pub(super) fn timed_out() -> Error {
 }
 
 pub(super) fn stalled() -> Error {
-    coded(STALLED, crate::t!("backend.market.downloads.transferStalled"))
+    coded(STALLED, crate::t!("desktop.net.stalled"))
 }
 
 pub(super) fn mismatch() -> Error {
-    coded(MISMATCH, crate::t!("backend.market.downloads.downloadIntegrityFailed"))
+    coded(MISMATCH, crate::t!("desktop.net.mismatch"))
 }
 
 pub(super) fn interrupted(error: io::Error) -> Error {
-    Error::new(error).context(crate::t!("backend.market.downloads.transferStalled"))
+    Error::new(error).context(crate::t!("desktop.net.interrupted"))
 }
 
 #[derive(Debug)]

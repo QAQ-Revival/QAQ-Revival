@@ -5,5 +5,19 @@
     "taken": "快捷键 {{hotkey}} 已被其他程序占用",
     "failed": "快捷键 {{hotkey}} 注册失败",
     "elevationDeclined": "游戏以管理员身份运行，没有管理员权限按键送不过去"
+  },
+  "programTimedOut": "{{name}} 长时间没有完成，已停止",
+  "logs": {
+    "outsideLogFolder": "请选择日志文件夹以外的位置"
+  },
+  "files": {
+    "trashFailed": "无法移到回收站：{{reason}}",
+    "notRecyclable": "该位置没有回收站",
+    "openFailed": "无法打开 {{path}}"
+  },
+  "net": {
+    "stalled": "长时间没有收到数据，下载已中断",
+    "interrupted": "连接中断",
+    "mismatch": "下载的文件与发布的不一致"
   }
 }
