@@ -9,34 +9,14 @@ use qaqr_ui::{label::tooltip, prelude::*, strip::ThumbStrip};
 use super::{Look, ModsView};
 use crate::mods::{dialogs, menu};
 
-/// Below this width the search gets a line of its own.
-const ROOMY: Pixels = px(620.);
-
 impl ModsView {
     pub(super) fn bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let choosing = self.mods.read(cx).is_choosing();
-        let roomy = self.width.get() == px(0.) || self.width.get() >= ROOMY;
-        let width = self.width.clone();
-        let measure = canvas(
-            move |bounds, window, _| {
-                let before = width.replace(bounds.size.width);
-                if (before >= ROOMY) != (bounds.size.width >= ROOMY) {
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        );
         div()
-            .relative()
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(measure.absolute().inset_0())
-            .map(|bar| if choosing { bar.child(self.choice_row(cx)) } else { bar.child(self.title_row(roomy, cx)) })
-            .when(!roomy && !choosing, |bar| {
-                let search = div().flex_1().min_w_0().mr(px(2.)).child(self.search_field());
-                bar.child(div().flex().items_center().gap(px(2.)).child(search).children(self.tools(cx)))
-            })
+            .map(|bar| if choosing { bar.child(self.choice_row(cx)) } else { bar.child(self.title_row(cx)) })
             .children(self.outfits(cx))
             .children(self.tag_row(cx))
     }
@@ -52,7 +32,7 @@ impl ModsView {
         let shown = open.and_then(|index| mods.section_counts().get(index)).map(|counts| counts.shown).unwrap_or_default();
         div()
             .flex_1()
-            .min_w(px(64.))
+            .min_w(px(110.))
             .flex()
             .items_baseline()
             .gap(px(10.))
@@ -82,8 +62,7 @@ impl ModsView {
             })
     }
 
-    /// The name, and the tools beside it while there is room.
-    fn title_row(&mut self, roomy: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn title_row(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let exclusive = self.mods.read(cx).exclusive();
         let look = Segmented::new("look", self.look)
             .icon(Look::Pictures, Lucide::LayoutGrid, t!("mods.library.galleryHint"))
@@ -101,9 +80,8 @@ impl ModsView {
                     this.mods.update(cx, |mods, cx| mods.set_exclusive(ExclusiveMode::Off, cx));
                 })))
             })
-            .when(roomy, |row| {
-                row.child(div().w(px(200.)).mr(px(2.)).flex_none().child(self.search_field())).children(self.tools(cx))
-            })
+            .child(div().w(px(200.)).min_w(px(120.)).mr(px(2.)).child(self.search_field()))
+            .children(self.tools(cx))
             .child(look)
     }
 

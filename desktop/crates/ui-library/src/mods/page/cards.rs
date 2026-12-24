@@ -9,8 +9,9 @@ use qaqr_ui::prelude::*;
 use super::{Look, ModsView};
 use crate::mods::menu;
 
-/// Cards are at least this wide, and this much higher than wide.
-const CARD_WIDTH: Pixels = px(184.);
+/// Cards are at least this wide, so that three fit in the smallest window, and this much higher
+/// than wide.
+const CARD_WIDTH: Pixels = px(180.);
 const CARD_ASPECT: f32 = 1.26;
 const ROW_HEIGHT: Pixels = px(58.);
 

@@ -5,7 +5,7 @@ mod cards;
 mod filters;
 mod notices;
 
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+use std::path::PathBuf;
 
 use gpui_kit::component::input::InputEvent;
 use qaqr_core::{
@@ -38,6 +38,9 @@ pub enum ModsEvent {
     Move { game_mod: SharedString, name: SharedString, path: PathBuf },
 }
 
+/// Three cards with their gaps, what is left between the list and the details in the smallest window.
+const MIN_CONTENT: Pixels = px(612.);
+
 /// How the Mods are shown, the same for every character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Look {
@@ -69,11 +72,6 @@ pub struct ModsView {
     details_open: bool,
     items: VirtualState,
     search: Entity<InputState>,
-    /// The card a jump went to, lit up for a moment.
-    pulse: Option<SharedString>,
-    pulse_end: Option<Task<()>>,
-    /// The width of the bar, which decides where the search is.
-    width: Rc<Cell<Pixels>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -105,9 +103,6 @@ impl ModsView {
             details_open: true,
             items: VirtualState::new(cx),
             search,
-            pulse: None,
-            pulse_end: None,
-            width: Rc::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -160,7 +155,7 @@ impl ModsView {
             CharacterModsEvent::LoadersChanged(loaders) => cx.emit(ModsEvent::LoadersChanged(loaders.clone())),
             CharacterModsEvent::Counts(total, loaders) => cx.emit(ModsEvent::Counts(*total, loaders.clone())),
             CharacterModsEvent::ListChanged => self.items.scroll_to_top(),
-            CharacterModsEvent::Reveal(name) => self.reveal(name.clone(), cx),
+            CharacterModsEvent::Reveal(name) => self.reveal(name, cx),
             CharacterModsEvent::MoveRequested(name) => {
                 if let Some(item) = self.mods.read(cx).get(name) {
                     let (title, path) = (item.display_name.clone().into(), item.path.clone());
@@ -174,17 +169,9 @@ impl ModsView {
         }
     }
 
-    fn reveal(&mut self, name: SharedString, cx: &mut Context<Self>) {
-        let Some(position) = self.mods.read(cx).position(&name) else { return };
+    fn reveal(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(position) = self.mods.read(cx).position(name) else { return };
         self.items.reveal_at(position, Reveal::Center);
-        self.pulse = Some(name);
-        self.pulse_end = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(900)).await;
-            let _ = this.update(cx, |this, cx| {
-                this.pulse = None;
-                cx.notify();
-            });
-        }));
         cx.notify();
     }
 
@@ -251,9 +238,9 @@ impl Render for ModsView {
                     }
                 })
                 .content(content)
-                .content_min(px(340.))
+                .content_min(MIN_CONTENT)
                 .details(self.details.clone())
-                .details_width(px(340.), px(290.), px(620.))
+                .details_width(px(332.), px(300.), px(620.))
                 .details_open(has_details && self.details_open),
         )
     }
