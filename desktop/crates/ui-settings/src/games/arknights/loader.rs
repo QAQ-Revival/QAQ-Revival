@@ -11,7 +11,7 @@ use qaqr_ui::prelude::*;
 use crate::{
     games::{open_path, placeholder_rows, source_button},
     registry::groups,
-    status::{Acting, Acts, Status, act, say},
+    status::{Acting, Acts, Status, act},
 };
 
 const SOURCE: &str = "https://github.com/QAQ-Revival/Arknights-Mod-Tools";
@@ -45,16 +45,16 @@ impl LoaderFiles {
         self.status.update(cx, |status, cx| status.show(shown, cx));
     }
 
-    /// Runs an action, says what it answers and reads the state again.
+    /// Runs an action, says what it answers and reads the state again. The answer may need attention.
     fn change(
         &mut self,
         id: &'static str,
-        work: impl FnOnce() -> Result<String> + Send + 'static,
+        work: impl FnOnce() -> Result<(Tone, String)> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        let done = |part: &mut Self, said: String, cx: &mut Context<Self>| {
+        let done = |part: &mut Self, (tone, said): (Tone, String), cx: &mut Context<Self>| {
             part.status.update(cx, |status, cx| status.refresh(cx));
-            say(said, cx);
+            Toast::new(said).tone(tone).show(cx);
         };
         act(self, id, task::attempt(work), done, cx);
     }
@@ -63,7 +63,7 @@ impl LoaderFiles {
         let work = || {
             let result = api::arknights_prepare_loader()?;
             let done = t!("arknights.settings.prepared", bundleCount = result.bundle_count);
-            Ok(result.notice.unwrap_or(done))
+            Ok(result.notice.map_or((Tone::Success, done), |notice| (Tone::Warning, notice)))
         };
         self.change("prepare", work, cx);
     }
@@ -71,7 +71,8 @@ impl LoaderFiles {
     fn sync(&mut self, cx: &mut Context<Self>) {
         let work = || {
             let result = api::arknights_sync()?;
-            Ok(t!("arknights.settings.synced", modCount = result.mod_count, fileCount = result.file_count))
+            let done = t!("arknights.settings.synced", modCount = result.mod_count, fileCount = result.file_count);
+            Ok((Tone::Success, done))
         };
         self.change("sync", work, cx);
     }
@@ -86,7 +87,7 @@ impl LoaderFiles {
         let done = text(done);
         cx.spawn(async move |this, cx| {
             if answer.await {
-                let work = move || api::arknights_layout_backup(action).map(|_| done);
+                let work = move || api::arknights_layout_backup(action).map(|_| (Tone::Success, done));
                 let _ = this.update(cx, |part, cx| part.change("backup", work, cx));
             }
         })
@@ -134,12 +135,12 @@ impl Render for LoaderFiles {
                     .loading(self.acting.is("prepare"))
                     .disabled(busy)
                     .on_click(cx.listener(|part, _, _, cx| part.prepare(cx))),
-            );
+            )
+            .action(source_button("source", SOURCE));
         if let Some(folder) = folder {
             row = row.on_open(move |_, cx| open_path(&folder, cx));
         }
-        let files = SettingGroup::new(t!("arknights.settings.title"))
-            .action(source_button("source", SOURCE))
+        let files = SettingGroup::new("")
             .child(row)
             .child(
                 PathRow::new("destination", t!("arknights.settings.destination"), Some(loader.destination.as_path()))

@@ -108,6 +108,8 @@ impl VersionRow {
     }
 }
 
+/// How much of a row each of the two versions takes. The name keeps its room in the smallest window.
+const COLUMN: f32 = 0.2;
 /// Room for two buttons, so the columns of all rows line up.
 const ACTIONS: Pixels = px(136.);
 
@@ -177,7 +179,7 @@ impl RenderOnce for VersionRow {
             )
             .child(
                 div()
-                    .w(relative(0.25))
+                    .w(relative(COLUMN))
                     .min_w_0()
                     .flex()
                     .flex_col()
@@ -198,7 +200,7 @@ impl RenderOnce for VersionRow {
                     }),
             )
             .child(
-                div().w(relative(0.25)).min_w_0().flex().flex_col().when(self.checked, |latest| {
+                div().w(relative(COLUMN)).min_w_0().flex().flex_col().when(self.checked, |latest| {
                     latest
                         .map(|latest| match self.latest {
                             _ if self.loading || checking => latest.child(placeholder(&tokens)),
@@ -314,7 +316,7 @@ impl RenderOnce for Component {
             .when(!self.actions.is_empty(), |head| {
                 head.child(div().flex().flex_none().items_center().gap(px(6.)).children(self.actions))
             });
-        let title = |key: &str| div().w(relative(0.25)).child(t!(key));
+        let title = |key: &str| div().w(relative(COLUMN)).child(t!(key));
         let titles = div()
             .px(px(12.))
             .flex()
