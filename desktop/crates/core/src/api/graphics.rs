@@ -5,7 +5,8 @@ use crate::{
         endfield::{hdr, preview3d, vulkan},
         enhance::service as enhance,
     },
-    install::mi_forks::RuntimeBackend,
+    install::{mi_forks::RuntimeBackend, xxmi},
+    mods::library::Mod,
     prelude::*,
     task::CancelToken,
 };
@@ -14,7 +15,7 @@ pub use crate::games::{
     endfield::{
         hdr::{HdrForkUpdate, HdrMode, HdrStatus, VulkanHdrState},
         native_hdr::{HdrCurve, Level, VulkanHdr, VulkanHdrChange},
-        preview3d::{Controls, ModelInfo, Preview, Scene},
+        preview3d::{self as preview_3d, Controls, CoverResult, ModelInfo, Preview, Scene},
         vulkan::{BackendChange, Check, ForkBuild, RuntimeChannel, VulkanForkUpdate, VulkanStatus},
         vulkan_packages::OfficialUpdates,
     },
@@ -29,49 +30,65 @@ pub use crate::games::{
     },
 };
 
+/// An importer that is being installed or updated changes the files these calls read and write.
+fn when_idle() -> Result<()> {
+    ensure!(!xxmi::is_busy(), t!("settings.mi.busy"));
+    Ok(())
+}
+
 pub fn endfield_hdr_status() -> Result<HdrStatus> {
+    when_idle()?;
     hdr::status()
 }
 
 /// The outputs exclude each other. A change takes effect when the game starts next.
 pub fn endfield_hdr_set_mode(mode: HdrMode) -> Result<HdrStatus> {
+    when_idle()?;
     hdr::set_mode(mode)
 }
 
 /// Tunes EFMR's output and returns its settings. Cheap enough for a slider; a running game reads them
 /// on F10.
 pub fn endfield_hdr_set_vulkan(change: &VulkanHdrChange) -> Result<VulkanHdr> {
+    when_idle()?;
     hdr::set_vulkan(change)
 }
 
 /// Installs or repairs RenoDX.
 pub fn endfield_hdr_install() -> Result<HdrStatus> {
+    when_idle()?;
     hdr::install()
 }
 
 pub fn endfield_hdr_update_fork() -> Result<HdrForkUpdate> {
+    when_idle()?;
     hdr::update_fork()
 }
 
 pub fn efmi_vulkan_status() -> Result<VulkanStatus> {
+    when_idle()?;
     vulkan::status()
 }
 
 /// `confirmed` allows replacing a DLL the manager cannot bring back, see [`VulkanStatus::confirm_replace`].
 pub fn efmi_set_backend(backend: RuntimeBackend, confirmed: bool) -> Result<BackendChange> {
+    when_idle()?;
     vulkan::set_backend(backend, confirmed)
 }
 
 /// Switches between the upstream's build and the repaired one while Vulkan is in use.
 pub fn efmi_vulkan_set_channel(channel: RuntimeChannel) -> Result<BackendChange> {
+    when_idle()?;
     vulkan::set_channel(channel)
 }
 
 pub fn efmi_vulkan_update() -> Result<VulkanStatus> {
+    when_idle()?;
     vulkan::update()
 }
 
 pub fn efmi_vulkan_update_fork() -> Result<VulkanForkUpdate> {
+    when_idle()?;
     vulkan::update_fork()
 }
 
@@ -141,4 +158,15 @@ pub fn set_dlss5(live: Option<bool>, values: &[(Dlss5Parameter, f64)]) -> Result
 /// Opens the 3D preview of an EFMR Mod. Drop it to close the preview.
 pub fn open_preview_3d(character: &str, mod_name: &str, cancel: &CancelToken) -> Result<Preview> {
     preview3d::open(character, mod_name, cancel)
+}
+
+/// The EFMR Mods of a character that have no picture, for making covers of them.
+pub fn cover_candidates(character: &str) -> Result<Vec<Mod>> {
+    preview3d::covers::candidates(character)
+}
+
+/// Keeps a drawn model as the cover of its Mod: 960 x 720 straight RGBA with a transparent background.
+/// Draw what [`Preview::load_for_cover`] returns, and go on to the next model after [`CoverResult::Empty`].
+pub fn save_cover(character: &str, mod_name: &str, rgba: &[u8]) -> Result<CoverResult> {
+    preview3d::covers::save(character, mod_name, rgba)
 }
