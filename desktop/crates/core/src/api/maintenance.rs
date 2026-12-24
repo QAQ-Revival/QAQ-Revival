@@ -245,3 +245,35 @@ pub fn textures_restore(game_id: &str, run_id: &str) -> Result<(Restored, Vec<Ru
 pub fn textures_discard(game_id: &str, run_id: &str) -> Result<Vec<RunSummary>> {
     library::discard(game_id, run_id)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::testing;
+
+    #[test]
+    fn an_exported_file_offers_the_presets_of_the_game_in_use() {
+        let of = |data: Value| exported_presets(&data, "zzz")["id"].clone();
+        assert_eq!(of(json!({ "gameId": "endfield", "presets": { "id": 1 } })), 1);
+        let by_game = |games: Value| of(json!({ "gameId": "endfield", "presets": { "presetsByGame": games } }));
+        assert_eq!(by_game(json!({ "a": { "id": 1 }, "endfield": { "id": 2 }, "zzz": { "id": 3 } })), 3);
+        assert_eq!(by_game(json!({ "a": { "id": 1 }, "endfield": { "id": 2 } })), 2);
+        assert_eq!(by_game(json!({ "a": { "id": 1 }, "b": { "id": 2 } })), 1);
+        assert_eq!(by_game(json!({})), Value::Null);
+    }
+
+    #[test]
+    fn the_random_name_setting_leaves_other_fields_alone() {
+        let _exclusive = testing::exclusive();
+        config::update(|config| {
+            config.set("randomLaunch", json!({ "xxmi": false }));
+            Ok(())
+        })
+        .unwrap();
+        assert!(random_launch_settings().manager);
+        update_random_launch_settings(RandomLaunch { manager: false }).unwrap();
+        assert!(!random_launch_settings().manager);
+        assert_eq!(config::read(|config| config.value("randomLaunch").clone()), json!({ "xxmi": false, "manager": false }));
+        update_random_launch_settings(RandomLaunch::default()).unwrap();
+    }
+}

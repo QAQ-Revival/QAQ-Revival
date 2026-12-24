@@ -207,3 +207,52 @@ pub fn assign_mod_to_character_section(character_name: &str, mod_name: &str, sec
         Ok(assigned.section_id)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::testing;
+
+    #[test]
+    fn a_section_lives_from_its_name_to_its_last_mod() {
+        let _exclusive = testing::exclusive();
+        let before = config::current();
+        let mods = tempfile::tempdir().unwrap();
+        for name in ["红裙", "DISABLED_蓝裙"] {
+            fs::create_dir_all(mods.path().join("测试角色").join(name)).unwrap();
+        }
+        config::update(|config| {
+            config.set("activeGameId", "zzz");
+            config.set("games", json!([{ "id": "zzz", "name": "绝区零", "modFolderPath": mods.path() }]));
+            Ok(())
+        })
+        .unwrap();
+
+        let made = create_character_section("测试角色", " 泳装 ", "Swimsuit", None).unwrap();
+        assert_eq!((made.name.as_str(), made.name_en.as_str()), ("泳装", "Swimsuit"));
+        assert!(create_character_section("测试角色", "泳装", "", None).is_err(), "a name is there once");
+        assert!(create_character_section("测试角色", " ", "", None).is_err());
+        assert_eq!(assign_mod_to_character_section("测试角色", "蓝裙", &made.section_id).unwrap(), made.section_id);
+        assert!(assign_mod_to_character_section("测试角色", "红裙", "custom:none").is_err());
+        assert!(assign_mod_to_character_section("测试角色", "没有", "").is_err());
+
+        let renamed = update_character_section("测试角色", &made.section_id, Some("夏日"), None).unwrap();
+        assert_eq!((renamed.name.as_str(), renamed.name_en.as_str()), ("夏日", "Swimsuit"));
+        assert!(update_character_section("测试角色", BASE_APPEARANCE_SECTION_ID, Some("x"), None).is_err());
+        assert!(get_character_sections("测试角色").unwrap().iter().any(|section| section.section_id == made.section_id));
+
+        let folder = mods.path().join("测试角色").join("DISABLED_蓝裙");
+        assert_eq!(appearance::stored_section_id(&read_mod_metadata(&folder)), made.section_id);
+        assert_eq!(delete_character_section("测试角色", &made.section_id).unwrap(), 1);
+        assert_eq!(appearance::stored_section_id(&read_mod_metadata(&folder)), BASE_APPEARANCE_SECTION_ID);
+        assert!(get_character_sections("测试角色").unwrap().iter().all(|section| section.section_id != made.section_id));
+        assert!(delete_character_section("测试角色", &made.section_id).is_err());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "a Mod's folder is never written to");
+
+        config::update(|config| {
+            *config = (*before).clone();
+            Ok(())
+        })
+        .unwrap();
+    }
+}
