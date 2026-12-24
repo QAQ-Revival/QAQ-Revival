@@ -1,3 +1,9 @@
 {
-  "canceled": "已取消"
+  "canceled": "已取消",
+  "hotkeys": {
+    "invalid": "“{{hotkey}}”不是可用的快捷键",
+    "taken": "快捷键 {{hotkey}} 已被其他程序占用",
+    "failed": "快捷键 {{hotkey}} 注册失败",
+    "elevationDeclined": "游戏以管理员身份运行，没有管理员权限按键送不过去"
+  }
 }
