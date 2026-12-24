@@ -134,7 +134,9 @@ mod tests {
 
     use super::*;
     use crate::{
+        button::IconButton,
         dialog::{DialogButton, Question, Sheet},
+        icon::Lucide,
         menu::{Menu, MenuItem, open_menu_at},
     };
 
@@ -223,6 +225,58 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(hints.get(), expected, "case {index}");
         }
+    }
+
+    /// A button with a panel, in which a button has a menu.
+    struct Nested {
+        picked: Rc<Cell<usize>>,
+    }
+
+    impl Render for Nested {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = self.picked.clone();
+            let panel = move |_: &mut Window, _: &mut App| {
+                let picked = picked.clone();
+                let inner = IconButton::new("inner", Lucide::Ellipsis, "").size(px(40.)).menu(move |_, _| {
+                    let picked = picked.clone();
+                    Menu::new().item(MenuItem::new("entry").on_click(move |_, _, _| picked.set(picked.get() + 1)))
+                });
+                div().size(px(300.)).child(inner)
+            };
+            div().size_full().child(IconButton::new("outer", Lucide::Ellipsis, "").size(px(100.)).popover(panel))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_menu_in_a_panel_leaves_the_panel_open(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        cx.update(init);
+        cx.update(crate::viewer::init);
+        let picked = Rc::new(Cell::new(0));
+        let shown = picked.clone();
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            let page = cx.new(|_| Nested { picked: shown });
+            base::Root::new(page, window, cx)
+        });
+        let press = |x: f32, y: f32, cx: &mut VisualTestContext| {
+            frames(cx);
+            cx.simulate_click(point(px(x), px(y)), Modifiers::default());
+            frames(cx);
+            cx.update(|window, cx| Overlay::of(window, cx).map_or(0, |overlay| overlay.read(cx).popups.len()))
+        };
+        let (outer, inner, entry, panel, outside) = ((50., 50.), (30., 127.), (40., 170.), (290., 390.), (600., 500.));
+        frames(cx);
+        assert_eq!(press(outer.0, outer.1, cx), 1);
+        assert_eq!(press(inner.0, inner.1, cx), 2);
+        assert_eq!(press(entry.0, entry.1, cx), 1, "choosing closes the menu alone");
+        assert_eq!(picked.get(), 1);
+        assert_eq!(press(inner.0, inner.1, cx), 2);
+        assert_eq!(press(panel.0, panel.1, cx), 1, "so does a press on the panel");
+        assert_eq!(press(inner.0, inner.1, cx), 2);
+        cx.simulate_keystrokes("escape");
+        frames(cx);
+        assert_eq!(press(inner.0, inner.1, cx), 2, "and Escape");
+        assert_eq!(press(outside.0, outside.1, cx), 0);
     }
 
     #[gpui_kit::test]

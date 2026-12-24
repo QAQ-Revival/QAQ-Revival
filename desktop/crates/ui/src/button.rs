@@ -291,6 +291,7 @@ pub struct IconButton {
     disabled: bool,
     loading: bool,
     danger: bool,
+    red: bool,
     on_image: bool,
     badge: Option<AnyElement>,
     popup: Option<Content>,
@@ -311,6 +312,7 @@ impl IconButton {
             disabled: false,
             loading: false,
             danger: false,
+            red: false,
             on_image: false,
             badge: None,
             popup: None,
@@ -336,9 +338,15 @@ impl IconButton {
         self.filled = true;
         self
     }
+    /// Turns red beneath the pointer.
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
+    }
+    /// Is red all the time, beside a button with a harmless likeness.
+    pub fn red(mut self) -> Self {
+        self.red = true;
+        self.danger()
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -398,6 +406,8 @@ impl RenderOnce for IconButton {
                 // The panel hangs from where the button is, which is known after this frame.
                 window.on_next_frame(move |window, cx| {
                     if !trigger.is_open() {
+                        // The button is not in the panel that may be open now.
+                        crate::menu::close_popup(window, cx);
                         trigger.toggle(window, cx);
                     }
                 });
@@ -412,6 +422,7 @@ impl RenderOnce for IconButton {
             // The accent as it is: the plate is dark in both themes.
             (true, true) => tokens.accent,
             (false, true) => tokens.accent_text,
+            (false, false) if self.red => tokens.danger,
             (false, false) => tokens.fg2,
         };
         let hover_color = if self.danger {

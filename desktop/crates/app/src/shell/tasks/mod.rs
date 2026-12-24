@@ -263,21 +263,6 @@ impl Tasks {
     fn render_head(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ended_downloads = self.downloads.len() - self.running_downloads().count();
         let ended = ended_downloads + self.jobs.len() - self.running_jobs().count();
-        let menu = view_menu(cx, move |_: &mut Self, _, cx| {
-            Menu::new()
-                .item(
-                    MenuItem::new(t!("downloads.actions.clearRecords"))
-                        .icon(Lucide::ListX)
-                        .on_click(cx.listener(|tasks, _, _, cx| tasks.clear(false, cx))),
-                )
-                .item(
-                    MenuItem::new(t!("downloads.actions.clearRecordsAndFiles"))
-                        .icon(Lucide::Trash)
-                        .danger()
-                        .disabled(ended_downloads == 0)
-                        .on_click(cx.listener(|tasks, _, window, cx| tasks.ask_to_clear_files(window, cx))),
-                )
-        });
         div()
             .h(px(52.))
             .pl(px(18.))
@@ -290,8 +275,21 @@ impl Tasks {
                 div().flex_1().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(t!("downloads.center.title")),
             )
             .when(ended > 0, |head| {
-                let clear = Button::new("clear", t!("downloads.actions.clear")).ghost().small();
-                head.child(clear.loading(self.clearing).menu(menu).align_end())
+                let records = IconButton::new("clear-records", Lucide::ListX, t!("downloads.actions.clearRecords"));
+                let files = IconButton::new("clear-files", Lucide::Trash, t!("downloads.actions.clearRecordsAndFiles"));
+                head.child(
+                    records
+                        .small()
+                        .loading(self.clearing)
+                        .on_click(cx.listener(|tasks, _, _, cx| tasks.clear(false, cx))),
+                )
+                .child(
+                    files
+                        .small()
+                        .red()
+                        .disabled(ended_downloads == 0 || self.clearing)
+                        .on_click(cx.listener(|tasks, _, window, cx| tasks.ask_to_clear_files(window, cx))),
+                )
             })
             .child(IconButton::new("download-settings", Lucide::Settings2, t!("downloads.tasks.settings")).small().on_click(
                 |_, window, cx| {

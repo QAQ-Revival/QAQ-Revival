@@ -1,5 +1,5 @@
 //! Menus and panels that hang from a control or open at the pointer. Submenus lie above the
-//! menu they belong to in the same stack.
+//! menu they belong to in the same stack, and so do the menus of controls inside a panel.
 
 use std::{
     cell::{Cell, RefCell},
@@ -125,8 +125,11 @@ impl PopupTrigger {
 
     pub(crate) fn toggle(&self, window: &mut Window, cx: &mut App) {
         let Some(overlay) = Overlay::of(window, cx) else { return };
-        if self.is_open() {
-            overlay.update(cx, |overlay, cx| overlay.close_popups(0, window, cx));
+        if let Some(id) = self.state.popup.get() {
+            overlay.update(cx, |overlay, cx| {
+                let level = overlay.popups.iter().position(|popup| popup.id == id).unwrap_or_default();
+                overlay.close_popups(level, window, cx);
+            });
             return;
         }
         let Some(content) = self.state.content.borrow().clone() else { return };
@@ -155,6 +158,8 @@ pub(crate) struct Popup {
     opened: Instant,
     /// Where the entry with the open submenu is.
     entry: Rc<Cell<Bounds<Pixels>>>,
+    /// Where it was drawn itself.
+    place: Rc<Cell<Bounds<Pixels>>>,
     scroll: ScrollHandle,
     typed: (String, Instant),
     /// Where the pointer was when the menu opened. An entry that appears beneath it is not chosen
@@ -168,6 +173,10 @@ impl Popup {
             Origin::Trigger(trigger) => trigger.state.content.borrow().clone().unwrap_or_else(|| self.content.clone()),
             _ => self.content.clone(),
         }
+    }
+
+    fn is_panel(&self) -> bool {
+        matches!(self.content, Content::Panel { .. })
     }
 }
 
@@ -197,10 +206,17 @@ impl Overlay {
         overlay.is_some_and(|overlay| matches!(overlay.read(cx).popups.last().map(Popup::content), Some(Content::Menu(_))))
     }
 
+    /// The level above the panel that is open below `level`, or the lowest one.
+    fn above_panel(&self, level: usize) -> usize {
+        self.popups[..level].iter().rposition(Popup::is_panel).map_or(0, |panel| panel + 1)
+    }
+
+    /// While a panel is open only its own controls can be reached, so what they open lies above it.
     fn open_popup(&mut self, origin: Origin, content: Content, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_popups(0, window, cx);
+        self.close_popups(self.above_panel(self.popups.len()), window, cx);
         let id = self.next_id();
-        let focus = cx.focus_handle();
+        // The whole stack has one focus.
+        let focus = self.popups.first().map_or_else(|| cx.focus_handle(), |lowest| lowest.focus.clone());
         let previous = window.focused(cx);
         match &content {
             Content::Panel { focus: Some(inner), .. } => {
@@ -224,6 +240,7 @@ impl Overlay {
             expanded: None,
             opened: Instant::now(),
             entry: Rc::default(),
+            place: Rc::default(),
             scroll: ScrollHandle::new(),
             typed: (String::new(), Instant::now()),
             rest: window.mouse_position(),
@@ -253,6 +270,7 @@ impl Overlay {
             expanded: None,
             opened: Instant::now(),
             entry: Rc::default(),
+            place: Rc::default(),
             scroll: ScrollHandle::new(),
             typed: (String::new(), Instant::now()),
             // It opens beside the pointer, which is moving.
@@ -271,16 +289,16 @@ impl Overlay {
         if let Some(parent) = level.checked_sub(1).and_then(|parent| self.popups.get_mut(parent)) {
             parent.expanded = None;
         }
+        let focused = self.popups[level].focus.contains_focused(window, cx);
+        let mut previous = None;
         for popup in self.popups.drain(level..) {
             if let Origin::Trigger(trigger) = &popup.origin {
                 trigger.state.popup.set(None);
             }
-            if level == 0
-                && let Some(previous) = popup.previous
-                && popup.focus.contains_focused(window, cx)
-            {
-                window.focus(&previous, cx);
-            }
+            previous = previous.or(popup.previous);
+        }
+        if focused && let Some(previous) = previous {
+            window.focus(&previous, cx);
         }
         cx.notify();
     }
@@ -355,7 +373,30 @@ impl Overlay {
         let (up, down, first, last) = (on(up), on(down), on(first), on(last));
         let (left, right, accept, dismiss) = (on(left), on(right), on(accept), on(dismiss));
         let typing = this.clone();
-        let outside = this.clone();
+        // A menu above a panel lies on a sheet of its own, so that a press on the panel closes the menu alone.
+        let mut stack = Vec::with_capacity(count + 1);
+        for (level, surface) in surfaces.into_iter().enumerate() {
+            if level == 0 || self.popups[level - 1].is_panel() {
+                let outside = this.clone();
+                let sheet = div().id(("popup-outside", level)).absolute().inset_0().occlude();
+                stack.push(
+                    sheet
+                        .on_any_mouse_down(move |event, window, cx| {
+                            cx.stop_propagation();
+                            outside.update(cx, |overlay, cx| {
+                                let lower = &overlay.popups[..level.min(overlay.popups.len())];
+                                let hit = lower.iter().rposition(|popup| popup.place.get().contains(&event.position));
+                                overlay.close_popups(hit.map_or(0, |hit| hit + 1), window, cx);
+                            });
+                            if event.button == MouseButton::Right {
+                                press_again(event.clone(), window);
+                            }
+                        })
+                        .into_any_element(),
+                );
+            }
+            stack.push(surface);
+        }
         Some(
             div()
                 .id("popups")
@@ -376,16 +417,7 @@ impl Overlay {
                         type_ahead(&typing, text, window, cx);
                     }
                 })
-                .child(
-                    div().id("popup-outside").absolute().inset_0().occlude().on_any_mouse_down(move |event, window, cx| {
-                        cx.stop_propagation();
-                        outside.update(cx, |overlay, cx| overlay.close_popups(0, window, cx));
-                        if event.button == MouseButton::Right {
-                            press_again(event.clone(), window);
-                        }
-                    }),
-                )
-                .children(surfaces)
+                .children(stack)
                 .focus_trap("popups", &focus)
                 .into_any_element(),
         )
@@ -396,6 +428,7 @@ impl Overlay {
         let popup = &self.popups[level];
         let content = popup.content();
         let id = popup.id;
+        let place = popup.place.clone();
         let progress = motion::progress(popup.opened, motion::QUICK, cx);
         if progress < 1. {
             window.request_animation_frame();
@@ -460,6 +493,7 @@ impl Overlay {
                     .pt(px(-4.) * (1. - shown) + px(4.))
                     .mt(px(-4.))
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .child(canvas(move |bounds, _, _| place.set(bounds), |_, _, _, _| {}).absolute().inset_0())
                     .child(inner),
             )
             .into_any_element()
@@ -563,7 +597,7 @@ fn type_ahead(overlay: &Entity<Overlay>, text: &str, window: &mut Window, cx: &m
     });
 }
 
-/// Carries out an entry. The menu is closed first, so the action may open something itself.
+/// Carries out an entry. The menu is closed first, so the action may open something itself. A panel below it stays.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn choose(
     overlay: &Entity<Overlay>,
@@ -587,7 +621,7 @@ pub(crate) fn choose(
         return;
     }
     if !item.keeps_open() {
-        overlay.update(cx, |overlay, cx| overlay.close_popups(0, window, cx));
+        overlay.update(cx, |overlay, cx| overlay.close_popups(overlay.above_panel(level), window, cx));
     }
     if let Some(handler) = item.handler() {
         handler(event, window, cx);
