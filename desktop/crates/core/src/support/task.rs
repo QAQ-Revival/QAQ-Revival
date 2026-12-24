@@ -118,6 +118,36 @@ impl CancelToken {
     }
 }
 
+/// Work that may only run once at a time: a second attempt is refused instead of waiting. Unlike a lock it may be
+/// held while the user is asked.
+#[derive(Default)]
+pub struct Solo(AtomicBool);
+
+/// The work goes on until this is dropped.
+#[must_use = "the work counts as finished when this is dropped"]
+pub struct SoloGuard<'a>(&'a AtomicBool);
+
+impl Solo {
+    pub const fn new() -> Self {
+        Self(AtomicBool::new(false))
+    }
+
+    /// Nothing while the work runs already.
+    pub fn begin(&self) -> Option<SoloGuard<'_>> {
+        (!self.0.swap(true, Ordering::SeqCst)).then_some(SoloGuard(&self.0))
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for SoloGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 /// A repeating or delayed call that stops when dropped.
 #[must_use = "the timer stops when dropped"]
 pub struct Timer(CancelToken);
