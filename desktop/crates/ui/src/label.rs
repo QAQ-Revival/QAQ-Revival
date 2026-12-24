@@ -3,7 +3,7 @@
 use gpui_kit::{
     InteractiveElement, StatefulInteractiveElement,
     AnyView, App, AppContext, Context, Hsla, IntoElement, ParentElement, Render, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    Styled, Window, black, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
@@ -101,7 +101,11 @@ impl RenderOnce for Badge {
             .rounded(radius::CHIP)
             .text_size(text::TINY)
             .whitespace_nowrap()
-            .map(|badge| if self.on_image { badge.plate(&tokens) } else { badge.bg(self.tone.fill(&tokens)) })
+            .map(|badge| match self.on_image {
+                // Small text needs a darker ground than an icon, even over a white picture.
+                true => badge.plate(&tokens).bg(black().opacity(0.62)),
+                false => badge.bg(self.tone.fill(&tokens)),
+            })
             .text_color(color)
             .when_some(self.icon, |badge, name| badge.child(icon(name, px(12.), color)))
             .map(|badge| match self.hint {
