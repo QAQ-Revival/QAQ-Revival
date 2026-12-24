@@ -21,7 +21,7 @@ use std::{marker::PhantomData, rc::Rc, time::Instant};
 use gpui_kit::{
     AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Element, ElementId, GlobalElementId,
     Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement, KeyDownEvent, LayoutId,
-    ParentElement, Pixels, RenderOnce, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Style, Styled, Window,
+    ParentElement, Pixels, Size, RenderOnce, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Style, Styled, Window,
     div, point,
     prelude::FluentBuilder,
     px, relative, size,
@@ -57,7 +57,7 @@ type OnDrag<T> = Rc<dyn Fn(&ItemDrag, T, &mut Window, &mut App)>;
 enum Height {
     Same(Pixels),
     OfWidth(Rc<dyn Fn(Pixels) -> Pixels>),
-    Each(Rc<dyn Fn(usize, Pixels, &App) -> Pixels>),
+    Each(Rc<dyn Fn(usize, Size<Pixels>, &App) -> Pixels>),
 }
 
 pub struct Cards;
@@ -222,9 +222,9 @@ impl<K: 'static> Virtual<K> {
         self
     }
 
-    /// A height for each item, from its position and its width. Asked for every item in each
-    /// frame, so it should only look something up.
-    pub fn heights(mut self, height: impl Fn(usize, Pixels, &App) -> Pixels + 'static) -> Self {
+    /// A height for each item, from its position and the room for it: its width, and what is visible of the page
+    /// between the bar and the lower edge. Asked for every item in each frame, so it should only look something up.
+    pub fn heights(mut self, height: impl Fn(usize, Size<Pixels>, &App) -> Pixels + 'static) -> Self {
         self.height = Height::Each(Rc::new(height));
         self
     }
@@ -585,13 +585,16 @@ impl<K: 'static> Body<K> {
         let list = &self.list;
         let shape = self.shape(bounds);
         let width = px(shape.column_width());
+        // The header scrolls with the items, but is above the first ones. What follows them may be out of sight.
+        let below = list.bottom.unwrap_or(list.padding);
+        let room = size(width, (bounds.size.height - px(shape.top) - below).max(px(0.)));
         let (equal, same_height) = match &list.height {
             Height::Same(height) => (true, f32::from(*height)),
             Height::OfWidth(height) => (true, f32::from(height(width))),
             Height::Each(_) => (false, 0.),
         };
         let height_of = |item: usize| match &list.height {
-            Height::Each(height) => height(item, width, cx).into(),
+            Height::Each(height) => height(item, room, cx).into(),
             _ => same_height,
         };
         let drag = ItemDrag::current(cx);

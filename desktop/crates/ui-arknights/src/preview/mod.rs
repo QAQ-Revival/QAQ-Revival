@@ -2,6 +2,7 @@
 //! with their faces, sounds. One [`Previewer`] serves the cards of a part, the page of the game's
 //! resources and the full window.
 
+mod clock;
 mod draw;
 mod full;
 mod load;
@@ -20,6 +21,7 @@ use qaqr_core::{
 };
 use qaqr_ui::{prelude::*, viewer::ViewerState};
 
+pub(crate) use clock::SharedClock;
 pub use full::open_file;
 pub use sounds::stop_sounds;
 
@@ -65,6 +67,8 @@ pub struct PreviewOptions {
     pub title: SharedString,
     /// What the only sound of a source is called. The files know no better than their own mark.
     pub sound: Option<SharedString>,
+    /// Previews with the same clock play together.
+    pub(crate) clock: SharedClock,
 }
 
 /// A stage with its own zoom, so that going back to it finds it as it was left.
@@ -97,6 +101,7 @@ pub struct Previewer {
 
 impl Previewer {
     pub fn new(source: PreviewSource, options: PreviewOptions, cx: &mut Context<Self>) -> Self {
+        options.clock.join(cx.weak_entity());
         let mut this = Self::empty(source, options);
         this.open(cx);
         this
@@ -109,6 +114,7 @@ impl Previewer {
         options: PreviewOptions,
         cx: &mut Context<Self>,
     ) -> Self {
+        options.clock.join(cx.weak_entity());
         let mut this = Self::empty(source, options);
         this.receive(Ok(listing), cx);
         this
@@ -217,6 +223,17 @@ impl Previewer {
             _ => None,
         };
         kept.and_then(|kept| kept.stage.size()).or(self.measured)
+    }
+
+    /// The longer side in pixels of the file, or for a moving illustration that of one. Nothing for figures, which
+    /// are drawn from small pieces.
+    pub fn resolution(&self) -> Option<u32> {
+        let Shown::Item(item) = self.shown() else { return None };
+        match &self.kept.iter().find(|kept| kept.item == item)?.stage {
+            Stage::Text { .. } => None,
+            Stage::Model(model) => model.is_illustration().then_some(2048),
+            stage => stage.size().map(|size| f32::from(size.width.max(size.height)) as u32),
+        }
     }
 
     /// How high this is in a card of this width. `other` is the shape to expect before anything was read.

@@ -120,6 +120,7 @@ impl Render for FullPreview {
             .size_full()
             .relative()
             .bg(tokens.bg)
+            .text_color(tokens.fg)
             .on_mouse_move(cx.listener(Self::wake))
             .child(div().absolute().inset_0().child(stage))
             .child(

@@ -8,8 +8,9 @@ use qaqr_ui::{choice_strip::ChoiceStrip, prelude::*, viewer::Viewer};
 
 use super::{
     Below, Place, PreviewEvent, Previewer,
+    clock::Playing,
     load::Stage,
-    model::{Model, Room},
+    model::Room,
 };
 use crate::actions::Operations;
 
@@ -175,6 +176,7 @@ impl Previewer {
             bottom: self.below().height() + px(44.),
         });
         let open_full = cx.listener(|this, (): &(), window, cx| this.open_full(window, cx));
+        let (clock, figure) = (self.options.clock.clone(), cx.entity_id());
         let Some(kept) = self.kept(item) else { return centered(Spinner::new()) };
         let state = kept.viewer.clone();
         let viewer = match &mut kept.stage {
@@ -186,7 +188,7 @@ impl Previewer {
                 Viewer::draw("stage", &state, move |view, _, _| element(view)).content_size(size).checkered()
             }
             Stage::Model(model) => {
-                if model.tick() {
+                if model.follow(&clock, figure) {
                     window.request_animation_frame();
                 }
                 let (size, element) = (model.size(room), model.drawing(corner, room));
@@ -239,15 +241,9 @@ impl Previewer {
         }
     }
 
-    fn with_model(&mut self, item: usize, change: impl FnOnce(&mut Model), cx: &mut Context<Self>) {
-        if let Some(Stage::Model(model)) = self.kept(item).map(|kept| &mut kept.stage) {
-            change(model);
-            cx.notify();
-        }
-    }
-
     fn playback(&mut self, item: usize, cx: &mut Context<Self>) -> AnyElement {
         let tokens = cx.tokens().clone();
+        let playing = self.options.clock.read().playing == Playing::Yes;
         let Some(Stage::Model(model)) = self.kept(item).map(|kept| &kept.stage) else {
             return div().into_any_element();
         };
@@ -256,7 +252,7 @@ impl Previewer {
             player.animations().iter().map(|animation| animation.name.clone().into()).collect();
         let chosen =
             player.animation().and_then(|shown| player.animations().iter().position(|other| other.name == shown.name));
-        let (playing, time, duration) = (player.playing, player.time(), player.duration());
+        let (time, duration) = (player.time(), player.duration());
         let mut remarks = Vec::new();
         if model.borrowed {
             remarks.push(t!("arknights.preview.borrowed"));
@@ -286,15 +282,7 @@ impl Previewer {
                     .label(t!("arknights.preview.animation"))
                     .choices(names.clone())
                     .on_change(cx.listener(move |this, index: &usize, _, cx| {
-                        let name = names[*index].clone();
-                        this.with_model(
-                            item,
-                            |model| {
-                                model.player.set_animation(&name);
-                                model.pose();
-                            },
-                            cx,
-                        );
+                        this.options.clock.clone().choose(names[*index].to_string(), cx);
                     })),
             )
             .child(
@@ -311,23 +299,11 @@ impl Previewer {
                                 if playing { t!("arknights.preview.pause") } else { t!("arknights.preview.play") },
                             )
                             .small()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.with_model(item, |model| model.player.playing = !model.player.playing, cx)
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.options.clock.clone().toggle(cx))),
                         )
                         .child(div().flex_1().min_w_0().child(
                             Slider::new("time", time).range(0., duration).step(0.01).plain().on_change(cx.listener(
-                                move |this, seconds: &f64, _, cx| {
-                                    let seconds = *seconds;
-                                    this.with_model(
-                                        item,
-                                        |model| {
-                                            model.player.seek(seconds);
-                                            model.pose();
-                                        },
-                                        cx,
-                                    );
-                                },
+                                |this, seconds: &f64, _, cx| this.options.clock.clone().seek(*seconds, cx),
                             )),
                         ))
                         .child(

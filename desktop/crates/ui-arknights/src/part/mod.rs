@@ -30,14 +30,14 @@ use crate::{
     actions::Operations,
     library::{ArknightsEvent, ArknightsLibrary},
     page::Links,
-    preview::{PreviewOptions, Previewer, expected_height, fitted_height},
+    preview::{PreviewOptions, Previewer, SharedClock, expected_height, fitted_height},
     thumb::mod_source,
 };
 
-/// A card shows a preview well from this width on.
+/// A chibi or anything small is seen well in a card of this width.
 const CARD_WIDTH: Pixels = px(400.);
-/// And grows no further beside others.
-const WIDEST_CARD: Pixels = px(880.);
+/// Cards grow no further beside others.
+const WIDEST_CARD: Pixels = px(1100.);
 /// Most of what a part shows is as high as wide.
 const USUAL: Size<Pixels> = size(px(1.), px(1.));
 /// Previews that stay ready beside those on the screen.
@@ -110,6 +110,8 @@ pub struct PartView {
     previews: Rc<RefCell<HashMap<Card, Shown>>>,
     frame: u64,
     grid: VirtualState,
+    /// Moving figures of a part show the same moment, so that they can be compared.
+    clock: SharedClock,
 }
 
 /// Versions that look like another one and are folded into its card.
@@ -144,6 +146,7 @@ impl PartView {
             previews: Rc::default(),
             frame: 0,
             grid: VirtualState::new(cx),
+            clock: SharedClock::default(),
         };
         this.arrange();
         this.compare_versions(cx);
@@ -165,6 +168,7 @@ impl PartView {
         }
         if is_other {
             self.previews.borrow_mut().clear();
+            self.clock = SharedClock::default();
             self.expanded.clear();
             self.grid.scroll_to_top();
         }
@@ -276,6 +280,7 @@ impl PartView {
             catalogue: self.scope.catalogue.clone(),
             title: format!("{} · {title}", self.part.full_title()).into(),
             sound: matches!(self.part.kind, Kind::Item(_)).then(|| self.part.title.clone().into()),
+            clock: self.clock.clone(),
             ..Default::default()
         };
         let previewer = cx.new(|cx| {
@@ -359,22 +364,22 @@ impl PartView {
     }
 
     /// The grid of cards beneath a bar.
-    fn grid(&mut self, insets: Insets, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn grid(&mut self, insets: Insets, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let padding = if self.narrow { px(10.) } else { px(16.) };
         let kind = self.part.kind;
-        // A card is never higher than what is visible of the page, less a glimpse of what follows.
-        let page = window.viewport_size().height - insets.top - padding * 2. - card::FRAME;
-        let limit = page - expected_height(kind, px(0.)) - if self.narrow { px(0.) } else { px(60.) };
         let (previews, cards) = (self.previews.clone(), Rc::new(self.cards.clone()));
         let extra: Vec<Pixels> = self.cards.iter().map(|card| self.extra_height(card)).collect();
         let names = cards.clone();
         VirtualGrid::new("versions", &self.grid, self.cards.len(), cx.processor(Self::card))
-            .min_width(if self.narrow { px(280.) } else { CARD_WIDTH })
+            .min_width(if self.narrow { px(280.) } else { self.least_width(cx) })
             .max_columns(self.cards.len().max(1))
             .when(self.cards.len() > 1, |grid| grid.max_width(WIDEST_CARD))
-            .heights(move |index, width, cx| {
+            .heights(move |index, room, cx| {
                 let shown = previews.borrow();
-                let width = width - card::SIDES;
+                let width = room.width - card::SIDES;
+                let around = card::FRAME + extra.get(index).copied().unwrap_or_default();
+                // The whole card, with the controls below the preview, is visible at once.
+                let limit = room.height - around - expected_height(kind, px(0.));
                 // Until a card has its own content it has the shape of the others.
                 let others = || shown.values().find_map(|shown| shown.previewer.read(cx).content_size());
                 let own = cards.get(index).and_then(|card| shown.get(card));
@@ -382,7 +387,7 @@ impl PartView {
                     Some(previewer) => previewer.card_height(width, limit, others().unwrap_or(USUAL)),
                     None => expected_height(kind, fitted_height(others().unwrap_or(USUAL), width, limit)),
                 };
-                inner + card::FRAME + extra.get(index).copied().unwrap_or_default()
+                inner + around
             })
             .key(move |index, _, _| names[index].clone())
             .gap(px(14.))
@@ -397,6 +402,23 @@ impl PartView {
                     self.links.clone(),
                 ))
             })
+    }
+
+    /// The more pixels the pictures have, the more room a card gets.
+    fn least_width(&self, cx: &App) -> Pixels {
+        let kind = self.part.kind;
+        if kind.is_sound() || matches!(kind, Kind::Battle | Kind::Base) {
+            return CARD_WIDTH;
+        }
+        let previews = self.previews.borrow();
+        let sides = previews.values().filter_map(|shown| shown.previewer.read(cx).resolution());
+        // Until one was read, what is usual for its kind.
+        let usual = if kind.is_of_outfit() { 2048 } else { 1024 };
+        match sides.max().unwrap_or(usual) {
+            1536.. => px(640.),
+            900.. => px(560.),
+            _ => CARD_WIDTH,
+        }
     }
 
     fn hint(&self) -> Option<String> {

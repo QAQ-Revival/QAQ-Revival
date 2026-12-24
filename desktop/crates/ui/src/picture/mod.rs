@@ -61,6 +61,7 @@ pub struct Picture {
     look: Look,
     /// Shown whole instead of filling its place.
     whole: bool,
+    stretched: bool,
     corners: Corners<Pixels>,
     focus: (f32, f32),
     grayscale: bool,
@@ -82,6 +83,7 @@ impl Picture {
             source,
             look: Look::default(),
             whole: false,
+            stretched: false,
             corners: Corners::default(),
             focus: (0.5, 0.5),
             grayscale: false,
@@ -142,6 +144,11 @@ impl Picture {
     /// Shows the whole picture instead of filling the element.
     pub fn contain(mut self) -> Self {
         self.whole = true;
+        self
+    }
+    /// Fills the element with the whole picture, whatever that does to its proportions.
+    pub fn stretch(mut self) -> Self {
+        self.stretched = true;
         self
     }
     pub fn rounded(mut self, radius: Pixels) -> Self {
@@ -321,7 +328,7 @@ impl Picture {
                 (bounds.size.width - drawn.width) * self.focus.0,
                 (bounds.size.height - drawn.height) * self.focus.1,
             );
-        let drawn = Bounds::new(origin, drawn);
+        let drawn = if self.stretched { bounds } else { Bounds::new(origin, drawn) };
         let shape = if self.whole { drawn } else { bounds };
         let _ = window.paint_image(shape, drawn, self.corners, image, frame, self.grayscale);
         if progress < 1. && !self.bare {

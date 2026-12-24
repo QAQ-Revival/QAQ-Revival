@@ -1,15 +1,12 @@
 //! A Spine model that moves.
 
-use std::time::Instant;
-
 use qaqr_core::games::arknights::view::spine::{Blend as From, DrawKind, SpinePlayer, Vertex};
 use qaqr_ui::gpu::sprites::{Blend, SpriteVertex, SpriteView, Sprites, sprite_view};
 use qaqr_ui::{prelude::*, viewer::ViewTransform};
 
 use qaqr_core::api::arknights_preview::Role;
 
-/// A window that was hidden or busy does not make the model jump ahead by more than this.
-const LONGEST_STEP: f64 = 0.1;
+use super::clock::{Playing, SharedClock};
 
 /// The whole window, of which other things cover the top and the bottom.
 #[derive(Clone, Copy)]
@@ -34,7 +31,8 @@ pub(crate) struct Model {
     sprites: Sprites,
     /// Pieces of it come from the game because the Mod has none.
     pub borrowed: bool,
-    drawn: Option<Instant>,
+    /// Which choice of an animation it has followed.
+    followed: usize,
     vertices: Vec<SpriteVertex>,
 }
 
@@ -56,7 +54,7 @@ fn corner(vertex: &Vertex) -> SpriteVertex {
 impl Model {
     /// Make the player on a worker: it poses several moments of the animation to frame the model.
     pub fn new(player: SpinePlayer, sprites: Sprites, borrowed: bool) -> Self {
-        let mut this = Self { player, sprites, borrowed, drawn: None, vertices: Vec::new() };
+        let mut this = Self { player, sprites, borrowed, followed: 0, vertices: Vec::new() };
         this.pose();
         this
     }
@@ -69,18 +67,37 @@ impl Model {
         self.player.duration() > 0.
     }
 
-    /// Lets the time pass since the last frame. Returns whether another frame is needed.
-    pub fn tick(&mut self) -> bool {
-        let now = Instant::now();
-        let passed = self.drawn.replace(now).map_or(0., |before| (now - before).as_secs_f64());
-        if self.player.advance(passed.min(LONGEST_STEP)) {
+    /// A moving illustration, not a chibi.
+    pub fn is_illustration(&self) -> bool {
+        !self.player.model().role.is_none_or(Role::is_chibi)
+    }
+
+    /// Shows what the clock says. Returns whether another frame is needed.
+    pub fn follow(&mut self, clock: &SharedClock, figure: EntityId) -> bool {
+        let (chosen, animation) = {
+            let clock = clock.read();
+            (clock.chosen, clock.animation.clone())
+        };
+        let mut changed = false;
+        if self.followed != chosen {
+            self.followed = chosen;
+            let own = animation.filter(|name| self.player.animations().iter().any(|own| own.name == *name));
+            if let Some(name) = own {
+                self.player.set_animation(&name);
+                changed = true;
+            }
+        }
+        if self.has_time() {
+            let time = clock.moment(figure, self.player.duration());
+            if time != self.player.time() {
+                self.player.seek(time);
+                changed = true;
+            }
+        }
+        if changed {
             self.pose();
         }
-        let moves = self.player.playing && self.has_time();
-        if !moves {
-            self.drawn = None;
-        }
-        moves
+        self.has_time() && clock.read().playing == Playing::Yes
     }
 
     /// Hands the triangles of this moment to the canvas.

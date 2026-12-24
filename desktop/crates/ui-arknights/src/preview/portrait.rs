@@ -47,7 +47,8 @@ impl Portrait {
                 share(place.width, current.width),
                 share(place.height, current.height),
             ];
-            (Picture::file(self.files.path(&face.image)).bare(), place)
+            // The game keeps faces in squares, whatever the shape of their place.
+            (Picture::file(self.files.path(&face.image)).stretch().bare(), place)
         });
         move |view| {
             canvas(
