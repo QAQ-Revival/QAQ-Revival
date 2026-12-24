@@ -2,7 +2,7 @@
 //!
 //! | | installed | from the build folder |
 //! | --- | --- | --- |
-//! | [`profile_dir`] | `%APPDATA%\QAQ-Revival` | the same; tests set `QAQR_USER_DATA` |
+//! | [`profile_dir`] | `%APPDATA%\QAQ-Revival` | `desktop\target\dev-profile`, never the user's; `QAQR_USER_DATA` names another |
 //! | [`data_root`] | `<install>\data` | `desktop\target\dev-data`; tests set `QAQR_DATA_DIR` |
 //! | [`resources_dir`] | `<install>\resources` | `runtime-resources` of the repository |
 //! | [`components_dir`] | `<install>\local-components` | `local-components` of the repository |
@@ -52,7 +52,11 @@ pub fn profile_dir() -> &'static Path {
     static PROFILE: OnceLock<PathBuf> = OnceLock::new();
     PROFILE.get_or_init(|| {
         overridden_or_test(&["QAQR_USER_DATA", "QAQM_USER_DATA"], "profile")
-            .unwrap_or_else(|| PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join("QAQ-Revival"))
+            .unwrap_or_else(|| match repository() {
+                // A program on trial repairs and migrates what it finds, which must not be the user's.
+                Some(repository) => repository.join("desktop/target/dev-profile"),
+                None => PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join("QAQ-Revival"),
+            })
     })
 }
 
