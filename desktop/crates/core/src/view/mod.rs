@@ -3,6 +3,7 @@
 //! Lists of Mods and characters are shared and stay as the services gave them. Functions here
 //! return positions in them, so a page recomputes its order without copying an entry.
 
+pub mod batch;
 pub mod categories;
 pub mod character_list;
 pub mod collections;
