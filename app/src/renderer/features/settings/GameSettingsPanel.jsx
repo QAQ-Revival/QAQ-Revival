@@ -3,6 +3,7 @@ import React from "react";
 import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
+import { EnhanceSettings } from "./EnhanceSettings.jsx";
 import { EfmrSettings } from "./EfmrSettings.jsx";
 import { EfmrHotkeysSettings } from "./EfmrHotkeysSettings.jsx";
 import { EffSettings } from "./EffSettings.jsx";
@@ -95,7 +96,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       </div>
     );
   // Version cards already know their rows and do not depend on the paths form.
-  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "efmr-hotkeys", "eff-components", "endfield-hdr", "texture-memory"].includes(page))
+  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "efmr-hotkeys", "eff-components", "endfield-hdr", "enhance", "texture-memory"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
@@ -296,6 +297,9 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       ))}
       {pageOf("genshin-compatibility", () => (
         <GenshinCompatibilitySettings onPathsChanged={reload} />
+      ))}
+      {pageOf("enhance", () => (
+        <EnhanceSettings gameId={game.id} gameName={game.shortName || game.name} primaryLoader={game.primaryLoader} />
       ))}
       {pageOf("endfield-hdr", () => <EndfieldHdrSettings primaryLoader={game.primaryLoader} />)}
       {pageOf("eff", () => <EffSettings part="overview" />)}

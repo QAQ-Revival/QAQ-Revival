@@ -38,6 +38,7 @@ function registerServices() {
   require("./games/genshin/service.cjs").initialize();
   require("./games/wuwa/service.cjs").initialize();
   require("./games/endfield/service.cjs").initialize();
+  require("./games/enhance/service.cjs").initialize();
   require("./fixes/service.cjs").initialize();
   require("./overlay/window.cjs").initialize();
 
@@ -50,6 +51,7 @@ function registerServices() {
   require("./games/genshin/service.cjs").registerIpc();
   require("./games/wuwa/service.cjs").registerIpc();
   require("./games/endfield/service.cjs").registerIpc();
+  require("./games/enhance/service.cjs").registerIpc();
   require("./games/wuwa/gacha-service.cjs").registerIpc();
   require("./games/steam/service.cjs").registerIpc();
   require("./games/neverness/loader.cjs").registerIpc();

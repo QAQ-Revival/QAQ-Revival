@@ -4,7 +4,8 @@ const { spawnSync } = require('node:child_process');
 const { REPOSITORY, readRegistration, createJwt } = require('./github-app-auth.cjs');
 const { owner, forks } = require('./upstream-repositories.json');
 const components = require('./component-repositories.json');
-const repositories = [...new Set([REPOSITORY, ...Object.values(components).map(item => item.repository), ...forks.map(item => `${owner}/${item.name}`)])];
+// The app is installed on the organization alone. A token request that names an upstream's repository is refused whole.
+const repositories = [...new Set([REPOSITORY, ...Object.values(components).map(item => item.repository).filter(name => name.startsWith(owner + '/')), ...forks.map(item => `${owner}/${item.name}`)])];
 // AMR shares Arknights work but is released separately. Only explicit requests
 // for AMR should include it in the GitHub App installation token.
 const publishable = new Set([...repositories, `${owner}/AMR`]);

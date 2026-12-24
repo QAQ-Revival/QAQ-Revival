@@ -16,6 +16,8 @@ const STATUS = "loader-status.json";
 // The default root configuration. QAQR adds its include lines to it later, so an existing one is never replaced.
 const ROOT_CONFIG = "d3dx.ini";
 const ELEVATION_REQUIRED = 740;
+// Loaders from 1.1.0.279 take further DLLs along. An older one refuses the argument and starts nothing.
+const COMPANION_ARGUMENT = Buffer.from("--with", "utf16le");
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (key, values) => Error(i18n.t(`backend.efmr.${key}`, values));
 const isFile = file => {
@@ -193,18 +195,22 @@ function createEfmrService({
     }
   }
   // Starts the game through EFMRLoader and waits until it reports the runtime loaded into it.
-  async function launch({ gamePath, launchParent = null, args = [] }) {
+  // `libraries` are DLLs of other tools the loader takes along; `skipped` tells that one did not load.
+  async function launch({ gamePath, launchParent = null, args = [], libraries = [] }) {
     if (!isFile(gamePath)) throw fail("gameRequired");
     const request = crypto.randomUUID();
+    const refused = libraries.length > 0 && !fs.readFileSync(at(LOADER)).includes(COMPANION_ARGUMENT);
+    if (refused) libraries = [];
     fs.rmSync(at(STATUS), { force: true });
     const argv = ["--game", gamePath, "--dll", at(RUNTIME), "--request", request, ...(launchParent ? ["--launch", launchParent] : []),
+      ...libraries.flatMap(file => ["--with", file]),
       ...gameArguments(args).flatMap(word => ["--arg", word])];
     const started = await startLoader(at(LOADER), root, argv);
     if (!started?.success) throw fail("loaderFailed", { code: started?.error || "start" });
     const deadline = now() + launchTimeout;
     while (now() < deadline) {
       const state = await readLoaderStatus(request);
-      if (state?.state === "loaded") return { success: true, pid: state.pid };
+      if (state?.state === "loaded") return { success: true, pid: state.pid, ...(state.error || refused ? { skipped: state.error || "EFMRLoader" } : {}) };
       if (state?.state === "error") throw state.error === ELEVATION_REQUIRED ? fail("loaderElevation") : fail("loaderFailed", { code: state.error });
       await sleep(pollInterval);
     }

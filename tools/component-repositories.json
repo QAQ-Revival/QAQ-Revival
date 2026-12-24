@@ -218,5 +218,16 @@
         "work": "build/endfield-hdr"
       }
     }
+  },
+  "optiscaler": {
+    "source": "native/optiscaler",
+    "repository": "Dagherbou/OptiScaler_DLSSNR",
+    "branch": "dlss-neural-rendering",
+    "build": "../../tools/build-optiscaler.cjs",
+    "targets": {
+      "optiscaler": {
+        "output": "local-components/optiscaler"
+      }
+    }
   }
 }

@@ -437,3 +437,19 @@ test('EFMR .262 squad slots inherit colour and width separately and earlier vers
     assert.equal(read(), original);
   }
 });
+
+test('DLLs of other tools go along with the runtime, and one that stays out is told', async t => {
+  let error = 0;
+  const f = fixture(t, { answer: request => ({ request, state: 'loaded', pid: 7, error }) });
+  await f.service.install();
+  const dll = path.join(f.root, 'data/OptiScaler/OptiScaler.dll'), launch = () => f.service.launch({ gamePath: f.gamePath, libraries: [dll] });
+  // A loader from before the argument would refuse to start the game.
+  assert.deepEqual(await launch(), { success: true, pid: 7, skipped: 'EFMRLoader' });
+  assert.ok(!f.started.at(-1).args.includes('--with'));
+  f.write(path.join(f.efmrRoot, 'EFMRLoader.exe'), Buffer.from('loader --with', 'utf16le'));
+  assert.deepEqual(await launch(), { success: true, pid: 7 });
+  const { args } = f.started.at(-1);
+  assert.equal(args[args.indexOf('--with') + 1], dll);
+  error = 126;
+  assert.equal((await launch()).skipped, 126);
+});
