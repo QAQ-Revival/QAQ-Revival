@@ -347,17 +347,17 @@ impl<H: Host> Previews<H> {
                 return Ok(list);
             }
             files::assert_outside_game(&folder, self.host.paths().game.as_deref())?;
-            match fs::read(&file) {
-                Ok(text) => {
-                    let list = Arc::new(serde_json::from_slice(&text)?);
-                    let used = self.kept(&root).hold(key, &list, text.len(), now);
-                    if used.is_none_or(|used| used.elapsed().is_ok_and(|age| age > Duration::from_secs(30))) {
-                        touch(&file);
-                    }
-                    return Ok(list);
+            let text = match fs::read(&file) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+                text => text.unwrap_or_default(),
+            };
+            // A list that was cut short is read anew.
+            if let Ok(list) = serde_json::from_slice(&text).map(Arc::new) {
+                let used = self.kept(&root).hold(key, &list, text.len(), now);
+                if used.is_none_or(|used| used.elapsed().is_ok_and(|age| age > Duration::from_secs(30))) {
+                    touch(&file);
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
+                return Ok(list);
             }
             let mut answer = self.ask(source, resolved, json!({ "action": "preview-index" }), priority)?;
             let mut stored = Map::new();

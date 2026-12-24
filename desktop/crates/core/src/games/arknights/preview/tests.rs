@@ -171,6 +171,9 @@ fn a_mod_is_listed_once_for_each_state_and_its_items_are_unpacked_once() {
     assert!(previews.extract(&ExtractRequest { ids: vec!["../outside".into()], ..request.clone() }).is_err());
     let asked: Vec<_> = asked.try_iter().collect();
     assert_eq!(asked, [("preview-index".to_owned(), Priority::User), ("preview-extract".to_owned(), Priority::User)]);
+    // A list the last run did not finish writing is asked for again.
+    fs::write(previews.root().join(&opened.key).join("index.json"), "{\"items\":").unwrap();
+    assert_eq!(previews.open(&source("Mod"), Opening::default()).unwrap(), opened);
     // Switching a Mod on only renames its folder. Another file makes it another Mod.
     fs::rename(&folder, folder.with_file_name("Mod")).unwrap();
     assert_eq!(previews.open(&source("Mod"), Opening::default()).unwrap().key, opened.key);
