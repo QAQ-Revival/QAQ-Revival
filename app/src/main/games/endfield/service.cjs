@@ -120,6 +120,7 @@ function initialize() {
       throw Error(i18n.t("backend.eff.loaderFailed", { code: "timeout" }));
     },
     trash: target => systemFiles.movePathToRecycleBin(target, "eff-mod"),
+    itemFolder: (root, name) => modLoaders.itemFolder("endfield", root, name),
     extract: (archive, target) => archivesExtract.extractArchiveWithExternalTool(archive, target, { flatten: false }),
     notifyChanged: notify("eff")
   });

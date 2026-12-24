@@ -11,6 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runtimeBackend } = require("../../install/mi-forks.cjs");
 const { relocateMod } = require("../../persist/relocate.cjs");
+const shelves = require("../../characters/shelves.cjs");
 const SETTINGS = [...["uid", "names", "options", "hdr", "camera", "hunting"].map(name => [`ef-vulkan-${name}.ini`, `efmr-${name}.ini`]),
   ["ef-vulkan-user.ini", "efmr-user.ini"]];
 
@@ -61,9 +62,10 @@ const directories = dir => {
 // The Mods the native runtime loaded: enabled folders, Mod libraries without a manifest included.
 function moveMods({ gameId, efmiMods, efmrMods, relocate, log }) {
   const moved = [];
-  for (const group of directories(efmiMods).filter(name => !name.startsWith(".") && !/^DISABLED/i.test(name))) {
-    for (const name of directories(path.join(efmiMods, group)).filter(item => !item.startsWith(".") && !/^DISABLED_/i.test(item))) {
-      const source = path.join(efmiMods, group, name), target = path.join(efmrMods, group, name);
+  for (const item of shelves.items(efmiMods).filter(({ name }) => !/^DISABLED/i.test(name))) {
+    const group = item.name;
+    for (const name of directories(item.root).filter(item => !item.startsWith(".") && !/^DISABLED_/i.test(item))) {
+      const source = path.join(item.root, name), target = path.join(shelves.newRoot(efmrMods, group, item.tab && item), name);
       if (fs.existsSync(target)) {
         log.warn(`[EFMR] Not moving ${group}/${name}: EFMR already has a folder of that name`);
         continue;

@@ -97,21 +97,34 @@ function set(key, field, value) {
   if (value == null) sql("DELETE FROM preferences WHERE owner=? AND field=?").run(key, field);
   else sql("INSERT INTO preferences VALUES (?,?,?) ON CONFLICT(owner,field) DO UPDATE SET value=excluded.value WHERE value IS NOT excluded.value").run(key, field, value);
 }
+// Everything kept for a folder and what lies in it. The keys are paths, so what is below "a/b" sorts between "a/b/" and
+// "a/b0"; asked for that way the index answers, however much is kept.
+const BELOW = "(owner=? OR owner>? AND owner<?)";
+const below = key => [key, key + "/", key + "0"];
+function scopes() {
+  const found = [];
+  for (let next = ""; (next = sql("SELECT min(scope) scope FROM bindings WHERE scope>?").get(next).scope) != null;) found.push(next);
+  return found;
+}
 function move(from, to) {
   const a = owner(from), b = owner(to);
   if (a === b) return;
   transaction(() => {
-    for (const row of sql("SELECT scope,id,source,owner FROM bindings WHERE owner=? OR substr(owner,1,length(?)+1)=? || '/'").all(a, a, a)) {
-      const modRoot = row.scope.slice(row.scope.indexOf("|") + 1);
-      const nextOwner = b + row.owner.slice(a.length);
-      if (!nextOwner.startsWith(modRoot + "/")) continue;
-      const subfolder = row.owner.slice(a.length);
-      const relative = path.resolve(to).split(path.sep).slice(-b.slice(modRoot.length + 1).split("/").length).join("/") + subfolder;
-      const source = relative + "/" + row.source.split("/").slice(row.owner.slice(modRoot.length + 1).split("/").length).join("/");
-      sql("UPDATE bindings SET source=? WHERE scope=? AND owner=? AND id=? AND source=?").run(source, row.scope, row.owner, row.id, row.source);
+    for (const scope of scopes()) {
+      const modRoot = scope.slice(scope.indexOf("|") + 1);
+      const rows = sql("SELECT id,source,owner FROM bindings WHERE scope=? AND " + BELOW).all(scope, ...below(a));
+      if (rows.length && b.startsWith(modRoot + "/")) {
+        const levels = key => key.slice(modRoot.length + 1).split("/").length;
+        const place = path.resolve(to).split(path.sep).slice(-levels(b));
+        for (const row of rows) {
+          const source = [...place, ...row.source.split("/").slice(levels(a))].join("/");
+          sql("UPDATE bindings SET source=? WHERE scope=? AND owner=? AND id=? AND source=?").run(source, scope, row.owner, row.id, row.source);
+        }
+      }
+      sql("UPDATE bindings SET owner=? || substr(owner,length(?)+1) WHERE scope=? AND " + BELOW).run(b, a, scope, ...below(a));
     }
-    for (const table of ["preferences", "archive", "bindings"]) {
-      sql("UPDATE " + table + " SET owner=? || substr(owner,length(?)+1) WHERE owner=? OR substr(owner,1,length(?)+1)=? || '/'").run(b, a, a, a, a);
+    for (const table of ["preferences", "archive"]) {
+      sql("UPDATE " + table + " SET owner=? || substr(owner,length(?)+1) WHERE " + BELOW).run(b, a, ...below(a));
     }
   });
 }

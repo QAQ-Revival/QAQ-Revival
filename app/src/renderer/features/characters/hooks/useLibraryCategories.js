@@ -1,49 +1,29 @@
 import React from "react";
-import { categoryOf, placeOf, sectionsOf } from "../model/libraryCategories.js";
+import { ALL, formerPlaces } from "../model/libraryCategories.js";
 
-function read(key) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key));
-    if (value && typeof value === "object" && !Array.isArray(value)) return value;
-  } catch { /* The native defaults also work without saved settings. */ }
-  return {};
-}
-
-// Keep the chosen filter while drilling into a Mod. A new game opens on All.
+// Keep the chosen tab while drilling into a Mod. A new game opens on All.
 export function useLibraryCategories(gameId) {
-  const key = "qaqr.library.categories." + gameId;
   const [current, setCurrent] = React.useState(null);
-  const initial = React.useMemo(() => ({ key, id: "all", map: read(key) }), [key]);
-  const state = current?.key === key ? current : initial;
-  React.useEffect(() => { setCurrent(initial); }, [initial]);
-  return React.useMemo(() => {
-    if (!gameId || gameId === "arknights") return null;
-    const select = id => {
+  const id = current && current.gameId === gameId ? current.id : ALL;
+  React.useEffect(() => { setCurrent({ gameId, id: ALL }); }, [gameId]);
+  return React.useMemo(() => !gameId || gameId === "arknights" ? null : {
+    gameId, id,
+    select(next) {
       sessionStorage.removeItem("charview-scroll");
       document.querySelector(".main-content")?.scrollTo(0, 0);
-      setCurrent({ ...state, id });
-    };
-    const update = (map, id = state.id) => {
-      localStorage.setItem(key, JSON.stringify(map));
-      setCurrent({ ...state, map, id });
-    };
-    return {
-      ...state, gameId, select,
-      typeOf: name => categoryOf(name, state.map),
-      placeOf: name => placeOf(name, state.map),
-      groupByCategory: rows => sectionsOf(rows, state.map),
-      assign(name, id, reveal = false) {
-        const map = { ...state.map, [name]: id };
-        if (id === "auto") delete map[name];
-        update(map, reveal ? categoryOf(name, map) : state.id);
-      },
-      rename(name, nextName) {
-        const place = placeOf(name, state.map);
-        if (!Object.hasOwn(state.map, name) && (!nextName || place === "characters")) return;
-        const map = { ...state.map, ...(nextName ? { [nextName]: place } : {}) };
-        delete map[name];
-        update(map);
-      },
-    };
-  }, [gameId, key, state]);
+      setCurrent({ gameId, id: next });
+    },
+  }, [gameId, id]);
+}
+
+// Once: folders the player had filed by hand while the tabs were not on disk yet go where they were shown. Returns
+// whether the list has to be read again.
+export async function applyFormerPlaces(gameId) {
+  const key = "qaqr.library.categories." + gameId, saved = localStorage.getItem(key);
+  if (!saved) return false;
+  let places = [];
+  try { places = formerPlaces(JSON.parse(saved)); } catch { /* Nothing readable was kept. */ }
+  for (const { name, place } of places) await window.api.setCharacterPlace(name, place);
+  localStorage.removeItem(key);
+  return places.length > 0;
 }

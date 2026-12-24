@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const { getGameLoaders, getGameLoader, currentPrimaryLoader } = require("../games/definitions.cjs");
 const { getLoaderDataRoot } = require("../runtime/data-paths.cjs");
 const previews = require("./preview-gallery.cjs");
+const shelves = require("../characters/shelves.cjs");
 // The Mod loaders games/definitions.cjs declares, at work: which are there and switched on, what their Mods count
 // to, and the service behind every loader that does not own the game's Mod folder right now.
 //
@@ -38,6 +39,8 @@ function loaderModsRoot(gameId, loader) {
   if (loader.dataRoot) return path.join(getLoaderDataRoot(loader.dataRoot), "Mods");
   return gameSettings().getResolvedGamePaths(gameId).folderModsPath || "";
 }
+// The folder an item has, or gets, in the library of a loader that is not the current one: under the same tab.
+const itemFolder = (gameId, root, name) => shelves.rootOf(root, name) || shelves.newRoot(root, name, shelves.placeOf(gameSettings().getModsPath(gameId), name));
 const SEGMENT = /^(?!\.)[^<>:"/\\|?*\u0000-\u001f]+(?<![. ])$/;
 // A parked primary loader's Mods, by its folder-prefix convention: <root>/<character>/[DISABLED_]<Mod>.
 function folderService(gameId, loader) {
@@ -45,7 +48,7 @@ function folderService(gameId, loader) {
   const characterDir = characterName => {
     const root = loaderModsRoot(gameId, loader);
     if (!root || !SEGMENT.test(String(characterName || ""))) return null;
-    return path.join(root, characterName);
+    return itemFolder(gameId, root, characterName);
   };
   const describeFolder = (dir, folder) => {
     const enabled = !folder.startsWith(prefix);
@@ -225,7 +228,7 @@ function characterCounts(gameId, characterName, primary, loaders = countPlan(gam
   for (const loader of loaders) {
     const { root, folders } = loader;
     const counts = loader.primary ? own
-      : root && (!folders || folders.has(characterName.toLowerCase())) && path.basename(String(characterName || "")) === characterName ? countMods(path.join(root, characterName), loader.modState)
+      : root && (!folders || folders.has(characterName.toLowerCase())) && path.basename(String(characterName || "")) === characterName ? countMods((loader.find || shelves.finder(root))(characterName), loader.modState)
         : { modCount: 0, enabledCount: 0 };
     byLoader[loader.id] = counts;
     total.modCount += counts.modCount;
@@ -240,8 +243,10 @@ function withCounts(entries, gameId) {
   // Probe each companion installation once per list. A sparse companion
   // library need not open a missing directory for every primary character.
   for (const loader of loaders) if (loader.root) {
-    try { loader.folders = new Set(fs.readdirSync(loader.root).map(name => name.toLowerCase())); }
-    catch { /* Count directly when the parent cannot be listed. */ }
+    try {
+      loader.find = shelves.finder(loader.root);
+      loader.folders = new Set(shelves.items(loader.root).map(item => item.name.toLowerCase()));
+    } catch { /* Count directly when the parent cannot be listed. */ }
   }
   return entries.map(entry => ({ ...entry, ...characterCounts(gameId, entry.displayName, entry, loaders) }));
 }
@@ -354,13 +359,13 @@ function presetCharacters(gameId, loader) {
   const root = loaderModsRoot(gameId, loader);
   let entries;
   try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
+    entries = shelves.items(root);
   } catch {
     return [];
   }
   const { modState } = loader;
   const isMod = dir => modState.kind === "marker-file" && [modState.file, "DISABLED_" + modState.file, ...modState.disabledSuffixes.map(suffix => modState.file + suffix)].some(name => isFile(path.join(dir, name)));
-  return entries.filter(entry => entry.isDirectory() && SEGMENT.test(entry.name) && !isMod(path.join(root, entry.name))).map(entry => entry.name);
+  return entries.filter(entry => entry.isDirectory() && SEGMENT.test(entry.name) && !isMod(entry.root)).map(entry => entry.name);
 }
 function presetMods(loader, characterName) {
   try {
@@ -433,6 +438,7 @@ async function applyPresetLoaders(gameId, recorded, { skip = () => false, disabl
 module.exports = {
   register,
   loaderModsRoot,
+  itemFolder,
   describe,
   primaryEnabled,
   setEnabled,

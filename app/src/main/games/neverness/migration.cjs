@@ -30,7 +30,7 @@ async function moveFolder(from, to) {
 }
 // sources: [{ folder, enabled }]; characterName turns a folder's name into the character's current one. Returns how
 // many Mods moved. Anything that is not one of QAQR's Mods stays put.
-async function migratePakMods({ sources, target, characterName = name => name, moved = () => {} }) {
+async function migratePakMods({ sources, target, characterName = name => name, folderOf = name => path.join(target, name), moved = () => {} }) {
   let count = 0;
   for (const { folder, enabled } of sources) {
     for (const character of folders(folder)) {
@@ -40,7 +40,7 @@ async function migratePakMods({ sources, target, characterName = name => name, m
       for (const name of folders(own)) {
         const from = path.join(own, name), clean = name.replace(/^DISABLED_/i, "");
         if (!clean || !hasPackages(from)) continue;
-        const parent = path.join(target, characterName(character)), on = enabled && name === clean;
+        const parent = folderOf(characterName(character)), on = enabled && name === clean;
         const taken = candidate => fs.existsSync(path.join(parent, candidate)) || fs.existsSync(path.join(parent, PREFIX + candidate));
         let free = clean;
         for (let index = 2; taken(free); index++) free = `${clean} (${index})`;

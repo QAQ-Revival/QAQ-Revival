@@ -15,18 +15,14 @@ function showCharacterContextMenu(event, options = {}) {
       enabled,
       click: () => resolve(id)
     });
-    // Where the folder can go: tabs, and the kinds below one ("world.gliders"), as the library lists them.
-    const places = ["auto", ...(Array.isArray(options.places) ? options.places.filter(id => /^[a-z]+(?:\.[a-z]+)?$/.test(id)) : [])];
-    const placeLabel = id => {
-      const [type, kind] = id.split(".");
-      return i18n.t("characters.categories." + type) + (kind ? " · " + i18n.t("characters.kinds." + kind) : "");
-    };
-    const groupMenu = options.category ? [{
+    // Where the folder can go: the tabs, and the kinds of one that has several, as the library lists them.
+    const places = Array.isArray(options.places) ? options.places.filter(place => typeof place?.id === "string" && typeof place.label === "string") : [];
+    const groupMenu = places.length ? [{
       label: i18n.t("characters.categories.choose"),
-      submenu: places.map(id => ({
-        ...item("category:" + id, placeLabel(id)),
+      submenu: places.map(({ id, label }) => ({
+        ...item("place:" + id, label.replaceAll("&", "&&")),
         type: "radio",
-        checked: id === options.category
+        checked: id === options.place
       }))
     }] : [];
     const menu = Menu.buildFromTemplate([item('pin', options.pinned ? i18n.t("backend.characterContextMenu.unpin") : i18n.t("backend.characterContextMenu.pin")), item('folder', i18n.t("backend.characterContextMenu.openSourceFolder")), ...groupMenu, ...(options.canMove ? [item('move', i18n.t("backend.characterContextMenu.moveHere"))] : []), {

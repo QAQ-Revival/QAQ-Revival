@@ -2,7 +2,6 @@
 
 // Overlay access to the controls that the loaded Mods declare, through the control pipes of EFMR and EFF. Only on
 // request from the open overlay; nothing here polls the game.
-const fs = require("node:fs");
 const path = require("node:path");
 const i18n = require("../../shared/i18n/core.cjs");
 const { ControlError } = require("../games/endfield/control-pipe.cjs");
@@ -10,37 +9,34 @@ const { controlFor } = require("../games/endfield/efmr-control.cjs");
 const { effControlFor } = require("../games/endfield/eff-control.cjs");
 const { organizeControls } = require("../games/endfield/efmr-control-list.cjs");
 const { organizeEffControls } = require("../games/endfield/eff-control-list.cjs");
-
-const folders = directory => {
-  try {
-    return fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name);
-  } catch {
-    return [];
-  }
-};
+const shelves = require("../characters/shelves.cjs");
 
 // The runtime reports script paths in lower case; the folder names on disk give the Mod its real name.
 function groupTitles(modsRoot) {
   const names = new Map();
-  for (const first of folders(modsRoot)) {
-    names.set(first.toLowerCase(), [first]);
-    for (const second of folders(path.join(modsRoot, first))) names.set(`${first}\\${second}`.toLowerCase(), [first, second]);
+  for (const item of shelves.items(modsRoot)) {
+    const key = path.relative(modsRoot, item.root).toLowerCase();
+    names.set(key, [item.name]);
+    for (const mod of shelves.folders(shelves.read(item.root))) names.set(`${key}\\${mod.name}`.toLowerCase(), [item.name, mod.name]);
   }
   return group => group.path ? (names.get(group.path.join("\\")) || group.path).join(" / ") : group.id;
 }
 
-// An EFF Mod is named by its folder below EFF's Mods folder, else by its ID.
+// An EFF Mod is named by its item and folder in EFF's library, else by its ID.
 function effTitle(modsRoot) {
   return mod => {
-    const relative = typeof mod.root === "string" ? path.relative(modsRoot, mod.root) : "";
-    return relative && !relative.startsWith("..") && !path.isAbsolute(relative) ? relative.split(path.sep).join(" / ") : String(mod.id || "");
+    const place = typeof mod.root === "string" && shelves.identify(modsRoot, mod.root);
+    return place ? [place.name, ...place.rest].join(" / ") : String(mod.id || "");
   };
 }
 
 const sources = {
   efmr: {
     control: controlFor,
-    present: (control, { status, list }) => organizeControls(list, { hidden: status.hidden === true, title: groupTitles(path.join(control.root, "Mods")) })
+    present: (control, { status, list }) => {
+      const mods = path.join(control.root, "Mods");
+      return organizeControls(list, { hidden: status.hidden === true, title: groupTitles(mods), depth: levels => shelves.modDepth(mods, levels) });
+    }
   },
   eff: {
     control: effControlFor,

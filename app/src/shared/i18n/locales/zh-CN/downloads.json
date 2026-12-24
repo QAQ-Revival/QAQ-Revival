@@ -88,7 +88,8 @@
       "officialUpdate": "更新 {{name}} 官方组件",
       "textureConvert": "贴图转换",
       "textureRestore": "恢复转换前的贴图",
-      "arknightsLayout": "按部位整理明日方舟 Mod"
+      "arknightsLayout": "按部位整理明日方舟 Mod",
+      "librarySort": "按分类整理 Mod 文件夹"
     },
     "phases": {
       "scan": "检查原始资源包",

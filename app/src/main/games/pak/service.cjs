@@ -5,6 +5,7 @@
 const i18n = require("../../../shared/i18n/core.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
+const shelves = require("../../characters/shelves.cjs");
 const { hasPackages } = require("./files.cjs");
 const { createPakDeployment } = require("./deployment.cjs");
 const { createSession } = require("./session.cjs");
@@ -39,9 +40,9 @@ function createPakService({ profile, stateRoot, modsRoot, game, saveGame, proces
   });
   function mods() {
     const root = modsRoot();
-    return folders(root).flatMap(character => folders(path.join(root, character.name)).map(entry => {
+    return shelves.items(root).flatMap(character => folders(character.root).map(entry => {
       const enabled = !entry.name.startsWith(DISABLED);
-      return { character: character.name, name: enabled ? entry.name : entry.name.slice(DISABLED.length), enabled, path: path.join(root, character.name, entry.name) };
+      return { character: character.name, name: enabled ? entry.name : entry.name.slice(DISABLED.length), enabled, path: path.join(character.root, entry.name) };
     }));
   }
   const gameRunning = async () => (await processes([profile.process])).size > 0;

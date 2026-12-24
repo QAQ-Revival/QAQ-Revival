@@ -13,6 +13,8 @@ const charactersHidden = require("../characters/hidden.cjs");
 const charactersImages = require("../characters/images.cjs");
 const charactersOrganization = require("../characters/organization.cjs");
 const charactersSkins = require("../characters/skins.cjs");
+const shelves = require("../characters/shelves.cjs");
+const { moveItem } = require("../characters/item-moves.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
@@ -132,9 +134,9 @@ async function readCurrentCharacters(options) {
     }
     if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
     try {
-      charactersDirectories.ensureLibraryGroups(status.modsPath, gameId2);
+      await require("../characters/libraries.cjs").open(status.modsPath, gameId2);
     } catch (error) {
-      coreLogger.logger.warn("Default groups could not be created:", error.message);
+      coreLogger.logger.warn("The library could not be prepared:", error.message);
     }
     return {
       success: true,
@@ -157,20 +159,14 @@ function buildCharacterDisablePlan(characterName, gameId) {
   const aliases = new Set(charactersCatalog.getCharacterAliasCandidates(canonical, gameId).map(charactersCatalog.normalizeCharacterFolderKey));
   const plan = [];
   const seen = new Set();
-  const scanRoot = (root, pakPaths = null) => {
+  const scanRoot = root => {
     if (!root || !fs.existsSync(root)) return;
     if (fs.lstatSync(root).isSymbolicLink()) throw new Error(i18n.t("backend.hiddenCharacters.linkedDirectory", {
       root
     }));
-    for (const entry of fs.readdirSync(root, {
-      withFileTypes: true
-    })) {
+    for (const entry of shelves.items(root)) {
       if (!aliases.has(charactersCatalog.normalizeCharacterFolderKey(entry.name))) continue;
-      if (entry.isSymbolicLink()) throw new Error(i18n.t("backend.hiddenCharacters.linkedDirectory", {
-        root: entry.name
-      }));
-      if (!entry.isDirectory()) continue;
-      const charPath = path.join(root, entry.name);
+      const charPath = entry.root;
       for (const mod of fs.readdirSync(charPath, {
         withFileTypes: true
       })) {
@@ -197,6 +193,12 @@ function buildCharacterDisablePlan(characterName, gameId) {
     for (const container of charactersOrganization.LEGACY_CHARACTER_CONTAINER_NAMES) scanRoot(path.join(modsPath, container));
   }
   return plan;
+}
+// The tab, and the kind below it, a request names; null for none. Both become folder names.
+function placeFrom(place) {
+  if (!place || typeof place !== "object" || !place.tab) return null;
+  const safe = value => charactersSkins.assertSafeAppearancePathSegment(value, i18n.t("characters.categories.choose"));
+  return { tab: safe(place.tab), kind: place.kind ? safe(place.kind) : null };
 }
 function registerIpc() {
   electron.ipcMain.handle("character:refresh", async (_, options) => {
@@ -336,11 +338,8 @@ function registerIpc() {
       } = modsPathStatus;
       const charFilter = characters && characters.length > 0 ? new Set(characters) : null;
       const result = [];
-      const charDirs = fs.readdirSync(modsPath, {
-        withFileTypes: true
-      }).filter(d => d.isDirectory() && (!charFilter || charFilter.has(d.name)));
-      for (const charDir of charDirs) {
-        const charPath = path.join(modsPath, charDir.name);
+      for (const charDir of shelves.items(modsPath).filter(d => !charFilter || charFilter.has(d.name))) {
+        const charPath = charDir.root;
         const modDirs = fs.readdirSync(charPath, {
           withFileTypes: true
         }).filter(d => d.isDirectory());
@@ -426,7 +425,8 @@ function registerIpc() {
   });
   electron.ipcMain.handle("add-character", async (_, {
     name,
-    coverImagePath
+    coverImagePath,
+    place
   }) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
@@ -438,7 +438,7 @@ function registerIpc() {
         error: modsPathStatus.error,
         code: modsPathStatus.code
       };
-      const charPath = path.join(modsPathStatus.modsPath, name);
+      const charPath = shelves.newRoot(modsPathStatus.modsPath, name, placeFrom(place));
       if (!systemPaths.isPathInsideDirectory(charPath, modsPathStatus.modsPath)) {
         return {
           error: i18n.t("backend.characters.directories.invalidCharacterPath")
@@ -485,6 +485,22 @@ function registerIpc() {
       };
     }
   });
+  // Puts an item under another tab or kind.
+  electron.ipcMain.handle("character:set-place", async (_, { characterName, place } = {}) => {
+    try {
+      const gameId = gamesSettings.getActiveGameScopeId(), status = gamesSettings.getModsPathStatus({ gameId });
+      if (!status.ok) throw new Error(status.error);
+      const target = placeFrom(place), root = charactersDirectories.resolveCharacterPath(characterName, gameId);
+      if (!target || !root || gameId === "arknights" || !shelves.isShelved(status.modsPath)) throw new Error(i18n.t("backend.ipc.characters.characterNotFound"));
+      const to = path.join(shelves.directoryOf(status.modsPath, target), path.basename(root));
+      if (path.resolve(to).toLowerCase() !== path.resolve(root).toLowerCase()) moveItem(gameId, status.modsPath, root, to);
+      modsConflicts.clearConflictCache("__all__", gameId);
+      desktopNotifications.notifyCharacterListChanged(characterName, { reason: "character-moved" });
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.code === "EEXIST" ? i18n.t("backend.ipc.characters.characterAlreadyExists") : error.message };
+    }
+  });
   electron.ipcMain.handle("delete-character", async (_, characterName) => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
@@ -498,7 +514,7 @@ function registerIpc() {
           code: modsPathStatus.code
         };
       }
-      const characterPaths = [charactersDirectories.resolveCharacterPath(characterName, gameId2) || path.join(modsPathStatus.modsPath, characterName)].filter(targetPath => fs.existsSync(targetPath));
+      const characterPaths = [charactersDirectories.resolveCharacterPath(characterName, gameId2)].filter(Boolean);
       if (characterPaths.length === 0) {
         return {
           error: i18n.t("backend.ipc.characters.characterNotFound")
@@ -586,14 +602,16 @@ function registerIpc() {
       const {
         modsPath
       } = modsPathStatus;
+      // An item stays under its tab.
+      const oldPath = charactersDirectories.resolveCharacterPath(oldName, gameId2);
       const renamePairs = [{
-        oldPath: charactersDirectories.resolveCharacterPath(oldName, gameId2) || path.join(modsPath, oldName),
-        newPath: path.join(gameId2 === "arknights" ? require("../games/arknights/layout.cjs").operatorBase(modsPath) : modsPath, trimmed)
+        oldPath,
+        newPath: path.join(gameId2 === "arknights" ? require("../games/arknights/layout.cjs").operatorBase(modsPath) : path.dirname(oldPath || path.join(modsPath, oldName)), trimmed)
       }].filter(pair => pair.oldPath && fs.existsSync(pair.oldPath));
       if (renamePairs.length === 0) return {
         error: i18n.t("backend.ipc.characters.characterMissing")
       };
-      const conflictingPair = renamePairs.find(pair => fs.existsSync(pair.newPath));
+      const conflictingPair = renamePairs.find(pair => fs.existsSync(pair.newPath) || gameId2 !== "arknights" && shelves.rootOf(modsPath, trimmed));
       if (conflictingPair) return {
         error: i18n.t("backend.ipc.characters.namedCharacterAlreadyExists", {
           trimmed
@@ -604,21 +622,13 @@ function registerIpc() {
       const renamedPairs = [];
       try {
         for (const pair of renamePairs) {
-          fs.mkdirSync(path.dirname(pair.newPath), {
-            recursive: true
-          });
-          fs.renameSync(pair.oldPath, pair.newPath);
+          moveItem(gameId2, modsPath, pair.oldPath, pair.newPath);
           renamedPairs.push(pair);
-          require("../mods/store.cjs").move(pair.oldPath, pair.newPath);
-          pair.metadataMoved = true;
         }
       } catch (error) {
         for (const pair of renamedPairs.reverse()) {
           try {
-            if (fs.existsSync(pair.newPath) && !fs.existsSync(pair.oldPath)) {
-              fs.renameSync(pair.newPath, pair.oldPath);
-              if (pair.metadataMoved) require("../mods/store.cjs").move(pair.newPath, pair.oldPath);
-            }
+            if (fs.existsSync(pair.newPath) && !fs.existsSync(pair.oldPath)) moveItem(gameId2, modsPath, pair.newPath, pair.oldPath);
           } catch (rollbackError) {
             coreLogger.logger.warn(`Failed to rollback character rename ${pair.newPath}: ${rollbackError?.message || rollbackError}`);
           }

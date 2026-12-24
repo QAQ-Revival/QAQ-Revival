@@ -11,14 +11,15 @@ const variableName = variable => lastPart(variable).replace(/^\$/, "");
 const imageName = image => lastPart(image).replace(/^resource/, "");
 const withoutPrefix = (section, prefix) => section.startsWith(prefix) && section.length > prefix.length ? section.slice(prefix.length) : section;
 
-// Scripts below the Mods folder are grouped by the first two folders (character and Mod) and those with a namespace
-// by the namespace. Other files belong to the runtime's own library and are not shown.
-function groupOf(scope) {
+// Scripts below the Mods folder are grouped by the folders down to their Mod's, `depth(levels)` of them, and those with
+// a namespace by the namespace. Other files belong to the runtime's own library and are not shown.
+const twoLevels = () => 2;
+function groupOf(scope, depth = twoLevels) {
   const parts = String(scope || "").split("\\").filter(Boolean);
   if (!parts.length) return null;
   if (!/\.ini$/.test(parts.at(-1))) return { id: parts.join("\\"), path: null };
   if (parts[0] !== "mods" || parts.length < 3) return null;
-  const folders = parts.slice(1, -1).slice(0, 2);
+  const folders = parts.slice(1, -1).slice(0, depth(parts.slice(1)));
   return { id: ["mods", ...folders].join("\\"), path: folders };
 }
 
@@ -86,13 +87,13 @@ function keyItem(key) {
 }
 
 // title(group) gives the group's display name; `hidden` greys out everything because hidden Mods take no input.
-function organizeControls(list, { hidden = false, title = group => group.id } = {}) {
+function organizeControls(list, { hidden = false, title = group => group.id, depth } = {}) {
   const groups = new Map();
   const add = (scope, item) => {
     if (!item) return;
     // What the overlay sends back to use the item.
     item = { ...item, target: { source: "efmr", generation: list?.generation ?? null, ...item.target } };
-    const group = groupOf(scope);
+    const group = groupOf(scope, depth);
     if (!group) return;
     if (!groups.has(group.id)) groups.set(group.id, { id: group.id, title: title(group), items: [] });
     groups.get(group.id).items.push(hidden ? { ...item, enabled: false } : item);
