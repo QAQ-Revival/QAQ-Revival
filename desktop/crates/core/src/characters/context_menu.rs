@@ -86,6 +86,42 @@ pub struct CharacterMenuOptions {
 }
 
 pub fn character_menu(options: CharacterMenuOptions) -> Vec<CharacterMenuEntry> {
-    let _ = options;
-    todo!()
+    use CharacterMenuAction as Action;
+    use CharacterMenuEntry::Separator;
+    let item = |action, key: &str, enabled| CharacterMenuEntry::Item {
+        action,
+        label: t!(format!("backend.characterContextMenu.{key}")),
+        enabled,
+    };
+    let mut entries = vec![
+        item(Action::Pin, if options.pinned { "unpin" } else { "pin" }, true),
+        item(Action::OpenFolder, "openSourceFolder", true),
+    ];
+    if let Some(current) = options.category {
+        entries.push(CharacterMenuEntry::Submenu {
+            label: t!("characters.categories.choose"),
+            items: CharacterCategory::ALL
+                .map(|category| (Action::Category(category), category.label(), category == current))
+                .to_vec(),
+        });
+    }
+    if options.can_move {
+        entries.push(item(Action::MoveHere, "moveHere", true));
+    }
+    entries.push(Separator);
+    if !options.without_fixer {
+        entries.extend([
+            item(Action::Fix, "fixer", !options.busy),
+            item(Action::ResetModIni, "resetAllModIni", true),
+            Separator,
+            item(Action::ChangeFixer, "changeFixer", !options.busy),
+            Separator,
+        ]);
+    }
+    entries.extend([
+        item(Action::Rename, "rename", true),
+        item(Action::Hide, "hide", !options.busy),
+        item(Action::Delete, "delete", true),
+    ]);
+    entries
 }
