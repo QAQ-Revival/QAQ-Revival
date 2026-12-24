@@ -47,7 +47,11 @@ impl Log for Backend {
             eprintln!("[{}] {}: {}", record.level(), record.target(), record.args());
         }
         if let Some(level) = level {
-            history().append(line(level, record.args()));
+            let line = line(level, record.args());
+            // The kit asks for a font nobody has to learn which one Windows takes instead.
+            if !line.contains("gpui-kit-font-that-is-not-installed") {
+                history().append(line);
+            }
         }
     }
 

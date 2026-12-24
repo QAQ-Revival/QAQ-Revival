@@ -8,6 +8,7 @@ mod start;
 mod window;
 
 fn main() {
+    start::choose_data_folder();
     // The program is its own helper for several things. Those processes must not get any further.
     if let Some(code) = qaqr_site_browser::run_if_requested().or_else(qaqr_core::helpers::run_if_requested) {
         std::process::exit(code);

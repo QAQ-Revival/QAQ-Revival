@@ -28,6 +28,18 @@ pub struct Started {
     pub title: String,
 }
 
+/// `--data <folder>` works on the Mods and loader data of another installation, so that a copy of the program can be
+/// tried on them. Programs this one starts get the choice along.
+pub fn choose_data_folder() {
+    let mut arguments = env::args_os().skip(1);
+    if arguments.any(|argument| argument == "--data")
+        && let Some(folder) = arguments.next()
+    {
+        // SAFETY: nothing else runs yet that could read the environment.
+        unsafe { env::set_var("QAQR_DATA_DIR", folder) };
+    }
+}
+
 /// Returns when this process is the manager. Otherwise the process ends here.
 pub fn begin() -> Started {
     let lock = match claim() {
