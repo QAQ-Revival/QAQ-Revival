@@ -11,6 +11,24 @@ use qaqr_core::api::arknights_preview::Role;
 /// A window that was hidden or busy does not make the model jump ahead by more than this.
 const LONGEST_STEP: f64 = 0.1;
 
+/// The whole window, of which other things cover the top and the bottom.
+#[derive(Clone, Copy)]
+pub(crate) struct Room {
+    pub size: Size<Pixels>,
+    pub top: Pixels,
+    pub bottom: Pixels,
+}
+
+impl Room {
+    /// Adds what is covered to a frame, so that a figure stands between.
+    fn around(self, [left, low, width, height]: [f32; 4]) -> [f32; 4] {
+        let covered = f32::from(self.top + self.bottom);
+        let free = (f32::from(self.size.height) - covered).max(1.);
+        let scale = (f32::from(self.size.width) / width.max(1.)).min(free / height.max(1.));
+        [left, low - f32::from(self.bottom) / scale, width, height + covered / scale]
+    }
+}
+
 pub(crate) struct Model {
     pub player: SpinePlayer,
     sprites: Sprites,
@@ -97,23 +115,28 @@ impl Model {
     }
 
     /// The part of the model's world that is shown when nothing is zoomed.
-    fn world(&self) -> [f32; 4] {
+    fn world(&self, room: Option<Room>) -> [f32; 4] {
         let bounds = self.player.bounds();
         // Figures get some air around them. A moving picture fills the frame the game gives it.
-        let air = if self.player.model().role.is_none_or(Role::is_chibi) { 0.06 } else { 0. };
+        let is_figure = self.player.model().role.is_none_or(Role::is_chibi);
+        let air = if is_figure { 0.06 } else { 0. };
         let (width, height) = (bounds.width * (1. + air), bounds.height * (1. + air));
         let (left, low) = (bounds.x - (width - bounds.width) / 2., bounds.y - (height - bounds.height) / 2.);
-        [left as f32, low as f32, width as f32, height as f32]
+        let world = [left as f32, low as f32, width as f32, height as f32];
+        match room {
+            Some(room) if is_figure => room.around(world),
+            _ => world,
+        }
     }
 
-    pub fn size(&self) -> Size<Pixels> {
-        let [_, _, width, height] = self.world();
+    pub fn size(&self, room: Option<Room>) -> Size<Pixels> {
+        let [_, _, width, height] = self.world(room);
         size(px(width.max(1.)), px(height.max(1.)))
     }
 
     /// Draws the model with a zoom, filling what it is put into.
-    pub fn drawing(&self, corner: Pixels) -> impl FnOnce(ViewTransform) -> AnyElement + 'static {
-        let (sprites, world) = (self.sprites.clone(), self.world());
+    pub fn drawing(&self, corner: Pixels, room: Option<Room>) -> impl FnOnce(ViewTransform) -> AnyElement + 'static {
+        let (sprites, world) = (self.sprites.clone(), self.world(room));
         move |view| {
             sprite_view(&sprites, SpriteView { world, up: true, view, corner, ..Default::default() }).into_any_element()
         }

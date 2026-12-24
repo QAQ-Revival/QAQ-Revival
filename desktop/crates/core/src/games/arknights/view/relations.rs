@@ -32,7 +32,9 @@ impl Relations {
 /// Where a part is shown: a picture of an album in its own stories, a whole bundle in all of its.
 fn stories_of<'a>(book: &'a StoryBook, key: &str) -> IndexSet<&'a String> {
     let bundle = bundle_path(key);
-    let known = |ids: &'a [String]| ids.iter().filter(|id| book.story(id).is_some_and(|story| !story.title.is_empty())).collect();
+    let known = |ids: &'a [String]| {
+        ids.iter().filter(|id| book.story(id).is_some_and(|story| !story.title.is_empty())).collect()
+    };
     if let Some(picture) = key.split("::picture::").nth(1)
         && let Some(album) = book.catalogue.albums.get(&bundle)
     {
@@ -65,15 +67,16 @@ pub struct Change {
 pub fn affected_stories(book: &StoryBook, mods: &[Arc<LibraryMod>], changes: &[Change]) -> Vec<Story> {
     let mut affected = IndexSet::<String>::new();
     for change in changes {
-        let known = mods
-            .iter()
-            .find(|entry| entry.character_name == change.owner.character_name && entry.mod_name == change.owner.mod_name);
+        let known = mods.iter().find(|entry| {
+            entry.character_name == change.owner.character_name && entry.mod_name == change.owner.mod_name
+        });
         if change.keys.is_none() && known.is_some_and(|entry| entry.enabled == change.enable) {
             continue;
         }
         let Some(parts) = change.parts.as_ref().or(known.map(|entry| &entry.bundles)) else { continue };
         for part in parts {
-            let wanted = change.keys.as_ref().is_none_or(|keys| keys.iter().any(|key| *key == part.key || *key == part.bundle));
+            let wanted =
+                change.keys.as_ref().is_none_or(|keys| keys.iter().any(|key| *key == part.key || *key == part.bundle));
             if !wanted || part.enabled == change.enable {
                 continue;
             }
@@ -114,13 +117,19 @@ pub fn portraits_elsewhere(
         });
         operators.get(&id?)
     };
-    let found = mods.iter().filter(|entry| entry.character_name != character_name && !character_name.is_empty()).filter_map(|entry| {
-        let is_own = |key: &str| {
-            entry.subjects.iter().any(|subject| subject.key == key && owner(subject).is_some_and(|name| name == character_name))
-        };
-        let bundles: Vec<_> = entry.bundles.iter().filter(|part| is_own(&part.bundle)).cloned().collect();
-        (!bundles.is_empty()).then(|| LibraryMod { bundles, ..(**entry).clone() })
-    });
+    let found = mods
+        .iter()
+        .filter(|entry| entry.character_name != character_name && !character_name.is_empty())
+        .filter_map(|entry| {
+            let is_own = |key: &str| {
+                entry
+                    .subjects
+                    .iter()
+                    .any(|subject| subject.key == key && owner(subject).is_some_and(|name| name == character_name))
+            };
+            let bundles: Vec<_> = entry.bundles.iter().filter(|part| is_own(&part.bundle)).cloned().collect();
+            (!bundles.is_empty()).then(|| LibraryMod { bundles, ..(**entry).clone() })
+        });
     found.collect()
 }
 
@@ -134,7 +143,8 @@ mod tests {
     const ALBUM: &str = "avg/imgs/avg_img_47_0.ab";
 
     fn book() -> StoryBook {
-        let story = |id: &str, kind: &str, title: &str| (id.to_owned(), json!({ "id": id, "kind": kind, "title": title }));
+        let story =
+            |id: &str, kind: &str, title: &str| (id.to_owned(), json!({ "id": id, "kind": kind, "title": title }));
         let catalogue = serde_json::from_value(json!({
             "stories": Map::from_iter([
                 story("rogue_6", "rogue", "岁的界园志异"),
@@ -184,14 +194,17 @@ mod tests {
     fn only_a_resource_several_stories_share_needs_a_question() {
         let book = book();
         let single = format!("{ALBUM}::picture::47_i01");
-        let mods = [entry("其他", "Pack", &[PORTRAIT, ROGUE], false), entry("其他", "Album", &[&single], false)].map(Arc::new);
+        let mods =
+            [entry("其他", "Pack", &[PORTRAIT, ROGUE], false), entry("其他", "Album", &[&single], false)].map(Arc::new);
         let change = |name: &str, keys: Option<&[&str]>, enable| Change {
             owner: ModName::new("其他", name),
             enable,
             parts: None,
             keys: keys.map(|keys| keys.iter().map(|key| key.to_string()).collect()),
         };
-        let affected = |changes: &[Change]| affected_stories(&book, &mods, changes).into_iter().map(|story| story.id).collect::<Vec<_>>();
+        let affected = |changes: &[Change]| {
+            affected_stories(&book, &mods, changes).into_iter().map(|story| story.id).collect::<Vec<_>>()
+        };
         assert!(affected(&[change("Pack", Some(&[ROGUE]), true), change("Album", None, true)]).is_empty());
         assert_eq!(affected(&[change("Pack", Some(&[PORTRAIT]), true)]), ["act12side", "story_chen2_set_1"]);
         assert_eq!(affected(&[change("Pack", None, true)]), ["act12side", "story_chen2_set_1"]);
@@ -217,7 +230,10 @@ mod tests {
             let found = portraits_elsewhere(&book(), &mods, &operators, name).into_iter();
             found.map(|entry| (entry.mod_name, entry.bundles.into_iter().map(|part| part.key).collect())).collect()
         };
-        assert_eq!(find("维什戴尔"), [("Pack".into(), vec![own.into()]), ("Told".into(), vec!["avg/characters/avg_x.ab".into()])]);
+        assert_eq!(
+            find("维什戴尔"),
+            [("Pack".into(), vec![own.into()]), ("Told".into(), vec!["avg/characters/avg_x.ab".into()])]
+        );
         assert_eq!(find("假日威龙陈"), [("Pack".into(), vec![PORTRAIT.into()])]);
         assert!(find("NPC").is_empty() && find("").is_empty());
     }

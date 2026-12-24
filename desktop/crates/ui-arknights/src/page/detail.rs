@@ -226,8 +226,12 @@ impl Detail {
         let directory = library.directory();
         match &self.target {
             Target::Tab(tab) => tab.name().into(),
-            Target::Operator(name) => library.operator(name).map_or_else(|| name.clone(), |operator| operator.title.clone().into()),
-            Target::Story(id) => directory.story(id).map_or_else(SharedString::default, |story| story.title.clone().into()),
+            Target::Operator(name) => {
+                library.operator(name).map_or_else(|| name.clone(), |operator| operator.title.clone().into())
+            }
+            Target::Story(id) => {
+                directory.story(id).map_or_else(SharedString::default, |story| story.title.clone().into())
+            }
             Target::Item(id) => directory.item(id).map_or_else(SharedString::default, |item| item.title.clone().into()),
         }
     }
@@ -244,7 +248,9 @@ impl Detail {
                 let known = shared.character(name).and_then(|character| character.parts.as_ref());
                 let original_parts = known.map(|parts| parts.original_parts.as_slice()).unwrap_or_default();
                 let elsewhere = portraits_elsewhere(&directory.book, &directory.mods, &directory.operators, name);
-                let elsewhere = elsewhere.iter().map(|entry| Arc::new(VersionMod { elsewhere: true, ..VersionMod::from_library(entry) }));
+                let elsewhere = elsewhere
+                    .iter()
+                    .map(|entry| Arc::new(VersionMod { elsewhere: true, ..VersionMod::from_library(entry) }));
                 let mods: Vec<_> = self.operator.mods.iter().cloned().chain(elsewhere).collect();
                 loading = !self.operator.has_mods || (self.operator.opening.is_some() && original_parts.is_empty());
                 note = self.operator.error.clone();
@@ -262,7 +268,10 @@ impl Detail {
             }
             Target::Story(id) => {
                 loading = !library.has_stories();
-                directory.story(id).map(|story| parts::of_story(story, &directory.book, &directory.operators)).unwrap_or_default()
+                directory
+                    .story(id)
+                    .map(|story| parts::of_story(story, &directory.book, &directory.operators))
+                    .unwrap_or_default()
             }
             Target::Item(_) | Target::Tab(_) => Parts::default(),
         };
@@ -435,7 +444,10 @@ impl Render for Detail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = self.content(window, cx);
         if self.compact.is_some() {
-            return div().size_full().child(content.unwrap_or_else(|| self.list.clone().into_any_element())).into_any_element();
+            return div()
+                .size_full()
+                .child(content.unwrap_or_else(|| self.list.clone().into_any_element()))
+                .into_any_element();
         }
         let list = match &self.siblings {
             Some(siblings) => siblings.clone().into_any_element(),
@@ -466,14 +478,23 @@ impl Detail {
         if self.compact.is_none() {
             return Some(view.into_any_element());
         }
-        let head = self.compact_head(None, window, cx);
-        Some(div().size_full().flex().flex_col().child(head).child(div().flex_1().min_h_0().child(view)).into_any_element())
+        let title = view.read(cx).title();
+        let head = self.compact_head(title, window, cx);
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(head)
+                .child(div().flex_1().min_h_0().child(view))
+                .into_any_element(),
+        )
     }
 
     fn game_page(&self, page: AnyView, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let title = t!("arknights.views.game");
         let head = if self.compact.is_some() {
-            self.compact_head(Some(title.into()), window, cx)
+            self.compact_head(title.into(), window, cx)
         } else {
             div()
                 .font_family(theme::FONT_DISPLAY)
@@ -494,7 +515,7 @@ impl Detail {
     }
 
     /// The way back and the window's own buttons, above what is open in a narrow window.
-    fn compact_head(&self, title: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn compact_head(&self, title: SharedString, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let controls = self.compact.as_ref().and_then(|options| options.controls.clone());
         div()
             .w_full()
@@ -504,19 +525,21 @@ impl Detail {
             .flex_none()
             .items_center()
             .gap(px(4.))
-            .child(IconButton::new("back", Lucide::ArrowLeft, t!("overlay.library.back")).size(px(36.)).on_click(cx.listener(
-                |this, _, window, cx| {
+            .child(IconButton::new("back", Lucide::ArrowLeft, t!("overlay.library.back")).size(px(36.)).on_click(
+                cx.listener(|this, _, window, cx| {
                     if !this.close_part(cx) {
                         let tab = match &this.target {
-                            Target::Item(id) => this.library.read(cx).directory().item(id).map(|item| item.tab).unwrap_or_default(),
+                            Target::Item(id) => {
+                                this.library.read(cx).directory().item(id).map(|item| item.tab).unwrap_or_default()
+                            }
                             Target::Story(_) => Tab::Story,
                             _ => Tab::Operators,
                         };
                         (this.links.open.clone())(Target::Tab(tab), None, window, cx);
                     }
-                },
-            )))
-            .children(title.map(|title| div().min_w_0().truncate().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(title)))
+                }),
+            ))
+            .child(div().min_w_0().truncate().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(div().flex_1().h(px(36.)).window_control_area(WindowControlArea::Drag))
             .children(controls.map(|controls| controls(window, cx)))
             .into_any_element()

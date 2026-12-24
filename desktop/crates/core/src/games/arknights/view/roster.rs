@@ -66,7 +66,8 @@ pub struct Operator {
 
 type Known = HashMap<String, (String, u8, String)>;
 
-static KNOWN: LazyLock<Known> = LazyLock::new(|| serde_json::from_str(include_str!("operators.json")).unwrap_or_default());
+static KNOWN: LazyLock<Known> =
+    LazyLock::new(|| serde_json::from_str(include_str!("operators.json")).unwrap_or_default());
 
 pub fn describe(character: &CharacterSummary, names: &GameNames) -> Operator {
     let ids: Vec<_> = operator_ids(character).collect();
@@ -79,7 +80,11 @@ pub fn describe(character: &CharacterSummary, names: &GameNames) -> Operator {
         title: text(live.map(|found| &found.name), Some(&character.name)),
         english: text(live.map(|found| &found.en), known.map(|found| &found.2)),
         class: Class::parse(&text(live.map(|found| &found.profession), known.map(|found| &found.0))),
-        rarity: live.map(|found| found.rarity).filter(|stars| *stars > 0).or(known.map(|found| found.1)).unwrap_or_default(),
+        rarity: live
+            .map(|found| found.rarity)
+            .filter(|stars| *stars > 0)
+            .or(known.map(|found| found.1))
+            .unwrap_or_default(),
     }
 }
 
@@ -93,11 +98,20 @@ mod tests {
         let summary: CharacterSummary =
             serde_json::from_value(json!({ "name": "凯尔希", "modCount": 0, "enabledCount": 0, "loaders": [], "skinCount": 0, "searchTerms": ["char_003_kalts"] })).unwrap();
         let known = describe(&summary, &GameNames::default());
-        assert_eq!((known.title.as_str(), known.english.as_str(), known.class, known.rarity), ("凯尔希", "Kal'tsit", Some(Class::Medic), 6));
+        assert_eq!(
+            (known.title.as_str(), known.english.as_str(), known.class, known.rarity),
+            ("凯尔希", "Kal'tsit", Some(Class::Medic), 6)
+        );
         let mut names = GameNames::default();
-        let live = OperatorName { name: "凯尔希·思衡托".into(), en: String::new(), rarity: 5, profession: "SNIPER".into() };
+        let live =
+            OperatorName {
+                name: "凯尔希·思衡托".into(), en: String::new(), rarity: 5, profession: "SNIPER".into()
+            };
         names.operators.insert("char_003_kalts".into(), live);
         let live = describe(&summary, &names);
-        assert_eq!((live.title.as_str(), live.english.as_str(), live.class, live.rarity), ("凯尔希·思衡托", "Kal'tsit", Some(Class::Sniper), 5));
+        assert_eq!(
+            (live.title.as_str(), live.english.as_str(), live.class, live.rarity),
+            ("凯尔希·思衡托", "Kal'tsit", Some(Class::Sniper), 5)
+        );
     }
 }

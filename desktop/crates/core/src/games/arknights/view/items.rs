@@ -148,7 +148,9 @@ pub fn from_game(bundles: &[String], names: &GameNames, refs: &IndexMap<String, 
         tab.has_items().then(|| Item::new(key, tab, names, None)).flatten()
     });
     let mut items: Vec<_> = listed.map(Arc::new).collect();
-    items.sort_by(|left, right| place(left).cmp(&place(right)).then_with(|| collate::compare_natural(&left.title, &right.title)));
+    items.sort_by(|left, right| {
+        place(left).cmp(&place(right)).then_with(|| collate::compare_natural(&left.title, &right.title))
+    });
     items
 }
 
@@ -266,7 +268,13 @@ mod tests {
     #[test]
     fn everything_the_game_has_is_listed_with_the_things_that_have_mods_first() {
         let card = |name: &str| format!("arts/ui/namecardskin/[uc]nc_{name}.ab");
-        let bundles = [card("a"), card("b"), "audio/sound_beta_2/music/m_x.ab".into(), "chararts/char_1_a.ab".into(), "scenes/main.ab".into()];
+        let bundles = [
+            card("a"),
+            card("b"),
+            "audio/sound_beta_2/music/m_x.ab".into(),
+            "chararts/char_1_a.ab".into(),
+            "scenes/main.ab".into(),
+        ];
         let names: GameNames = serde_json::from_value(json!({ "namecards": { "nc_b": "决意" } })).unwrap();
         let refs = IndexMap::new();
         let game = from_game(&bundles, &names, &refs);

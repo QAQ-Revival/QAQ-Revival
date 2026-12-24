@@ -63,7 +63,8 @@ impl Siblings {
         self.rows = (0..directory.items.len())
             .filter(|at| {
                 let item = &directory.items[*at];
-                Some(item.section) == self.section && (query.is_empty() || normalize(&item.title).contains(&query) || item.key.contains(&query))
+                Some(item.section) == self.section
+                    && (query.is_empty() || normalize(&item.title).contains(&query) || item.key.contains(&query))
             })
             .collect();
         cx.notify();
@@ -83,7 +84,8 @@ impl Siblings {
 
     fn row(&mut self, row: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let directory = self.library.read(cx).directory().clone();
-        let Some(item): Option<&std::sync::Arc<Item>> = self.rows.get(row).and_then(|at| directory.items.get(*at)) else {
+        let Some(item): Option<&std::sync::Arc<Item>> = self.rows.get(row).and_then(|at| directory.items.get(*at))
+        else {
             return div().into_any_element();
         };
         let tokens = cx.tokens().clone();
@@ -103,7 +105,13 @@ impl Siblings {
                 if kind.is_sound() {
                     row.child(icon(part_icon(kind), px(16.), tokens.fg3))
                 } else {
-                    row.child(div().w(px(68.)).h(px(44.)).flex_none().child(Thumb::new(Subject::of_item(item), part_icon(kind))))
+                    row.child(
+                        div()
+                            .w(px(68.))
+                            .h(px(44.))
+                            .flex_none()
+                            .child(Thumb::new(Subject::of_item(item), part_icon(kind))),
+                    )
                 }
             })
             .child(
@@ -142,7 +150,14 @@ impl Render for Siblings {
                         IconButton::new("back", Lucide::ArrowLeft, t!("common.actions.back"))
                             .on_click(move |_, window, cx| open(Target::Tab(tab), None, window, cx)),
                     )
-                    .child(div().min_w_0().truncate().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(title)),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(text::LARGE)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    ),
             )
             .child(
                 SearchField::new("search siblings", self.query.clone())
@@ -168,6 +183,8 @@ impl Render for Siblings {
                 .current(current)
                 .on_select(cx.listener(|this, row: &usize, window, cx| this.follow(*row, window, cx)))
         });
-        div().size_full().child(ScrollPage::new("siblings page").padding(px(12.)).corner(radius::ISLAND - px(1.)).bar(bar).body(body))
+        div().size_full().child(
+            ScrollPage::new("siblings page").padding(px(12.)).corner(radius::ISLAND - px(1.)).bar(bar).body(body),
+        )
     }
 }

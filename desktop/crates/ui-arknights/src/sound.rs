@@ -12,10 +12,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use rodio::{
-    ChannelCount, Decoder, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source,
-    source::UniformSourceIterator,
-};
+use rodio::{ChannelCount, Decoder, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
 
 /// A sound in memory. Decoding takes a moment, so do it on a worker.
 pub struct Sound {
@@ -31,6 +28,30 @@ fn decoder(file: &Path) -> Result<Decoder<std::io::BufReader<File>>> {
     Decoder::try_from(opened).with_context(|| file.display().to_string())
 }
 
+/// Brings a clip to the channels and the rate of the one before it.
+fn convert(samples: &[f32], from: (ChannelCount, SampleRate), to: (ChannelCount, SampleRate)) -> Vec<f32> {
+    let (own, wanted) = (usize::from(from.0.get()), usize::from(to.0.get()));
+    let frames = samples.len() / own;
+    if frames == 0 {
+        return Vec::new();
+    }
+    let step = f64::from(from.1.get()) / f64::from(to.1.get());
+    let count = (frames as f64 / step).round() as usize;
+    let mut converted = Vec::with_capacity(count * wanted);
+    for frame in 0..count {
+        let place = frame as f64 * step;
+        let before = (place as usize).min(frames - 1);
+        let (after, share) = ((before + 1).min(frames - 1), place.fract() as f32);
+        for channel in 0..wanted {
+            // A channel the clip lacks repeats its last one.
+            let channel = channel.min(own - 1);
+            let value = |frame: usize| samples[frame * own + channel];
+            converted.push(value(before) * (1. - share) + value(after) * share);
+        }
+    }
+    converted
+}
+
 impl Sound {
     /// Reads a clip, or an intro and its loop.
     pub fn load(files: &[PathBuf]) -> Result<Self> {
@@ -40,7 +61,10 @@ impl Sound {
         let mut samples: Vec<f32> = first.collect();
         let turn = (!rest.is_empty()).then_some(samples.len());
         for file in rest {
-            samples.extend(UniformSourceIterator::new(decoder(file)?, channels, rate));
+            let next = decoder(file)?;
+            let form = (next.channels(), next.sample_rate());
+            let own: Vec<f32> = next.collect();
+            samples.extend(if form == (channels, rate) { own } else { convert(&own, form, (channels, rate)) });
         }
         Ok(Self { samples, channels, rate, turn })
     }
@@ -160,5 +184,55 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wave(name: &str, channels: u16, rate: u32, seconds: f64) -> PathBuf {
+        let frames = (seconds * f64::from(rate)) as u32;
+        let size = frames * u32::from(channels) * 2;
+        let mut file = Vec::new();
+        file.extend(b"RIFF");
+        file.extend((36 + size).to_le_bytes());
+        file.extend(b"WAVEfmt ");
+        file.extend(16u32.to_le_bytes());
+        file.extend(1u16.to_le_bytes());
+        file.extend(channels.to_le_bytes());
+        file.extend(rate.to_le_bytes());
+        file.extend((rate * u32::from(channels) * 2).to_le_bytes());
+        file.extend((channels * 2).to_le_bytes());
+        file.extend(16u16.to_le_bytes());
+        file.extend(b"data");
+        file.extend(size.to_le_bytes());
+        file.extend((0..frames * u32::from(channels)).flat_map(|at| ((at % 2000) as i16).to_le_bytes()));
+        let path = std::env::temp_dir().join(format!("qaqr-sound-{}-{name}.wav", std::process::id()));
+        std::fs::write(&path, file).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_loop_follows_its_intro_in_full() {
+        let intro = wave("intro", 2, 44100, 0.5);
+        for (name, channels, rate) in [("same", 2, 44100), ("mono", 1, 44100), ("rate", 2, 48000)] {
+            let turn = wave(name, channels, rate, 3.);
+            let sound = Sound::load(&[intro.clone(), turn.clone()]).unwrap();
+            assert!((sound.marker().unwrap() - 0.5).abs() < 0.01, "{name}");
+            assert!((sound.length() - 3.5).abs() < 0.01, "{name}: {}", sound.length());
+            std::fs::remove_file(turn).unwrap();
+        }
+        assert_eq!(Sound::load(std::slice::from_ref(&intro)).unwrap().marker(), None);
+        std::fs::remove_file(intro).unwrap();
+    }
+
+    /// Reads real clips named in `QAQR_SOUNDS`, divided by `|`, and says how long they are.
+    #[test]
+    #[ignore = "needs clips of the game"]
+    fn real_clips() {
+        let files: Vec<PathBuf> = std::env::var("QAQR_SOUNDS").unwrap().split('|').map(PathBuf::from).collect();
+        let sound = Sound::load(&files).unwrap();
+        eprintln!("{:.2} s, loop at {:?}", sound.length(), sound.marker());
     }
 }

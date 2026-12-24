@@ -18,7 +18,7 @@ use qaqr_core::{
         ComparedVersion, PreviewGroup, PreviewListing, PreviewSource, Similarity, StoryCatalogue,
         arknights_group_previews,
     },
-    games::arknights::view::parts::{Part, Version},
+    games::arknights::view::parts::{Kind, Part, Version},
     task,
 };
 use qaqr_ui::prelude::*;
@@ -30,7 +30,7 @@ use crate::{
     actions::Operations,
     library::{ArknightsEvent, ArknightsLibrary},
     page::Links,
-    preview::{PreviewOptions, Previewer, preview_height, set_preview_height},
+    preview::{PreviewOptions, Previewer, expected_height, preview_height, set_preview_height},
     thumb::mod_source,
 };
 
@@ -187,8 +187,12 @@ impl PartView {
 
     /// Which cards there are now.
     fn arrange(&mut self) {
-        let hidden: HashSet<&String> =
-            self.groups.iter().filter(|group| !self.expanded.contains(&group.base)).flat_map(|group| self.folded(group)).collect();
+        let hidden: HashSet<&String> = self
+            .groups
+            .iter()
+            .filter(|group| !self.expanded.contains(&group.base))
+            .flat_map(|group| self.folded(group))
+            .collect();
         let mut cards = Vec::new();
         if self.part.in_use() > 1 && !self.part.blocked {
             cards.push(Card::Merged);
@@ -220,7 +224,10 @@ impl PartView {
     fn compare_versions(&mut self, cx: &mut Context<Self>) {
         let versions = &self.part.versions;
         self.grouping = None;
-        if !(2..=COMPARED).contains(&versions.len()) || !self.part.kind.is_compared() || versions.iter().any(Version::is_blocked) {
+        if !(2..=COMPARED).contains(&versions.len())
+            || !self.part.kind.is_compared()
+            || versions.iter().any(Version::is_blocked)
+        {
             return;
         }
         let ids: Vec<_> = versions.iter().map(|version| version.id.clone()).collect();
@@ -267,6 +274,7 @@ impl PartView {
             kind: Some(self.part.kind),
             catalogue: self.scope.catalogue.clone(),
             title: format!("{} · {title}", self.part.full_title()).into(),
+            sound: matches!(self.part.kind, Kind::Item(_)).then(|| self.part.title.clone().into()),
             ..Default::default()
         };
         let previewer = cx.new(|cx| {
@@ -288,6 +296,11 @@ impl PartView {
         previewer
     }
 
+    /// The part with the outfit it is of.
+    pub fn title(&self) -> SharedString {
+        self.part.full_title().into()
+    }
+
     fn toggle_group(&mut self, base: &str, cx: &mut Context<Self>) {
         if !self.expanded.remove(base) {
             self.expanded.insert(base.to_owned());
@@ -307,12 +320,17 @@ impl PartView {
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
-        let folded: usize = self.groups.iter().filter(|group| !self.expanded.contains(&group.base)).map(|group| self.folded(group).count()).sum();
+        let folded: usize = self
+            .groups
+            .iter()
+            .filter(|group| !self.expanded.contains(&group.base))
+            .map(|group| self.folded(group).count())
+            .sum();
         let total = self.part.versions.len();
         let count = if folded > 0 {
             t!("arknights.parts.groupCount", count = total - folded, total = total)
         } else {
-            t!("arknights.parts.versions", count = total)
+            t!("arknights.parts.mods", count = total)
         };
         let title = self.part.full_title();
         div()
@@ -320,18 +338,23 @@ impl PartView {
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(
-                div()
-                    .id("part title")
-                    .min_w_0()
-                    .truncate()
-                    .font_family(theme::FONT_DISPLAY)
-                    .text_size(text::TITLE)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title.clone())
-                    .tooltip(qaqr_ui::label::tooltip(title)),
-            )
-            .child(div().flex_none().text_size(text::SMALL).text_color(tokens.fg3).child(count))
+            // The narrow window has the title beside its way back.
+            .when(!self.narrow, |bar| {
+                bar.child(
+                    div()
+                        .id("part title")
+                        .min_w_0()
+                        .truncate()
+                        .font_family(theme::FONT_DISPLAY)
+                        .text_size(text::TITLE)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title.clone())
+                        .tooltip(qaqr_ui::label::tooltip(title)),
+                )
+            })
+            .when(total > 0 || self.narrow, |bar| {
+                bar.child(div().flex_none().text_size(text::SMALL).text_color(tokens.fg3).child(count))
+            })
             .child(div().flex_1())
             .when(self.has_pictures(), |bar| {
                 bar.child(QualitySwitch::part(self.part.key.clone(), self.scope.character.clone()))
@@ -340,14 +363,21 @@ impl PartView {
 
     /// The grid of cards beneath a bar.
     fn grid(&mut self, insets: Insets, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let picture = self.picture_height(window);
+        let mut picture = self.picture_height(window);
+        // A single picture gets the whole page.
+        let is_alone = self.cards.len() == 1 && self.has_pictures();
+        if is_alone {
+            let frame = if self.narrow { px(190.) } else { px(228.) };
+            let own = expected_height(self.part.kind, frame);
+            picture = picture.max(window.viewport_size().height - insets.top - own);
+        }
         let (previews, cards) = (self.previews.clone(), Rc::new(self.cards.clone()));
         let extra: Vec<Pixels> = self.cards.iter().map(|card| self.extra_height(card)).collect();
-        let reserved = self.reserved_height(picture);
+        let reserved = expected_height(self.part.kind, picture);
         let names = cards.clone();
         VirtualGrid::new("versions", &self.grid, self.cards.len(), cx.processor(Self::card))
             .min_width(if self.narrow { px(280.) } else { CARD_WIDTH })
-            .max_columns(3)
+            .max_columns(if self.cards.len() == 1 { 1 } else { 3 })
             .heights(move |index, _, cx| {
                 let shown = previews.borrow();
                 let own = cards.get(index).and_then(|card| shown.get(card));
@@ -360,7 +390,12 @@ impl PartView {
             .top(insets.top)
             .when_some(self.hint(), |grid, hint| grid.header(hint_line(hint, cx)))
             .when(!self.part.blocked, |grid| {
-                grid.footer(Related::new(self.part.key.clone(), self.scope.story.clone(), self.scope.character.clone(), self.links.clone()))
+                grid.footer(Related::new(
+                    self.part.key.clone(),
+                    self.scope.story.clone(),
+                    self.scope.character.clone(),
+                    self.links.clone(),
+                ))
             })
     }
 
@@ -402,17 +437,20 @@ impl Render for PartView {
         let body = cx.processor(|this: &mut Self, insets: Insets, window: &mut Window, cx: &mut Context<Self>| {
             this.grid(insets, window, cx).into_any_element()
         });
+        let page = ScrollPage::new("part");
+        let page = if self.narrow { page } else { page.corner(radius::ISLAND - px(1.)) };
         div()
             .size_full()
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 if let Some((start, height)) = &mut this.resizing {
-                    *height = (*height + event.position.y - *start).clamp(px(220.), (window.viewport_size().height * 0.75).max(px(320.)));
+                    *height = (*height + event.position.y - *start)
+                        .clamp(px(220.), (window.viewport_size().height * 0.75).max(px(320.)));
                     *start = event.position.y;
                     cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, window, cx| this.finish_resize(window, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.finish_resize(window, cx)))
-            .child(ScrollPage::new("part").bar(header).body(body))
+            .child(page.bar(header).body(body))
     }
 }

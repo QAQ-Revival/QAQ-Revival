@@ -56,7 +56,9 @@ impl Compare {
             return line.child(div().min_w_0().child(name).child(sizes)).into_any_element();
         }
         if info.quality {
-            return line.child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(title)).into_any_element();
+            return line
+                .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(title))
+                .into_any_element();
         }
         let menu = view_menu(cx, move |_, _, cx| {
             Menu::new().items(titles.iter().enumerate().map(|(index, title)| {
@@ -274,7 +276,8 @@ impl Compare {
                 } else {
                     t!("arknights.parts.identicalPart")
                 };
-                let same = found.same_plate.then(|| div().text_color(tokens.fg3).child(t!("arknights.parts.samePlate")));
+                let same =
+                    found.same_plate.then(|| div().text_color(tokens.fg3).child(t!("arknights.parts.samePlate")));
                 let changes = found.changes.iter().map(|change| difference(change, &tokens));
                 div().flex().flex_col().gap(px(10.)).child(summary).children(same).children(changes).into_any_element()
             }
@@ -441,9 +444,10 @@ fn difference(change: &FileDifference, tokens: &Tokens) -> impl IntoElement + us
         (change.changed > 0).then(|| t!("arknights.parts.changedPixels", count = change.changed, peak = change.peak));
     let place = change.at.map(|[x, y]| t!("arknights.parts.localEdit", x = x, y = y));
     let noise = change.noise.then(|| t!("arknights.parts.scattered"));
-    let only = change.only.as_ref().map(|side| {
-        format!("{} · {}", if side == "base" { "A" } else { "B" }, t!("arknights.visual.exclusive"))
-    });
+    let only = change
+        .only
+        .as_ref()
+        .map(|side| format!("{} · {}", if side == "base" { "A" } else { "B" }, t!("arknights.visual.exclusive")));
     let name = SharedString::from(change.name.clone());
     div()
         .pt(px(10.))

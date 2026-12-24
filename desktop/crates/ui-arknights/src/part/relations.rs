@@ -3,7 +3,10 @@
 use qaqr_core::games::arknights::view::relations::relations;
 use qaqr_ui::prelude::*;
 
-use crate::{library::ArknightsLibrary, page::{Links, Target}};
+use crate::{
+    library::ArknightsLibrary,
+    page::{Links, Target},
+};
 
 /// Stories listed before the rest is folded.
 const LISTED: usize = 3;
@@ -68,24 +71,38 @@ impl RenderOnce for Related {
             .flex_col()
             .gap(px(10.))
             .when(!operators.is_empty(), |section| {
-                section.child(heading(t!("arknights.storyRelations.operators"))).child(div().flex().flex_wrap().gap(px(8.)).children(
-                    operators.into_iter().map(|(id, name)| link(id, name.clone(), Target::Operator(name.into()))),
-                ))
+                section.child(heading(t!("arknights.storyRelations.operators"))).child(
+                    div().flex().flex_wrap().gap(px(8.)).children(
+                        operators.into_iter().map(|(id, name)| link(id, name.clone(), Target::Operator(name.into()))),
+                    ),
+                )
             })
             .when(count > 0, |section| {
                 section
                     .child(heading(t!("arknights.storyRelations.title", count = count)))
-                    .child(div().flex().flex_wrap().gap(px(8.)).children(
-                        links.stories.into_iter().take(shown).map(|story| link(story.id.clone(), story.title, Target::Story(story.id.into()))),
-                    ))
+                    .child(
+                        div().flex().flex_wrap().gap(px(8.)).children(
+                            links
+                                .stories
+                                .into_iter()
+                                .take(shown)
+                                .map(|story| link(story.id.clone(), story.title, Target::Story(story.id.into()))),
+                        ),
+                    )
                     .when(count > LISTED, |section| {
-                        let text = if is_open { t!("arknights.storyRelations.collapse") } else { t!("arknights.storyRelations.expand", count = count) };
-                        section.child(div().flex().child(Button::new("all stories", text).ghost().small().on_click(move |_, _, cx| {
-                            open.update(cx, |open, cx| {
-                                *open = !*open;
-                                cx.notify();
-                            });
-                        })))
+                        let text = if is_open {
+                            t!("arknights.storyRelations.collapse")
+                        } else {
+                            t!("arknights.storyRelations.expand", count = count)
+                        };
+                        section.child(div().flex().child(Button::new("all stories", text).ghost().small().on_click(
+                            move |_, _, cx| {
+                                open.update(cx, |open, cx| {
+                                    *open = !*open;
+                                    cx.notify();
+                                });
+                            },
+                        )))
                     })
             })
             .into_any_element()

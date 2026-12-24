@@ -7,8 +7,9 @@ use crate::thumb::{Subject, Thumb, part_icon};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// The text below a picture.
-pub(super) const CAPTION: Pixels = px(46.);
+/// The text below a picture: a name, or a name with what there is below it.
+pub(super) const CAPTION: Pixels = px(28.);
+pub(super) const LONG_CAPTION: Pixels = px(46.);
 
 /// A story, a name card, a theme: its picture, its name, and what there is for it.
 #[derive(IntoElement)]
@@ -19,6 +20,7 @@ pub(super) struct Tile {
     hint: SharedString,
     subject: Option<Subject>,
     empty: Lucide,
+    caption: Pixels,
     /// Mods in use, and all of them.
     counts: (usize, usize),
     current: bool,
@@ -27,11 +29,10 @@ pub(super) struct Tile {
 
 impl Tile {
     pub fn story(story: &StoryGroup) -> Self {
-        let counts = [
-            (story.pictures, "arknights.stories.cgCount"),
-            (story.portraits, "arknights.stories.portraitCount"),
-        ];
-        let note: Vec<_> = counts.into_iter().filter(|(count, _)| *count > 0).map(|(count, text)| t!(text, count = count)).collect();
+        let counts =
+            [(story.pictures, "arknights.stories.cgCount"), (story.portraits, "arknights.stories.portraitCount")];
+        let note: Vec<_> =
+            counts.into_iter().filter(|(count, _)| *count > 0).map(|(count, text)| t!(text, count = count)).collect();
         Self {
             id: SharedString::from(story.id.clone()).into(),
             title: story.title.clone().into(),
@@ -39,6 +40,7 @@ impl Tile {
             hint: story.title.clone().into(),
             subject: Subject::of_cover(&story.cover, Some(&story.id)),
             empty: Lucide::Image,
+            caption: LONG_CAPTION,
             counts: (story.enabled, story.mods.len()),
             current: false,
             on_click: None,
@@ -55,6 +57,7 @@ impl Tile {
             hint: format!("{hint}\n{}", item.key).into(),
             subject: Subject::of_item(item),
             empty: part_icon(kind),
+            caption: CAPTION,
             counts: (item.enabled, item.mods.len()),
             current: false,
             on_click: None,
@@ -82,7 +85,9 @@ pub(super) fn mod_counts((on, all): (usize, usize), tokens: &Tokens) -> Option<i
             .gap(px(5.))
             .text_size(text::SMALL)
             .text_color(tokens.fg3)
-            .when(on > 0, |line| line.text_color(tokens.accent_text).child(div().size(px(6.)).rounded_full().bg(tokens.accent)))
+            .when(on > 0, |line| {
+                line.text_color(tokens.accent_text).child(div().size(px(6.)).rounded_full().bg(tokens.accent))
+            })
             .child(format!("{on}/{all}"))
     })
 }
@@ -119,7 +124,7 @@ impl RenderOnce for Tile {
             )
             .child(
                 div()
-                    .h(CAPTION)
+                    .h(self.caption)
                     .flex_none()
                     .pt(px(7.))
                     .px(px(2.))
@@ -128,7 +133,15 @@ impl RenderOnce for Tile {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::MEDIUM).text_color(tokens.fg).child(self.title))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(tokens.fg)
+                                    .child(self.title),
+                            )
                             .children(mod_counts(self.counts, &tokens)),
                     )
                     .when(!self.note.is_empty(), |caption| {

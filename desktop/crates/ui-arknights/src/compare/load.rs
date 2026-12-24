@@ -92,7 +92,12 @@ impl Side {
     }
 
     pub fn view(&self, zoom: f32, pan: Point<Pixels>) -> SpriteView {
-        SpriteView { world: self.world, up: self.model.is_some(), view: ViewTransform { zoom, pan }, ..Default::default() }
+        SpriteView {
+            world: self.world,
+            up: self.model.is_some(),
+            view: ViewTransform { zoom, pan },
+            ..Default::default()
+        }
     }
 }
 
@@ -106,7 +111,8 @@ pub(super) fn common_animations(sides: &[Side; 2]) -> Vec<SharedString> {
 
 /// Shows both models through the same frame, so that a difference of size is seen.
 pub(super) fn frame_alike(sides: &mut [Side; 2]) {
-    let bounds = sides.iter().filter_map(|side| side.model.as_ref()).map(|model| model.player.bounds()).reduce(Bounds::union);
+    let bounds =
+        sides.iter().filter_map(|side| side.model.as_ref()).map(|model| model.player.bounds()).reduce(Bounds::union);
     if let Some(bounds) = bounds {
         const AIR: f64 = 0.08;
         let world = [

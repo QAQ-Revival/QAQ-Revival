@@ -3,12 +3,7 @@
 
 use std::rc::Rc;
 
-use qaqr_core::{
-    api::arknights_preview::Priority,
-    error::Error,
-    games::arknights::view::tree::SoundLine,
-    task,
-};
+use qaqr_core::{api::arknights_preview::Priority, error::Error, games::arknights::view::tree::SoundLine, task};
 use qaqr_ui::prelude::*;
 
 use super::{Previewer, load::extract};
@@ -131,7 +126,10 @@ impl Previewer {
         }
         let lines = self.sounds.lines.clone();
         let rows: Vec<_> = lines.iter().enumerate().map(|(index, line)| self.sound_line(index, line, cx)).collect();
-        ScrollArea::new("sounds").track(&self.sounds.list).child(div().flex().flex_col().gap(px(2.)).p(px(6.)).children(rows)).into_any_element()
+        ScrollArea::new("sounds")
+            .track(&self.sounds.list)
+            .child(div().flex().flex_col().gap(px(2.)).p(px(6.)).children(rows))
+            .into_any_element()
     }
 
     fn sound_line(&self, index: usize, line: &SoundLine, cx: &mut Context<Self>) -> AnyElement {
@@ -190,14 +188,16 @@ impl Previewer {
                     )
                     .child(div().flex_none().text_size(text::SMALL).text_color(tokens.fg3).child(time)),
             )
-            .when_some(player, |row, player| {
+            // The only sound keeps its bar, so that its card has no hole where the bar comes.
+            .when(player.is_some() || self.sounds.lines.len() == 1, |row| {
                 row.child(
                     div().h(PLAYING - LINE).pl(px(42.)).pr(px(4.)).child(
-                        Slider::new("time", player.position())
+                        Slider::new("time", player.map_or(0., Player::position))
                             .range(0., length.max(0.01))
                             .step(0.01)
                             .plain()
-                            .marks(player.sound().marker())
+                            .disabled(player.is_none())
+                            .marks(player.and_then(|player| player.sound().marker()))
                             .on_change(cx.listener(|this, seconds: &f64, _, cx| {
                                 if let Some(player) = &this.sounds.player {
                                     player.seek(*seconds);

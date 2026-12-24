@@ -66,7 +66,14 @@ pub(crate) struct Compare {
 
 /// Compares two versions of a part, given by their places behind each other with the game's own
 /// after them. With `quality` the second one is compared with itself in both resolutions.
-pub(crate) fn open(part: &Part, scope: &PartScope, sides: [usize; 2], quality: bool, window: &mut Window, cx: &mut App) {
+pub(crate) fn open(
+    part: &Part,
+    scope: &PartScope,
+    sides: [usize; 2],
+    quality: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let versions = part.versions.iter().map(|version| ComparedVersion {
         character_name: version.owner().character_name.clone(),
         mod_name: version.owner().mod_name.clone(),

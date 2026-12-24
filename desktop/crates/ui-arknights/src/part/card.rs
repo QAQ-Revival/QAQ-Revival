@@ -4,11 +4,7 @@ use qaqr_core::games::arknights::view::parts::Version;
 use qaqr_ui::{label::tooltip, prelude::*};
 
 use super::{Card, Hd, PartView};
-use crate::{
-    actions::Operations,
-    compare,
-    preview::set_preview_height,
-};
+use crate::{actions::Operations, compare, preview::set_preview_height};
 
 const PADDING: Pixels = px(10.);
 const HEAD: Pixels = px(40.);
@@ -67,11 +63,6 @@ impl PartView {
         REMARK * lines as f32
     }
 
-    /// The height of a preview that was not made yet.
-    pub(super) fn reserved_height(&self, picture: Pixels) -> Pixels {
-        self.previews.borrow().is_empty().then_some(picture).unwrap_or(picture)
-    }
-
     pub(super) fn card(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(card) = self.cards.get(index).cloned() else { return div().into_any_element() };
         let previewer = self.previewer(&card, cx);
@@ -122,7 +113,14 @@ impl PartView {
                 ),
             )
             .children(remark.map(|remark| {
-                div().h(REMARK - GAP).flex_none().flex().items_center().text_size(text::SMALL).text_color(tokens.warning).child(remark)
+                div()
+                    .h(REMARK - GAP)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .text_size(text::SMALL)
+                    .text_color(tokens.warning)
+                    .child(remark)
             }))
             .children(group)
             .into_any_element()
@@ -132,7 +130,9 @@ impl PartView {
         let tokens = cx.tokens().clone();
         let version = self.version_of(card).cloned();
         let (title, from) = match card {
-            Card::Merged => (t!("arknights.views.game"), Some(t!("arknights.parts.activeVersions", count = self.part.in_use()))),
+            Card::Merged => {
+                (t!("arknights.views.game"), Some(t!("arknights.parts.activeVersions", count = self.part.in_use())))
+            }
             Card::Original => (t!("arknights.parts.gameVersion"), None),
             Card::Version(_) => {
                 let version = version.as_ref();
@@ -176,10 +176,15 @@ impl PartView {
                         IconButton::new("more", Lucide::Ellipsis, t!("arknights.version.more")).size(px(24.)).menu(menu)
                     })),
             )
-            .children(from.map(|from| {
-                div().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(from)
-            }));
-        let head = div().h(HEAD).flex_none().flex().items_center().gap(px(6.)).child(name).children(self.actions(card, used, cx));
+            .children(from.map(|from| div().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(from)));
+        let head = div()
+            .h(HEAD)
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(name)
+            .children(self.actions(card, used, cx));
         match menu {
             Some(menu) => head.id("head").context_menu(menu).into_any_element(),
             None => head.into_any_element(),
@@ -207,7 +212,9 @@ impl PartView {
                         .cursor_pointer()
                         .hover(|style| style.bg(tokens.accent_soft2))
                         .child(icon(Lucide::GitCompareArrows, px(17.), tokens.fg2))
-                        .on_click(cx.listener(move |this, _, window, cx| this.compare(id.as_deref(), false, window, cx)))
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.compare(id.as_deref(), false, window, cx)),
+                        )
                         .into_any_element(),
                 );
             }
@@ -262,9 +269,11 @@ impl PartView {
                 .when(busy && !running, |button| button.opacity(0.45))
                 .when(active, |button| {
                     let part = self.part.clone();
-                    button.cursor_pointer().hover(|style| style.bg(color.opacity(0.2))).on_click(move |_, window, cx| {
-                        operations.update(cx, |operations, cx| operations.choose(&part, id.as_deref(), window, cx));
-                    })
+                    button.cursor_pointer().hover(|style| style.bg(color.opacity(0.2))).on_click(
+                        move |_, window, cx| {
+                            operations.update(cx, |operations, cx| operations.choose(&part, id.as_deref(), window, cx));
+                        },
+                    )
                 })
                 .into_any_element(),
         );
@@ -299,19 +308,21 @@ impl PartView {
                 .child(
                     Button::new(
                         "expand",
-                        if open { t!("arknights.parts.hideSimilar") } else { t!("arknights.parts.showSimilar", count = count) },
+                        if open {
+                            t!("arknights.parts.hideSimilar")
+                        } else {
+                            t!("arknights.parts.showSimilar", count = count)
+                        },
                     )
                     .small()
                     .trailing(if open { Lucide::ChevronUp } else { Lucide::ChevronDown })
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&base, cx))),
                 )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(tokens.fg3)
-                        .child(format!("{} · {}", t!(group.remark), names.join(&t!("common.listSeparator")))),
-                )
+                .child(div().min_w_0().truncate().text_color(tokens.fg3).child(format!(
+                    "{} · {}",
+                    t!(group.remark),
+                    names.join(&t!("common.listSeparator"))
+                )))
                 .tooltip(tooltip(t!("arknights.parts.groupHint")))
                 .into_any_element(),
         )

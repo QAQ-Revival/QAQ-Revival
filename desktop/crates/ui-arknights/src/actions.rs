@@ -187,9 +187,8 @@ impl Operations {
 
     /// A resource that several stories show changes in all of them. The user is told once.
     async fn confirm_shared(changes: Vec<Change>, cx: &mut AsyncWindowContext) -> Result<bool> {
-        let is_story = |change: &Change| {
-            change.keys.as_ref().is_none_or(|keys| keys.iter().any(|key| key.starts_with("avg/")))
-        };
+        let is_story =
+            |change: &Change| change.keys.as_ref().is_none_or(|keys| keys.iter().any(|key| key.starts_with("avg/")));
         if changes.is_empty() || !changes.iter().any(is_story) {
             return Ok(true);
         }
@@ -284,46 +283,62 @@ impl Operations {
         let mut menu = Menu::new().width(px(240.));
         if let Some(details) = &details {
             let tags = details.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
-            let about = [tags, details.notes.clone()].into_iter().filter(|text| !text.trim().is_empty()).collect::<Vec<_>>();
+            let about =
+                [tags, details.notes.clone()].into_iter().filter(|text| !text.trim().is_empty()).collect::<Vec<_>>();
             if !about.is_empty() {
                 menu = menu.title(about.join("\n"));
             }
             let archive = details.archive_info.clone().unwrap_or_default();
-            for (value, id) in [(archive.file, "arknights.version.archive.file"), (archive.password, "arknights.version.archive.password")] {
+            for (value, id) in [
+                (archive.file, "arknights.version.archive.file"),
+                (archive.password, "arknights.version.archive.password"),
+            ] {
                 if value.is_empty() {
                     continue;
                 }
-                menu = menu.item(MenuItem::new(t!(id, value = value)).icon(Lucide::Copy).on_click(move |_, window, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-                    Toast::new(t!("common.status.copied")).success().show_in(window, cx);
-                }));
+                menu = menu.item(MenuItem::new(t!(id, value = value)).icon(Lucide::Copy).on_click(
+                    move |_, window, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                        Toast::new(t!("common.status.copied")).success().show_in(window, cx);
+                    },
+                ));
             }
             menu = menu.separator();
         }
         if version.enabled {
             let owner = owner.clone();
-            menu = menu.item(MenuItem::new(t!("arknights.reloadMod")).icon(Lucide::RefreshCw).disabled(busy).on_click(cx.listener(
-                move |this, _, window, cx| {
+            menu = menu.item(MenuItem::new(t!("arknights.reloadMod")).icon(Lucide::RefreshCw).disabled(busy).on_click(
+                cx.listener(move |this, _, window, cx| {
                     let (id, owner) = (owner_id(&owner), owner.clone());
                     let work = move || {
                         let done = arknights_reload_mod(&owner)?;
                         Ok(Some(t!("arknights.reloaded", bundleCount = done.bundle_count)))
                     };
                     this.run(id, work, window, cx);
-                },
-            )));
+                }),
+            ));
         }
         let edit = |field: Field, text: String, owner: &ModName| {
             let (owner, title) = (owner.clone(), title.clone());
-            move |_: &ClickEvent, window: &mut Window, cx: &mut App| edit(field, owner.clone(), title.clone(), text.clone(), window, cx)
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                edit(field, owner.clone(), title.clone(), text.clone(), window, cx)
+            }
         };
         menu = menu
-            .item(MenuItem::new(t!("common.actions.rename")).icon(Lucide::Pencil).disabled(busy).on_click(edit(Field::Name, title.to_string(), &owner)))
+            .item(MenuItem::new(t!("common.actions.rename")).icon(Lucide::Pencil).disabled(busy).on_click(edit(
+                Field::Name,
+                title.to_string(),
+                &owner,
+            )))
             .item(
                 MenuItem::new(t!("arknights.version.notes"))
                     .icon(Lucide::StickyNote)
                     .disabled(busy || details.is_none())
-                    .on_click(edit(Field::Notes, details.as_ref().map(|info| info.notes.clone()).unwrap_or_default(), &owner)),
+                    .on_click(edit(
+                        Field::Notes,
+                        details.as_ref().map(|info| info.notes.clone()).unwrap_or_default(),
+                        &owner,
+                    )),
             )
             .item(MenuItem::new(t!("arknights.version.folder")).icon(Lucide::FolderOpen).on_click({
                 let owner = owner.clone();
@@ -332,11 +347,15 @@ impl Operations {
                     quietly(move || desktop::open_mod_folder(&owner.character_name, &owner.mod_name), window, cx);
                 }
             }));
-        if let Some(address) = details.as_ref().map(|info| info.source_url.clone()).filter(|address| !address.is_empty()) {
-            menu = menu.item(MenuItem::new(t!("arknights.version.source")).icon(Lucide::ExternalLink).on_click(move |_, window, cx| {
-                let address = address.clone();
-                quietly(move || desktop::open_external_url(&address), window, cx);
-            }));
+        if let Some(address) =
+            details.as_ref().map(|info| info.source_url.clone()).filter(|address| !address.is_empty())
+        {
+            menu = menu.item(MenuItem::new(t!("arknights.version.source")).icon(Lucide::ExternalLink).on_click(
+                move |_, window, cx| {
+                    let address = address.clone();
+                    quietly(move || desktop::open_external_url(&address), window, cx);
+                },
+            ));
         }
         if let Some(open) = links.open_in_manager.clone() {
             let owner = owner.clone();
@@ -422,8 +441,11 @@ fn edit(field: Field, owner: ModName, title: SharedString, text: String, window:
                         DialogButton::new(t!("common.actions.save")).primary().disabled(name.is_empty()).on_click(
                             move |window, cx| {
                                 let (owner, name) = (owner.clone(), name.clone());
-                                let work = move || mods::rename_mod(&owner.character_name, &owner.mod_name, &name).map(|_| None);
-                                Operations::global(cx).update(cx, |this, cx| this.run("rename".into(), work, window, cx));
+                                let work = move || {
+                                    mods::rename_mod(&owner.character_name, &owner.mod_name, &name).map(|_| None)
+                                };
+                                Operations::global(cx)
+                                    .update(cx, |this, cx| this.run("rename".into(), work, window, cx));
                             },
                         ),
                     ]

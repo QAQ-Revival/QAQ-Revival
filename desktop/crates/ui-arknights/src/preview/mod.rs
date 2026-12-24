@@ -9,7 +9,7 @@ mod model;
 mod portrait;
 mod sounds;
 
-use std::{collections::HashMap, rc::Rc, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use qaqr_core::{
     api::arknights_preview::{ItemKind, PreviewItem, PreviewListing, PreviewSource, StoryCatalogue},
@@ -74,6 +74,8 @@ pub struct PreviewOptions {
     pub place: Place,
     /// For the full window.
     pub title: SharedString,
+    /// What the only sound of a source is called. The files know no better than their own mark.
+    pub sound: Option<SharedString>,
 }
 
 /// A stage with its own zoom, so that going back to it finds it as it was left.
@@ -110,7 +112,12 @@ impl Previewer {
     }
 
     /// Shows a listing the page has read already.
-    pub fn with_listing(source: PreviewSource, listing: Arc<PreviewListing>, options: PreviewOptions, cx: &mut Context<Self>) -> Self {
+    pub fn with_listing(
+        source: PreviewSource,
+        listing: Arc<PreviewListing>,
+        options: PreviewOptions,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut this = Self::empty(source, options);
         this.receive(Ok(listing), cx);
         this
@@ -198,14 +205,8 @@ impl Previewer {
 
     /// Whether the controls below the picture are for something that moves, has faces or is heard.
     fn below(&self) -> Below {
-        let of_kind = match self.options.kind {
-            Some(Kind::Battle | Kind::Base | Kind::Dynamic) => Some(Below::Playback),
-            Some(Kind::Story) => Some(Below::Faces),
-            Some(_) => Some(Below::Nothing),
-            None => None,
-        };
-        if let (Place::Card, Some(below)) = (self.options.place, of_kind) {
-            return below;
+        if let (Place::Card, Some(kind)) = (self.options.place, self.options.kind) {
+            return Below::of(kind);
         }
         match self.shown() {
             Shown::Item(item) => match self.items()[item].kind {
@@ -237,7 +238,20 @@ enum Below {
     Faces,
 }
 
+/// How high a card is whose preview was not made yet.
+pub(crate) fn expected_height(kind: Kind, picture: Pixels) -> Pixels {
+    picture + Below::of(kind).height()
+}
+
 impl Below {
+    fn of(kind: Kind) -> Self {
+        match kind {
+            Kind::Battle | Kind::Base | Kind::Dynamic => Self::Playback,
+            Kind::Story => Self::Faces,
+            _ => Self::Nothing,
+        }
+    }
+
     fn height(self) -> Pixels {
         match self {
             Self::Nothing => px(0.),
@@ -254,4 +268,3 @@ pub enum PreviewEvent {
 }
 
 impl EventEmitter<PreviewEvent> for Previewer {}
-

@@ -1,6 +1,10 @@
 //! Everything the game has, by kind. The user comes to find the thing whose look is to change.
 
-use std::{cell::Cell, collections::HashMap, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use qaqr_core::{
     api::arknights_preview::StoryKind,
@@ -22,12 +26,9 @@ use qaqr_ui_library::{
 use super::{
     CompactOptions, Links, Target,
     filters::{Change, Choices, Filters, Group, character_sort, sort_of},
-    tiles::{CAPTION, Line, Tile},
+    tiles::{CAPTION, LONG_CAPTION, Line, Tile},
 };
-use crate::{
-    library::ArknightsLibrary,
-    preview,
-};
+use crate::{library::ArknightsLibrary, preview};
 
 const OPERATOR_WIDTH: Pixels = px(152.);
 const TILE_WIDTH: Pixels = px(208.);
@@ -35,8 +36,6 @@ const LINE_WIDTH: Pixels = px(270.);
 const HEADING: Pixels = px(42.);
 /// Below this width the bar leaves out what a menu says too.
 const ROOMY: Pixels = px(1200.);
-/// Rows of each kind on the page of everything.
-const PREVIEWED_ROWS: usize = 2;
 
 /// A run of rows under one heading.
 struct Heading {
@@ -69,6 +68,21 @@ impl Rows {
             Self::None => 0,
             Self::Operators(rows) => rows.len(),
             Self::Stories(rows) | Self::Items(rows) => rows.len(),
+        }
+    }
+
+    /// Adds what is not there yet.
+    fn append(&mut self, more: Self) {
+        match (self, more) {
+            (Self::Operators(rows), Self::Operators(more)) => {
+                let known: HashSet<usize> = rows.iter().map(|row| row.index).collect();
+                rows.extend(more.into_iter().filter(|row| !known.contains(&row.index)));
+            }
+            (Self::Stories(rows), Self::Stories(more)) | (Self::Items(rows), Self::Items(more)) => {
+                let known: HashSet<usize> = rows.iter().copied().collect();
+                rows.extend(more.into_iter().filter(|at| !known.contains(at)));
+            }
+            _ => {}
         }
     }
 }
@@ -159,7 +173,9 @@ impl Overview {
     fn apply(&mut self, change: Change, cx: &mut Context<Self>) {
         if let (Change::Sort(sort), Tab::Operators) = (change, self.tab) {
             let shared = self.library.read(cx).shared().clone();
-            shared.update(cx, |library, cx| library.arrange(|preferences| preferences.set_sort(character_sort(sort)), cx));
+            shared.update(cx, |library, cx| {
+                library.arrange(|preferences| preferences.set_sort(character_sort(sort)), cx)
+            });
         }
         self.change(
             |filters| match change {
@@ -180,10 +196,15 @@ impl Overview {
         }
     }
 
-    /// What is listed when the user chose nothing: things with Mods where there are any.
+    /// What is listed when the user chose nothing: things with Mods where there are any. A search
+    /// finds everything the game has.
     fn status(&self, tab: Tab) -> Status {
-        let chosen = self.filters.get(&tab).and_then(|filters| filters.status);
-        chosen.unwrap_or(if self.counts.get(&tab).is_some_and(|count| *count > 0) { Status::WithMods } else { Status::Everything })
+        let filters = self.filter();
+        let has_mods = self.counts.get(&tab).is_some_and(|count| *count > 0);
+        filters.status.unwrap_or(match has_mods && filters.query.is_empty() {
+            true => Status::WithMods,
+            false => Status::Everything,
+        })
     }
 
     /// Which rows there are, in which order. Called when something changed, never while drawing.
@@ -192,7 +213,10 @@ impl Overview {
         let directory = library.directory().clone();
         let shared = library.shared().read(cx);
         self.counts.clear();
-        let operators = shared.characters().iter().filter(|character| stories::is_operator(character) && character.counts.mod_count > 0);
+        let operators = shared
+            .characters()
+            .iter()
+            .filter(|character| stories::is_operator(character) && character.counts.mod_count > 0);
         self.counts.insert(Tab::Operators, operators.count());
         self.counts.insert(Tab::Story, directory.stories.iter().filter(|story| story.mod_count() > 0).count());
         for item in directory.items.iter().filter(|item| item.mod_count() > 0) {
@@ -200,16 +224,23 @@ impl Overview {
         }
         let tabs = if self.tab == Tab::All { &Tab::EVERY[1..] } else { std::slice::from_ref(&self.tab) };
         let recent = items::recent();
-        let lists = tabs.iter().map(|tab| (*tab, self.arrange_tab(*tab, &recent, cx))).collect();
-        self.lists = lists;
+        let lists = tabs.iter().map(|tab| {
+            let status = self.status(*tab);
+            let mut arranged = self.arrange_tab(*tab, status, &recent, cx);
+            // A row on the page of everything is always full: what has Mods, then the others.
+            if self.tab == Tab::All && self.filter().status.is_none() && status == Status::WithMods {
+                arranged.rows.append(self.arrange_tab(*tab, Status::Everything, &recent, cx).rows);
+            }
+            (*tab, arranged)
+        });
+        self.lists = lists.collect();
         cx.notify();
     }
 
-    fn arrange_tab(&self, tab: Tab, recent: &[String], cx: &App) -> Arranged {
+    fn arrange_tab(&self, tab: Tab, status: Status, recent: &[String], cx: &App) -> Arranged {
         // On the page of everything one search counts for every kind.
         let filters = self.filter();
         let own = self.tab == tab;
-        let status = if own { self.status(tab) } else { self.filter().status.unwrap_or(self.status(tab)) };
         let group = filters.group.filter(|_| own);
         let library = self.library.read(cx);
         let directory = library.directory();
@@ -332,7 +363,9 @@ impl Overview {
 
     /// One thing of a list.
     fn cell(&mut self, tab: Tab, at: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some((_, arranged)) = self.lists.iter().find(|(own, _)| *own == tab) else { return div().into_any_element() };
+        let Some((_, arranged)) = self.lists.iter().find(|(own, _)| *own == tab) else {
+            return div().into_any_element();
+        };
         let library = self.library.read(cx);
         let directory = library.directory().clone();
         let current = self.current == Some(at) && self.tab == tab;
@@ -344,7 +377,8 @@ impl Overview {
                     return div().into_any_element();
                 };
                 let name = SharedString::from(character.name.clone());
-                let title = library.operator(&name).map_or_else(|| name.clone(), |operator| operator.title.clone().into());
+                let title =
+                    library.operator(&name).map_or_else(|| name.clone(), |operator| operator.title.clone().into());
                 let (on, all) = match &character.parts {
                     Some(parts) => (parts.enabled_part_count, parts.part_count),
                     None => (character.counts.enabled_count, character.counts.mod_count),
@@ -357,7 +391,7 @@ impl Overview {
                 PortraitCard::new(name.clone(), title)
                     .cover(cover.as_ref())
                     .pinned(pinned)
-                    .faded(bare)
+                    .faded(bare && self.counts.get(&Tab::Operators).is_some_and(|count| *count > 0))
                     .current(current)
                     .when(!bare, |card| card.corner(numbers(on, all, &tokens)))
                     .menu(move |_, cx| menu_tools.update(cx, |tools, cx| tools.character_menu(&menu_name, cx)))
@@ -384,10 +418,13 @@ impl Overview {
 
     fn cell_shape(&self, tab: Tab) -> (Pixels, fn(Pixels) -> Pixels) {
         let narrow = self.compact.is_some();
+        let tile = if narrow { px(170.) } else { TILE_WIDTH };
         match tab {
-            Tab::Operators => (if narrow { px(88.) } else { OPERATOR_WIDTH }, |width| (width * 4. / 3.).round()),
+            // Three beside each other in the narrow window, so that names have room.
+            Tab::Operators => (if narrow { px(112.) } else { OPERATOR_WIDTH }, |width| (width * 4. / 3.).round()),
             Tab::Audio => (LINE_WIDTH, |_| px(40.)),
-            _ => (if narrow { px(170.) } else { TILE_WIDTH }, |width| (width * 9. / 16.).round() + CAPTION),
+            Tab::Story => (tile, |width| (width * 9. / 16.).round() + LONG_CAPTION),
+            _ => (tile, |width| (width * 9. / 16.).round() + CAPTION),
         }
     }
 
@@ -415,25 +452,34 @@ impl Overview {
             && self.filter().query.is_empty()
             && self.choices(cx).sort == Sort::Recent
             && self.filter().group.is_none();
-        let ids: Vec<Option<Target>> = (0..arranged.rows.len()).map(|at| self.target(tab, &arranged.rows, at, cx)).collect();
+        let ids: Vec<Option<Target>> =
+            (0..arranged.rows.len()).map(|at| self.target(tab, &arranged.rows, at, cx)).collect();
         let gap = if self.compact.is_some() { px(10.) } else { px(14.) };
-        VirtualGrid::new("things", &self.grid, arranged.rows.len(), cx.processor(move |this: &mut Self, at: usize, window: &mut Window, cx: &mut Context<Self>| this.cell(tab, at, window, cx)))
-            .min_width(min_width)
-            .height_of(height)
-            .gap(gap)
-            .top(insets.top)
-            .when(counts.len() > 1, |grid| grid.sections(counts, HEADING, cx.processor(Self::heading)).section_gap(px(10.)))
-            .key(move |at, _, _| ids.get(at).cloned().flatten())
-            .current(self.current)
-            .on_select(cx.listener(|this, at: &usize, _, cx| {
-                this.current = Some(*at);
-                cx.notify();
-            }))
-            .on_open(cx.listener(move |this, at: &usize, window, cx| this.open(tab, *at, window, cx)))
-            .when(can_reorder, |grid| {
-                grid.draggable(|at, _, _| Lift::one(at)).on_move(cx.listener(|this, moved: &Moved, window, cx| this.move_operator(moved, window, cx)))
-            })
-            .into_any_element()
+        VirtualGrid::new(
+            "things",
+            &self.grid,
+            arranged.rows.len(),
+            cx.processor(move |this: &mut Self, at: usize, window: &mut Window, cx: &mut Context<Self>| {
+                this.cell(tab, at, window, cx)
+            }),
+        )
+        .min_width(min_width)
+        .height_of(height)
+        .gap(gap)
+        .top(insets.top)
+        .when(counts.len() > 1, |grid| grid.sections(counts, HEADING, cx.processor(Self::heading)).section_gap(px(10.)))
+        .key(move |at, _, _| ids.get(at).cloned().flatten())
+        .current(self.current)
+        .on_select(cx.listener(|this, at: &usize, _, cx| {
+            this.current = Some(*at);
+            cx.notify();
+        }))
+        .on_open(cx.listener(move |this, at: &usize, window, cx| this.open(tab, *at, window, cx)))
+        .when(can_reorder, |grid| {
+            grid.draggable(|at, _, _| Lift::one(at))
+                .on_move(cx.listener(|this, moved: &Moved, window, cx| this.move_operator(moved, window, cx)))
+        })
+        .into_any_element()
     }
 
     /// The first of every kind, with the way to all of it.
@@ -442,21 +488,30 @@ impl Overview {
         let width = if known > px(0.) { known } else { window.viewport_size().width - px(84.) };
         let inner = width - px(32.);
         let gap = px(14.);
-        let kinds: Vec<_> = self.lists.iter().map(|(tab, arranged)| (*tab, arranged.rows.len())).filter(|(_, count)| *count > 0).collect();
+        let kinds: Vec<_> = self
+            .lists
+            .iter()
+            .map(|(tab, arranged)| (*tab, arranged.rows.len()))
+            .filter(|(_, count)| *count > 0)
+            .collect();
         let mut sections = Vec::new();
         for (tab, count) in kinds {
             let (min_width, height) = self.cell_shape(tab);
             let columns = (((inner + gap) / (min_width + gap)).floor() as usize).max(1);
             let cell = (inner - gap * (columns - 1) as f32) / columns as f32;
-            let rows = if tab == Tab::Operators { 1 } else { PREVIEWED_ROWS };
-            let shown = count.min(columns * rows);
-            let cells: Vec<_> = (0..shown).map(|at| div().w(cell).h(height(cell)).child(self.cell(tab, at, window, cx))).collect();
+            // One full row of each kind, which the cards share evenly. Fewer things keep that size.
+            let shown = count.min(columns);
+            let cells = (0..columns).map(|at| {
+                let place = div().flex_1().min_w_0().h(height(cell));
+                if at < shown { place.child(self.cell(tab, at, window, cx)) } else { place }
+            });
+            let cells: Vec<_> = cells.collect();
             sections.push(
                 div()
                     .flex()
                     .flex_col()
                     .child(div().h(HEADING).child(heading_line(tab.name().into(), count, Lead::Tab(tab), cx)))
-                    .child(div().flex().flex_wrap().gap(gap).children(cells)),
+                    .child(div().w_full().flex().gap(gap).children(cells)),
             );
         }
         div()
@@ -519,7 +574,8 @@ impl Overview {
         }
         if let LoadState::Failed(error) = state {
             let shared = self.library.read(cx).shared().clone();
-            let retry = InlineError::new(error).on_retry(move |_, cx| shared.update(cx, |library, cx| library.reload(cx)));
+            let retry =
+                InlineError::new(error).on_retry(move |_, cx| shared.update(cx, |library, cx| library.reload(cx)));
             return div().size_full().flex().items_center().justify_center().child(retry).into_any_element();
         }
         let is_empty = self.lists.iter().all(|(_, arranged)| arranged.rows.len() == 0);
@@ -544,14 +600,25 @@ impl Overview {
     fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.filter().query.is_empty() || self.choices(cx).is_set() {
             return EmptyState::new(Lucide::SearchX, t!("characters.search.noMatches"))
-                .action(Button::new("clear", t!("desktop.arknights.showEverything")).on_click(cx.listener(|this, _, _, cx| {
-                    this.change(|filters| *filters = Filters { status: Some(Status::Everything), sort: filters.sort, ..Default::default() }, cx);
-                })))
+                .action(Button::new("clear", t!("desktop.arknights.showEverything")).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.change(
+                            |filters| {
+                                *filters = Filters {
+                                    status: Some(Status::Everything),
+                                    sort: filters.sort,
+                                    ..Default::default()
+                                }
+                            },
+                            cx,
+                        );
+                    },
+                )))
                 .into_any_element();
         }
         EmptyState::new(Lucide::Shirt, t!("arknights.categories.empty"))
             .detail(t!("arknights.library.drop"))
-            .action(import_button())
+            .action(import_button().primary())
             .into_any_element()
     }
 
@@ -566,7 +633,11 @@ impl Overview {
 
     fn search_field(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         SearchField::new(("search", self.tab as usize), self.filter().query)
-            .placeholder(if self.tab == Tab::Operators { t!("characters.search.placeholder") } else { t!("arknights.categories.search") })
+            .placeholder(if self.tab == Tab::Operators {
+                t!("characters.search.placeholder")
+            } else {
+                t!("arknights.categories.search")
+            })
             .on_change(cx.listener(|this, query: &SharedString, _, cx| this.search(query.clone(), cx)))
             .on_submit(cx.listener(|this, _: &SharedString, window, cx| {
                 let first = this.lists.iter().find(|(_, arranged)| arranged.rows.len() > 0).map(|(tab, _)| *tab);
@@ -602,9 +673,20 @@ impl Overview {
                 let is_set = choices.is_set();
                 let menu = view_menu(cx, |this: &mut Self, _, cx| this.choices(cx).menu(Self::apply, cx));
                 if roomy {
-                    bar.child(Button::new("filter", choices.summary()).icon(Lucide::ListFilter).selected(is_set).align_end().menu(menu))
+                    bar.child(
+                        Button::new("filter", choices.summary())
+                            .icon(Lucide::ListFilter)
+                            .selected(is_set)
+                            .align_end()
+                            .menu(menu),
+                    )
                 } else {
-                    bar.child(IconButton::new("filter", Lucide::ListFilter, choices.summary()).active(is_set).align_end().menu(menu))
+                    bar.child(
+                        IconButton::new("filter", Lucide::ListFilter, choices.summary())
+                            .active(is_set)
+                            .align_end()
+                            .menu(menu),
+                    )
                 }
             })
             .child(
@@ -621,12 +703,11 @@ impl Overview {
         let tokens = cx.tokens().clone();
         let choices = self.choices(cx);
         let is_set = choices.is_set();
-        let kinds = view_menu(cx, |this: &mut Self, _, cx| {
+        let kinds = view_menu(cx, |this: &mut Self, _, _| {
             let open = this.links.open.clone();
             Menu::new().items(Tab::EVERY[1..].iter().map(|tab| {
                 let (tab, open) = (*tab, open.clone());
                 let count = this.counts.get(&tab).copied().unwrap_or_default();
-                let _ = &cx;
                 MenuItem::choice(tab.name(), tab == this.tab)
                     .trailing(if count > 0 { count.to_string() } else { String::new() })
                     .on_click(move |_, window, cx| open(Target::Tab(tab), None, window, cx))
@@ -645,15 +726,18 @@ impl Overview {
                     .gap(px(4.))
                     .child(TitleMenu::new("kind", self.tab.name()).menu(kinds))
                     .child(div().flex_1().h(px(36.)).window_control_area(WindowControlArea::Drag))
-                    .child(IconButton::new("find", Lucide::Search, t!("overlay.library.search")).size(px(36.)).active(searching).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.searching = !this.searching;
-                            if !this.searching {
-                                this.search(SharedString::default(), cx);
-                            }
-                            cx.notify();
-                        }),
-                    ))
+                    .child(
+                        IconButton::new("find", Lucide::Search, t!("overlay.library.search"))
+                            .size(px(36.))
+                            .active(searching)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.searching = !this.searching;
+                                if !this.searching {
+                                    this.search(SharedString::default(), cx);
+                                }
+                                cx.notify();
+                            })),
+                    )
                     .child(
                         IconButton::new("filter", Lucide::ListFilter, choices.summary())
                             .size(px(36.))
@@ -683,9 +767,9 @@ fn measure(width: Rc<Cell<Pixels>>) -> Canvas<()> {
     )
 }
 
+/// Quiet beside a library: the accent belongs to the button that starts the game.
 fn import_button() -> Button {
     Button::new("import", t!("characters.import.title"))
-        .primary()
         .icon(Lucide::Plus)
         .on_click(|_, window, cx| imports::open(ImportTarget::default(), window, cx))
 }
@@ -704,7 +788,11 @@ fn heading_line(title: SharedString, count: usize, lead: Lead, cx: &mut Context<
         .cursor_pointer()
         .child(div().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(title))
         .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(count.to_string()))
-        .child(div().opacity(0.5).group_hover(group, |style| style.opacity(1.)).child(icon(Lucide::ChevronRight, px(15.), tokens.fg2)))
+        .child(div().opacity(0.5).group_hover(group, |style| style.opacity(1.)).child(icon(
+            Lucide::ChevronRight,
+            px(15.),
+            tokens.fg2,
+        )))
         .on_click(cx.listener(move |this, _, window, cx| this.follow(lead, window, cx)))
         .into_any_element()
 }
@@ -716,11 +804,18 @@ impl Render for Overview {
             Some(options) => self.compact_bar(&options, window, cx),
             None => self.bar(window, cx).into_any_element(),
         };
-        let body = cx.processor(|this: &mut Self, insets: Insets, window: &mut Window, cx: &mut Context<Self>| this.body(insets, window, cx));
+        let body = cx.processor(|this: &mut Self, insets: Insets, window: &mut Window, cx: &mut Context<Self>| {
+            this.body(insets, window, cx)
+        });
         let page = ScrollPage::new("library").bar(bar).body(body);
         if self.compact.is_some() {
             return div().size_full().child(page).into_any_element();
         }
-        div().size_full().overflow_hidden().island(&tokens).child(page.corner(radius::ISLAND - px(1.))).into_any_element()
+        div()
+            .size_full()
+            .overflow_hidden()
+            .island(&tokens)
+            .child(page.corner(radius::ISLAND - px(1.)))
+            .into_any_element()
     }
 }

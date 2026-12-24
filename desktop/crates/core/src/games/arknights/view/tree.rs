@@ -19,6 +19,9 @@ use crate::{
     support::collate,
 };
 
+/// The tab with everything in the bundles as it is.
+const RAW: &str = "raw";
+
 /// A tab: an item, or a row of tabs of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
@@ -99,7 +102,11 @@ impl Leaf {
     fn of(item: &PreviewItem) -> Option<Self> {
         Some(match (item.kind, item.role) {
             (ItemKind::Image, _) if item.category == Some(ItemCategory::Illustration) => {
-                if item.special { Self::SpecialIllustration } else { Self::Illustration }
+                if item.special {
+                    Self::SpecialIllustration
+                } else {
+                    Self::Illustration
+                }
             }
             (ItemKind::Spine, Some(role)) => match role {
                 Role::Dynamic if item.special => Self::SpecialDynamic,
@@ -177,7 +184,8 @@ fn distinct(items: &[PreviewItem], mut nodes: Vec<Node>) -> Vec<Node> {
             .map(|at| without_png(&items[at].name).chars().collect())
             .collect();
         let Some((first, others)) = names.split_first() else { continue };
-        let shared = (0..first.len()).take_while(|at| others.iter().all(|name| name.get(*at) == Some(&first[*at]))).count();
+        let shared =
+            (0..first.len()).take_while(|at| others.iter().all(|name| name.get(*at) == Some(&first[*at]))).count();
         let cut = first[..shared].iter().rposition(|letter| ['#', '_', '$', '@'].contains(letter)).unwrap_or(0);
         for (at, name) in same.into_iter().zip(&names) {
             let ending: String = name[cut.min(name.len())..].iter().collect();
@@ -193,9 +201,7 @@ fn outfit(items: &[PreviewItem], id: String, name: String, mut members: Vec<usiz
     members.sort_by(|left, right| {
         let (a, b) = (&items[*left], &items[*right]);
         let stage = |item: &PreviewItem| item.stage.map_or(3, |stage| stage as usize);
-        (Leaf::of(a), stage(a))
-            .cmp(&(Leaf::of(b), stage(b)))
-            .then_with(|| collate::compare_natural(&a.name, &b.name))
+        (Leaf::of(a), stage(a)).cmp(&(Leaf::of(b), stage(b))).then_with(|| collate::compare_natural(&a.name, &b.name))
     });
     let leaves = members.into_iter().filter_map(|at| {
         let kind = Leaf::of(&items[at])?;
@@ -215,7 +221,11 @@ fn voices(items: &[PreviewItem], members: Vec<usize>, prefix: &str) -> Vec<Node>
     let mut packs = IndexMap::<String, Vec<usize>>::new();
     for at in members {
         let source = place(&items[at]).to_lowercase();
-        let key = if source.ends_with(".ab") { source } else { source[..source.rfind('/').map_or(0, |at| at + 1)].to_owned() };
+        let key = if source.ends_with(".ab") {
+            source
+        } else {
+            source[..source.rfind('/').map_or(0, |at| at + 1)].to_owned()
+        };
         packs.entry(key).or_default().push(at);
     }
     let mut used = HashSet::new();
@@ -223,7 +233,9 @@ fn voices(items: &[PreviewItem], members: Vec<usize>, prefix: &str) -> Vec<Node>
         .into_iter()
         .map(|(key, lines)| {
             let first = &items[lines[0]];
-            let folder = pattern!(r"(?:^|/)(voice[^/]*)/").captures(&key).map_or("voice", |found| found.get(1).unwrap().as_str());
+            let folder = pattern!(r"(?:^|/)(voice[^/]*)/")
+                .captures(&key)
+                .map_or("voice", |found| found.get(1).unwrap().as_str());
             let language = match folder {
                 _ if key.contains("topolect") => "topolect",
                 "voice" | "voice_cn" | "voice_en" | "voice_kr" => folder,
@@ -266,16 +278,19 @@ fn take(members: &mut Vec<usize>, test: impl Fn(usize) -> bool) -> Vec<usize> {
 /// What belongs to no outfit, by kind.
 fn others(items: &[PreviewItem], mut members: Vec<usize>, prefix: &str) -> Vec<Node> {
     let mut nodes = Vec::new();
-    let mut theme = take(&mut members, |at| {
-        items[at].kind == ItemKind::Image && art::home_theme_id(&items[at].bundle).is_some()
-    });
+    let mut theme =
+        take(&mut members, |at| items[at].kind == ItemKind::Image && art::home_theme_id(&items[at].bundle).is_some());
     theme.sort_by(|left, right| art::compare_theme_art(art_of(&items[*left]), art_of(&items[*right])));
-    for (id, category) in
-        [("themePreview", Some(ItemCategory::ThemePreview)), ("themeIcon", Some(ItemCategory::ThemeIcon)), ("themeAssets", None)]
-    {
+    for (id, category) in [
+        ("themePreview", Some(ItemCategory::ThemePreview)),
+        ("themeIcon", Some(ItemCategory::ThemeIcon)),
+        ("themeAssets", None),
+    ] {
         let pictures = take(&mut theme, |at| category.is_none() || items[at].category == category);
         if !pictures.is_empty() {
-            let leaves = pictures.into_iter().map(|at| Node { picture: true, ..Node::leaf(items, at, art::texture_name(&items[at].name)) });
+            let leaves = pictures
+                .into_iter()
+                .map(|at| Node { picture: true, ..Node::leaf(items, at, art::texture_name(&items[at].name)) });
             nodes.push(Node::row(format!("{prefix}{id}"), tab(id), leaves.collect()));
         }
     }
@@ -290,7 +305,8 @@ fn others(items: &[PreviewItem], mut members: Vec<usize>, prefix: &str) -> Vec<N
         let mut pictures = take(&mut cards, |at| art::card_part(art_of(&items[at])) == Some(part));
         if !pictures.is_empty() {
             pictures.sort_by(|left, right| art::compare_art(art_of(&items[*left]), art_of(&items[*right])));
-            let leaves = pictures.into_iter().enumerate().map(|(number, at)| Node::leaf(items, at, (number + 1).to_string()));
+            let leaves =
+                pictures.into_iter().enumerate().map(|(number, at)| Node::leaf(items, at, (number + 1).to_string()));
             nodes.push(Node::row(format!("{prefix}{id}"), tab(id), leaves.collect()));
         }
     }
@@ -298,7 +314,8 @@ fn others(items: &[PreviewItem], mut members: Vec<usize>, prefix: &str) -> Vec<N
     let is_music = |item: &PreviewItem| item.name.get(..2).is_some_and(|start| start.eq_ignore_ascii_case("m_"));
     let kinds: [(&str, Test); 9] = [
         ("story", |item| {
-            item.kind == ItemKind::Portrait || (item.kind == ItemKind::Image && item.category == Some(ItemCategory::StoryPortrait))
+            item.kind == ItemKind::Portrait
+                || (item.kind == ItemKind::Image && item.category == Some(ItemCategory::StoryPortrait))
         }),
         ("cg", |item| item.kind == ItemKind::Image && item.category == Some(ItemCategory::Cg)),
         ("background", |item| item.kind == ItemKind::Image && item.category == Some(ItemCategory::Background)),
@@ -338,7 +355,9 @@ fn others(items: &[PreviewItem], mut members: Vec<usize>, prefix: &str) -> Vec<N
 
 fn figure_title(name: &str) -> String {
     match pattern!(r"(?i)^avg_npc_([0-9]+)(?:_([0-9]+))?$").captures(name) {
-        Some(npc) => npc.get(2).map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str())),
+        Some(npc) => {
+            npc.get(2).map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str()))
+        }
         None => name.to_owned(),
     }
 }
@@ -401,7 +420,7 @@ fn raw_objects(items: &[PreviewItem], members: impl Iterator<Item = usize>) -> O
             Node::row(format!("bundle:{source}"), name, leaves.collect())
         })
         .collect();
-    (!rows.is_empty()).then(|| Node::row("raw", tab("raw"), rows))
+    (!rows.is_empty()).then(|| Node::row(RAW, tab("raw"), rows))
 }
 
 /// The pictures that identify a Mod first, textures of effects last.
@@ -533,7 +552,12 @@ pub fn is_replaced(node: &Node, items: &[PreviewItem], replacements: &Replacemen
 }
 
 /// The tabs of the game as it is now: what a Mod replaces first, the rest in the game's order.
-pub fn put_replaced_first(tree: &mut Node, items: &[PreviewItem], replacements: &Replacements, names: Option<&GameNames>) {
+pub fn put_replaced_first(
+    tree: &mut Node,
+    items: &[PreviewItem],
+    replacements: &Replacements,
+    names: Option<&GameNames>,
+) {
     match &mut tree.content {
         Content::Item(at) => {
             let item = &items[*at];
@@ -547,7 +571,8 @@ pub fn put_replaced_first(tree: &mut Node, items: &[PreviewItem], replacements: 
             for child in children.iter_mut() {
                 put_replaced_first(child, items, replacements, names);
             }
-            children.sort_by_key(|child| !is_replaced(child, items, replacements));
+            // The bundles' own contents stay behind what they are for.
+            children.sort_by_key(|child| (child.id == RAW, !is_replaced(child, items, replacements)));
         }
     }
 }
@@ -672,9 +697,7 @@ mod tests {
 
     #[test]
     fn a_home_theme_opens_on_its_banner_with_its_pieces_in_one_gallery() {
-        let picture = |id: &str, name: &str, category: &str| {
-            json!({ "id": id, "kind": "image", "name": name, "category": category, "bundle": "arts/ui/hometheme/[uc]tm_hunter_1.ab" })
-        };
+        let picture = |id: &str, name: &str, category: &str| json!({ "id": id, "kind": "image", "name": name, "category": category, "bundle": "arts/ui/hometheme/[uc]tm_hunter_1.ab" });
         let mut values: Vec<_> = (0..30).map(|at| picture(&at.to_string(), &at.to_string(), "other")).collect();
         values.push(picture("button", "btn_battle", "other"));
         let pieces = items(values.clone().into());
@@ -704,9 +727,7 @@ mod tests {
 
     #[test]
     fn recordings_stay_with_their_outfit_and_form() {
-        let clip = |id: &str, stem: &str, form: &str, skin: &str| {
-            json!({ "id": id, "kind": "audio", "name": "CN_001", "form": form, "skin": skin, "source": format!("audio/sound_beta_2/voice/{stem}.ab") })
-        };
+        let clip = |id: &str, stem: &str, form: &str, skin: &str| json!({ "id": id, "kind": "audio", "name": "CN_001", "form": form, "skin": skin, "source": format!("audio/sound_beta_2/voice/{stem}.ab") });
         let items = items(json!([
             clip("c", "char_002_amiya", "caster", ""),
             clip("g", "char_1001_amiya2", "warrior", ""),
@@ -736,7 +757,10 @@ mod tests {
         ]));
         assert_eq!((music_pair(&items, 0), music_pair(&items, 1)), (Some([0, 1]), Some([0, 1])));
         let lines = sound_lines(&items, &[0, 1, 2, 3]);
-        assert_eq!(lines.iter().map(|line| line.title.as_str()).collect::<Vec<_>>(), ["m_bat_demo", "问候", "m_bat_other_loop.ogg"]);
+        assert_eq!(
+            lines.iter().map(|line| line.title.as_str()).collect::<Vec<_>>(),
+            ["m_bat_demo", "问候", "m_bat_other_loop.ogg"]
+        );
         assert_eq!((lines[0].length, lines[0].marker, lines[1].detail.as_str()), (43., Some(3.), "#001"));
     }
 }

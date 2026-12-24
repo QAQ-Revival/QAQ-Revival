@@ -6,7 +6,11 @@ use qaqr_core::{
 };
 use qaqr_ui::{choice_strip::ChoiceStrip, prelude::*, viewer::Viewer};
 
-use super::{Below, Place, PreviewEvent, Previewer, load::Stage, model::Model};
+use super::{
+    Below, Place, PreviewEvent, Previewer,
+    load::Stage,
+    model::{Model, Room},
+};
 use crate::actions::Operations;
 
 fn clock(seconds: f64) -> String {
@@ -25,7 +29,8 @@ impl Previewer {
             let chosen = row.node();
             let tells = chosen.item().is_some_and(|at| {
                 let name = if items[at].subject.is_empty() { &items[at].name } else { &items[at].subject };
-                let name = ["front_", "back_", "build_"].iter().find_map(|side| name.strip_prefix(side)).unwrap_or(name);
+                let name =
+                    ["front_", "back_", "build_"].iter().find_map(|side| name.strip_prefix(side)).unwrap_or(name);
                 ["token_", "trap_", "enemy_"].iter().any(|kind| name.starts_with(kind))
             });
             if row.options.len() < 2 && !tells {
@@ -40,7 +45,8 @@ impl Previewer {
                 strip = strip.floating();
             }
             for option in row.options {
-                let marked = listing.replacements.as_ref().is_some_and(|changes| tree::is_replaced(option, items, changes));
+                let marked =
+                    listing.replacements.as_ref().is_some_and(|changes| tree::is_replaced(option, items, changes));
                 strip = strip.choice(option.label.clone()).marked(marked);
                 if marked {
                     strip = strip.hint(t!("arknights.preview.moddedTab"));
@@ -48,7 +54,11 @@ impl Previewer {
                     strip = strip.hint(items[at].name.clone());
                 }
             }
-            strips.push(strip.on_change(cx.listener(move |this, option: &usize, _, cx| this.choose(depth, *option, cx))).into_any_element());
+            strips.push(
+                strip
+                    .on_change(cx.listener(move |this, option: &usize, _, cx| this.choose(depth, *option, cx)))
+                    .into_any_element(),
+            );
         }
         strips
     }
@@ -121,7 +131,8 @@ impl Previewer {
                         )
                         .child(Switch::new("on", true).small().disabled(busy).on_change(move |_, window, cx| {
                             let (owner, key) = (owner.clone(), key.clone());
-                            Operations::global(cx).update(cx, |operations, cx| operations.release_mod(owner, key, window, cx));
+                            Operations::global(cx)
+                                .update(cx, |operations, cx| operations.release_mod(owner, key, window, cx));
                         }))
                 }))
                 .into_any_element(),
@@ -141,7 +152,9 @@ impl Previewer {
                 let unreadable = self.listing.as_ref().is_some_and(|listing| listing.unreadable_bundles() > 0);
                 let text = match (&self.source, unreadable) {
                     (_, true) => t!("arknights.parts.unreadable"),
-                    (qaqr_core::api::arknights_preview::PreviewSource::Bundle { .. }, _) => t!("arknights.parts.noMedia"),
+                    (qaqr_core::api::arknights_preview::PreviewSource::Bundle { .. }, _) => {
+                        t!("arknights.parts.noMedia")
+                    }
                     _ if self.options.part.is_some() => t!("arknights.parts.nothing"),
                     _ => t!("arknights.preview.empty"),
                 };
@@ -155,6 +168,12 @@ impl Previewer {
         }
         let corner = if full { px(0.) } else { radius::CONTROL };
         let gallery = self.pages(cx);
+        // Over the whole window the choices lie on the picture. A figure stands between them.
+        let room = full.then(|| Room {
+            size: window.viewport_size(),
+            top: px(14.) + px(36.) * self.row_count() as f32,
+            bottom: self.below().height() + px(44.),
+        });
         let open_full = cx.listener(|this, (): &(), window, cx| this.open_full(window, cx));
         let Some(kept) = self.kept(item) else { return centered(Spinner::new()) };
         let state = kept.viewer.clone();
@@ -170,7 +189,7 @@ impl Previewer {
                 if model.tick() {
                     window.request_animation_frame();
                 }
-                let (size, element) = (model.size(), model.drawing(corner));
+                let (size, element) = (model.size(room), model.drawing(corner, room));
                 Viewer::draw("stage", &state, move |view, _, _| element(view)).content_size(size)
             }
         };
@@ -194,6 +213,12 @@ impl Previewer {
         let row = rows.last()?;
         let is_gallery = row.node().picture || (self.is_full && matches!(row.node().content, Content::Item(_)));
         (is_gallery && row.options.len() > 1).then_some((row.chosen, row.options.len(), rows.len() - 1))
+    }
+
+    /// How many rows of choices there are.
+    fn row_count(&self) -> usize {
+        let (rows, _) = tree::open(&self.tree, self.items(), &self.path);
+        rows.iter().filter(|row| row.options.len() > 1).count()
     }
 
     fn retrying(&self, cx: &mut Context<Self>) -> impl Fn(&mut Window, &mut App) + 'static {
@@ -223,10 +248,14 @@ impl Previewer {
 
     fn playback(&mut self, item: usize, cx: &mut Context<Self>) -> AnyElement {
         let tokens = cx.tokens().clone();
-        let Some(Stage::Model(model)) = self.kept(item).map(|kept| &kept.stage) else { return div().into_any_element() };
+        let Some(Stage::Model(model)) = self.kept(item).map(|kept| &kept.stage) else {
+            return div().into_any_element();
+        };
         let player = &model.player;
-        let names: Vec<SharedString> = player.animations().iter().map(|animation| animation.name.clone().into()).collect();
-        let chosen = player.animation().and_then(|shown| player.animations().iter().position(|other| other.name == shown.name));
+        let names: Vec<SharedString> =
+            player.animations().iter().map(|animation| animation.name.clone().into()).collect();
+        let chosen =
+            player.animation().and_then(|shown| player.animations().iter().position(|other| other.name == shown.name));
         let (playing, time, duration) = (player.playing, player.time(), player.duration());
         let mut remarks = Vec::new();
         if model.borrowed {
@@ -253,8 +282,10 @@ impl Previewer {
             .justify_end()
             .gap(px(6.))
             .child(
-                ChoiceStrip::new("animations", chosen.unwrap_or_default()).label(t!("arknights.preview.animation")).choices(names.clone()).on_change(cx.listener(
-                    move |this, index: &usize, _, cx| {
+                ChoiceStrip::new("animations", chosen.unwrap_or_default())
+                    .label(t!("arknights.preview.animation"))
+                    .choices(names.clone())
+                    .on_change(cx.listener(move |this, index: &usize, _, cx| {
                         let name = names[*index].clone();
                         this.with_model(
                             item,
@@ -264,8 +295,7 @@ impl Previewer {
                             },
                             cx,
                         );
-                    },
-                )),
+                    })),
             )
             .child(
                 div()
@@ -285,23 +315,21 @@ impl Previewer {
                                 this.with_model(item, |model| model.player.playing = !model.player.playing, cx)
                             })),
                         )
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Slider::new("time", time).range(0., duration).step(0.01).plain().on_change(cx.listener(
-                                    move |this, seconds: &f64, _, cx| {
-                                        let seconds = *seconds;
-                                        this.with_model(
-                                            item,
-                                            |model| {
-                                                model.player.seek(seconds);
-                                                model.pose();
-                                            },
-                                            cx,
-                                        );
-                                    },
-                                )),
-                            ),
-                        )
+                        .child(div().flex_1().min_w_0().child(
+                            Slider::new("time", time).range(0., duration).step(0.01).plain().on_change(cx.listener(
+                                move |this, seconds: &f64, _, cx| {
+                                    let seconds = *seconds;
+                                    this.with_model(
+                                        item,
+                                        |model| {
+                                            model.player.seek(seconds);
+                                            model.pose();
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        ))
                         .child(
                             div()
                                 .flex_none()
@@ -318,11 +346,16 @@ impl Previewer {
     }
 
     fn faces(&mut self, item: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(Stage::Portrait(portrait)) = self.kept(item).map(|kept| &kept.stage) else { return div().into_any_element() };
+        let Some(Stage::Portrait(portrait)) = self.kept(item).map(|kept| &kept.stage) else {
+            return div().into_any_element();
+        };
         let faces = &portrait.current().expressions;
-        let numbers: Vec<Option<u32>> = std::iter::once(None).chain(faces.iter().map(|face| Some(face.number))).collect();
+        let numbers: Vec<Option<u32>> =
+            std::iter::once(None).chain(faces.iter().map(|face| Some(face.number))).collect();
         let chosen = numbers.iter().position(|number| *number == portrait.face).unwrap_or(0);
-        let mut strip = ChoiceStrip::new("faces", chosen).label(t!("arknights.preview.faces")).choice(t!("arknights.preview.noFace"));
+        let mut strip = ChoiceStrip::new("faces", chosen)
+            .label(t!("arknights.preview.faces"))
+            .choice(t!("arknights.preview.noFace"));
         for face in faces {
             strip = strip.choice(face.number.to_string());
             if face.whole {
@@ -346,7 +379,9 @@ impl Previewer {
             .items_end()
             .gap(px(8.))
             .when(variants > 1, |bar| {
-                let strip = ChoiceStrip::new("variants", variant).label(t!("arknights.preview.variant")).choices((1..=variants).map(|number| number.to_string()));
+                let strip = ChoiceStrip::new("variants", variant)
+                    .label(t!("arknights.preview.variant"))
+                    .choices((1..=variants).map(|number| number.to_string()));
                 bar.child(div().flex_none().child(strip.on_change(on_variant)))
             })
             .child(div().min_w_0().child(strip.on_change(on_face)))
@@ -379,7 +414,9 @@ fn text_view(content: SharedString, note: Option<SharedString>, cx: &mut App) ->
                 .flex_col()
                 .gap(px(8.))
                 .children(note.map(|note| div().text_size(text::SMALL).text_color(tokens.fg3).child(note)))
-                .child(div().font_family(theme::FONT_MONO).text_size(text::SMALL).text_color(tokens.fg2).child(content)),
+                .child(
+                    div().font_family(theme::FONT_MONO).text_size(text::SMALL).text_color(tokens.fg2).child(content),
+                ),
         )
         .into_any_element()
 }
@@ -403,10 +440,9 @@ impl Render for Previewer {
             .flex()
             .flex_col()
             .when(!is_card, |page| {
-                page.gap(px(8.))
-                    .when(unreadable > 0, |page| {
-                        page.child(Notice::new(Tone::Warning, t!("arknights.preview.warnings", count = unreadable)))
-                    })
+                page.gap(px(8.)).when(unreadable > 0, |page| {
+                    page.child(Notice::new(Tone::Warning, t!("arknights.preview.warnings", count = unreadable)))
+                })
             })
             .map(|page| {
                 if is_card {
@@ -435,9 +471,20 @@ impl Render for Previewer {
                             }),
                     )
                 } else {
-                    page.when(!rows.is_empty(), |page| page.child(div().flex().flex_col().items_start().gap(px(6.)).children(rows)))
-                        .children(replacements)
-                        .child(div().relative().flex_1().min_h_0().rounded(radius::CARD).overflow_hidden().bg(tokens.sunken).child(stage))
+                    page.when(!rows.is_empty(), |page| {
+                        page.child(div().flex().flex_col().items_start().gap(px(6.)).children(rows))
+                    })
+                    .children(replacements)
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .rounded(radius::CARD)
+                            .overflow_hidden()
+                            .bg(tokens.sunken)
+                            .child(stage),
+                    )
                 }
             })
             .children(controls.map(|controls| div().flex_none().h(below.height()).child(controls)))

@@ -122,16 +122,24 @@ impl Choices {
         let mut menu = Menu::new().heading(t!("common.fields.display"));
         for status in Status::ALL {
             // The page of operators says how many parts are in use, not which operators.
-            menu = menu.item(entry(status_name(status, self.operators), !self.favorites && status == self.status, Change::Status(status)));
+            menu = menu.item(entry(
+                status_name(status, self.operators),
+                !self.favorites && status == self.status,
+                Change::Status(status),
+            ));
         }
         if self.operators {
-            menu = menu.item(entry(t!("overlay.library.favorites"), self.favorites, Change::Favorites(!self.favorites)));
+            menu =
+                menu.item(entry(t!("overlay.library.favorites"), self.favorites, Change::Favorites(!self.favorites)));
         }
         if self.groups.len() > 1 || self.group.is_some() {
-            let title = if self.operators { t!("overlay.library.profession") } else { t!("arknights.categories.group") };
+            let title =
+                if self.operators { t!("overlay.library.profession") } else { t!("arknights.categories.group") };
             let groups = std::iter::once((None, t!("arknights.categories.allGroups"), 0))
                 .chain(self.groups.iter().map(|(group, count)| (Some(*group), group.name(), *count)))
-                .map(|(group, name, count)| (group, if group.is_none() && self.operators { t!("overlay.library.all") } else { name }, count))
+                .map(|(group, name, count)| {
+                    (group, if group.is_none() && self.operators { t!("overlay.library.all") } else { name }, count)
+                })
                 .collect::<Vec<_>>();
             let chosen = self.group;
             let make = {
@@ -144,9 +152,12 @@ impl Choices {
             menu = menu.separator();
             menu = if groups.len() > INLINE + 1 {
                 let shown = self.group.map_or_else(|| t!("arknights.categories.allGroups"), Group::name);
-                menu.item(MenuItem::new(title).icon(Lucide::Shapes).trailing(shown).submenu(move |_, _| {
-                    Menu::new().items(groups.iter().map(&make))
-                }))
+                menu.item(
+                    MenuItem::new(title)
+                        .icon(Lucide::Shapes)
+                        .trailing(shown)
+                        .submenu(move |_, _| Menu::new().items(groups.iter().map(&make))),
+                )
             } else {
                 menu.heading(title).items(groups.iter().map(make).collect::<Vec<_>>())
             };

@@ -42,11 +42,20 @@ enum Made {
 
 fn size_text(bytes: u64) -> String {
     let bytes = bytes as f64;
-    if bytes >= 1048576. { format!("{:.1} MB", bytes / 1048576.) } else { format!("{:.0} KB", (bytes / 1024.).round().max(1.)) }
+    if bytes >= 1048576. {
+        format!("{:.1} MB", bytes / 1048576.)
+    } else {
+        format!("{:.0} KB", (bytes / 1024.).round().max(1.))
+    }
 }
 
 /// Unpacks items. A file that disappeared since is unpacked once more.
-pub(super) fn extract(source: &PreviewSource, key: &str, ids: Vec<String>, priority: Priority) -> Result<Vec<Arc<ItemFiles>>> {
+pub(super) fn extract(
+    source: &PreviewSource,
+    key: &str,
+    ids: Vec<String>,
+    priority: Priority,
+) -> Result<Vec<Arc<ItemFiles>>> {
     let ask = |repair: bool| -> Result<Vec<ItemFiles>> {
         let request = ExtractRequest { priority, repair, ..ExtractRequest::new(source.clone(), key, ids.clone()) };
         let mut found = arknights_preview_extract(&request)?;
@@ -90,7 +99,11 @@ fn make(source: &PreviewSource, key: &str, item: &PreviewItem, priority: Priorit
         ItemKind::Portrait => Made::Portrait(files),
         ItemKind::Text if files.binary => {
             let size = size_text(files.size);
-            let text = if files.spine { t!("arknights.preview.spineData", size = size) } else { t!("arknights.preview.binary", size = size) };
+            let text = if files.spine {
+                t!("arknights.preview.spineData", size = size)
+            } else {
+                t!("arknights.preview.binary", size = size)
+            };
             Made::Text { text: String::new(), note: Some(text) }
         }
         ItemKind::Text => {
@@ -153,14 +166,24 @@ impl Previewer {
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
         match self.shown() {
             Shown::Item(item) => self.load(item, Priority::User, cx),
-            Shown::Sounds(sounds) => self.sounds.set_lines(tree::sound_lines(self.items(), &sounds)),
+            Shown::Sounds(sounds) => {
+                let mut lines = tree::sound_lines(self.items(), &sounds);
+                if let ([line], Some(name)) = (&mut lines[..], &self.options.sound) {
+                    line.title = name.to_string();
+                }
+                self.sounds.set_lines(lines);
+            }
             Shown::Nothing => {}
         }
     }
 
     pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
         self.failed.clear();
-        if self.listing.is_none() { self.open(cx) } else { self.show(cx) }
+        if self.listing.is_none() {
+            self.open(cx)
+        } else {
+            self.show(cx)
+        }
         cx.notify();
     }
 
@@ -226,7 +249,9 @@ impl Previewer {
             }
             let changed = match (event, &this.source) {
                 (Event::Mods(None), _) => true,
-                (Event::Mods(Some(name)), PreviewSource::Mod { character_name, .. }) => *character_name == name.as_ref(),
+                (Event::Mods(Some(name)), PreviewSource::Mod { character_name, .. }) => {
+                    *character_name == name.as_ref()
+                }
                 (Event::Mods(Some(_)), source) => source.is_effective(),
                 _ => false,
             };

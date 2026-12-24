@@ -116,7 +116,8 @@ pub struct VersionMod {
 
 impl VersionMod {
     pub fn from_library(entry: &LibraryMod) -> Self {
-        let title = if entry.display_name.is_empty() { layout::version_label(&entry.mod_name) } else { &entry.display_name };
+        let title =
+            if entry.display_name.is_empty() { layout::version_label(&entry.mod_name) } else { &entry.display_name };
         Self {
             name: ModName::new(&entry.character_name, &entry.mod_name),
             title: title.to_owned(),
@@ -212,7 +213,8 @@ impl Part {
             }
         };
         // The default look's artwork is one part per elite stage, named in its key.
-        let staged = pattern!(r"^(char_[0-9]+_[a-z0-9]+)_(1\+?|2)$").captures(name).filter(|_| kind == Kind::Illustration);
+        let staged =
+            pattern!(r"^(char_[0-9]+_[a-z0-9]+)_(1\+?|2)$").captures(name).filter(|_| kind == Kind::Illustration);
         let (skin, stage) = match &staged {
             Some(found) => (found.get(1).unwrap().as_str(), Stage::parse(&found[2])),
             None => (name, None),
@@ -241,7 +243,11 @@ impl Part {
 
     /// Outfit and part together, for a title on its own.
     pub fn full_title(&self) -> String {
-        if self.owner.is_empty() || self.owner == self.title { self.title.clone() } else { format!("{} · {}", self.owner, self.title) }
+        if self.owner.is_empty() || self.owner == self.title {
+            self.title.clone()
+        } else {
+            format!("{} · {}", self.owner, self.title)
+        }
     }
 
     fn add(&mut self, game_mod: &Arc<VersionMod>, holds: Option<BundlePart>) {
@@ -274,7 +280,8 @@ impl Part {
     /// when it is chosen.
     pub fn cards(&self) -> Vec<Option<String>> {
         let (used, rest): (Vec<_>, Vec<_>) = self.versions.iter().partition(|version| version.enabled);
-        let ids = |versions: Vec<&Version>| versions.into_iter().map(|version| Some(version.id.clone())).collect::<Vec<_>>();
+        let ids =
+            |versions: Vec<&Version>| versions.into_iter().map(|version| Some(version.id.clone())).collect::<Vec<_>>();
         let game = (!self.blocked).then_some(None);
         ids(used).into_iter().chain(game).chain(ids(rest)).collect()
     }
@@ -292,7 +299,9 @@ impl Part {
     /// use. The game's own (`None`) releases all.
     pub fn request(&self, chosen: Option<&str>) -> Result<UsePart> {
         let selected = match chosen {
-            Some(id) => Some(self.version(id).ok_or_else(|| coded("PART_CHANGED", t!("arknights.errors.partChanged")))?),
+            Some(id) => {
+                Some(self.version(id).ok_or_else(|| coded("PART_CHANGED", t!("arknights.errors.partChanged")))?)
+            }
             None => None,
         };
         let release = selected.filter(|version| version.enabled);
@@ -314,7 +323,9 @@ impl Part {
         let is_changed = |version: &&Version| match selected {
             None => version.enabled,
             Some(selected) if version.id == selected.id => true,
-            Some(selected) => !selected.enabled && version.enabled && targets_overlap(&targets(version), &targets(selected)),
+            Some(selected) => {
+                !selected.enabled && version.enabled && targets_overlap(&targets(version), &targets(selected))
+            }
         };
         let change = |version: &Version| Change {
             owner: version.owner().clone(),
@@ -441,7 +452,9 @@ fn bundle_title(part: &Part, names: Option<&GameNames>) -> String {
     }
     let stem = listed::stem(&part.bundle);
     if let Some(npc) = pattern!(r"^avg_npc_([0-9]+)(?:_([0-9]+))?$").captures(stem) {
-        return npc.get(2).map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str()));
+        return npc
+            .get(2)
+            .map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str()));
     }
     let number = pattern!(r"_([0-9]+)$").captures(stem).map_or("1".to_owned(), |found| found[1].to_owned());
     let title = t!("arknights.parts.portrait", number = number);
@@ -488,7 +501,8 @@ pub fn of_operator(source: OperatorSource<'_>) -> Parts {
     }
     // What the game could not put under an outfit leaves its bundle as a part of its own. Beside
     // the parts of the outfit it would only repeat them.
-    let split: HashSet<String> = parts.values().filter(|part| part.kind.is_of_outfit()).map(|part| part.bundle.clone()).collect();
+    let split: HashSet<String> =
+        parts.values().filter(|part| part.kind.is_of_outfit()).map(|part| part.bundle.clone()).collect();
     parts.retain(|_, part| part.kind.is_of_outfit() || !split.contains(&part.bundle));
     for game_mod in source.mods {
         if game_mod.bundles.is_empty() && !game_mod.elsewhere {
@@ -496,7 +510,10 @@ pub fn of_operator(source: OperatorSource<'_>) -> Parts {
             parts.entry(part.key.clone()).or_insert(part).add(game_mod, None);
         }
         for holds in &game_mod.bundles {
-            parts.entry(holds.key.clone()).or_insert_with(|| Part::of_key(&holds.key)).add(game_mod, Some(holds.clone()));
+            parts
+                .entry(holds.key.clone())
+                .or_insert_with(|| Part::of_key(&holds.key))
+                .add(game_mod, Some(holds.clone()));
         }
     }
     let mut sections = IndexMap::<String, PartSection>::new();
@@ -509,11 +526,13 @@ pub fn of_operator(source: OperatorSource<'_>) -> Parts {
             part.owner.clone()
         };
         if !part.blocked {
-            part.title = role_name(part_kind(part.kind), part.stage).unwrap_or_else(|| bundle_title(&part, source.names));
+            part.title =
+                role_name(part_kind(part.kind), part.stage).unwrap_or_else(|| bundle_title(&part, source.names));
         }
         part.settle();
         let (title, kind, skin) = (part.owner.clone(), part.kind, part.skin.clone());
-        let section = sections.entry(id.clone()).or_insert_with(|| PartSection { id, title, kind, skin, parts: Vec::new() });
+        let section =
+            sections.entry(id.clone()).or_insert_with(|| PartSection { id, title, kind, skin, parts: Vec::new() });
         section.parts.push(Arc::new(part));
     }
     // The default look first, then the outfits as the game lists them, then what belongs to none.
@@ -523,9 +542,13 @@ pub fn of_operator(source: OperatorSource<'_>) -> Parts {
         _ => (1, outfit_place(&section.skin, source.sections).unwrap_or(usize::MAX)),
     };
     let mut sections: Vec<_> = sections.into_values().collect();
-    sections.sort_by(|left, right| rank(left).cmp(&rank(right)).then_with(|| collate::compare_numeric(&left.title, &right.title)));
+    sections.sort_by(|left, right| {
+        rank(left).cmp(&rank(right)).then_with(|| collate::compare_numeric(&left.title, &right.title))
+    });
     for section in &mut sections {
-        section.parts.sort_by(|left, right| left.kind.cmp(&right.kind).then_with(|| collate::compare_numeric(&left.key, &right.key)));
+        section.parts.sort_by(|left, right| {
+            left.kind.cmp(&right.kind).then_with(|| collate::compare_numeric(&left.key, &right.key))
+        });
     }
     Parts { sections }
 }
@@ -577,8 +600,13 @@ pub fn of_story(story: &StoryGroup, book: &StoryBook, operators: &OperatorNames)
         }
     }
     let (background, episode) = (t!("arknights.parts.background"), t!("arknights.parts.titlePicture"));
-    let mut sections = [Kind::Cg, Kind::Background, Kind::Story]
-        .map(|kind| PartSection { id: kind.section_name(), title: kind.section_name(), kind, skin: String::new(), parts: Vec::new() });
+    let mut sections = [Kind::Cg, Kind::Background, Kind::Story].map(|kind| PartSection {
+        id: kind.section_name(),
+        title: kind.section_name(),
+        kind,
+        skin: String::new(),
+        parts: Vec::new(),
+    });
     for mut part in parts.into_values() {
         if !matches!(part.kind, Kind::Cg | Kind::Background | Kind::Story) {
             part.kind = Kind::Cg;
@@ -629,7 +657,8 @@ pub fn of_item(item: &Item) -> Part {
     for entry in &item.mods {
         let game_mod = Arc::new(VersionMod::from_library(entry));
         // Resources whose bundle is not known have no original to go back to.
-        let holds = game_mod.bundles.iter().find(|holds| !blocked && holds.bundle.eq_ignore_ascii_case(&item.key)).cloned();
+        let holds =
+            game_mod.bundles.iter().find(|holds| !blocked && holds.bundle.eq_ignore_ascii_case(&item.key)).cloned();
         part.add(&game_mod, holds);
     }
     part.settle();
@@ -650,7 +679,13 @@ mod tests {
     fn version(name: &str, keys: &[&str], enabled: bool) -> Arc<VersionMod> {
         let name = ModName::new("澄闪", name);
         let title = layout::version_label(&name.mod_name).to_owned();
-        Arc::new(VersionMod { name, title, enabled, bundles: keys.iter().map(|key| holds(key, enabled)).collect(), ..Default::default() })
+        Arc::new(VersionMod {
+            name,
+            title,
+            enabled,
+            bundles: keys.iter().map(|key| holds(key, enabled)).collect(),
+            ..Default::default()
+        })
     }
 
     #[test]
@@ -661,8 +696,14 @@ mod tests {
             game_mod.bundles[0].targets = vec![target.into()];
             Arc::new(game_mod)
         };
-        let mods = [make("挽歌", true, "witch_1.png"), make("流辉", false, "sightseer_1.png"), make("替换", false, "witch_1[alpha].png")];
-        let part_of = |mods: &[Arc<VersionMod>]| of_operator(OperatorSource { mods, ..Default::default() }).find(bird).unwrap().clone();
+        let mods = [
+            make("挽歌", true, "witch_1.png"),
+            make("流辉", false, "sightseer_1.png"),
+            make("替换", false, "witch_1[alpha].png"),
+        ];
+        let part_of = |mods: &[Arc<VersionMod>]| {
+            of_operator(OperatorSource { mods, ..Default::default() }).find(bird).unwrap().clone()
+        };
         let part = part_of(&mods);
         let changed = |part: &Part, id: Option<&str>| -> Vec<(String, bool)> {
             part.changes(id).into_iter().map(|change| (change.owner.mod_name, change.enable)).collect()
@@ -688,7 +729,9 @@ mod tests {
         let keys = [art.as_str(), &model, &snow, live, portrait, "audio/sound_beta_2/voice/char_377_gdglow.ab", ART];
         let mut listing = PreviewListing::default();
         for (at, key) in keys.iter().enumerate() {
-            listing.items.push(crate::games::arknights::preview::PreviewItem { id: at.to_string(), ..Default::default() });
+            listing
+                .items
+                .push(crate::games::arknights::preview::PreviewItem { id: at.to_string(), ..Default::default() });
             listing.part_keys.insert(at.to_string(), key.to_string());
         }
         let raw = VersionMod { voice: true, ..(*version("语音 · 中文›Raw", &[], false)).clone() };
@@ -698,11 +741,22 @@ mod tests {
             version("喜夜侍者 · 立绘›Snow", &[&snow], false),
             Arc::new(raw),
         ];
-        let outfit = |name: &str, alias: &str| AppearanceSection { name_zh: name.into(), aliases: vec![alias.into()], ..Default::default() };
-        let sections = [outfit("喜夜侍者", "char_377_gdglow_snow#5"), outfit("夏卉 FA394", "char_377_gdglow_summer@12")];
+        let outfit = |name: &str, alias: &str| AppearanceSection {
+            name_zh: name.into(),
+            aliases: vec![alias.into()],
+            ..Default::default()
+        };
+        let sections =
+            [outfit("喜夜侍者", "char_377_gdglow_snow#5"), outfit("夏卉 FA394", "char_377_gdglow_summer@12")];
         let source = OperatorSource { listing: Some(&listing), mods: &mods, sections: &sections, ..Default::default() };
         let parts = of_operator(source);
-        let shown: Vec<_> = parts.sections.iter().map(|section| (section.title.as_str(), section.parts.iter().map(|part| part.title.as_str()).collect::<Vec<_>>())).collect();
+        let shown: Vec<_> = parts
+            .sections
+            .iter()
+            .map(|section| {
+                (section.title.as_str(), section.parts.iter().map(|part| part.title.as_str()).collect::<Vec<_>>())
+            })
+            .collect();
         assert_eq!(
             shown,
             [
@@ -719,7 +773,10 @@ mod tests {
         assert_eq!(artwork.cards(), [Some(ids[0].clone()), None, Some(ids[1].clone())]);
         let request = artwork.request(Some(&ids[1])).unwrap();
         assert_eq!(request.expected.unwrap(), [(ids[0].clone(), true), (ids[1].clone(), false)].into());
-        assert_eq!((parts.find(&model).unwrap().summary(), parts.find(&snow).unwrap().summary()), ("暂无 Mod".into(), "游戏原版".into()));
+        assert_eq!(
+            (parts.find(&model).unwrap().summary(), parts.find(&snow).unwrap().summary()),
+            ("暂无 Mod".into(), "游戏原版".into())
+        );
         // What the PC client cannot load is listed to look at and not to use.
         let voices = parts.sections[4].parts[0].clone();
         assert_eq!((voices.blocked, voices.cards()), (true, vec![Some("澄闪/语音 · 中文›Raw".into())]));
@@ -732,7 +789,8 @@ mod tests {
 
     #[test]
     fn a_story_lists_each_picture_background_and_portrait() {
-        let (album, back, amiya) = ("avg/imgs/avg_img_1_0.ab", "avg/bg/avg_bkg_h1_bg_ch_0.ab", "avg/characters/char_002_amiya_1.ab");
+        let (album, back, amiya) =
+            ("avg/imgs/avg_img_1_0.ab", "avg/bg/avg_bkg_h1_bg_ch_0.ab", "avg/characters/char_002_amiya_1.ab");
         let catalogue = json!({
             "stories": { "main_1": { "id": "main_1", "kind": "main", "title": "一" } },
             "albums": {
@@ -749,18 +807,35 @@ mod tests {
                 character_name: "剧情图集".into(),
                 mod_name: name.into(),
                 enabled,
-                subjects: vec![Subject { key: album.into(), category: crate::games::arknights::appearance::SubjectCategory::Cg, ..Default::default() }],
-                bundles: vec![BundlePart { targets: vec!["avg_img_1_0__texture_avg_1_1.png".into()], ..holds(&picture, enabled) }],
+                subjects: vec![Subject {
+                    key: album.into(),
+                    category: crate::games::arknights::appearance::SubjectCategory::Cg,
+                    ..Default::default()
+                }],
+                bundles: vec![BundlePart {
+                    targets: vec!["avg_img_1_0__texture_avg_1_1.png".into()],
+                    ..holds(&picture, enabled)
+                }],
                 ..Default::default()
             })
         };
         let operators = OperatorNames::from([("char_002_amiya".to_owned(), "阿米娅".to_owned())]);
         let groups = super::super::stories::group(&book, &[entry("Red", true), entry("Blue", false)], &operators);
         let parts = of_story(&groups[0], &book, &operators);
-        let shown: Vec<_> = parts.sections.iter().map(|section| (section.title.as_str(), section.parts.iter().map(|part| part.title.as_str()).collect::<Vec<_>>())).collect();
+        let shown: Vec<_> = parts
+            .sections
+            .iter()
+            .map(|section| {
+                (section.title.as_str(), section.parts.iter().map(|part| part.title.as_str()).collect::<Vec<_>>())
+            })
+            .collect();
         assert_eq!(
             shown,
-            [("剧情 CG", vec!["CG 02", "CG 1"]), ("剧情背景", vec!["street", "背景 1 · reflect"]), ("剧情立绘", vec!["NPC 012", "阿米娅 1"])]
+            [
+                ("剧情 CG", vec!["CG 02", "CG 1"]),
+                ("剧情背景", vec!["street", "背景 1 · reflect"]),
+                ("剧情立绘", vec!["NPC 012", "阿米娅 1"])
+            ]
         );
         let red = parts.find(&picture).unwrap();
         assert_eq!((red.summary().as_str(), red.versions.len()), ("Red · 图集 1 · 1", 2));
@@ -770,7 +845,11 @@ mod tests {
     fn a_thing_is_one_part_with_its_versions() {
         let key = "arts/ui/namecardskin/[uc]nc_b.ab";
         let mut item = Item::new(key, super::super::listed::Tab::Namecards, &Names::default(), None).unwrap();
-        let entry = |name: &str, bundles| Arc::new(LibraryMod { character_name: "名片".into(), mod_name: name.into(), bundles, ..Default::default() });
+        let entry = |name: &str, bundles| {
+            Arc::new(LibraryMod {
+                character_name: "名片".into(), mod_name: name.into(), bundles, ..Default::default()
+            })
+        };
         item.mods = vec![entry("Raw", vec![]), entry("B one", vec![holds(key, true)])];
         let part = of_item(&item);
         assert_eq!((part.title.as_str(), part.owner.as_str(), part.summary().as_str()), ("nc_b", "名片", "B one"));

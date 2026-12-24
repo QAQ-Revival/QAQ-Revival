@@ -24,11 +24,14 @@ use qaqr_core::{
         },
     },
     desktop::notifications::{ALL_CHARACTERS, ChangeReason, MODS_CHANGED, ModsChanged},
-    games::arknights::view::{
-        items::{self, Item},
-        listed::OperatorNames,
-        roster::{self, Operator},
-        stories::{self, StoryBook, StoryGroup},
+    games::arknights::{
+        service,
+        view::{
+            items::{self, Item},
+            listed::OperatorNames,
+            roster::{self, Operator},
+            stories::{self, StoryBook, StoryGroup},
+        },
     },
     task,
 };
@@ -103,6 +106,7 @@ pub struct ArknightsLibrary {
     active: bool,
     stale: Stale,
     work: Option<Task<()>>,
+    looking: Option<Task<()>>,
     waiting: Option<Task<()>>,
     mods: Vec<Arc<LibraryMod>>,
     has_mods: bool,
@@ -164,6 +168,7 @@ impl ArknightsLibrary {
             active: false,
             stale: Stale::default(),
             work: None,
+            looking: None,
             waiting: None,
             mods: Vec::new(),
             has_mods: false,
@@ -219,6 +224,30 @@ impl ArknightsLibrary {
         self.read_again(owner, cx);
     }
 
+    /// Takes over what was changed in Explorer while the user was away.
+    pub fn look_for_changes(&mut self, cx: &mut Context<Self>) {
+        if !self.active || !self.has_mods || self.looking.is_some() {
+            return;
+        }
+        self.looking = Some(cx.spawn(async |this, cx| {
+            let changed = task::attempt(|| Ok(service::tend())).await.unwrap_or(false);
+            let _ = this.update(cx, |this, cx| {
+                this.looking = None;
+                if changed {
+                    this.everything_changed(cx);
+                    this.shared.update(cx, |shared, cx| shared.refresh(cx)).detach();
+                }
+            });
+        }));
+    }
+
+    /// Every page and every list reads its Mods again.
+    fn everything_changed(&mut self, cx: &mut Context<Self>) {
+        self.revision += 1;
+        cx.emit(ArknightsEvent::Mods(None));
+        self.read_again(None, cx);
+    }
+
     /// Reads the Mods of one character again, or all.
     pub fn read_again(&mut self, character: Option<String>, cx: &mut Context<Self>) {
         self.stale.mods = Some(match (self.stale.mods.take(), character) {
@@ -240,7 +269,8 @@ impl ArknightsLibrary {
         let characters = self.shared.read(cx).characters().clone();
         let names = &self.book.catalogue.names;
         let operators = characters.iter().filter(|character| stories::is_operator(character));
-        self.roster = Rc::new(operators.map(|character| (character.name.clone(), roster::describe(character, names))).collect());
+        self.roster =
+            Rc::new(operators.map(|character| (character.name.clone(), roster::describe(character, names))).collect());
     }
 
     fn next_step(&mut self) -> Option<Step> {
@@ -291,7 +321,9 @@ impl ArknightsLibrary {
                 let _ = this.update(cx, |this, cx| match found {
                     Ok(found) => {
                         this.error = None;
-                        if this.story_version.as_ref().is_some_and(|version| *version != found.story_version) && single.is_some() {
+                        if this.story_version.as_ref().is_some_and(|version| *version != found.story_version)
+                            && single.is_some()
+                        {
                             // The references of the other Mods are to the scripts of the former version.
                             this.stale.mods = Some(Reading::All);
                             return;
@@ -427,7 +459,11 @@ impl ArknightsLibrary {
     }
 
     /// Reads the choice, after changing it when asked to.
-    pub fn read_quality(&mut self, change: Option<(Option<String>, QualityChange)>, cx: &mut Context<Self>) -> Task<qaqr_core::error::Result<()>> {
+    pub fn read_quality(
+        &mut self,
+        change: Option<(Option<String>, QualityChange)>,
+        cx: &mut Context<Self>,
+    ) -> Task<qaqr_core::error::Result<()>> {
         let (character_name, change) = change.map_or((None, None), |(character, change)| (character, Some(change)));
         cx.spawn(async move |this, cx| {
             let request = QualityRequest { character_name, change };

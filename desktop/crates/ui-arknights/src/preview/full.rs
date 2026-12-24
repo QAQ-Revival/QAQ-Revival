@@ -144,7 +144,17 @@ impl Render for FullPreview {
                             .glass(&tokens, radius::CONTROL)
                             .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(title)),
                     )
-                    .child(div().flex_1().min_w_0().flex().flex_col().items_center().gap(px(6.)).children(rows).children(replacements))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(6.))
+                            .children(rows)
+                            .children(replacements),
+                    )
                     .child(
                         div().flex_none().rounded_full().glass(&tokens, px(99.)).child(
                             IconButton::new("close", Lucide::X, t!("arknights.preview.exitFullscreen"))

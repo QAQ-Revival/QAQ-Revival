@@ -166,8 +166,11 @@ impl Tools {
             .items_center()
             .gap(px(6.))
             .when(renamed, |line| {
-                line.child(div().min_w_0().truncate().text_color(tokens.fg2).child(plan.asset.clone()))
-                    .child(icon(Lucide::ArrowRight, px(14.), tokens.fg3))
+                line.child(div().min_w_0().truncate().text_color(tokens.fg2).child(plan.asset.clone())).child(icon(
+                    Lucide::ArrowRight,
+                    px(14.),
+                    tokens.fg3,
+                ))
             })
             .child(div().min_w_0().truncate().child(name.clone()));
         let compared = match plan.comparison.as_str() {
@@ -185,7 +188,9 @@ impl Tools {
             .child(
                 Checkbox::new("include", self.selected.contains(&plan.id))
                     .disabled(!matches!(self.state, State::Ready))
-                    .on_change(cx.listener(move |this, on: &bool, _, cx| this.select(std::iter::once(id.clone()), *on, cx))),
+                    .on_change(
+                        cx.listener(move |this, on: &bool, _, cx| this.select(std::iter::once(id.clone()), *on, cx)),
+                    ),
             )
             .child(
                 div()
@@ -194,10 +199,11 @@ impl Tools {
                     .child(line)
                     .child(div().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(place.join(" · "))),
             )
-            .child(
-                Badge::new(t!(&format!("arknights.comparison.{compared}")))
-                    .tone(if compared == "different" { Tone::Accent } else { Tone::Neutral }),
-            )
+            .child(Badge::new(t!(&format!("arknights.comparison.{compared}"))).tone(if compared == "different" {
+                Tone::Accent
+            } else {
+                Tone::Neutral
+            }))
             .into_any_element()
     }
 
@@ -242,48 +248,63 @@ impl Render for Tools {
         let created = if let State::Created(text) = &self.state { Some(text.clone()) } else { None };
         let Some(report) = &self.report else { return page };
         let outfits = self.outfits(report, cx);
-        let collisions: Vec<_> = report.collisions.iter().map(|collision| t!("arknights.errors.collision", name = collision.key)).collect();
-        let summary = t!("arknights.summary", count = report.plans.len(), matched = report.matched, renamed = report.renamed);
+        let collisions: Vec<_> =
+            report.collisions.iter().map(|collision| t!("arknights.errors.collision", name = collision.key)).collect();
+        let summary =
+            t!("arknights.summary", count = report.plans.len(), matched = report.matched, renamed = report.renamed);
         let ready = matches!(self.state, State::Ready);
         page.children(self.error.clone().map(|error| Notice::new(Tone::Danger, error)))
             .children(created.map(|text| Notice::new(Tone::Success, text)))
             .children(collisions.into_iter().map(|text| Notice::new(Tone::Danger, text)))
             .children((!report.warnings.is_empty()).then(|| Notice::new(Tone::Warning, report.warnings.join("\n"))))
             .child(div().child(summary))
-            .when(report.is_bundle, |page| page.child(div().text_color(tokens.fg3).child(t!("arknights.selectionHint"))))
+            .when(report.is_bundle, |page| {
+                page.child(div().text_color(tokens.fg3).child(t!("arknights.selectionHint")))
+            })
             .child(div().flex().flex_wrap().gap(px(14.)).children(outfits))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(Button::new("differences", t!("arknights.selectDifferences")).small().disabled(!ready).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            let plans = this.report.iter().flat_map(|report| &report.plans);
-                            this.selected = plans.filter(|plan| plan.comparison != "identical").map(|plan| plan.id.clone()).collect();
-                            cx.notify();
-                        },
-                    )))
-                    .child(Button::new("none", t!("arknights.clearSelection")).small().ghost().disabled(!ready).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.selected.clear();
-                            cx.notify();
-                        },
-                    )))
+                    .child(
+                        Button::new("differences", t!("arknights.selectDifferences"))
+                            .small()
+                            .disabled(!ready)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let plans = this.report.iter().flat_map(|report| &report.plans);
+                                this.selected = plans
+                                    .filter(|plan| plan.comparison != "identical")
+                                    .map(|plan| plan.id.clone())
+                                    .collect();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("none", t!("arknights.clearSelection")).small().ghost().disabled(!ready).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.selected.clear();
+                                cx.notify();
+                            }),
+                        ),
+                    )
                     .child(div().flex_1())
-                    .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(t!("arknights.selectedCount", count = self.selected.len()))),
+                    .child(
+                        div()
+                            .text_size(text::SMALL)
+                            .text_color(tokens.fg3)
+                            .child(t!("arknights.selectedCount", count = self.selected.len())),
+                    ),
             )
-            .child(
-                div().flex_1().min_h(px(160.)).rounded(radius::CONTROL).bg(tokens.control).child(
-                    VirtualList::new("plans", &self.list, report.plans.len(), cx.processor(Self::row)).item_height(ROW),
-                ),
-            )
+            .child(div().flex_1().min_h(px(160.)).rounded(radius::CONTROL).bg(tokens.control).child(
+                VirtualList::new("plans", &self.list, report.plans.len(), cx.processor(Self::row)).item_height(ROW),
+            ))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Analysis, ResourcePlan, preselect};
 
     #[test]
     fn only_what_is_the_authors_own_is_selected_at_first() {

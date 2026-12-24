@@ -54,7 +54,11 @@ impl StoryBook {
         let mut contents = HashMap::<String, (u8, Contents)>::new();
         let mut add = |story: &str, key: &str| {
             let (best, entry) = contents.entry(story.to_owned()).or_default();
-            if key.starts_with("avg/characters/") { entry.portraits += 1 } else { entry.pictures += 1 }
+            if key.starts_with("avg/characters/") {
+                entry.portraits += 1
+            } else {
+                entry.pictures += 1
+            }
             if rank(key) > *best {
                 *best = rank(key);
                 key.clone_into(&mut entry.cover);
@@ -184,7 +188,8 @@ pub fn group(book: &StoryBook, mods: &[Arc<LibraryMod>], operators: &OperatorNam
         let mut by_story = IndexMap::<String, Vec<(&Subject, StoryRef)>>::new();
         for subject in game_mod.subjects.iter().filter(|subject| is_story(subject)) {
             let shown = book.shown_in(game_mod, subject);
-            let stories = if shown.story_ids.is_empty() { vec![UNASSIGNED.to_owned()] } else { shown.story_ids.clone() };
+            let stories =
+                if shown.story_ids.is_empty() { vec![UNASSIGNED.to_owned()] } else { shown.story_ids.clone() };
             for story in stories {
                 by_story.entry(story).or_default().push((subject, shown.clone()));
             }
@@ -206,8 +211,13 @@ pub fn group(book: &StoryBook, mods: &[Arc<LibraryMod>], operators: &OperatorNam
                 // The titles of episodes share one bundle. A scene of this story is better, then a
                 // portrait.
                 let scene = picture && !subject.key.contains("/avg_img_ep_");
-                let rank = if scene { 4. } else if picture { 0. } else { 2. }
-                    + 1. / shown.story_ids.len().max(1) as f64
+                let rank = if scene {
+                    4.
+                } else if picture {
+                    0.
+                } else {
+                    2.
+                } + 1. / shown.story_ids.len().max(1) as f64
                     + if any { 0.001 } else { 0. };
                 if rank > found.rank {
                     found.rank = rank;
@@ -220,7 +230,9 @@ pub fn group(book: &StoryBook, mods: &[Arc<LibraryMod>], operators: &OperatorNam
                 };
                 let operator = shown.operator_id.as_ref().and_then(|id| operators.get(id)).cloned();
                 found.terms.extend([title, subject.key.clone()]);
-                found.terms.extend([shown.portrait_id.clone(), shown.operator_id.clone(), operator].into_iter().flatten());
+                found
+                    .terms
+                    .extend([shown.portrait_id.clone(), shown.operator_id.clone(), operator].into_iter().flatten());
             }
             found.terms.extend([owner.id(), game_mod.display_name.clone()]);
             found.terms.extend(game_mod.package_name.clone());
@@ -367,7 +379,10 @@ mod tests {
             mod_name: name.into(),
             display_name: name.into(),
             enabled,
-            subjects: subjects.iter().map(|(key, category)| Subject { key: key.to_string(), category: *category, ..Default::default() }).collect(),
+            subjects: subjects
+                .iter()
+                .map(|(key, category)| Subject { key: key.to_string(), category: *category, ..Default::default() })
+                .collect(),
             bundles: subjects.iter().map(|(key, _)| part(key)).collect(),
             ..Default::default()
         })
@@ -381,15 +396,24 @@ mod tests {
         ];
         let operators = OperatorNames::from([("char_002_amiya".to_owned(), "阿米娅".to_owned())]);
         let groups = group(&book(), &mods, &operators);
-        let shown: Vec<_> = groups.iter().map(|group| (group.id.as_str(), group.mods.len(), group.enabled, group.pictures, group.portraits)).collect();
-        assert_eq!(shown, [("main_0", 0, 0, 0, 0), ("main_1", 1, 1, 1, 1), ("act1", 1, 1, 2, 1), (UNASSIGNED, 1, 0, 0, 1)]);
+        let shown: Vec<_> = groups
+            .iter()
+            .map(|group| (group.id.as_str(), group.mods.len(), group.enabled, group.pictures, group.portraits))
+            .collect();
+        assert_eq!(
+            shown,
+            [("main_0", 0, 0, 0, 0), ("main_1", 1, 1, 1, 1), ("act1", 1, 1, 2, 1), (UNASSIGNED, 1, 0, 0, 1)]
+        );
         let red = ModName::new("NPC", "Red");
         assert_eq!(groups[1].cover, Cover::Mod { owner: red.clone(), key: PORTRAIT.into() });
         assert_eq!(groups[2].cover, Cover::Mod { owner: red, key: SCENE.into() });
         assert_eq!(listing(&groups, "阿米娅", None, Status::Everything).0, [1, 2]);
         assert_eq!(listing(&groups, "黑暗时代", None, Status::Everything).0, [1]);
         let (rows, kinds) = listing(&groups, "", Some(StoryKind::Main), Status::WithMods);
-        assert_eq!((rows, kinds), (vec![1], vec![(StoryKind::Main, 1), (StoryKind::Activity, 1), (StoryKind::Other, 1)]));
+        assert_eq!(
+            (rows, kinds),
+            (vec![1], vec![(StoryKind::Main, 1), (StoryKind::Activity, 1), (StoryKind::Other, 1)])
+        );
         let bare = group(&book(), &[], &operators);
         assert_eq!(bare[2].cover, Cover::Game(SCENE.into()));
         assert_eq!(bare[1].cover, Cover::Game(format!("{TITLES}::picture::ep_1")));

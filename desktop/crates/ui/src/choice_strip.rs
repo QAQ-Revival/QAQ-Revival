@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, ElementId, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce,
-    Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, black, div, prelude::FluentBuilder, px,
+    App, ElementId, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, black, div, prelude::FluentBuilder, px,
     white,
 };
 use qaqr_core::t;
@@ -170,13 +170,16 @@ impl RenderOnce for ChoiceStrip {
                     .text_color(if chosen { tokens.fg } else { tokens.fg2 })
                     .whitespace_nowrap()
                     .when(chosen, |item| {
-                        item.bg(thumb)
-                            .shadow(vec![gpui_kit::BoxShadow::new(px(0.), px(1.), black().opacity(0.16)).blur_radius(px(3.))])
+                        item.bg(thumb).shadow(vec![
+                            gpui_kit::BoxShadow::new(px(0.), px(1.), black().opacity(0.16)).blur_radius(px(3.)),
+                        ])
                     })
                     .when(!chosen, |item| {
                         item.cursor_pointer().hover(|style| style.text_color(tokens.fg).bg(tokens.hover))
                     })
-                    .when(choice.marked, |item| item.child(div().size(px(6.)).flex_none().rounded_full().bg(tokens.accent)))
+                    .when(choice.marked, |item| {
+                        item.child(div().size(px(6.)).flex_none().rounded_full().bg(tokens.accent))
+                    })
                     .child(choice.label)
                     .when_some(choice.hint, |item, hint| item.tooltip(tooltip(hint)))
                     .when_some(handler, |item, handler| {
@@ -201,7 +204,13 @@ impl RenderOnce for ChoiceStrip {
             .items_center()
             .gap(px(2.))
             .rounded(radius::CONTROL + px(1.))
-            .map(|strip| if self.floating { strip.glass(&tokens, radius::CONTROL + px(1.)).occlude() } else { strip.bg(tokens.control) })
+            .map(|strip| {
+                if self.floating {
+                    strip.glass(&tokens, radius::CONTROL + px(1.)).occlude()
+                } else {
+                    strip.bg(tokens.control)
+                }
+            })
             .child(row)
             .child(focus_ring(&focus, radius::CONTROL + px(1.), &tokens))
             .when(overflows, |strip| {
@@ -211,17 +220,19 @@ impl RenderOnce for ChoiceStrip {
                         .align_end()
                         .popover(move |_, _| {
                             let (all, on_change) = (all.clone(), on_change.clone());
-                            div().p(px(10.)).max_w(px(420.)).child(chips().children(all.iter().enumerate().map(|(index, choice)| {
-                                let on_change = on_change.clone();
-                                Chip::new(("choice", index), choice.label.clone()).selected(index == selected).on_click(
-                                    move |_, window, cx| {
-                                        close_popup(window, cx);
-                                        if let Some(handler) = &on_change {
-                                            handler(&index, window, cx);
-                                        }
-                                    },
-                                )
-                            })))
+                            div().p(px(10.)).max_w(px(420.)).child(chips().children(all.iter().enumerate().map(
+                                |(index, choice)| {
+                                    let on_change = on_change.clone();
+                                    Chip::new(("choice", index), choice.label.clone())
+                                        .selected(index == selected)
+                                        .on_click(move |_, window, cx| {
+                                            close_popup(window, cx);
+                                            if let Some(handler) = &on_change {
+                                                handler(&index, window, cx);
+                                            }
+                                        })
+                                },
+                            )))
                         }),
                 )
             })

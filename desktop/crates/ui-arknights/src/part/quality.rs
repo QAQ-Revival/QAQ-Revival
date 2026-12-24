@@ -24,7 +24,8 @@ impl Hd {
     }
 
     fn operator(&self, ids: &[String]) -> bool {
-        self.global() && self.0.as_ref().is_none_or(|quality| !ids.iter().any(|id| quality.disabled_operators.contains(id)))
+        self.global()
+            && self.0.as_ref().is_none_or(|quality| !ids.iter().any(|id| quality.disabled_operators.contains(id)))
     }
 
     /// The operator a bundle belongs to by its name.
@@ -44,7 +45,10 @@ impl Hd {
     pub fn part(&self, key: &str) -> bool {
         let bundle = key.split("::").next().unwrap_or_default();
         self.above_part(key)
-            && self.0.as_ref().is_none_or(|quality| !quality.disabled_parts.iter().any(|part| part == key || part == bundle))
+            && self
+                .0
+                .as_ref()
+                .is_none_or(|quality| !quality.disabled_parts.iter().any(|part| part == key || part == bundle))
     }
 }
 
@@ -75,12 +79,16 @@ impl RenderOnce for QualitySwitch {
         let (label, on, allowed, character) = match &self.0 {
             Scope::Operator(name) => {
                 let shared = library.read(cx).shared().read(cx);
-                let ids: Vec<_> = shared.character(name).map(|character| operator_ids(character).collect()).unwrap_or_default();
+                let ids: Vec<_> =
+                    shared.character(name).map(|character| operator_ids(character).collect()).unwrap_or_default();
                 (t!("arknights.quality.operator"), hd.operator(&ids), hd.global(), Some(name.to_string()))
             }
-            Scope::Part { key, character } => {
-                (t!("arknights.quality.part"), hd.part(key), hd.above_part(key), character.as_ref().map(ToString::to_string))
-            }
+            Scope::Part { key, character } => (
+                t!("arknights.quality.part"),
+                hd.part(key),
+                hd.above_part(key),
+                character.as_ref().map(ToString::to_string),
+            ),
         };
         let hint = if allowed { t!("arknights.quality.hint") } else { t!("arknights.quality.blocked") };
         let scope = self.0;
@@ -98,7 +106,8 @@ impl RenderOnce for QualitySwitch {
                     Scope::Operator(_) => QualityChange::Operator { enabled: *enabled },
                     Scope::Part { key, .. } => QualityChange::Part { enabled: *enabled, part: key.clone() },
                 };
-                let done = library.update(cx, |library, cx| library.read_quality(Some((character.clone(), change)), cx));
+                let done =
+                    library.update(cx, |library, cx| library.read_quality(Some((character.clone(), change)), cx));
                 window
                     .spawn(cx, async move |cx| {
                         if let Err(error) = done.await {
@@ -113,7 +122,7 @@ impl RenderOnce for QualitySwitch {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Hd, Quality, Rc};
 
     #[test]
     fn a_choice_further_up_switches_everything_below_off() {

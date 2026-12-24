@@ -13,6 +13,7 @@ mod tiles;
 
 use std::rc::Rc;
 
+use qaqr_core::api::arknights_preview::SubjectCategory;
 use qaqr_core::{
     api::arknights::{ModName, is_category_folder},
     games::arknights::view::{
@@ -21,11 +22,13 @@ use qaqr_core::{
         stories::UNASSIGNED,
     },
 };
-use qaqr_core::api::arknights_preview::SubjectCategory;
 use qaqr_ui::{file_drop::FileDrop, prelude::*, session::LibraryTarget};
 use qaqr_ui_library::imports::{self, ImportTarget};
 
-use crate::{library::{ArknightsLibrary, GAME}, preview::stop_sounds};
+use crate::{
+    library::{ArknightsLibrary, GAME},
+    preview::stop_sounds,
+};
 use detail::Detail;
 use overview::Overview;
 
@@ -139,17 +142,25 @@ pub struct ArknightsPage {
 impl ArknightsPage {
     /// The page of the manager. It follows the window's route.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let open = Rc::new(|target: Target, focus: Option<Focus>, _: &mut Window, cx: &mut App| open(target, focus, cx));
+        let open =
+            Rc::new(|target: Target, focus: Option<Focus>, _: &mut Window, cx: &mut App| open(target, focus, cx));
         let mut this = Self::build(None, Links { open, open_in_manager: None }, window, cx);
+        // The user may come back from Explorer.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.library.update(cx, |library, cx| library.look_for_changes(cx));
+            }
+        })
+        .detach();
         cx.subscribe_in(&cx.session(), window, |this, session, event: &SessionEvent, window, cx| match event {
-            SessionEvent::RouteChanged => {
+            // A route that was opened before the games were read is followed once they are.
+            SessionEvent::RouteChanged | SessionEvent::GameSwitched => {
                 let target = match session.read(cx).route() {
                     Route::Library(target) if session.read(cx).is_game(GAME) => target.clone(),
                     _ => return stop_sounds(cx),
                 };
                 this.follow(&target, window, cx);
             }
-            SessionEvent::GameSwitched => stop_sounds(cx),
             _ => {}
         })
         .detach();
@@ -247,9 +258,11 @@ impl ArknightsPage {
         }
     }
 
-    /// Movement and sound stop while the window is hidden.
+    /// Movement and sound stop while the window is hidden. Shown again, it looks for changes.
     pub fn suspend(&mut self, suspended: bool, cx: &mut Context<Self>) {
-        if suspended {
+        if !suspended {
+            self.library.update(cx, |library, cx| library.look_for_changes(cx));
+        } else {
             stop_sounds(cx);
             if let Some(detail) = &self.detail {
                 detail.update(cx, |detail, cx| detail.suspend(cx));
@@ -300,7 +313,7 @@ impl Render for ArknightsPage {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Focus, LibraryTarget, Route, Tab, Target};
 
     #[test]
     fn a_route_leads_to_the_page_it_was_made_from() {

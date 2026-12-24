@@ -49,34 +49,37 @@ impl Portrait {
             ];
             (Picture::file(self.files.path(&face.image)).bare(), place)
         });
-        move |view| canvas(
-            move |bounds, window, cx| {
-                let scale = (bounds.size.width / whole.width).min(bounds.size.height / whole.height);
-                let fitted = whole.map(|length| length * scale);
-                // The transform is about the whole viewer, so it is applied to the viewer's bounds.
-                let area = view.apply(bounds);
-                let scale = area.size.width / bounds.size.width;
-                let drawn = fitted.map(|length| length * scale);
-                let origin = area.origin + point((area.size.width - drawn.width) / 2., (area.size.height - drawn.height) / 2.);
-                let mut lay = |picture: Picture, at: Point<Pixels>, extent: Size<Pixels>| {
-                    let mut element = div().w(extent.width).h(extent.height).child(picture).into_any_element();
-                    element.prepaint_as_root(at, extent.map(AvailableSpace::Definite), window, cx);
-                    element
-                };
-                let mut layers = vec![lay(figure, origin, drawn)];
-                if let Some((picture, [x, y, width, height])) = part {
-                    let at = origin + point(drawn.width * x, drawn.height * y);
-                    layers.push(lay(picture, at, size(drawn.width * width, drawn.height * height)));
-                }
-                layers
-            },
-            |_, layers, window, cx| {
-                for mut layer in layers {
-                    layer.paint(window, cx);
-                }
-            },
-        )
-        .size_full()
-        .into_any_element()
+        move |view| {
+            canvas(
+                move |bounds, window, cx| {
+                    let scale = (bounds.size.width / whole.width).min(bounds.size.height / whole.height);
+                    let fitted = whole.map(|length| length * scale);
+                    // The transform is about the whole viewer, so it is applied to the viewer's bounds.
+                    let area = view.apply(bounds);
+                    let scale = area.size.width / bounds.size.width;
+                    let drawn = fitted.map(|length| length * scale);
+                    let origin = area.origin
+                        + point((area.size.width - drawn.width) / 2., (area.size.height - drawn.height) / 2.);
+                    let mut lay = |picture: Picture, at: Point<Pixels>, extent: Size<Pixels>| {
+                        let mut element = div().w(extent.width).h(extent.height).child(picture).into_any_element();
+                        element.prepaint_as_root(at, extent.map(AvailableSpace::Definite), window, cx);
+                        element
+                    };
+                    let mut layers = vec![lay(figure, origin, drawn)];
+                    if let Some((picture, [x, y, width, height])) = part {
+                        let at = origin + point(drawn.width * x, drawn.height * y);
+                        layers.push(lay(picture, at, size(drawn.width * width, drawn.height * height)));
+                    }
+                    layers
+                },
+                |_, layers, window, cx| {
+                    for mut layer in layers {
+                        layer.paint(window, cx);
+                    }
+                },
+            )
+            .size_full()
+            .into_any_element()
+        }
     }
 }

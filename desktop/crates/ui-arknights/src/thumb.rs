@@ -37,7 +37,8 @@ pub enum Subject {
 impl Subject {
     /// The part as it looks now: in the Mod that holds it, else in the game.
     pub fn of_part(part: &Part, original: &PreviewSource, enhanced: bool) -> Option<Self> {
-        let owner = part.effective().or(part.versions.first().filter(|_| part.blocked)).map(|version| version.owner().clone());
+        let owner =
+            part.effective().or(part.versions.first().filter(|_| part.blocked)).map(|version| version.owner().clone());
         // A sound has no picture, and asking for one would open every bundle of a long list.
         let has_picture = !part.kind.is_sound() && !part.blocked;
         let source = owner.map_or_else(|| original.clone(), mod_source);
@@ -52,7 +53,11 @@ impl Subject {
             }
             Cover::Game(part) => {
                 let bundle = part.split("::").next().unwrap_or_default().to_owned();
-                Some(Self::Part { source: PreviewSource::Bundle { bundle, effective: false }, part: part.clone(), enhanced: true })
+                Some(Self::Part {
+                    source: PreviewSource::Bundle { bundle, effective: false },
+                    part: part.clone(),
+                    enhanced: true,
+                })
             }
         }
     }
@@ -251,7 +256,11 @@ impl RenderOnce for Thumb {
             .rounded(self.corner)
             .bg(tokens.placeholder())
             .when(image.is_none(), |thumb| {
-                thumb.flex().items_center().justify_center().child(icon(self.empty, self.icon_size, tokens.fg3.opacity(0.7)))
+                thumb.flex().items_center().justify_center().child(icon(
+                    self.empty,
+                    self.icon_size,
+                    tokens.fg3.opacity(0.7),
+                ))
             })
             .when_some(image, |thumb, image| {
                 thumb.child(

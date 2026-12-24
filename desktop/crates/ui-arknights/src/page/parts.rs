@@ -82,7 +82,15 @@ impl PartsList {
         }
     }
 
-    pub fn show(&mut self, title: SharedString, parts: Rc<Parts>, scope: PartScope, loading: bool, note: Option<SharedString>, cx: &mut Context<Self>) {
+    pub fn show(
+        &mut self,
+        title: SharedString,
+        parts: Rc<Parts>,
+        scope: PartScope,
+        loading: bool,
+        note: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
         (self.title, self.parts, self.scope, self.loading, self.note) = (title, parts, scope, loading, note);
         self.arrange(cx);
     }
@@ -109,7 +117,8 @@ impl PartsList {
         self.sections.clear();
         for (section, own) in self.parts.sections.iter().enumerate() {
             let before = self.rows.len();
-            self.rows.extend(own.parts.iter().enumerate().filter(|(_, part)| is_shown(part)).map(|(at, _)| (section, at)));
+            self.rows
+                .extend(own.parts.iter().enumerate().filter(|(_, part)| is_shown(part)).map(|(at, _)| (section, at)));
             if self.rows.len() > before {
                 self.sections.push((section, self.rows.len() - before));
             }
@@ -138,7 +147,11 @@ impl PartsList {
         let subject = Subject::of_part(&part, &self.scope.original(&part), Hd::of(cx).part(&part.key));
         let in_use = part.effective().is_some();
         let key = part.key.clone();
-        let hint = [part.owner.as_str(), &part.title, &part.note].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · ");
+        let hint = [part.owner.as_str(), &part.title, &part.note]
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
         div()
             .id("part")
             .size_full()
@@ -176,7 +189,8 @@ impl PartsList {
     }
 
     fn heading(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some(section) = self.sections.get(at).and_then(|(section, _)| self.parts.sections.get(*section)).cloned() else {
+        let Some(section) = self.sections.get(at).and_then(|(section, _)| self.parts.sections.get(*section)).cloned()
+        else {
             return div().into_any_element();
         };
         let tokens = cx.tokens().clone();
@@ -228,7 +242,11 @@ impl PartsList {
     fn game_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let selected = self.open == Some(Open::Game);
-        let hint = if matches!(self.target, Target::Story(_)) { "overlay.library.gameStory" } else { "overlay.library.gameOperator" };
+        let hint = if matches!(self.target, Target::Story(_)) {
+            "overlay.library.gameStory"
+        } else {
+            "overlay.library.gameOperator"
+        };
         div()
             .id("game")
             .h(px(50.))
@@ -282,9 +300,17 @@ impl PartsList {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(IconButton::new("back", Lucide::ArrowLeft, back).on_click(cx.listener(|_, _, _, cx| cx.emit(PartsEvent::Back))))
+                    .child(
+                        IconButton::new("back", Lucide::ArrowLeft, back)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PartsEvent::Back))),
+                    )
                     .child(picker::title(self.title.clone(), &self.target, &self.links, window, cx))
-                    .child(div().flex_1().h(px(34.)).when(controls.is_some(), |space| space.window_control_area(WindowControlArea::Drag)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(34.))
+                            .when(controls.is_some(), |space| space.window_control_area(WindowControlArea::Drag)),
+                    )
                     .children(controls.map(|controls| controls(window, cx))),
             )
             .child(
@@ -399,7 +425,11 @@ impl PartsList {
 impl Render for PartsList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bar = self.bar(window, cx);
-        let body = cx.processor(|this: &mut Self, insets: Insets, window: &mut Window, cx: &mut Context<Self>| this.body(insets, window, cx));
-        div().size_full().child(ScrollPage::new("parts page").padding(px(12.)).corner(radius::ISLAND - px(1.)).bar(bar).body(body))
+        let body = cx.processor(|this: &mut Self, insets: Insets, window: &mut Window, cx: &mut Context<Self>| {
+            this.body(insets, window, cx)
+        });
+        div()
+            .size_full()
+            .child(ScrollPage::new("parts page").padding(px(12.)).corner(radius::ISLAND - px(1.)).bar(bar).body(body))
     }
 }

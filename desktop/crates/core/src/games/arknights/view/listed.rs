@@ -4,11 +4,9 @@
 use indexmap::IndexMap;
 use regex::Regex;
 
-use crate::{
-    games::arknights::{
-        appearance::SubjectCategory,
-        story_index::{GameNames, StoryRef},
-    },
+use crate::games::arknights::{
+    appearance::SubjectCategory,
+    story_index::{GameNames, StoryRef},
 };
 
 macro_rules! pattern {
@@ -328,7 +326,12 @@ pub fn listed_name(names: &GameNames, key: &str) -> String {
     let get = |table: &IndexMap<String, String>, id: &str| table.get(id).cloned().unwrap_or_default();
     if path.starts_with(MUSIC) {
         let whole = path.strip_suffix("_intro").or_else(|| path.strip_suffix("_loop")).unwrap_or(&path);
-        return names.music.get(&*path).filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| get(&names.music, whole));
+        return names
+            .music
+            .get(&*path)
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or_else(|| get(&names.music, whole));
     }
     let stem = stem(&bundle);
     if is_name_card(&bundle) {
@@ -353,7 +356,9 @@ pub fn listed_name(names: &GameNames, key: &str) -> String {
     }
     if let Some(name) = name {
         return match pattern!(r"/voice(?:_(\w+))?/").captures(&path) {
-            Some(voice) => format!("{name} · {}", voice.get(1).map_or("JP".into(), |language| language.as_str().to_uppercase())),
+            Some(voice) => {
+                format!("{name} · {}", voice.get(1).map_or("JP".into(), |language| language.as_str().to_uppercase()))
+            }
             None => name.clone(),
         };
     }
@@ -397,18 +402,22 @@ pub fn picture_bundle_title(key: &str) -> String {
 /// What a story portrait is called: whose it is, with its number.
 pub fn portrait_title(key: &str, operators: &OperatorNames, operator_id: Option<&str>) -> String {
     let stem = stem(key);
-    let numbered = |name: &str, number: Option<&str>| number.map_or(name.to_owned(), |number| format!("{name} {number}"));
+    let numbered =
+        |name: &str, number: Option<&str>| number.map_or(name.to_owned(), |number| format!("{name} {number}"));
     if let Some(name) = operator_id.and_then(|id| operators.get(id)) {
         let number = pattern!(r"_([0-9]+)$").captures(stem).and_then(|found| found.get(1));
         return numbered(name, number.map(|found| found.as_str()));
     }
     if let Some(npc) = pattern!(r"^avg_npc_([0-9]+)(?:_([0-9]+))?").captures(stem) {
-        return npc.get(2).map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str()));
+        return npc
+            .get(2)
+            .map_or(format!("NPC {}", &npc[1]), |variant| format!("NPC {} · {}", &npc[1], variant.as_str()));
     }
     if stem == "char_empty" {
         return t!("arknights.categories.blank");
     }
-    let Some(portrait) = pattern!(r"^(?:avg(?:new)?_(?:char_)?|char_)([0-9]+_[a-z0-9]+)(?:_([0-9]+))?").captures(stem) else {
+    let Some(portrait) = pattern!(r"^(?:avg(?:new)?_(?:char_)?|char_)([0-9]+_[a-z0-9]+)(?:_([0-9]+))?").captures(stem)
+    else {
         return stem.to_owned();
     };
     let number = portrait.get(2).map(|number| number.as_str());

@@ -8,7 +8,9 @@ use gpui_kit::{GpuPainter, Hsla, IntoElement, Rgba, Styled, canvas};
 use gpui_renderer_d3d11::GpuFrame;
 use windows::Win32::{
     Foundation::RECT,
-    Graphics::{Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, Direct3D11::*, Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM},
+    Graphics::{
+        Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, Direct3D11::*, Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
+    },
 };
 
 use super::{

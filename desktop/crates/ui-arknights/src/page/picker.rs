@@ -3,10 +3,7 @@
 use std::rc::Rc;
 
 use qaqr_core::{
-    games::arknights::view::{
-        items::Status,
-        stories,
-    },
+    games::arknights::view::{items::Status, stories},
     view::character_list::{CharacterListOptions, CharacterSort, arrange},
 };
 use qaqr_ui::prelude::*;
@@ -25,15 +22,11 @@ pub(super) fn title(title: SharedString, target: &Target, links: &Links, _: &mut
     let is_story = matches!(target, Target::Story(_));
     let (here, links) = (target.clone(), links.clone());
     let picker = links.clone();
-    let name = Button::new("title", title)
-        .ghost()
-        .large()
-        .trailing(Lucide::ChevronDown)
-        .popover(move |window, cx| {
-            let (here, links) = (here.clone(), picker.clone());
-            let view = window.use_keyed_state("picker", cx, |_, cx| Picker::new(here, links, cx));
-            div().w(px(320.)).h(px(440.)).child(view)
-        });
+    let name = Button::new("title", title).ghost().large().trailing(Lucide::ChevronDown).popover(move |window, cx| {
+        let (here, links) = (here.clone(), picker.clone());
+        let view = window.use_keyed_state("picker", cx, |_, cx| Picker::new(here, links, cx));
+        div().w(px(320.)).h(px(440.)).child(view)
+    });
     let around = is_story.then(|| {
         let Target::Story(id) = target else { return Vec::new() };
         let library = ArknightsLibrary::global(cx);
@@ -77,8 +70,15 @@ struct Picker {
 impl Picker {
     fn new(here: Target, links: Links, cx: &mut Context<Self>) -> Self {
         let library = ArknightsLibrary::global(cx);
-        let mut this =
-            Self { here, links, library, query: SharedString::default(), entries: Rc::default(), current: 0, list: VirtualState::new(cx) };
+        let mut this = Self {
+            here,
+            links,
+            library,
+            query: SharedString::default(),
+            entries: Rc::default(),
+            current: 0,
+            list: VirtualState::new(cx),
+        };
         this.find(cx);
         let open = this.entries.iter().position(|entry| this.target(entry, cx).as_ref() == Some(&this.here));
         if let Some(open) = open {
@@ -114,7 +114,9 @@ impl Picker {
     fn target(&self, entry: &Entry, cx: &App) -> Option<Target> {
         let library = self.library.read(cx);
         Some(match entry {
-            Entry::Operator(at) => Target::Operator(library.shared().read(cx).characters().get(*at)?.name.clone().into()),
+            Entry::Operator(at) => {
+                Target::Operator(library.shared().read(cx).characters().get(*at)?.name.clone().into())
+            }
             Entry::Story(at) => Target::Story(library.directory().stories.get(*at)?.id.clone().into()),
         })
     }
@@ -138,7 +140,9 @@ impl Picker {
             Entry::Operator(at) => {
                 let shared = library.shared().read(cx);
                 let Some(character) = shared.characters().get(*at) else { return div().into_any_element() };
-                let title = library.operator(&character.name).map_or_else(|| character.name.clone(), |operator| operator.title.clone());
+                let title = library
+                    .operator(&character.name)
+                    .map_or_else(|| character.name.clone(), |operator| operator.title.clone());
                 let picture = div().size(px(34.)).child(Cover::of(character).rounded(radius::CONTROL));
                 (picture, title, (character.counts.enabled_count, character.counts.mod_count))
             }
@@ -177,7 +181,11 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let hint = if matches!(self.here, Target::Story(_)) { "arknights.categories.search" } else { "characters.search.placeholder" };
+        let hint = if matches!(self.here, Target::Story(_)) {
+            "arknights.categories.search"
+        } else {
+            "characters.search.placeholder"
+        };
         div()
             .size_full()
             .flex()
@@ -191,7 +199,9 @@ impl Render for Picker {
                             this.list.scroll_to_top();
                             this.find(cx);
                         }))
-                        .on_submit(cx.listener(|this, _: &SharedString, window, cx| this.pick(this.current, window, cx))),
+                        .on_submit(
+                            cx.listener(|this, _: &SharedString, window, cx| this.pick(this.current, window, cx)),
+                        ),
                 ),
             )
             .child(
