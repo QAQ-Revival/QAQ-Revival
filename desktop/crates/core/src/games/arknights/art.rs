@@ -4,7 +4,7 @@ use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 
 use regex::Regex;
 
-use crate::support::js;
+use crate::support::collate;
 
 macro_rules! pattern {
     ($name:ident, $text:literal) => {
@@ -141,7 +141,7 @@ pub fn compare_art(left: Art<'_>, right: Art<'_>) -> Ordering {
     };
     rank(left)
         .cmp(&rank(right))
-        .then_with(|| js::compare_numeric(&texture_name(left.name), &texture_name(right.name)))
+        .then_with(|| collate::compare_numeric(&texture_name(left.name), &texture_name(right.name)))
 }
 
 /// A theme's common gallery has a wide preview and a square emblem. Loose replacements only

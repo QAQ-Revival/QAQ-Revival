@@ -1,6 +1,9 @@
-//! The arknights part.
+//! Arknights: a library filed by item, part and version, deployed as rebuilt game bundles.
+
+pub const GAME: &str = "arknights";
 
 pub mod appearance;
+pub mod art;
 pub mod art_cover;
 pub mod bundle_cache;
 pub mod bundle_selection;
@@ -18,6 +21,7 @@ pub mod import_pc;
 pub mod import_review;
 pub mod launch_option;
 pub mod layout;
+pub mod library;
 pub mod library_cache;
 pub mod migration;
 pub mod names;
@@ -30,6 +34,7 @@ pub mod reload;
 pub mod resource_groups;
 pub mod service;
 pub mod settings_migration;
+pub mod stat;
 pub mod story_index;
 pub mod thumbnails;
 pub mod upkeep;
