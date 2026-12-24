@@ -259,7 +259,7 @@
     "characters": "角色",
     "searchCategories": "搜索分类或角色",
     "visiting": "在打开的网页窗口里继续，完成后会自动刷新",
-    "noSection": "GameBanana 没有这个游戏的分区",
+    "noSection": "香蕉网没有这个游戏的分区",
     "noSectionHint": "填入分区链接后可以浏览"
   },
   "developer": {
@@ -322,5 +322,23 @@
     "title": "关闭窗口后要继续运行吗？",
     "detail": "留在托盘时，悬浮窗快捷键和后台任务照常可用。",
     "quit": "退出程序"
+  },
+  "mods": {
+    "sectionFixed": "{{loader}} 的 Mod 不能改外观分区",
+    "sectionMoved": "已将 {{count}} 个 Mod 移到「{{sectionName}}」",
+    "add": "添加 Mod",
+    "importArea": "拖入文件夹或压缩包，或点击选择",
+    "whenEnabling": "启用 Mod 时",
+    "prioritizeHint": "按现在的状态重新排",
+    "showDetails": "显示详情",
+    "chooseSeveral": "多选",
+    "chosen": "已选 {{count}} 个",
+    "moveToOutfit": "移到外观分区",
+    "moveToCharacter": "移到其他角色",
+    "deleteOne": "删除「{{name}}」？",
+    "pictures": "图片",
+    "pending": "待确认",
+    "conflict": "有冲突",
+    "on": "已启用"
   }
 }

@@ -229,34 +229,19 @@ impl ModOrder {
         order
     }
 
-    /// Drops a listed Mod on another one. `visible` is what [`arrange`](Self::arrange) gave. Returns
-    /// the new order of all Mods to save, those that are not listed keeping their places; list them
-    /// by [`ModSort::Custom`] from now on.
-    pub fn drop_on(
-        &mut self,
-        mods: &[Mod],
-        visible: &[usize],
-        section: &str,
-        dragged: &str,
-        target: &str,
-    ) -> Option<Vec<String>> {
-        let position = |name: &str| visible.iter().position(|index| mods[*index].name == name);
-        let (from, to) = (position(dragged)?, position(target)?);
-        if from == to {
-            return None;
-        }
-        let mut reordered = visible.to_vec();
-        let moved = reordered.remove(from);
-        reordered.insert(to, moved);
+    /// Takes the listed Mods in the order the user dragged them into: `visible` is what
+    /// [`arrange`](Self::arrange) gave, rearranged. Returns the new order of all Mods to save, those
+    /// that are not listed keeping their places; list them by [`ModSort::Custom`] from now on.
+    pub fn place(&mut self, mods: &[Mod], visible: &[usize], section: &str) -> Vec<String> {
         let listed: HashSet<_> = visible.iter().copied().collect();
-        let mut queue = reordered.into_iter();
+        let mut queue = visible.iter().copied();
         let order: Vec<_> = (0..mods.len())
             .map(|index| if listed.contains(&index) { queue.next().unwrap_or(index) } else { index })
             .map(|index| mods[index].name.clone())
             .collect();
         self.custom.extend(order.iter().enumerate().map(|(index, name)| (name.clone(), index)));
         self.dragged.insert(section.into());
-        Some(order)
+        order
     }
 }
 
@@ -267,16 +252,23 @@ pub struct SectionCounts {
     pub total: usize,
 }
 
-/// The counts of every section, in their order.
-pub fn section_counts(mods: &[Mod], sections: &[AppearanceSection], loaders: &LoaderFilter) -> Vec<SectionCounts> {
+/// The counts of every section, in their order. `on` tells whether a Mod's own switch is on; one that
+/// is only just being switched may count already.
+pub fn section_counts(
+    mods: &[Mod],
+    sections: &[AppearanceSection],
+    loaders: &LoaderFilter,
+    on: impl Fn(&Mod) -> bool,
+) -> Vec<SectionCounts> {
     let mut counts = vec![SectionCounts::default(); sections.len()];
     for item in mods {
         let id = section_of(item, sections);
         let Some(index) = sections.iter().position(|section| section.section_id == id) else { continue };
         counts[index].total += 1;
-        if loaders.matches(item.loader.as_deref().unwrap_or_default()) {
+        let loader = item.loader.as_deref().unwrap_or_default();
+        if loaders.matches(loader) {
             counts[index].shown.mod_count += 1;
-            counts[index].shown.enabled_count += usize::from(shows_enabled(item, loaders));
+            counts[index].shown.enabled_count += usize::from(on(item) && !loaders.is_dormant(loader));
         }
     }
     counts
@@ -338,10 +330,9 @@ pub(super) mod tests {
         order.observe(&mods, &loaders);
         let visible = order.arrange(&mods, &filter, ModSort::Custom);
         assert_eq!(visible, [4, 0, 2, 3]);
-        assert_eq!(order.drop_on(&mods, &visible, "base", "a", "a"), None);
-        assert_eq!(order.drop_on(&mods, &visible, "base", "e", "c").unwrap(), ["a", "b", "c", "e", "d"]);
+        assert_eq!(order.place(&mods, &[0, 2, 4, 3], "base"), ["a", "b", "c", "e", "d"]);
         assert_eq!(order.arrange(&mods, &filter, ModSort::Custom), [0, 2, 4, 3]);
-        assert_eq!(section_counts(&mods, &sections, &loaders).iter().map(|counts| counts.total).collect::<Vec<_>>(), [4, 1]);
+        assert_eq!(section_counts(&mods, &sections, &loaders, |item| item.enabled).iter().map(|counts| counts.total).collect::<Vec<_>>(), [4, 1]);
     }
 
     #[test]
