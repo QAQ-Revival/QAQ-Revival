@@ -7,7 +7,10 @@ use std::{
 };
 
 use super::{
-    endfield::vulkan::{self, RuntimeChannel},
+    endfield::{
+        hdr, service as endfield,
+        vulkan::{self, RuntimeChannel},
+    },
     launch::{self, LaunchRequest},
     settings,
     update_versions::{self as versions, Ask, ClientFiles, LocalClient},
@@ -178,6 +181,39 @@ static VULKAN: Source = Source {
     },
 };
 
+static EFMR: Source = Source {
+    id: ComponentSource::Efmr,
+    check: |force| Ok(endfield::efmr().check_updates(force).updates.error.is_none()),
+    items: efmr_items,
+    update: |_| {
+        let efmr = endfield::efmr();
+        match efmr.status().updates.update_available {
+            true => efmr.update().map(drop),
+            false => efmr.install().map(drop),
+        }
+    },
+};
+
+static EFF: Source = Source {
+    id: ComponentSource::Eff,
+    check: |force| {
+        let status = endfield::eff().check_updates(force)?;
+        Ok(status.updates.error.is_none() && status.fork_updates.error.is_none())
+    },
+    items: eff_items,
+    update: |item| match item {
+        "eff-official" => endfield::eff().update().map(drop),
+        _ => endfield::eff().update_fork().map(drop),
+    },
+};
+
+static HDR: Source = Source {
+    id: ComponentSource::Hdr,
+    check: |force| Ok(hdr::check_updates(force)?.fork_updates.error.is_none()),
+    items: hdr_items,
+    update: |_| hdr::update_fork().map(drop),
+};
+
 static DX12: Source = Source {
     id: ComponentSource::Dx12,
     check: |force| {
@@ -196,7 +232,7 @@ static DX12: Source = Source {
 /// The components of a game besides its importer.
 fn sources(game_id: &str) -> Vec<&'static Source> {
     match game_id {
-        "endfield" => vec![&VULKAN],
+        "endfield" => vec![&EFMR, &VULKAN, &EFF, &HDR],
         "wuthering-waves" => vec![&DX12],
         _ => Vec::new(),
     }
@@ -246,6 +282,63 @@ fn importer_items(game_id: &str) -> Result<Vec<UpdateItem>> {
         }
     }
     Ok(items)
+}
+
+/// An item of a component with one build, or with an official and a repaired one.
+fn component_item(
+    id: &str,
+    source: ComponentSource,
+    name: &str,
+    variant: Option<Variant>,
+    page: &'static str,
+    (installed, latest): (Option<String>, Option<String>),
+) -> UpdateItem {
+    UpdateItem {
+        id: id.into(),
+        source: UpdateSource::Component(source),
+        name: name.into(),
+        backend: None,
+        variant,
+        installed,
+        latest,
+        updatable: true,
+        page,
+    }
+}
+
+fn efmr_items() -> Result<Vec<UpdateItem>> {
+    let status = endfield::efmr().status();
+    let released = status.updates.update_available;
+    if !status.installed || !released && !status.outdated {
+        return Ok(Vec::new());
+    }
+    // Without a release, files older than the package at hand are replaced from it.
+    let latest = if released { status.updates.latest } else { status.package.and_then(|package| package.version) };
+    Ok(vec![component_item("efmr", ComponentSource::Efmr, "EFMR", None, "efmr", (status.version, latest))])
+}
+
+fn eff_items() -> Result<Vec<UpdateItem>> {
+    let status = endfield::eff().status()?;
+    let item = |id, variant, versions| component_item(id, ComponentSource::Eff, "EFF", Some(variant), "eff", versions);
+    let mut items = Vec::new();
+    if status.updates.update_available {
+        let versions = (filled(&status.official_version), status.updates.available);
+        items.push(item("eff-official", Variant::Official, versions));
+    }
+    if status.fork_updates.update_available {
+        let held = status.fork.and_then(|fork| fork.version);
+        items.push(item("eff-fork", Variant::Fork, (held, status.fork_updates.latest)));
+    }
+    Ok(items)
+}
+
+fn hdr_items() -> Result<Vec<UpdateItem>> {
+    let status = hdr::status()?;
+    if !status.fork_updates.update_available {
+        return Ok(Vec::new());
+    }
+    let versions = (status.available.and_then(|build| build.version), status.fork_updates.latest);
+    Ok(vec![component_item("hdr", ComponentSource::Hdr, "RenoDX + ReShade", None, "endfield-hdr", versions)])
 }
 
 fn vulkan_items() -> Result<Vec<UpdateItem>> {
