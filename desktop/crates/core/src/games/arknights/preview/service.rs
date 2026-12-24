@@ -679,11 +679,13 @@ impl PreviewSource {
 }
 
 /// Results that are not used again: an error older tools kept although the file was only being
-/// renamed, and models written before their pages were combined with their coverage.
+/// renamed, models written before their pages were combined with their coverage, and portraits from
+/// before the place of a face was scaled to the figure.
 fn is_expired(files: &ItemFiles) -> bool {
     let error = files.error.as_deref().unwrap_or_default();
     ["[Errno 2]", "[WinError 2]", "[WinError 3]"].iter().any(|code| error.starts_with(code))
         || (files.model.is_some() && files.model_version.unwrap_or(0) == 0)
+        || (files.variants.iter().any(|variant| !variant.expressions.is_empty()) && files.face_version.is_none())
 }
 
 fn is_summon(bundle: &str) -> bool {

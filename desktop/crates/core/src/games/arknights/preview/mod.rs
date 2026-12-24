@@ -289,6 +289,7 @@ pub struct ItemFiles {
     pub model_version: Option<u32>,
     pub origins: Origins,
     pub variants: Vec<PortraitVariant>,
+    pub face_version: Option<u32>,
     pub audio: Option<String>,
     /// `fsb5` or `unknown`: a sound in a form that cannot be played.
     pub unsupported: Option<String>,
