@@ -128,9 +128,13 @@ impl LinksSheet {
 
     fn receive(&mut self, update: BatchUpdate, cx: &mut Context<Self>) {
         if let BatchUpdate::Items { ghosts, items } = &update {
-            // Everything found is chosen at first.
+            // Broken links are all chosen for repair at first. What would be deleted on the server never is.
             let ids = items.iter().map(|item| item.id).collect();
-            *(if *ghosts { &mut self.ghosts } else { &mut self.broken }) = ids;
+            if *ghosts {
+                self.ghosts.clear();
+            } else {
+                self.broken = ids;
+            }
         }
         let ended = matches!(update, BatchUpdate::Finished { .. });
         self.state.apply(update);
