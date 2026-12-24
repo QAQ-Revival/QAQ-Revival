@@ -1,7 +1,15 @@
 //! The 3D preview of EFMR Mods of Endfield.
 
+mod covers;
+mod full;
+mod model;
+mod panel;
+mod stage;
+mod tools;
 mod view;
 
+pub use covers::open_covers;
+pub use full::open_full;
 pub use view::ModelPreview;
 
 use qaqr_core::api::mods::Mod;
@@ -20,9 +28,4 @@ pub struct PreviewTarget {
 /// Whether a Mod of the current game can be shown in 3D.
 pub fn supports(game_mod: &Mod) -> bool {
     game_mod.loader.as_deref() == Some("efmr")
-}
-
-/// Shows a Mod in the whole window, with everything that can be switched on it.
-pub fn open_full(target: PreviewTarget, window: &mut Window, cx: &mut App) {
-    let _ = (target, window, cx);
 }

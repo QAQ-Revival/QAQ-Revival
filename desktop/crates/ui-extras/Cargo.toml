@@ -6,8 +6,13 @@ license.workspace = true
 publish.workspace = true
 description = "The wish history and the 3D Mod preview."
 
+[features]
+# Lets a script click through the examples and take screenshots; see ARCHITECTURE.md.
+driver = ["gpui-kit/driver"]
+
 [dependencies]
 anyhow = "1"
+async-channel = "2"
 gpui-kit.workspace = true
 log = "0.4"
 qaqr-core = { path = "../core" }

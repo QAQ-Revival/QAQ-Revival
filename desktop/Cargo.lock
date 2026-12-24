@@ -6321,6 +6321,7 @@ name = "qaqr-ui-extras"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "gpui-kit",
  "log",
  "qaqr-core",

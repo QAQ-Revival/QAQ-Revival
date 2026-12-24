@@ -2,6 +2,7 @@
 
 mod browser;
 mod summary;
+mod variables;
 
 pub use browser::PersistBrowser;
 pub use summary::PersistSummary;
