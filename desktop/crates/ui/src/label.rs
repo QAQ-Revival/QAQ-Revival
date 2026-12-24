@@ -9,7 +9,7 @@ use gpui_kit::{
 use crate::{
     icon::{Lucide, icon},
     surface::Surface,
-    theme::{FONT_MONO, ThemeExt, Tokens, radius, text},
+    theme::{FONT_MONO, ThemeExt, Tokens, mix, radius, text},
 };
 
 /// What a colour says.
@@ -84,7 +84,12 @@ impl Badge {
 impl RenderOnce for Badge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let color = if self.on_image && self.tone == Tone::Neutral { gpui_kit::white() } else { self.tone.color(&tokens) };
+        let color = match (self.on_image, self.tone) {
+            (true, Tone::Neutral) => gpui_kit::white(),
+            // The plate is dark in both themes, the colours of the light one are not made for it.
+            (true, tone) if !tokens.dark => mix(tone.color(&tokens), gpui_kit::white(), 0.55),
+            (_, tone) => tone.color(&tokens),
+        };
         div()
             .h(px(20.))
             .px(px(7.))
