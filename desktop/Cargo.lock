@@ -6005,6 +6005,7 @@ dependencies = [
  "encoding_rs",
  "fancy-regex",
  "flate2",
+ "http",
  "icu_collator",
  "icu_locale_core",
  "image",

@@ -12,6 +12,8 @@ pub mod receipt;
 pub mod service;
 pub mod transaction;
 pub mod worker;
+#[cfg(test)]
+pub(super) mod tests;
 
 use crate::prelude::*;
 
