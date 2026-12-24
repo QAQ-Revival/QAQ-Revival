@@ -9,7 +9,7 @@ use qaqr_ui_library::{
 
 use crate::{
     characters::face,
-    chrome::{self, DOCK},
+    chrome::{self, BUTTON, DOCK},
     state::OverlayState,
 };
 
@@ -75,6 +75,7 @@ impl PresetsPage {
 
     fn row(&self, row: Row, is_busy: bool, tokens: &Tokens) -> impl IntoElement + use<> {
         let apply = row.id.clone();
+        let menu = row.id.clone();
         let mark = match (row.is_active, row.is_built_in) {
             (true, _) => (Lucide::CircleCheck, tokens.accent_text),
             (false, true) => (Lucide::Ban, tokens.fg2),
@@ -117,6 +118,13 @@ impl PresetsPage {
                     .border_color(tokens.surface)
                     .when(index > 0, |face| face.ml(px(-10.)))
             })))
+            .when(!row.is_built_in, |place| {
+                place.child(
+                    IconButton::new(ElementId::Name(format!("more-{}", row.id).into()), Lucide::Ellipsis, t!("common.actions.more"))
+                        .size(BUTTON)
+                        .menu(move |_, cx| presets::menu(&menu, cx)),
+                )
+            })
             .when(!is_busy, |place| place.on_click(move |_, window, cx| presets::apply(&apply, window, cx)))
     }
 }
@@ -156,7 +164,13 @@ impl Render for PresetsPage {
             .child(
                 div().flex_1().min_h_0().child(
                     ScrollArea::new("presets").child(
-                        div().px(px(14.)).pt(px(4.)).pb(DOCK + px(14.)).flex().flex_col().gap(px(10.)).child(body),
+                        div().px(px(14.)).pt(px(4.)).pb(DOCK + px(14.)).flex().flex_col().gap(px(10.)).child(body).child(
+                            Button::new("create", t!("desktop.overlay.presetCreate"))
+                                .icon(Lucide::Plus)
+                                .large()
+                                .wide()
+                                .on_click(|_, window, cx| presets::create(window, cx)),
+                        ),
                     ),
                 ),
             )

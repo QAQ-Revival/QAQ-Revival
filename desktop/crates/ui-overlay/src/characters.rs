@@ -2,13 +2,20 @@
 
 use qaqr_core::{
     characters::images::ImageSource,
+    overlay::window as rules,
     prefs,
-    view::character_list::{CharacterPreferences, CharacterRow, cover_initials, in_game},
+    view::{
+        categories::LibraryCategory,
+        character_list::{CharacterPreferences, CharacterRow, cover_initials, in_game},
+    },
 };
 use qaqr_ui::{label::tooltip, prelude::*, surface::hairline};
-use qaqr_ui_library::library::{Library, LibraryEvent, LibraryExt as _, LoadState};
+use qaqr_ui_library::{
+    library::{Library, LibraryEvent, LibraryExt as _, LoadState},
+    overview::LibraryTools,
+};
 
-use crate::state::{OverlayState, StateEvent};
+use crate::state::OverlayState;
 
 const WITH_MODS_KEY: &str = "qaqm.overlay.charFilterModOnly";
 /// How far the wheel turns over the row for one character: less than one step of a mouse wheel.
@@ -27,6 +34,8 @@ pub struct Opened {
 pub struct Characters {
     state: Entity<OverlayState>,
     library: Entity<Library>,
+    /// What can be done to a character.
+    tools: Entity<LibraryTools>,
     /// Characters without Mods are hidden.
     with_mods: bool,
     rows: Vec<CharacterRow>,
@@ -39,12 +48,7 @@ impl EventEmitter<Opened> for Characters {}
 impl Characters {
     pub fn new(state: Entity<OverlayState>, cx: &mut Context<Self>) -> Self {
         let library = cx.library();
-        cx.subscribe(&state, |this, _, event: &StateEvent, cx| match event {
-            StateEvent::Shown | StateEvent::ModsSwitched => this.library.update(cx, |library, cx| library.reload(cx)),
-            StateEvent::ActivityChanged => this.arrange(cx),
-            StateEvent::Hidden => {}
-        })
-        .detach();
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&library, |this, _, event: &LibraryEvent, cx| {
             if *event == LibraryEvent::Game {
                 this.set_current(None, false, cx);
@@ -56,6 +60,7 @@ impl Characters {
         let mut this = Self {
             state,
             library,
+            tools: cx.new(LibraryTools::new),
             with_mods: prefs::flag(WITH_MODS_KEY, true),
             rows: Vec::new(),
             current: None,
@@ -79,13 +84,19 @@ impl Characters {
         self.library.read(cx).state()
     }
 
-    fn arrange(&mut self, cx: &mut Context<Self>) {
+    /// Puts the characters on screen first.
+    pub fn arrange(&mut self, cx: &mut Context<Self>) {
         let (state, library) = (self.state.read(cx), self.library.read(cx));
         let selected = self.current.as_deref().unwrap_or_default();
-        self.rows =
-            in_game(library.characters(), library.preferences(), library.loaders(), !self.with_mods, selected, |name| {
-                state.is_on_screen(name)
-            });
+        self.rows = in_game(
+            library.characters(),
+            library.preferences(),
+            library.loaders(),
+            !self.with_mods,
+            selected,
+            |name| state.is_on_screen(name),
+            |name| library.categories().map(|categories| categories.of(name)).unwrap_or_default(),
+        );
         cx.notify();
     }
 
@@ -163,6 +174,12 @@ impl Characters {
         open.or_else(|| self.rows.iter().map(|row| self.name_of(row, cx)).find(|name| state.is_on_screen(name)))
     }
 
+    /// The menu of a character, by its name.
+    fn menu_of(&self, name: &SharedString) -> impl Fn(&mut Window, &mut App) -> Menu + 'static {
+        let (tools, name) = (self.tools.clone(), name.clone());
+        move |_, cx| tools.update(cx, |tools, cx| tools.character_menu(&name, cx)).title(name.clone())
+    }
+
     pub fn shows_with_mods_only(&self) -> bool {
         self.with_mods
     }
@@ -179,6 +196,10 @@ impl Characters {
             let item = &library.characters()[row.index];
             Face {
                 name: item.name.clone().into(),
+                label: match library.categories() {
+                    Some(categories) => categories.label_of(&item.name).into(),
+                    None => item.name.clone().into(),
+                },
                 cover: item.cover.clone(),
                 enabled: row.counts.enabled_count,
                 total: row.counts.mod_count,
@@ -211,8 +232,11 @@ pub fn face(cover: Option<&ImageSource>, name: &str, size: Pixels, corner: Pixel
 }
 
 /// One character to choose.
+#[derive(Clone)]
 struct Face {
     name: SharedString,
+    /// What it is called here; a folder for loose Mods has no name of its own.
+    label: SharedString,
     cover: Option<ImageSource>,
     enabled: usize,
     total: usize,
@@ -290,12 +314,12 @@ impl Face {
                     .text_size(text::TINY)
                     .font_weight(if self.active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                     .text_color(color)
-                    .child(self.name.clone()),
+                    .child(self.label.clone()),
             )
             .tooltip(tooltip(if self.on_screen {
-                format!("{} · {} · {}/{}", self.name, t!("overlay.activity.detected"), self.enabled, self.total)
+                format!("{} · {} · {}/{}", self.label, t!("overlay.activity.detected"), self.enabled, self.total)
             } else {
-                format!("{} · {}/{}", self.name, self.enabled, self.total)
+                format!("{} · {}/{}", self.label, self.enabled, self.total)
             }))
             .on_click(open)
     }
@@ -311,13 +335,13 @@ pub fn strip<A: IntoElement>(
     let tokens = cx.tokens().clone();
     let mut row = div().id("faces").h_full().flex().overflow_x_scroll().track_scroll(scroll).pr(px(8.));
     for item in characters.read(cx).faces("", cx) {
-        let (characters, name) = (characters.clone(), item.name.clone());
+        let (menu, name) = (characters.read(cx).menu_of(&item.name), item.name.clone());
+        let characters = characters.clone();
         let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             characters.update(cx, |list, cx| list.open(name.clone(), cx));
         };
-        row = row.child(item.draw(open, &tokens));
+        row = row.child(item.draw(open, &tokens).context_menu(menu));
     }
-    let wheel = characters.clone();
     div()
         .h(STRIP)
         .w_full()
@@ -331,94 +355,158 @@ pub fn strip<A: IntoElement>(
                 .flex_1()
                 .min_w_0()
                 .h_full()
+                .relative()
                 .overflow_hidden()
-                .on_scroll(move |event, _, cx| {
-                    let delta = event.delta.pixel_delta(px(20.));
-                    let along = if delta.y.abs() >= delta.x.abs() { delta.y } else { delta.x };
-                    cx.stop_propagation();
-                    wheel.update(cx, |list, cx| list.turn_wheel(along, cx));
-                })
-                .child(row),
+                .child(row)
+                .child(wheel_catcher(characters.clone())),
         )
+}
+
+/// Takes the wheel before the row scrolls by itself. Sideways it still does.
+fn wheel_catcher(characters: Entity<Characters>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |row, (), window, _| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                let delta = event.delta.pixel_delta(px(20.));
+                let is_vertical = delta.y.abs() >= delta.x.abs() && delta.y != px(0.);
+                if phase == DispatchPhase::Capture && is_vertical && row.contains(&event.position) {
+                    cx.stop_propagation();
+                    characters.update(cx, |list, cx| list.turn_wheel(delta.y, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// All characters with a search, for the side panel.
 pub struct CharacterPicker {
     characters: Entity<Characters>,
     query: SharedString,
+    found: Vec<Face>,
+    /// The tabs of the library with the number of faces of each, for a library with several.
+    tabs: Vec<(LibraryCategory, usize)>,
+    grid: VirtualState,
 }
 
 impl CharacterPicker {
     pub fn new(characters: Entity<Characters>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&characters, |_, _, cx| cx.notify()).detach();
-        Self { characters, query: SharedString::default() }
+        cx.observe(&characters, |this, _, cx| this.search(cx)).detach();
+        let mut this = Self { characters, query: SharedString::default(), found: Vec::new(), tabs: Vec::new(), grid: VirtualState::new(cx) };
+        this.search(cx);
+        this
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let list = self.characters.read(cx);
+        let mut faces: Vec<_> = list.faces(&self.query, cx).into_iter().map(Some).collect();
+        let sections = match list.library.read(cx).categories() {
+            Some(categories) => categories.sections(faces.iter().flatten().map(|face| &*face.name)),
+            None => Vec::new(),
+        };
+        if sections.len() < 2 {
+            self.found = faces.into_iter().flatten().collect();
+            self.tabs.clear();
+        } else {
+            self.tabs = sections.iter().map(|(tab, places)| (*tab, places.len())).collect();
+            let places = sections.into_iter().flat_map(|section| section.1);
+            self.found = places.filter_map(|place| faces[place].take()).collect();
+        }
+        cx.notify();
+    }
+
+    fn open(&mut self, place: usize, cx: &mut Context<Self>) {
+        if let Some(face) = self.found.get(place) {
+            let name = face.name.clone();
+            self.characters.update(cx, |list, cx| list.open(name, cx));
+            rules::close_side();
+        }
+    }
+
+    fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let with_mods = self.characters.read(cx).shows_with_mods_only();
+        let hint = if with_mods { t!("overlay.characters.withModsToggle") } else { t!("overlay.characters.allToggle") };
+        div()
+            .p(px(10.))
+            .pr(px(48.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div().flex_1().min_w_0().child(
+                    SearchField::new("character-search", self.query.clone())
+                        .placeholder(t!("common.actions.search"))
+                        .on_change(cx.listener(|this, query: &SharedString, _, cx| {
+                            this.query = query.clone();
+                            this.search(cx);
+                        }))
+                        // The first one found is usually the one meant.
+                        .on_submit(cx.listener(|this, _: &SharedString, _, cx| this.open(0, cx))),
+                ),
+            )
+            .child(
+                IconButton::new("with-mods", Lucide::ListFilter, hint).active(with_mods).on_click(cx.listener(
+                    |this, _, _, cx| this.characters.update(cx, |list, cx| list.toggle_with_mods(cx)),
+                )),
+            )
     }
 }
 
 impl Render for CharacterPicker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let faces = self.characters.read(cx).faces(&self.query, cx);
-        let with_mods = self.characters.read(cx).shows_with_mods_only();
-        let is_empty = faces.is_empty();
-        let mut grid = div().flex().flex_wrap().gap_y(px(4.)).justify_center();
-        for item in faces {
-            let (characters, name) = (self.characters.clone(), item.name.clone());
-            let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                characters.update(cx, |list, cx| list.open(name.clone(), cx));
-                qaqr_core::overlay::window::close_side();
+        let body = if self.found.is_empty() {
+            let text = match self.query.is_empty() {
+                true => t!("overlay.characters.noLoadedMods"),
+                false => t!("overlay.characters.noMatches"),
             };
-            grid = grid.child(item.draw(open, &tokens).h(px(78.)));
-        }
+            EmptyState::new(Lucide::UserRoundSearch, text).into_any_element()
+        } else {
+            let draw = cx.processor(|this: &mut Self, place: usize, _, cx| {
+                let tokens = cx.tokens().clone();
+                match this.found.get(place).cloned() {
+                    Some(face) => {
+                        let menu = this.characters.read(cx).menu_of(&face.name);
+                        let open = cx.listener(move |this, _: &ClickEvent, _, cx| this.open(place, cx));
+                        let face = face.draw(open, &tokens).context_menu(menu);
+                        div().size_full().flex().justify_center().child(face).into_any_element()
+                    }
+                    None => div().into_any_element(),
+                }
+            });
+            VirtualGrid::new("characters", &self.grid, self.found.len(), draw)
+                .min_width(SLOT)
+                .height_of(|_| STRIP)
+                .gap(px(4.))
+                .padding(px(8.))
+                .current(self.found.iter().position(|face| face.active))
+                .when(!self.tabs.is_empty(), |grid| {
+                    let counts = self.tabs.iter().map(|tab| tab.1).collect();
+                    let names: Vec<_> = self.tabs.iter().map(|tab| tab.0.label()).collect();
+                    let color = tokens.fg2;
+                    grid.sections(counts, px(28.), move |tab, _, _| {
+                        div()
+                            .size_full()
+                            .px(px(6.))
+                            .flex()
+                            .items_center()
+                            .text_size(text::SMALL)
+                            .text_color(color)
+                            .child(names[tab].clone())
+                    })
+                })
+                .on_open(cx.listener(|this, place: &usize, _, cx| this.open(*place, cx)))
+                .into_any_element()
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .p(px(10.))
-                    .pr(px(48.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().flex_1().min_w_0().child(
-                        SearchField::new("character-search", self.query.clone())
-                            .placeholder(t!("overlay.characters.search"))
-                            .on_change(cx.listener(|this, query: &SharedString, _, cx| {
-                                this.query = query.clone();
-                                cx.notify();
-                            })),
-                    ))
-                    .child(
-                        IconButton::new(
-                            "with-mods",
-                            Lucide::ListFilter,
-                            if with_mods { t!("overlay.characters.withModsToggle") } else { t!("overlay.characters.allToggle") },
-                        )
-                        .active(with_mods)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.characters.update(cx, |list, cx| list.toggle_with_mods(cx));
-                        })),
-                    ),
-            )
+            .child(self.bar(cx))
             .child(hairline(&tokens))
-            .child(
-                div()
-                    .id("characters")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(8.))
-                    .when(is_empty, |body| {
-                        body.child(
-                            div()
-                                .pt(px(24.))
-                                .text_center()
-                                .text_color(tokens.fg2)
-                                .child(t!("overlay.characters.noMatches")),
-                        )
-                    })
-                    .child(grid),
-            )
+            .child(div().flex_1().min_h_0().child(body))
     }
 }

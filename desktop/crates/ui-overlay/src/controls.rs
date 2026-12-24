@@ -51,6 +51,13 @@ impl ControlsPage {
         cx.notify();
     }
 
+    fn refresh(&self, label: String, cx: &mut Context<Self>) -> Button {
+        Button::new("controls-again", label)
+            .icon(Lucide::RotateCw)
+            .loading(self.reading.is_some())
+            .on_click(cx.listener(|this, _, _, cx| this.read(cx)))
+    }
+
     fn apply(&mut self, place: (usize, usize), action: ControlUse, window: &mut Window, cx: &mut Context<Self>) {
         if self.using.is_some() {
             return;
@@ -208,14 +215,12 @@ impl Render for ControlsPage {
                 let notes = hidden.into_iter().chain(controls.notes.iter().cloned());
                 let notes: Vec<_> = notes.map(|note| Notice::new(Tone::Info, note)).collect();
                 let groups: Vec<_> = controls.groups.iter().enumerate().map(|(index, group)| self.group(index, group, cx)).collect();
-                div().flex().flex_col().gap(px(16.)).children(notes).children(groups).into_any_element()
+                let refresh = div().flex().justify_center().child(self.refresh(t!("overlay.controls.refresh"), cx));
+                div().flex().flex_col().gap(px(16.)).children(notes).children(groups).child(refresh).into_any_element()
             }
-            (None, Some(error)) => InlineError::new(error.clone())
-                .on_retry({
-                    let view = cx.entity();
-                    move |_, cx| view.update(cx, |view, cx| view.read(cx))
-                })
-                .busy(self.reading.is_some())
+            // Usually the game does not run, which is no fault.
+            (None, Some(error)) => EmptyState::new(Lucide::Gamepad2, error.clone())
+                .action(self.refresh(t!("common.actions.retry"), cx))
                 .into_any_element(),
             (None, None) => div()
                 .flex()
@@ -224,15 +229,12 @@ impl Render for ControlsPage {
                 .children((0..6).map(|_| Skeleton::new().height(px(52.)).corner(radius::CARD)))
                 .into_any_element(),
         };
-        let refresh = IconButton::new("controls-again", Lucide::ListRestart, t!("overlay.controls.refresh"))
-            .size(BUTTON)
-            .loading(self.reading.is_some())
-            .on_click(cx.listener(|this, _, _, cx| this.read(cx)));
+        let mark = icon(Lucide::SlidersHorizontal, px(22.), tokens.accent_text);
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(chrome::header(refresh, t!("overlay.controls.title").into(), "".into(), &self.state, cx))
+            .child(chrome::header(mark, t!("overlay.controls.title").into(), "".into(), &self.state, cx))
             .child(
                 div()
                     .flex_1()

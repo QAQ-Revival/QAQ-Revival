@@ -93,6 +93,17 @@ impl OverlayWindow {
         rules::is_visible()
     }
 
+    /// Does all that comes before the window is shown, for looking at the hidden window itself.
+    #[cfg(feature = "driver")]
+    pub fn rehearse(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = prepare(&this, cx).await {
+                log::error!("in-game window: {error:#}");
+            }
+        })
+        .detach();
+    }
+
     /// Changes the size of the window with everything in it.
     pub fn set_scale(&self, scale: f64) {
         task::detach("overlay scale", move || {
@@ -137,10 +148,7 @@ pub(crate) fn show_side(
 async fn carry_out(request: Request, this: &WeakEntity<OverlayWindow>, cx: &mut AsyncApp) -> anyhow::Result<()> {
     match request {
         Request::Show(_) => {
-            let made = main(this, cx).await?;
-            made.window.update(cx, |_, window, cx| made.view.update(cx, |view, cx| view.shown(window, cx)))?;
-            native::place(made.handle, rules::scale(), rules::bounds());
-            native::paint(made.handle);
+            prepare(this, cx).await?;
             rules::present();
         }
         Request::Hide { return_focus } => {
@@ -193,6 +201,15 @@ async fn carry_out(request: Request, this: &WeakEntity<OverlayWindow>, cx: &mut 
             }
         }
     }
+    Ok(())
+}
+
+/// Fills the window and draws it at its place while it is still hidden.
+async fn prepare(this: &WeakEntity<OverlayWindow>, cx: &mut AsyncApp) -> anyhow::Result<()> {
+    let made = main(this, cx).await?;
+    made.window.update(cx, |_, window, cx| made.view.update(cx, |view, cx| view.shown(window, cx)))?;
+    native::place(made.handle, rules::scale(), rules::bounds());
+    native::paint(made.handle);
     Ok(())
 }
 

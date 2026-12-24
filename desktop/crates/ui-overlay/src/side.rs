@@ -111,7 +111,6 @@ impl SideView {
     /// The edge that is dragged to make the panel wider.
     fn handle(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
-        let view = cx.entity();
         let dragging = self.dragging;
         div()
             .id("edge")
@@ -138,29 +137,34 @@ impl SideView {
                     .bg(if dragging { tokens.accent } else { transparent_black() })
                     .group_hover("edge", |style| style.bg(tokens.accent)),
             )
-            .when(dragging, |edge| {
-                edge.child(canvas(
-                    |_, _, _| (),
-                    move |_, (), window, _| {
-                        let moved = view.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Capture {
-                                // The right edge stays, and the content is drawn at the window's own scale.
-                                let width = f32::from(window.viewport_size().width - event.position.x);
-                                moved.update(cx, |view, cx| view.resize(f64::from(width) * rules::scale(), cx));
-                            }
+    }
+
+    /// Follows the pointer while the edge is dragged, also outside of the panel.
+    fn follow_pointer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        canvas(
+            |_, _, _| (),
+            move |panel, (), window, _| {
+                let moved = view.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        // The right edge stays, and the content is drawn at the window's own scale.
+                        let width = f64::from(f32::from(panel.right() - event.position.x));
+                        moved.update(cx, |view, cx| view.resize(width * rules::scale(), cx));
+                    }
+                });
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        view.update(cx, |view, cx| {
+                            view.dragging = false;
+                            cx.notify();
                         });
-                        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-                            if phase == DispatchPhase::Capture {
-                                view.update(cx, |view, cx| {
-                                    view.dragging = false;
-                                    cx.notify();
-                                });
-                            }
-                        });
-                    },
-                ))
-            })
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
     }
 }
 
@@ -171,7 +175,9 @@ impl Render for SideView {
             Content::Details { panel, .. } => panel.clone().into_any_element(),
             Content::Characters(picker) => picker.clone().into_any_element(),
         };
+        let is_over_picture = matches!(self.content, Content::Details { .. });
         let handle = self.handle(cx);
+        let follow = self.dragging.then(|| self.follow_pointer(cx));
         glass(&self.state, cx)
             .track_focus(&self.focus)
             .on_key_down(|event, _, cx| {
@@ -185,11 +191,12 @@ impl Render for SideView {
                 div().absolute().top(px(8.)).right(px(8.)).child(
                     IconButton::new("close-side", Lucide::X, t!("overlay.actions.close"))
                         .size(px(32.))
-                        .filled()
+                        .map(|button| if is_over_picture { button.on_image() } else { button.filled() })
                         .on_click(|_, _, _| rules::close_side()),
                 ),
             )
             .child(handle)
+            .children(follow)
             .child(edge(cx))
     }
 }

@@ -2,9 +2,12 @@
 
 use std::rc::Rc;
 
-use qaqr_core::overlay::window::{self as rules, Mode, Pane};
+use qaqr_core::{
+    games::arknights::layout::ModName,
+    overlay::window::{self as rules, ManagerTarget, Mode, Pane},
+};
 use qaqr_ui::prelude::*;
-use qaqr_ui_arknights::ArknightsPage;
+use qaqr_ui_arknights::{ArknightsPage, CompactOptions};
 
 use crate::{
     chrome::{self, DOCK, DockItem},
@@ -94,7 +97,16 @@ impl OverlayView {
                 self.library = Some(Library::Characters(cx.new(|cx| ModsPage::new(state, window, cx))));
             }
             (_, Mode::Library) => {
-                self.library = Some(Library::Arknights(cx.new(|cx| ArknightsPage::new(window, cx))));
+                let state = self.state.clone();
+                let controls = move |_: &mut Window, cx: &mut App| chrome::window_controls(&state, cx).into_any_element();
+                let options = CompactOptions {
+                    controls: Some(Rc::new(controls)),
+                    open_in_manager: Some(Rc::new(|name: ModName, _: &mut Window, _: &mut App| {
+                        let ModName { character_name, mod_name } = name;
+                        rules::open_manager(ManagerTarget { character_name, mod_name: Some(mod_name) });
+                    })),
+                };
+                self.library = Some(Library::Arknights(cx.new(|cx| ArknightsPage::compact(options, window, cx))));
             }
         }
     }
@@ -103,12 +115,19 @@ impl OverlayView {
     pub fn shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fill(window, cx);
         self.state.update(cx, |state, cx| state.shown(window, cx));
+        if let Some(Library::Arknights(page)) = &self.library {
+            page.update(cx, |page, cx| page.suspend(false, cx));
+        }
+        qaqr_ui::toast::keep_above(DOCK, window, cx);
         window.focus(&self.focus, cx);
         cx.notify();
     }
 
     pub fn hidden(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.hidden(cx));
+        if let Some(Library::Arknights(page)) = &self.library {
+            page.update(cx, |page, cx| page.suspend(true, cx));
+        }
         if matches!(self.page, Page::Controls | Page::Dlss5) {
             self.page = Page::Library;
         }
@@ -121,10 +140,15 @@ impl OverlayView {
     }
 
     /// Escape goes back one step, and from the library to the game.
-    fn leave(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != Page::Library {
             self.page = Page::Library;
             cx.notify();
+            return;
+        }
+        if let Some(Library::Arknights(page)) = &self.library
+            && page.update(cx, |page, cx| page.go_back(window, cx))
+        {
             return;
         }
         rules::hide();
