@@ -90,9 +90,7 @@ function FeatureTable({ loader }) {
 }
 
 function LoaderCard({ loader, primary }) {
-  const issues = loader.issues.map(code =>
-    code === "rendererMismatch" && loader.backend === "vulkan" ? "rendererVulkan" : code,
-  );
+  const issues = [...loader.issues];
   if (loader.rows.some(row => row.state === "outdated") && !issues.includes("versionTooOld"))
     issues.push("versionTooOld");
   if (loader.rows.some(row => row.state === "noProtocol") && !issues.includes("buildUnsupported"))

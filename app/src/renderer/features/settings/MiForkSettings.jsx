@@ -36,7 +36,6 @@ function MiComponentCard({
   onChoose,
   onUpdate,
   onUpdateFork,
-  onOpenLauncher,
 }) {
   const { id, name, local, official, fork, updates, forkUpdates } = component;
   const switchable = component.switchable !== false;
@@ -194,20 +193,12 @@ function MiComponentCard({
       {updates?.error && (
         <p className="settings-error">{t("games.updates.failed")}</p>
       )}
-      {component.needsApproval && !preview && (
-        <Notice kind="warning">
-          <p>{t("settings.mi.fork.approvalHint")}</p>
-          <Button small={true} disabled={locked} onClick={onOpenLauncher}>
-            {t("settings.mi.open")}
-          </Button>
-        </Notice>
-      )}
       {children}
     </ComponentCard>
   );
 }
 
-// Until the worker reports local versions, the importer's known rows are already visible.
+// Until the local versions are read, the importer's known rows are already visible.
 function initialRows(gameId, checked) {
   const importer = loaderName(gameId);
   return ["runtime", "core"].map(id => {
@@ -225,7 +216,6 @@ export function MiForkSettings({
   gameId,
   busy,
   notify,
-  onOpenLauncher,
   loading,
 }) {
   const updates = useGameUpdates();
@@ -313,16 +303,12 @@ export function MiForkSettings({
       onChoose={choose}
       onUpdate={update}
       onUpdateFork={updateFork}
-      onOpenLauncher={onOpenLauncher}
       {...extra}
     />
   );
   return (
     <Section
       id="mi-forks"
-      title={t("settings.mi.fork.title", {
-        importer: state?.importer || loaderName(gameId),
-      })}
       description={t("settings.mi.fork.scope")}
       plain
     >
@@ -331,7 +317,6 @@ export function MiForkSettings({
           {error}
         </Notice>
       )}
-      {state?.error && <Notice kind="warning">{state.error}</Notice>}
       {RuntimeCard && (
         <RuntimeCard
           dx11={(extra) => card(runtime, { ...extra, locked: locked || extra.locked })}

@@ -26,7 +26,6 @@ const archivesDisguised = require("../archives/disguised.cjs");
 const archivesNames = require("../archives/names.cjs");
 const importsIntegrated = require("./integrated.cjs");
 const { isScriptEntry } = require("./shared-namespaces.cjs");
-const installAdvice = require("../install/advice.cjs");
 const installManaged = require("../install/managed.cjs");
 const pakFiles = require("../games/pak/files.cjs");
 const systemFiles = require("../system/files.cjs");
@@ -51,11 +50,27 @@ function isLargeArchiveForExternalExtraction(filePath, stat = null) {
     return false;
   }
 }
+function getFileSizeLabel(filePath) {
+  try {
+    const size = fs.statSync(filePath).size;
+    if (size >= 1024 * 1024) return i18n.t("backend.install.advice.mB", {
+      progress: (size / 1024 / 1024).toFixed(1)
+    });
+    if (size >= 1024) return i18n.t("backend.install.advice.kB", {
+      progress: (size / 1024).toFixed(1)
+    });
+    return i18n.t("backend.install.advice.b", {
+      size
+    });
+  } catch (_) {
+    return i18n.t("backend.install.advice.sizeUnavailable");
+  }
+}
 function formatLargeArchiveExternalExtractMessage(filePath) {
   return [i18n.t("backend.imports.batchScan.largeArchiveDetected", {
     fileName: path.basename(filePath || "") || filePath
   }), i18n.t("backend.imports.batchScan.archiveSize", {
-    fileSizeLabel: installAdvice.getFileSizeLabel(filePath)
+    fileSizeLabel: getFileSizeLabel(filePath)
   }), i18n.t("backend.imports.batchScan.extractLargeArchiveFirst")].join("\n");
 }
 function batchLoosePakItem(filePath) {

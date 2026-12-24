@@ -235,45 +235,28 @@ function GeneralSettings({
           </Row>
         </Section>
         <Section id="random-launch" title={t("settings.randomLaunch.title")}>
-          {[
-            [
-              "manager",
-              t("settings.randomLaunch.manager"),
-              t("settings.randomLaunch.managerHint"),
-            ],
-            [
-              "xxmi",
-              t("settings.randomLaunch.xxmi"),
-              t("settings.randomLaunch.xxmiHint"),
-            ],
-          ].map(([key, title, description]) => (
-            <Row key={key} title={title} description={description}>
-              <Switch
-                label={title}
-                checked={config.randomLaunch?.[key] !== false}
-                disabled={busy}
-                onChange={(enabled) =>
-                  run(async () => {
-                    const result = check(
-                      await window.api.updateRandomLaunchSettings({
-                        [key]: enabled,
-                      }),
-                    );
-                    setConfig((previous) => ({
-                      ...previous,
-                      randomLaunch: result.settings,
-                    }));
-                    notify(
-                      "success",
-                      result.restartRequired
-                        ? t("settings.randomLaunch.managerRestart")
-                        : t("settings.randomLaunch.xxmiRestart"),
-                    );
-                  })
-                }
-              />
-            </Row>
-          ))}
+          <Row
+            title={t("settings.randomLaunch.manager")}
+            description={t("settings.randomLaunch.managerHint")}
+          >
+            <Switch
+              label={t("settings.randomLaunch.manager")}
+              checked={config.randomLaunch?.manager !== false}
+              disabled={busy}
+              onChange={(enabled) =>
+                run(async () => {
+                  const result = check(
+                    await window.api.updateRandomLaunchSettings({ manager: enabled }),
+                  );
+                  setConfig((previous) => ({
+                    ...previous,
+                    randomLaunch: result.settings,
+                  }));
+                  notify("success", t("settings.randomLaunch.managerRestart"));
+                })
+              }
+            />
+          </Row>
         </Section>
         <Section
           id="game-visibility"

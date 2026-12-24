@@ -1,6 +1,7 @@
 {
   "wuwaDx12": {
-    "officialCached": "Official wwmi-dx12 updated to {{version}}. The current fix stays active; switch to official to use the update."
+    "officialCached": "Official wwmi-dx12 updated to {{version}}. The current fix stays active; switch to official to use the update.",
+    "closeGameBeforeDx12": "Close Wuthering Waves completely before switching to or starting DX12"
   },
   "archiveDownloads": {
     "invalidAttachmentState": "Invalid attachment state"
@@ -65,9 +66,6 @@
       "selectModsFolder": "Select Mods Folder",
       "selectGameExecutable": "Select Game Executable ({{executableHint}})",
       "selectOfficialLauncher": "Select the official launcher",
-      "selectExecutable": "Select {{modLoaderLabel}} Executable",
-      "selectEFMIQuickStartExe": "Select EFMI Quick Start.exe",
-      "selectXXMILauncherExe": "Select XXMI Launcher.exe",
       "chooseExecutable": "Choose an executable",
       "chooseFile": "Choose a file",
       "notThisGame": "That file is not part of {{name}}. Pick the program in its installation folder."
@@ -140,13 +138,28 @@
       "unknownLaunchMode": "Unknown launch mode",
       "loaderUnavailable": "This loader is not installed. Install it in Settings first.",
       "parkedModExists": "A folder of that name is already there. Nothing was switched.",
-      "xxmiNotUsed": "{{name}} does not go through the XXMI Launcher. Start it directly."
+      "quickLaunchUnsupported": "This game cannot be started from QAQR"
     },
     "definitions": {
       "pakLoader": "Pak loader",
       "apmiLoader": "APMI",
       "silverPalaceDescription": "Mods and launch for Silver Palace",
-      "azurPromiliaDescription": "Mods and launch for Azur Promilia"
+      "azurPromiliaDescription": "Mods and launch for Azur Promilia",
+      "genshinDescription": "Separate Mod setup for the Chinese and global clients, loaded by GIMI.",
+      "gimiLoader": "GIMI",
+      "efmiLoader": "EFMI",
+      "zzmiLoader": "ZZMI",
+      "wwmiLoader": "WWMI",
+      "srmiLoader": "SRMI"
+    },
+    "genshinServices": {
+      "closeBeforeAntiCrash": "Close Genshin Impact completely before applying the anti-crash start"
+    },
+    "wuwaServices": {
+      "closeBeforeTuning": "Close Wuthering Waves completely before applying or restoring the configuration"
+    },
+    "pathWarning": {
+      "managedPathInsideInstallation": "The Mod path is inside the QAQ manager installation and may be removed by an update. Move it to a folder of its own first."
     }
   },
   "imports": {
@@ -165,33 +178,12 @@
   },
   "install": {
     "setup": {
-      "selectUpdatePackageOrExtractedFolder": "Select update package or extracted folder",
-      "zIPPackage": "ZIP package",
-      "invalidXXMIUpdateFolder": "Invalid XXMI update folder: {{sourcePath}}",
-      "copyingXXMIUpdateFolder": "Copying XXMI update folder...",
-      "extractingXXMIUpdatePackage": "Extracting XXMI update package...",
-      "updating": "Updating: {{displayName}}",
-      "xXMIUpdateComplete": "XXMI update complete!",
-      "updateXXMIFailed": "Update XXMI failed: {{reason}}",
-      "updateSourceNotFound": "Update source not found: {{sourcePath}}",
-      "gamePackageDirectoryNotFound": "Game package directory not found: {{packageDir}}",
-      "invalidGamePackageUpdateFolder": "Invalid game package update folder: {{sourcePath}}",
-      "copyingGamePackageUpdateFolder": "Copying game package update folder...",
-      "extractingGamePackageUpdate": "Extracting game package update...",
-      "gamePackageUpdateCompleteModsFolderPreserved": "Game package update complete! Mods folder preserved.",
-      "updateGamePackageFailed": "Update game package failed: {{reason}}",
-      "chooseFolder": "Choose a folder",
-      "chooseArchive": "Choose an archive",
-      "archiveFilter": "Archives",
-      "allFiles": "All files"
+      "chooseFolder": "Choose a folder"
     },
     "advice": {
       "mB": "{{progress}} MB",
       "kB": "{{progress}} KB",
       "b": "{{size}} B"
-    },
-    "managed": {
-      "xxmiResourcesTitle": "XXMI Resources · {{root}}"
     }
   },
   "mods": {
@@ -281,12 +273,7 @@
     "gameTitle": "Game",
     "gameRequired": "Set the Endfield.exe path first",
     "miTitle": "EFMI",
-    "miRequired": "Install and configure EFMI in the Launcher first",
-    "approvalGranted": "Granted",
-    "approvalRequired": "Select EFMI in the Launcher, then turn on and save Unsafe Mode under Advanced Settings",
-    "argumentTitle": "Launch argument",
-    "argumentCleared": "-force-d3d11 is removed",
-    "argumentPresent": "The Launcher config still has -force-d3d11. This is corrected before launch",
+    "miRequired": "Install EFMI under \"Components and updates\" first",
     "presentTitle": "Presentation",
     "presentLayered": "NVIDIA: prefers a DXGI swap chain",
     "presentAuto": "NVIDIA: driver default (auto). If Mods do not apply in game, set Vulkan/OpenGL present method to prefer a DXGI swap chain in the control panel",
@@ -299,8 +286,7 @@
     "forkMissing": "This version does not include the QAQR Vulkan component",
     "confirmRequired": "This file cannot be recovered once replaced. Confirm before turning this on",
     "operationInProgress": "Another Vulkan operation is in progress",
-    "launcherConfigMissing": "EFMI is not in the Launcher config. Configure it in the Launcher first",
-    "closeGameFirst": "Close Endfield and the XXMI Launcher first",
+    "closeGameFirst": "Close {{name}} first",
     "processStateUnknown": "Could not read the process state. Try again",
     "invalidRelease": "The upstream release file list is incomplete",
     "downloadFailed": "Could not download the upstream component ({{status}})",
@@ -499,9 +485,6 @@
     "invalidMode": "Invalid HDR mode.",
     "invalidState": "The HDR recovery record is invalid. Check state.json in the component folder.",
     "bundleMissing": "The RenoDX and ReShade component bundle is incomplete.",
-    "installationChanged": "The game or EFMI path changed. Switch back to the original paths and disable native HDR before moving the installation.",
-    "launcherChanged": "EFMI library settings changed during the HDR switch. Check the Launcher settings and try again.",
-    "unmanaged": "A manually configured RenoDX injection was found. Remove it in XXMI before managing it through QAQR.",
     "reshadeConflict": "An existing ReShade injection or conflicting game-folder component was found. Disable the previous installation first.",
     "rollbackFailed": "Switching failed and some settings could not be restored. Reopen the HDR page to check the current state.",
     "useEfmi": "RenoDX HDR is enabled. Launch through EFMI or EFMR, or disable RenoDX HDR before using another launch mode.",
@@ -570,5 +553,30 @@
     "selectLoader": "Select {{name}}",
     "auroraRunning": "Aurora is running. If the official launcher is open, start the game there; otherwise close Aurora first.",
     "loaderGaveUp": "{{name}} ended without opening the official launcher, so the game did not start. Its log is in the Logs folder beside it."
+  },
+  "importers": {
+    "unsupported": "No loader for this game",
+    "gameRequired": "The game was not found. Select it again under \"Paths and updates\"",
+    "closeFirst": "Close {{name}} first",
+    "packageMissing": "The loader component is missing or damaged. Reinstall QAQ-Revival",
+    "loaderFailed": "The loader could not start the game ({{code}})",
+    "loaderElevation": "The loader needs administrator rights. Allow it when Windows asks",
+    "loaderBusy": "Another 3DMigoto loader is running. Close it first",
+    "libraryNotLoaded": "An add-on did not load ({{code}}). The game runs without it",
+    "settingsStartOnce": "The game has no graphics settings yet, so Mods may look wrong. Start it once from the official launcher, then try again",
+    "settingsFailed": "The graphics settings of the game could not be changed, so Mods may look wrong. The log has the reason"
+  },
+  "officialPackages": {
+    "missing": "The official {{name}} has not been downloaded",
+    "requestFailed": "GitHub could not be reached for the official release ({{status}})",
+    "noRelease": "No signed official release was found",
+    "signatureInvalid": "{{name}} has a wrong signature and was not installed",
+    "invalidPackage": "The official package is incomplete and was not installed"
+  },
+  "genshinAnticrash": {
+    "launcherConfigKept": "The XXMI Launcher configuration changed meanwhile and stays as it is: "
+  },
+  "wuwaTuning": {
+    "configurationApplied": "Backed up and applied. Restart Wuthering Waves and check the result in the game."
   }
 }

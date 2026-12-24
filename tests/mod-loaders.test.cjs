@@ -152,37 +152,43 @@ test('every loader of a game with several switches on and off the same way, and 
 });
 
 // The real launch handler with the machine around it replaced.
-function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}, direct = 'EFMI', efmr = {} }) {
+function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}, direct = 'EFMI', efmr = {}, importer = {} }) {
   const unexpected = name => new Proxy({}, { get: (_, key) => () => assert.fail(`${name}.${String(key)} must stay out of this launch`) });
   let handler;
   const dependencies = {
     electron: { ipcMain: { handle: (_channel, callback) => { handler = callback; } } },
     '../../shared/i18n/core.cjs': { t: key => key },
-    '../runtime/random-executable.cjs': { getRandomLaunchSettings: () => ({}) },
     '../system/launch.cjs': { getDirectLaunchMode: () => direct },
     '../core/logger.cjs': { logger: { error() {}, warn() {}, info() {} } },
-    '../config/store.cjs': {},
     '../install/paths.cjs': { BUNDLED_GAME_IMPORTERS: ['EFMI'] },
     '../mods/loaders.cjs': loaders,
     './official-launcher.cjs': {
       resolveOfficialLauncherPath: () => official.launcher || '',
       resolveEndfieldLaunchParent: () => official.parent || ''
     },
-    './settings.cjs': { getActiveGame: () => ({ id: 'endfield', launchArgs: '--xxmi-only' }), getResolvedActiveGamePaths: () => ({ gamePath, modLoaderPath: gamePath }) },
+    './settings.cjs': { getActiveGame: () => ({ id: 'endfield', launchArgs: '--user-words' }), getResolvedActiveGamePaths: () => ({ gamePath }) },
     './endfield/service.cjs': {
-      hdrService: { prepareLaunch: async mode => { calls.push('hdr ' + mode); }, skipped: by => hdr.native && by !== 'EFMI' ? 'skippedRenodx' : null },
-      efmiVulkanService: { prepareLaunch: async () => { calls.push('backend'); } },
+      hdrService: { prepareLaunch: async mode => { calls.push('hdr ' + mode); }, libraries: () => hdr.native ? ['dxgi.dll'] : [], skipped: by => hdr.native && by !== 'EFMI' ? 'skippedRenodx' : null },
       efmrService: {
         prepareLaunch: async () => { calls.push('efmr files'); },
         launch: async options => { calls.push('efmr'); efmr.options = options; if (efmr.error) throw Error(efmr.error); return { success: true, ...(efmr.skipped ? { skipped: efmr.skipped } : {}) }; }
       }
     },
+    './importers/service.cjs': { service: {
+      prepareLaunch: async (game, options) => { calls.push('importer files'); importer.options = options; if (importer.refused) throw Error(importer.refused); return importer.plan = { program: gamePath, notice: importer.notice || '' }; },
+      launch: async (plan, options) => {
+        calls.push('importer');
+        assert.equal(plan, importer.plan);
+        importer.launch = options;
+        if (importer.error) throw Error(importer.error);
+        return { success: true, ...(importer.skipped ? { skipped: importer.skipped } : {}) };
+      }
+    } },
     // Only a launch through EFMR may ask for it.
     ...(direct === 'EFMR' ? { './enhance/service.cjs': { prepareLaunch: () => { calls.push('enhance'); return { libraries: efmr.libraries || [], notice: efmr.notice || null }; } } } : {}),
     '../overlay/keypress.cjs': { ensureKeypressBridgeForActiveGame: async () => { calls.push('bridge'); } },
     '../system/windows.cjs': {
       windowsLauncher: { launch: async (...args) => { calls.push('game'); return launch(...args); } },
-      launchElevated: async () => { calls.push('xxmi'); return launch(); },
       parseLaunchArgs: text => [text]
     }
   };
@@ -196,44 +202,71 @@ function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}
 
 test('a launch loads exactly the loaders that are on, in every combination', async t => {
   const { loaders, write } = fixture(t);
-  const eff = service(), calls = [], hdr = { native: false }, gamePath = write('game/Endfield.exe');
+  // EFF and the launch write into one list, so it holds the order as well.
+  const calls = [], eff = service({ calls }), hdr = { native: false }, gamePath = write('game/Endfield.exe');
   loaders.register('endfield', 'eff', eff);
   let result = { success: true }, started;
   const launch = launcher(t, { loaders, gamePath, calls, hdr, launch: (...args) => { started = args; return result; } });
-  const usual = ['hdr EFMI', 'bridge', 'backend', 'xxmi'];
-  for (const [effOn, efmiOn, steps, effCalls] of [
-    [true, true, usual, ['prepare']],
-    [false, true, usual, []],
-    [true, false, ['game'], ['prepare']],
-    [false, false, ['game'], []],
-    [true, true, usual, ['prepare']]
+  const both = ['hdr EFMI', 'importer files', 'bridge', 'prepare', 'importer'];
+  for (const [effOn, efmiOn, steps] of [
+    [true, true, both],
+    [false, true, both.filter(step => step !== 'prepare')],
+    [true, false, ['prepare', 'game']],
+    [false, false, ['game']],
+    [true, true, both]
   ]) {
-    eff.calls.length = calls.length = 0;
+    calls.length = 0;
     await loaders.setEnabled('endfield', 'eff', effOn);
     await loaders.setEnabled('endfield', 'efmi', efmiOn);
     assert.equal((await launch('DIRECT')).success, true);
-    assert.deepEqual([calls, eff.calls], [steps, effCalls], `EFF ${effOn}, EFMI ${efmiOn}`);
+    assert.deepEqual(calls, steps, `EFF ${effOn}, EFMI ${efmiOn}`);
   }
 
   await loaders.setEnabled('endfield', 'efmi', false);
-  eff.calls.length = calls.length = 0;
   assert.deepEqual(await launch('DIRECT'), { success: true });
   assert.equal(started[0], gamePath);
   assert.equal(started[1], path.dirname(gamePath));
-  assert.equal(started[2].length, 0, 'XXMI arguments never reach the game');
+  assert.equal(started[2].length, 0, 'words for a launch with the loader never reach the game');
   assert.equal(started[3].windowsHide, false, 'the game window is not started hidden');
   hdr.native = true;
   assert.equal((await launch('DIRECT')).notice, 'backend.endfieldHdr.skippedRenodx');
 
-  eff.calls.length = calls.length = 0;
+  calls.length = 0;
   result = { success: false, error: 'cancelled' };
   assert.equal((await launch('DIRECT')).error, 'cancelled');
-  assert.deepEqual(eff.calls, ['prepare', 'cancel'], 'a game that did not start leaves nothing waiting for it');
+  assert.deepEqual(calls, ['prepare', 'game', 'cancel'], 'a game that did not start leaves nothing waiting for it');
 
-  eff.calls.length = calls.length = 0;
+  calls.length = 0;
   eff.prepareLaunch = async () => { throw Error('game running'); };
   assert.equal((await launch('DIRECT')).error, 'game running');
-  assert.deepEqual([calls, eff.calls], [[], []], 'a refused launch leaves one already on its way alone');
+  assert.deepEqual(calls, [], 'a refused launch leaves one already on its way alone');
+});
+
+test('EFMI starts the game with the user\'s words, under the official launcher, and brings RenoDX in ahead of its runtime', async t => {
+  const { loaders, write } = fixture(t);
+  const calls = [], eff = service({ calls }), hdr = {}, importer = {}, gamePath = write('game/Endfield.exe');
+  const official = { parent: write('launcher/1.6.0/Games.exe') };
+  loaders.register('endfield', 'eff', eff);
+  const launch = launcher(t, { loaders, gamePath, calls, hdr, official, importer, launch: () => assert.fail('the importer starts the game') });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(await launch('DIRECT'), { success: true });
+  assert.deepEqual(plain([importer.options, importer.launch]), [{ gamePath, args: ['--user-words'], launchParent: official.parent }, { earlier: [] }]);
+  hdr.native = true;
+  assert.deepEqual(await launch('DIRECT'), { success: true });
+  assert.deepEqual(plain(importer.launch), { earlier: ['dxgi.dll'] });
+
+  Object.assign(importer, { notice: 'settings not set', skipped: 126 });
+  assert.equal((await launch('DIRECT')).notice, 'settings not set backend.importers.libraryNotLoaded');
+
+  calls.length = 0;
+  importer.error = 'loader failed';
+  assert.equal((await launch('DIRECT')).error, 'loader failed');
+  assert.deepEqual(calls.slice(-3), ['prepare', 'importer', 'cancel'], 'a game EFMI did not start leaves nothing waiting for it');
+
+  calls.length = 0;
+  importer.refused = 'close the game first';
+  assert.equal((await launch('DIRECT')).error, 'close the game first');
+  assert.deepEqual(calls, ['hdr EFMI', 'importer files'], 'nothing is written or armed for a launch that is refused');
 });
 
 test('the GRYPHLINK build starts under the launcher: by EFF when it is on, else through the official launcher', async t => {
@@ -263,14 +296,14 @@ test('the GRYPHLINK build starts under the launcher: by EFF when it is on, else 
 
 test('EFMR starts the game itself after its files, the bridges and the other loaders are ready', async t => {
   const { loaders, write, games } = fixture(t);
-  const eff = service(), calls = [], efmr = {}, gamePath = write('game/Endfield.exe');
+  const calls = [], eff = service({ calls }), efmr = {}, gamePath = write('game/Endfield.exe');
   const official = { parent: write('launcher/1.6.0/Games.exe') };
   games.endfield.primaryLoader = 'efmr';
   loaders.register('endfield', 'eff', eff);
   const launch = launcher(t, { loaders, gamePath, calls, official, efmr, direct: 'EFMR', launch: () => ({ success: true }) });
   assert.deepEqual(await launch('DIRECT'), { success: true });
-  assert.deepEqual([calls, eff.calls], [['hdr EFMR', 'efmr files', 'bridge', 'enhance', 'efmr'], ['prepare']]);
-  assert.deepEqual(JSON.parse(JSON.stringify(efmr.options)), { gamePath, launchParent: official.parent, args: ['--xxmi-only'], libraries: [] });
+  assert.deepEqual(calls, ['hdr EFMR', 'efmr files', 'bridge', 'prepare', 'enhance', 'efmr']);
+  assert.deepEqual(JSON.parse(JSON.stringify(efmr.options)), { gamePath, launchParent: official.parent, args: ['--user-words'], libraries: [] });
 
   // OptiScaler goes along where it is ready. Without it the game still starts, and says so.
   efmr.libraries = ['OptiScaler.dll'];
@@ -281,15 +314,14 @@ test('EFMR starts the game itself after its files, the bridges and the other loa
   Object.assign(efmr, { libraries: [], skipped: 0, notice: 'not ready' });
   assert.deepEqual(JSON.parse(JSON.stringify(await launch('DIRECT'))), { success: true, notice: 'not ready' });
 
-  calls.length = eff.calls.length = 0;
+  calls.length = 0;
   efmr.error = 'loader failed';
   assert.equal((await launch('DIRECT')).error, 'loader failed');
-  assert.deepEqual(eff.calls, ['prepare', 'cancel'], 'a game EFMR did not start leaves nothing waiting for it');
+  assert.deepEqual(calls.slice(-4), ['prepare', 'enhance', 'efmr', 'cancel'], 'a game EFMR did not start leaves nothing waiting for it');
 
   calls.length = 0;
-  assert.equal((await launch('XXMI')).success, false, 'the XXMI Launcher has nothing to start while EFMR is the loader');
-  assert.equal((await launch('EFMI')).success, false);
-  assert.ok(!calls.includes('xxmi'));
+  assert.equal((await launch('EFMI')).success, false, 'EFMI has nothing to start while EFMR is the loader');
+  assert.ok(!calls.includes('importer files'));
 });
 
 test('a parked primary loader lists its Mods by folder prefix, and switching it on makes it the current one', async t => {

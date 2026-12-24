@@ -18,46 +18,25 @@ const child_process = require("child_process");
 const configStore = require("../../config/store.cjs");
 const desktopWindows = require("../../desktop/windows.cjs");
 const gamesSettings = require("../settings.cjs");
-const installPaths = require("../../install/paths.cjs");
+const { runningPrograms } = require("../running-programs.cjs");
 const runtimePaths = require("../../runtime/paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
 let genshinDiagnostics;
 let genshinAntiCrash;
+// The XXMI Launcher writes into the same folder, for those who still open it.
+const gameRunning = () => runningPrograms(["YuanShen.exe", "GenshinImpact.exe", "XXMI Launcher.exe"]).length > 0;
 const GENSHIN_ANTI_CRASH_KEYS = ["twin", "manualStart", "injectMode", "networkBlock", "originalDll", "customDll", "customDllPath"];
 function initialize() {
   genshinDiagnostics = require("./diagnostics.cjs").createGenshinDiagnostics({
     getGame: () => gamesSettings.getSettingsGame("genshin-impact"),
-    resolveLauncherRoot: installPaths.resolveXxmiRootFromLauncherPath,
-    tokenizeArgs: systemWindows.parseLaunchArgs,
-    backupDir: path.join(electron.app.getPath("userData"), "game-settings-backups", "genshin-impact"),
-    assertStopped: async state => {
-      const literal = value => "'" + value.replace(/'/g, "''") + "'";
-      const roots = [...new Set([state.gameDir, state.configuredGame].filter(Boolean))];
-      const bin = path.join(state.root, "Resources", "Bin");
-      const script = `$ErrorActionPreference='Stop'; $gameDirs=@(${roots.map(literal).join(",")}); $loaderDir=${literal(bin)}; $found=@(Get-Process | Where-Object { $_.Path -and ((($_.ProcessName -in @('YuanShen','GenshinImpact')) -and ([IO.Path]::GetDirectoryName($_.Path) -in $gameDirs)) -or [IO.Path]::GetDirectoryName($_.Path) -eq $loaderDir) }); Write-Output $found.Count`;
-      await new Promise((resolve, reject) => child_process.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-        windowsHide: true,
-        timeout: 8000
-      }, (error, stdout) => {
-        if (error) reject(new Error(i18n.t("backend.games.genshinServices.processStateUnknown")));else if (String(stdout).trim() !== "0") reject(new Error(i18n.t("backend.games.genshinServices.closeBeforePathRepair")));else resolve();
-      }));
-    }
+    tokenizeArgs: systemWindows.parseLaunchArgs
   });
   genshinAntiCrash = require("./anticrash.cjs").createGenshinAntiCrashService({
     getGame: () => gamesSettings.getSettingsGame("genshin-impact"),
     defaultCustomDllPath: path.join(electron.app.isPackaged ? path.dirname(process.execPath) : path.resolve(runtimePaths.mainDir, "../../.."), "local-components", "d3d11-nocheck.dll"),
-    resolveLauncherRoot: installPaths.resolveXxmiRootFromLauncherPath,
     stateDir: path.join(electron.app.getPath("userData"), "genshin-anticrash"),
-    assertStopped: async state => {
-      const literal = value => "'" + value.replace(/'/g, "''") + "'";
-      const bin = path.join(state.root, "Resources", "Bin");
-      const script = `$ErrorActionPreference='Stop'; $gameDir=${literal(state.gameDir + path.sep)}; $loaderDir=${literal(bin)}; $found=@(Get-Process | Where-Object { $_.Path -and ((($_.ProcessName -in @('YuanShen','GenshinImpact')) -and $_.Path.StartsWith($gameDir,[StringComparison]::OrdinalIgnoreCase)) -or [IO.Path]::GetDirectoryName($_.Path) -eq $loaderDir) }); Write-Output $found.Count`;
-      await new Promise((resolve, reject) => child_process.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-        windowsHide: true,
-        timeout: 8000
-      }, (error, stdout) => {
-        if (error) reject(new Error(i18n.t("backend.games.genshinServices.processStateUnknown")));else if (String(stdout).trim() !== "0") reject(new Error(i18n.t("backend.games.genshinServices.closeBeforeAntiCrash")));else resolve();
-      }));
+    assertStopped: async () => {
+      if (gameRunning()) throw new Error(i18n.t("backend.games.genshinServices.closeBeforeAntiCrash"));
     },
     runNetsh: args => new Promise(resolve => child_process.execFile("netsh.exe", args, {
       windowsHide: true,
@@ -83,22 +62,16 @@ function initialize() {
   });
 }
 function registerIpc() {
-  for (const [channel, action] of Object.entries({
-    "genshin:check-environment": () => genshinDiagnostics.check(),
-    "genshin:repair-environment": payload => genshinDiagnostics.apply(payload),
-    "genshin:restore-environment": payload => genshinDiagnostics.restore(payload)
-  })) {
-    electron.ipcMain.handle(channel, async (_, payload) => {
-      try {
-        return await action(payload);
-      } catch (error) {
-        return {
-          success: false,
-          error: error.message
-        };
-      }
-    });
-  }
+  electron.ipcMain.handle("genshin:check-environment", async () => {
+    try {
+      return genshinDiagnostics.check();
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  });
   electron.ipcMain.handle("genshin:update-check-settings", async (_, updates) => {
     try {
       if (!updates || typeof updates !== "object" || Array.isArray(updates) || !Object.keys(updates).length || Object.keys(updates).some(key => !["preflightEnabled", "launchArgs"].includes(key)) || updates.preflightEnabled !== undefined && typeof updates.preflightEnabled !== "boolean" || updates.launchArgs !== undefined && (typeof updates.launchArgs !== "string" || updates.launchArgs.length > 2048 || /[\0\r\n]/.test(updates.launchArgs))) {

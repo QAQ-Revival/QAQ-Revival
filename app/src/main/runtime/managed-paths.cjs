@@ -7,7 +7,7 @@ function readManagedPathMappings(dataRoot) {
   const destination = path.join(dataRoot, "XXMI");
   try {
     const marker = JSON.parse(fs.readFileSync(path.join(destination, ".qaqr-managed.json"), "utf8"));
-    if (marker.protocol !== 1 || marker.owner !== "QAQ-Revival" || !path.win32.isAbsolute(marker.migratedFrom) || !fs.existsSync(path.join(destination, "Resources/Bin/XXMI Launcher.exe"))) return [];
+    if (marker.protocol !== 1 || marker.owner !== "QAQ-Revival" || !path.win32.isAbsolute(marker.migratedFrom)) return [];
     if (path.win32.resolve(marker.migratedFrom).toLowerCase() === path.win32.resolve(destination).toLowerCase()) return [];
     return [{ from: marker.migratedFrom, to: destination }];
   } catch { return []; }
@@ -68,8 +68,6 @@ function remapManagedPaths(value, mappings) {
 }
 function runtimeJsonFiles(profile, dataRoot) {
   const files = [];
-  const optimizer = path.join(dataRoot, "XXMI/Resources/Cache/Ini Optimizer");
-  if (fs.existsSync(optimizer)) for (const entry of fs.readdirSync(optimizer, { withFileTypes: true })) if (entry.isFile() && /\.json$/i.test(entry.name)) files.push(path.join(optimizer, entry.name));
   const fixerRoot = path.join(profile, "fix");
   function visit(dir, depth) {
     if (depth > 4 || !fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink()) return;

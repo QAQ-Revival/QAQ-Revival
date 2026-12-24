@@ -15,7 +15,7 @@ function writeRuntimePathReport(app, config, configPath) {
       configPath,
       dataRoot: getDataRoot(),
       activeGameId: config.activeGameId,
-      games: (config.games || []).map(game => ({ id: game.id, modFolderPath: game.modFolderPath, modLoaderPath: game.modLoaderPath }))
+      games: (config.games || []).map(game => ({ id: game.id, modFolderPath: game.modFolderPath }))
     };
     const file = path.join(app.getPath("userData"), "runtime-paths.json");
     fs.writeFileSync(file + ".tmp", JSON.stringify(report, null, 2));

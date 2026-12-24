@@ -19,7 +19,7 @@ function fixture(t) {
   const gameRoot = path.join(root, '鸣潮 & Game'), win64 = path.join(gameRoot, 'Client/Binaries/Win64'), wwmi = path.join(root, 'XXMI/WWMI');
   write(path.join(gameRoot, 'Wuthering Waves.exe'), 'game'); write(path.join(win64, 'Client-Win64-Shipping.exe'), 'client');
   write(path.join(wwmi, 'd3dx.ini'), 'WWMI'); fs.mkdirSync(path.join(wwmi, 'Core/WWMI'), { recursive: true }); fs.mkdirSync(path.join(wwmi, 'Mods'));
-  const paths = { gameRoot, win64, wwmi, modsPath: path.join(wwmi, 'Mods'), addonDir: win64, launcherPath: '' };
+  const paths = { gameRoot, win64, wwmi, modsPath: path.join(wwmi, 'Mods'), addonDir: win64 };
   const bundles = { reshade: new Map([['dxgi.dll', pe()], ['wwmi_dx12/licenses/ReShade-LICENSE.md', Buffer.from('BSD')]]), addon: new Map([
     ['wwmi_dx12.addon64', pe()], ['wwmi_dx12/IbVbHash.cso', Buffer.from('shader')], ['wwmi_dx12/BufCopy.cso', Buffer.from('copy')],
     ['wwmi_dx12/dxc/dxcompiler.dll', pe()], ['wwmi_dx12/dxc/dxil.dll', pe()], ['wwmi_dx12/LICENSE', Buffer.from('license')], ['wwmi_dx12/licenses/ReShade-LICENSE.md', Buffer.from('BSD')]
@@ -130,7 +130,7 @@ test('invalid setup and running games do not install or start; paths resolve fro
   f.running(false); f.paths.modsPath = path.join(f.root, 'unrelated Mods');
   await assert.rejects(f.service.setEnabled(true), /Mods/);
   assert.equal(f.launches.length, 0);
-  const resolved = resolveWuwaDx12Paths({ gamePath: path.join(f.paths.win64, 'Client-Win64-Shipping.exe'), importerPath: f.paths.wwmi, modsPath: path.join(f.paths.wwmi, 'Mods') });
+  const resolved = resolveWuwaDx12Paths({ gamePath: path.join(f.paths.win64, 'Client-Win64-Shipping.exe'), modsPath: path.join(f.paths.wwmi, 'Mods') });
   assert.equal(resolved.gameRoot, f.paths.gameRoot); assert.equal(resolved.wwmi, f.paths.wwmi);
   assert.deepEqual(buildWuwaDx12Args(f.paths, ['-d3d11', '-dx12']), ['-krqlv=hd', '-dx12']);
   await assert.rejects(f.service.setEnabled('true'), /开关值/);

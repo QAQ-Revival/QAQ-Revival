@@ -70,7 +70,6 @@ function registerServices() {
   require("./imports/local.cjs").registerIpc();
   require("./imports/batch.cjs").registerIpc();
   require("./install/managed.cjs").registerIpc();
-  require("./install/setup.cjs").registerIpc();
   require("./install/xxmi.cjs").registerIpc();
   require("./games/updates.cjs").registerIpc();
   require("./fixes/service.cjs").registerIpc();

@@ -153,9 +153,6 @@ function EndfieldHdrSettings({ primaryLoader }) {
         {vulkanHdr?.settings?.readOnly && (
           <Notice kind="warning" role="status">{t("backend.endfieldHdr.vulkanProtected")}</Notice>
         )}
-        {data?.needsApproval && (
-          <Notice>{text("approval")}</Notice>
-        )}
         {notice && (
           <Notice kind="success" role="status">
             {notice}

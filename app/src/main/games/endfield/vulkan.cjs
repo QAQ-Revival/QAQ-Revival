@@ -2,9 +2,7 @@ const i18n = require("../../../shared/i18n/core.cjs");
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const os = require('node:os');
 const {
-  hasUnsafeApproval,
   loadBundle,
   replaceFiles,
   FORK_MARK,
@@ -19,11 +17,6 @@ const isFile = file => {
     return false;
   }
 };
-// The Launcher passes this field to the game. Other words in it stay; only the renderer choice moves.
-function rendererArgument(value, vulkan) {
-  const others = String(value ?? '').split(/\s+/).filter(word => word && !/^-force-(?:d3d11|d3d12|vulkan)$/i.test(word));
-  return (vulkan ? others : ['-force-d3d11', ...others]).join(' ');
-}
 function createEfmiVulkanService({
   resolveInstallation,
   packages,
@@ -33,8 +26,7 @@ function createEfmiVulkanService({
   forkPackage,
   assertStopped,
   readPresent,
-  notifyChanged = () => {},
-  userName = os.userInfo().username
+  notifyChanged = () => {}
 }) {
   let busy = false;
   const roots = () => typeof bundleRoots === 'function' ? bundleRoots() : bundleRoots;
@@ -52,27 +44,7 @@ function createEfmiVulkanService({
   };
   function installation() {
     const found = resolveInstallation();
-    if (!found?.miRoot || !found.launcherRoot) return { miRoot: '', launcherRoot: '', gamePath: found?.gamePath || '' };
-    return found;
-  }
-  const configFile = root => path.join(root, 'XXMI Launcher Config.json');
-  function readConfig(root) {
-    return JSON.parse(fs.readFileSync(configFile(root), 'utf8').replace(/^﻿/, ''));
-  }
-  function writeArgument(root, vulkan) {
-    const config = readConfig(root);
-    if (!config.Importers?.EFMI?.Importer) throw Error(i18n.t("backend.efmiVulkan.launcherConfigMissing"));
-    const next = rendererArgument(config.Importers.EFMI.Importer.d3d11_mode_cmd_args, vulkan);
-    if (config.Importers.EFMI.Importer.d3d11_mode_cmd_args === next) return false;
-    config.Importers.EFMI.Importer.d3d11_mode_cmd_args = next;
-    const temporary = configFile(root) + '.qaqr-update-' + crypto.randomUUID();
-    try {
-      fs.writeFileSync(temporary, JSON.stringify(config, null, 4));
-      fs.renameSync(temporary, configFile(root));
-    } finally {
-      if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
-    }
-    return true;
+    return { miRoot: found?.miRoot || '', gamePath: found?.gamePath || '' };
   }
   // The libraries the runtimes bring along. Only copies this manager recognises are removed again.
   function knownLibraries(fork) {
@@ -99,7 +71,7 @@ function createEfmiVulkanService({
     return { backend, enabled: true, channel: bytes.includes(FORK_MARK) ? 'outdated' : 'other' };
   }
   async function status() {
-    const { miRoot, launcherRoot, gamePath } = installation();
+    const { miRoot, gamePath } = installation();
     const checks = [];
     const check = (id, title, ok, message) => checks.push({ id, title, ok: !!ok, message });
     const fork = tryFork();
@@ -107,18 +79,6 @@ function createEfmiVulkanService({
     const local = hasMi ? readLocal(miRoot, fork) : { backend: 'dx11', enabled: false, channel: null };
     check('game', i18n.t("backend.efmiVulkan.gameTitle"), isFile(gamePath), gamePath || i18n.t("backend.efmiVulkan.gameRequired"));
     check('mi', i18n.t("backend.efmiVulkan.miTitle"), hasMi, miRoot || i18n.t("backend.efmiVulkan.miRequired"));
-    const approval = hasMi && hasUnsafeApproval(launcherRoot, 'EFMI', userName);
-    check('approval', 'Unsafe Mode', approval, i18n.t(approval ? "backend.efmiVulkan.approvalGranted" : "backend.efmiVulkan.approvalRequired"));
-    if (hasMi && local.enabled) {
-      let argument;
-      try {
-        argument = readConfig(launcherRoot).Importers?.EFMI?.Importer?.d3d11_mode_cmd_args;
-      } catch {
-        argument = null;
-      }
-      const cleared = !/-force-d3d11/i.test(argument ?? '-force-d3d11');
-      check('argument', i18n.t("backend.efmiVulkan.argumentTitle"), cleared, i18n.t(cleared ? "backend.efmiVulkan.argumentCleared" : "backend.efmiVulkan.argumentPresent"));
-    }
     const present = await readPresent();
     const presentKey = present.vendor !== 'nvidia' ? (present.vendor === 'other' ? 'presentOtherVendor' : 'presentUnknown') : present.value === 0 ? 'presentNative' : present.value === 1 ? 'presentLayered' : 'presentAuto';
     const bridgeChecks = [...checks, {
@@ -139,7 +99,7 @@ function createEfmiVulkanService({
       },
       updates: packages.state(),
       forkUpdates: forkPackage ? forkPackage.state(fork?.manifest.version) : null,
-      paths: { mi: miRoot, game: gamePath, launcher: launcherRoot }
+      paths: { mi: miRoot, game: gamePath }
     };
   }
   async function locked(action) {
@@ -160,20 +120,7 @@ function createEfmiVulkanService({
     }
     return packages.ensure(info);
   }
-  function apply(root, launcherRoot, files, vulkan) {
-    const relatives = [...files.keys()];
-    const before = relatives.map(relative => ({
-      relative,
-      bytes: fs.existsSync(path.join(root, relative)) ? fs.readFileSync(path.join(root, relative)) : null
-    }));
-    replaceFiles(root, relatives.map(relative => ({ relative, bytes: files.get(relative) })));
-    try {
-      writeArgument(launcherRoot, vulkan);
-    } catch (error) {
-      replaceFiles(root, before);
-      throw error;
-    }
-  }
+  const replaceAll = (root, files) => replaceFiles(root, [...files].map(([relative, bytes]) => ({ relative, bytes })));
   function requireReady(state, ids) {
     const blocked = state.checks.filter(item => ids.includes(item.id) && !item.ok);
     if (blocked.length) throw Error(blocked.map(item => `${item.title}：${item.message}`).join('\n'));
@@ -195,26 +142,23 @@ function createEfmiVulkanService({
     const enabled = backend !== 'dx11';
     return locked(async () => {
       const state = await status();
-      const { mi: root, launcher: launcherRoot } = state.paths;
-      if (state.backend === backend) {
-        if (root) writeArgument(launcherRoot, enabled);
-        return { success: true, enabled, backend };
-      }
+      const root = state.paths.mi;
+      if (state.backend === backend) return { success: true, enabled, backend };
       const fork = tryFork();
       if (enabled) {
-        requireReady(state, ['game', 'mi', 'approval']);
+        requireReady(state, ['game', 'mi']);
         if (state.confirmReplace && !confirmed) throw Error(i18n.t("backend.efmiVulkan.confirmRequired"));
         const channel = fork ? 'fork' : 'official';
         const files = await vulkanFiles(channel, fork);
         await assertStopped(state.paths);
-        apply(root, launcherRoot, files, true);
+        replaceAll(root, files);
         return { success: true, enabled, backend, channel, restartRequired: true };
       }
       requireReady(state, ['mi']);
       const target = miForks.dx11Runtime('endfield', ['fork', 'native'].includes(state.channel) ? 'fork' : 'official');
       const files = withoutBridge(root, fork, target.bytes);
       await assertStopped(state.paths);
-      apply(root, launcherRoot, files, false);
+      replaceAll(root, files);
       return { success: true, enabled, backend, channel: target.channel, restartRequired: true };
     });
   }
@@ -223,11 +167,10 @@ function createEfmiVulkanService({
     return locked(async () => {
       const state = await status();
       if (state.backend !== 'vulkan') throw Error(i18n.t("backend.efmiVulkan.notEnabled"));
-      requireReady(state, ['approval']);
       if (state.channel === target) return { success: true, channel: target };
       const files = await vulkanFiles(target, tryFork());
       await assertStopped(state.paths);
-      apply(state.paths.mi, state.paths.launcher, files, true);
+      replaceAll(state.paths.mi, files);
       return { success: true, channel: target, restartRequired: true };
     });
   }
@@ -242,12 +185,9 @@ function createEfmiVulkanService({
       if (!forkPackage) throw Error(i18n.t("backend.efmiVulkan.alreadyCurrent"));
       const state = await status();
       const inUse = state.enabled && ['fork', 'outdated'].includes(state.channel);
-      if (inUse) {
-        requireReady(state, ['approval']);
-        await assertStopped(state.paths);
-      }
+      if (inUse) await assertStopped(state.paths);
       const installed = await forkPackage.update(tryFork()?.manifest.version);
-      if (inUse) apply(state.paths.mi, state.paths.launcher, await vulkanFiles('fork', tryFork()), true);
+      if (inUse) replaceAll(state.paths.mi, await vulkanFiles('fork', tryFork()));
       return { ...await status(), updated: installed.version, applied: inUse, restartRequired: inUse };
     });
   }
@@ -259,25 +199,11 @@ function createEfmiVulkanService({
       const files = await packages.ensure(info);
       if (state.enabled && state.channel === 'official') {
         await assertStopped(state.paths);
-        apply(state.paths.mi, state.paths.launcher, files, true);
+        replaceAll(state.paths.mi, files);
       }
       packages.commit(info);
       return status();
     });
-  }
-  // The launch reads the DLL on disk, so the renderer the game is told to use can never disagree with it.
-  async function prepareLaunch() {
-    const { miRoot, launcherRoot } = installation();
-    if (!miRoot || !isFile(path.join(miRoot, RUNTIME))) return { vulkan: false };
-    const { enabled } = readLocal(miRoot, tryFork());
-    if (enabled && !hasUnsafeApproval(launcherRoot, 'EFMI', userName)) throw Error(i18n.t("backend.efmiVulkan.approvalRequired"));
-    try {
-      writeArgument(launcherRoot, enabled);
-    } catch (error) {
-      // Without the field the Launcher defaults to DX11, which is only wrong for the Vulkan runtime.
-      if (enabled) throw error;
-    }
-    return { vulkan: enabled };
   }
   return {
     status,
@@ -286,18 +212,15 @@ function createEfmiVulkanService({
     setChannel,
     checkUpdates,
     update,
-    updateFork,
-    prepareLaunch
+    updateFork
   };
 }
-async function assertEndfieldStopped({ launcher }, run) {
-  const bin = launcher ? path.join(launcher, 'Resources', 'Bin') : '';
-  const literal = value => "'" + String(value).replace(/'/g, "''") + "'";
-  const count = await run(`$ErrorActionPreference='Stop'; $bin=${literal(bin)}; @(Get-Process | Where-Object { $_.ProcessName -eq 'Endfield' -or ($bin -and $_.Path -and [IO.Path]::GetDirectoryName($_.Path) -eq $bin) }).Count`);
-  if (String(count).trim() !== '0') throw Error(i18n.t("backend.efmiVulkan.closeGameFirst"));
+// The XXMI Launcher writes into the same folder, for those who still open it.
+async function assertEndfieldStopped(run) {
+  const running = String(await run(`$ErrorActionPreference='Stop'; Get-Process | Where-Object { $_.ProcessName -in @('Endfield','XXMI Launcher') } | Select-Object -First 1 -ExpandProperty ProcessName`)).trim();
+  if (running) throw Error(i18n.t("backend.efmiVulkan.closeGameFirst", { name: running === 'Endfield' ? i18n.t("backend.efmiVulkan.gameTitle") : running }));
 }
 module.exports = {
   createEfmiVulkanService,
-  assertEndfieldStopped,
-  rendererArgument
+  assertEndfieldStopped
 };

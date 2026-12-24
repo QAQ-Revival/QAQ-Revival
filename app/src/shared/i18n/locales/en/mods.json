@@ -162,7 +162,7 @@
     "hint": "Adjust keys and styles in game from the EFF panel (Ins). Enabling or disabling takes effect at the next game start."
   },
   "loaderConflicts": {
-    "title": "\u201c{{section}}\u201d has Mods enabled in more than one type, and they override each other in game",
+    "title": "“{{section}}” has Mods enabled in more than one type, and they override each other in game",
     "loaderMods": "{{loader}}: {{mods}}",
     "separator": "; ",
     "keep": "Keep {{loader}} only",

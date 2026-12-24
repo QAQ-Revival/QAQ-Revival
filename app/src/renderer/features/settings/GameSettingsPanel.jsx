@@ -1,6 +1,5 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
-import { evaluateXxmiImporterPathConsistency } from "../../lib/xxmiPaths.js";
 import { WuwaTuningSettings } from "./WuwaTuningSettings.jsx";
 import { EndfieldHdrSettings } from "./EndfieldHdrSettings.jsx";
 import { EnhanceSettings } from "./EnhanceSettings.jsx";
@@ -32,6 +31,13 @@ import {
   PageHead,
   Section,
 } from "./SettingsControls.jsx";
+
+// Games whose own graphics settings Mods depend on (main/games/importers/game-settings.cjs).
+const ADJUSTED_GAMES = {
+  "wuthering-waves": "wutheringWaves",
+  "genshin-impact": "genshin",
+  zzz: "zenless",
+};
 
 function GameSettings({ gameId, initialGame, page, focus, active = true, updates, notify }) {
   const [data, setData] = React.useState(null);
@@ -106,13 +112,6 @@ function GameSettings({ gameId, initialGame, page, focus, active = true, updates
     loader = moduleLoader(game),
     // Endfield's EFMI and EFMR take turns: switching one on parks the other.
     peer = game.id === "endfield" && game.modLoaders?.find((item) => item.id === "efmr");
-  const consistency =
-    data?.xxmiImporterInfo?.supported && game.modFolderPath && game.modLoaderPath
-      ? evaluateXxmiImporterPathConsistency({
-          modsPath: game.modFolderPath,
-          importerPath: data.xxmiImporterInfo.importerPath,
-        })
-      : null;
   const pathRow = (title, hint, value, action, extra) => (
     <Row title={title} hint={hint} path={true}>
       <PathControl
@@ -222,13 +221,6 @@ function GameSettings({ gameId, initialGame, page, focus, active = true, updates
             </Section>
           )}
           <Section id="loader-paths">
-            {game.id !== "arknights" &&
-              pathRow(
-                t("settings.game.xxmiLauncher"),
-                t("settings.game.xxmiHint"),
-                game.modLoaderPath,
-                () => window.api.selectXxmiPath(game.id),
-              )}
             {pathRow(
               t("settings.game.modsFolder"),
               game.id === "arknights"
@@ -237,21 +229,24 @@ function GameSettings({ gameId, initialGame, page, focus, active = true, updates
               game.modFolderPath,
               () => window.api.selectModsFolder(game.id),
             )}
-            {consistency && consistency.status !== "match" && (
-              <Notice kind="warning" role="status">
-                {consistency.status === "unconfigured"
-                  ? t("settings.game.xxmiUnconfigured")
-                  : t("settings.game.xxmiPathMismatch")}
-                {data.xxmiImporterInfo.importerPath && (
-                  <div className="settings-mono-line">
-                    {t("settings.game.xxmiImporterPath", {
-                      importerPath: data.xxmiImporterInfo.importerPath,
-                    })}
-                  </div>
-                )}
-              </Notice>
-            )}
           </Section>
+          {ADJUSTED_GAMES[game.id] && (
+            <Section id="adjust-game">
+              <Row
+                title={t("settings.adjustGame.title")}
+                description={t(`settings.adjustGame.${ADJUSTED_GAMES[game.id]}`)}
+              >
+                <Switch
+                  label={t("settings.adjustGame.title")}
+                  checked={game.adjustGameSettings !== false}
+                  disabled={busy}
+                  onChange={(enabled) =>
+                    act(() => window.api.gameUpdate(game.id, { adjustGameSettings: enabled }))
+                  }
+                />
+              </Row>
+            </Section>
+          )}
           {game.id !== "arknights" && (
             <Section id="fixer" title={t("settings.game.fixer")}>
               {pathRow(
@@ -293,7 +288,7 @@ function GameSettings({ gameId, initialGame, page, focus, active = true, updates
         <GenshinAntiErrorSettings />
       ))}
       {pageOf("genshin-compatibility", () => (
-        <GenshinCompatibilitySettings onPathsChanged={reload} />
+        <GenshinCompatibilitySettings />
       ))}
       {pageOf("enhance", () => (
         <EnhanceSettings gameId={game.id} gameName={game.shortName || game.name} primaryLoader={game.primaryLoader} />

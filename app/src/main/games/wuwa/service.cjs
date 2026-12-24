@@ -3,8 +3,6 @@
 const i18n = require("../../../shared/i18n/core.cjs");
 const electron = require("electron");
 const path = require("path");
-const fs = require("fs");
-const child_process = require("child_process");
 const {
   createWuwaDx12Packages,
   createWuwaDx12Components
@@ -16,7 +14,8 @@ const {
 const configStore = require("../../config/store.cjs");
 const desktopWindows = require("../../desktop/windows.cjs");
 const gamesSettings = require("../settings.cjs");
-const installPaths = require("../../install/paths.cjs");
+const { runningPrograms } = require("../running-programs.cjs");
+const { PROFILES, wuwaRoot } = require("../importers/profiles.cjs");
 const runtimePaths = require("../../runtime/paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
 
@@ -51,14 +50,7 @@ function initialize() {
     backupDir: path.join(wuwaDx12StateDir, "config-backups"),
     resolvePaths: () => {
       const game = gamesSettings.getSettingsGame("wuthering-waves");
-      const info = gamesSettings.readXxmiImporterPathInfo(game.modLoaderPath, game.id);
-      return resolveWuwaDx12Paths({
-        gamePath: game.gamePath,
-        gameFolder: info.gameFolder && info.xxmiRootDir ? path.resolve(info.xxmiRootDir, info.gameFolder) : "",
-        importerPath: info.importerPath,
-        modsPath: game.modFolderPath,
-        launcherPath: game.modLoaderPath
-      });
+      return resolveWuwaDx12Paths({ gamePath: game.gamePath, modsPath: game.modFolderPath });
     },
     getEnabled: () => gamesSettings.getSettingsGame("wuthering-waves").wuwaDx12Enabled,
     saveEnabled: enabled => {
@@ -81,34 +73,10 @@ function initialize() {
     backupDir: path.join(electron.app.getPath("userData"), "game-settings-backups", "wuthering-waves"),
     resolvePaths: () => {
       const game = gamesSettings.getSettingsGame("wuthering-waves");
-      const launcherRoot = installPaths.resolveXxmiRootFromLauncherPath(game.modLoaderPath);
-      const info = gamesSettings.readXxmiImporterPathInfo(game.modLoaderPath, game.id);
-      let gameRoot = game.gamePath ? path.dirname(game.gamePath) : info.gameFolder ? path.resolve(launcherRoot, info.gameFolder) : "";
-      for (let level = 0; gameRoot && level < 6; level++) {
-        if (fs.existsSync(path.join(gameRoot, "Wuthering Waves.exe"))) break;
-        const parent = path.dirname(gameRoot);
-        if (parent === gameRoot) {
-          gameRoot = "";
-          break;
-        }
-        gameRoot = parent;
-      }
-      return {
-        gameRoot,
-        launcherConfig: launcherRoot ? path.join(launcherRoot, "XXMI Launcher Config.json") : ""
-      };
+      return { gameRoot: game.gamePath ? wuwaRoot(game.gamePath) : "" };
     },
-    assertStopped: async files => {
-      const gameRoot = path.resolve(path.dirname(files.user.file), "../..");
-      const launcherBin = path.join(path.dirname(files.launcher.file), "Resources", "Bin");
-      const literal = value => "'" + value.replace(/'/g, "''") + "'";
-      const script = `$ErrorActionPreference='Stop'; $gameRoot=${literal(gameRoot + path.sep)}; $launcherBin=${literal(launcherBin)}; $found=@(Get-Process | Where-Object { $_.Path -and (($_.ProcessName -in @('Client-Win64-Shipping','Wuthering Waves') -and $_.Path.StartsWith($gameRoot,[StringComparison]::OrdinalIgnoreCase)) -or [IO.Path]::GetDirectoryName($_.Path) -eq $launcherBin) }); Write-Output $found.Count`;
-      await new Promise((resolve, reject) => child_process.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-        windowsHide: true,
-        timeout: 8000
-      }, (error, stdout) => {
-        if (error) reject(new Error(i18n.t("backend.games.wuwaServices.processStateUnknown")));else if (String(stdout).trim() !== "0") reject(new Error(i18n.t("backend.games.wuwaServices.closeBeforeTuning")));else resolve();
-      }));
+    assertStopped: async () => {
+      if (runningPrograms(PROFILES["wuthering-waves"].programs).length) throw new Error(i18n.t("backend.games.wuwaServices.closeBeforeTuning"));
     }
   });
 }

@@ -23,7 +23,7 @@ function registerIpc() {
     };
   });
   electron.ipcMain.handle("settings:update-random-launch", async (_, updates) => {
-    if (!updates || typeof updates !== "object" || Array.isArray(updates) || !Object.keys(updates).length || Object.entries(updates).some(([key, value]) => !["manager", "xxmi"].includes(key) || typeof value !== "boolean")) {
+    if (!updates || typeof updates !== "object" || Array.isArray(updates) || !Object.keys(updates).length || Object.entries(updates).some(([key, value]) => key !== "manager" || typeof value !== "boolean")) {
       return {
         success: false,
         error: i18n.t("backend.ipc.settings.invalidRandomLaunchSettings")

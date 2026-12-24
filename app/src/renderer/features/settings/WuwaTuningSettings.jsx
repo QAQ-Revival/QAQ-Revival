@@ -98,7 +98,7 @@ function WuwaTuningSettings() {
         <p className="settings-footnote">
           {t("settings.wuwaTuning.currentParameters", {
             current,
-            launcherFov: data.values.launcherFov,
+            fov: data.values.fov ?? 165,
             hidden: data.values.hidden ?? t("settings.wuwaTuning.unconfigured"),
           })}
         </p>
