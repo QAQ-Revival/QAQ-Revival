@@ -1,7 +1,7 @@
 //! The entries of a character's context menu.
 
 use super::shelves::Place;
-use crate::{prelude::*, view::categories};
+use crate::view::categories;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CharacterMenuAction {

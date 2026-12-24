@@ -449,7 +449,7 @@ impl Arrangement {
         self.0.iter().map(|(_, folder)| folder.as_str())
     }
 
-    pub fn folder_of(&self, place: &Place) -> &str {
+    pub fn folder_of<'a>(&'a self, place: &'a Place) -> &'a str {
         self.0.iter().find(|(known, _)| known == place).map_or(place.tab.as_str(), |(_, folder)| folder)
     }
 }

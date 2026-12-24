@@ -7,6 +7,7 @@ use std::{
 
 use qaqr_core::{
     api::{sites, wuwa},
+    characters,
     desktop::lifecycle,
     error::Result,
     games::{self, arknights, genshin},
@@ -28,6 +29,12 @@ fn step(name: &str, work: impl FnOnce() -> Result<()>) {
 pub fn prepare() {
     step("games", games::settings::initialize);
     step("Endfield", games::endfield::service::initialize);
+    // Before anything reads a library. Every loader is known by now.
+    step("libraries", || {
+        characters::libraries::initialize();
+        Ok(())
+    });
+    // After the libraries: older Mods are moved into one that has to be sorted first.
     step("Pak games", || {
         games::pak::initialize();
         Ok(())

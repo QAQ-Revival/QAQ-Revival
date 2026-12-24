@@ -407,7 +407,7 @@ fn efmr_controls_keep_what_a_player_can_recognise_and_use() {
         ] }],
     }));
     let title = |group: &efmr_control_list::ScriptGroup| group.folders.as_ref().map_or(group.id.clone(), |folders| folders.join(" / "));
-    let groups = efmr_control_list::organize(&found, false, title);
+    let groups = efmr_control_list::organize(&found, false, |_| 2, title);
     let names: Vec<_> = groups.iter().map(|group| (group.title.as_str(), group.items.iter().map(|item| item.label.as_str()).collect::<Vec<_>>())).collect();
     assert_eq!(names, [("perlica / coat", vec!["coat", "big"]), ("perlica / hair", vec!["hair"]), ("panel", vec!["outfit", "tint", "tint"])]);
     let [coat, big] = &groups[0].items[..] else { unreachable!() };
@@ -418,9 +418,9 @@ fn efmr_controls_keep_what_a_player_can_recognise_and_use() {
     assert!(matches!(&tint.kind, ControlKind::Button { selected: Some(false), secondary: true, detail, .. } if detail == "= 0"));
     assert_eq!(slider.kind, ControlKind::Slider { value: 0.5, min: 0., max: 1., step: None });
     assert_eq!((slider.target.generation, &slider.target.indices), (Some(9), &vec![0, 5]));
-    let hidden = efmr_control_list::organize(&found, true, title);
+    let hidden = efmr_control_list::organize(&found, true, |_| 2, title);
     assert!(hidden.iter().flat_map(|group| &group.items).all(|item| !item.enabled));
-    assert!(efmr_control_list::organize(&ControlListReply::default(), false, title).is_empty());
+    assert!(efmr_control_list::organize(&ControlListReply::default(), false, |_| 2, title).is_empty());
 }
 
 #[test]

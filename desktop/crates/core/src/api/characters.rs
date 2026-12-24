@@ -23,7 +23,7 @@ pub use crate::characters::{
     directories::{CharacterParts, CharacterSummary, LoaderCounts, ModCounts},
     images::{COVERS_CHANGED, ImageSource, NewImage},
     organization::{ImportPreview, ImportSummary},
-    shelves::{LibraryShelves, LibraryTab, Place},
+    shelves::{CHARACTERS as CHARACTERS_TAB, LibraryShelves, LibraryTab, Place},
     skins::{AppearanceSection, SectionKind, SkinRefresh},
 };
 

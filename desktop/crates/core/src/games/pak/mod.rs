@@ -21,7 +21,7 @@ use super::{
     neverness, running_programs, settings, silver_palace,
 };
 use crate::{
-    characters::{catalog, hidden, shelves},
+    characters::{catalog, hidden, libraries, shelves},
     mods::{loaders, store},
     prelude::*,
     system,
@@ -182,6 +182,7 @@ fn migrate_neverness() -> Result<()> {
             warn!("[Pak] {}: {error:#}", to.display());
         }
     };
+    libraries::settled();
     let folder_of = |name: &str| Ok(shelves::new_root(&target, &catalog::display_name(name, NEVERNESS), None)?);
     let count = migration::migrate_mods(&sources, folder_of, moved)?;
     if let Some(client) = &found {

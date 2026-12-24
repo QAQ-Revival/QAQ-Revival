@@ -173,24 +173,27 @@ pub fn settled() {
     drop(DONE.wait_while(working, |working| *working > 0).unwrap_or_else(PoisonError::into_inner));
 }
 
-fn sort_all(game_ids: Vec<String>) {
-    let is_waiting = |game_id: &String| {
-        to_sort(game_id).map(|roots| !roots.is_empty()).unwrap_or_else(|error| {
-            warn!("[Library] {game_id}: the library could not be checked: {error:#}");
-            false
-        })
-    };
-    let waiting: Vec<String> = game_ids.into_iter().filter(is_waiting).collect();
-    if waiting.is_empty() {
-        return;
-    }
+/// Sorts what has to be sorted on a thread of its own, one game after the other. Whoever asks for a
+/// library waits from now on.
+fn sort_all(game_ids: Vec<String>, before: impl FnOnce() + Send + 'static) {
+    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
     *working() += 1;
     let done = Working;
     task::detach("library-sort", move || {
-        static ONE_BY_ONE: Mutex<()> = Mutex::new(());
         let _done = done;
         let _turn = ONE_BY_ONE.lock().unwrap_or_else(PoisonError::into_inner);
         SORTS.set(true);
+        before();
+        let is_waiting = |game_id: &String| {
+            to_sort(game_id).map(|roots| !roots.is_empty()).unwrap_or_else(|error| {
+                warn!("[Library] {game_id}: the library could not be checked: {error:#}");
+                false
+            })
+        };
+        let waiting: Vec<String> = game_ids.into_iter().filter(is_waiting).collect();
+        if waiting.is_empty() {
+            return;
+        }
         let spec = JobSpec::new("library-sort", "downloads.jobs.kinds.librarySort");
         let sorted = jobs::track(spec, |job| {
             for (index, game_id) in waiting.iter().enumerate() {
@@ -205,13 +208,32 @@ fn sort_all(game_ids: Vec<String>) {
     });
 }
 
-/// Starts to sort the libraries of all games, the current one first. Call it once when every
-/// loader is registered, before anything reads a library.
+/// Gives a library without any folder its tabs and the game's characters.
+fn prepare_empty(mods_path: &Path, game_id: &str) -> Result<()> {
+    if shelves::is_sorted(mods_path) || has_folders(mods_path)? || is_interrupted(mods_path) {
+        return Ok(());
+    }
+    shelves::create_tabs(mods_path, &catalog::default_characters(game_id))?;
+    shelves::write_marker(mods_path, None)?;
+    directories::ensure_default_character_folders(mods_path, game_id)?;
+    Ok(())
+}
+
+/// Prepares and sorts the libraries of all games, the current one first, while the program goes on.
+/// Call it once when every loader is registered, before anything reads a library.
 pub fn initialize() {
     let active = settings::active_game_id();
-    let mut games = config::read(|config| config.games.iter().map(|game| game.id()).collect::<Vec<_>>());
+    let mut games = config::read(|config| config.games().iter().map(|game| game.id()).collect::<Vec<_>>());
     games.sort_by_key(|game_id| *game_id != active);
-    sort_all(games);
+    let all = games.clone();
+    sort_all(games, move || {
+        for game_id in all.iter().filter(|game_id| !directories::is_by_part(game_id)) {
+            let Some(root) = settings::mods_path(game_id).filter(|root| root.exists()) else { continue };
+            if let Err(error) = prepare_empty(&root, game_id) {
+                warn!("[Library] {game_id}: the tabs could not be made: {error:#}");
+            }
+        }
+    });
 }
 
 /// Gets the library of a game ready to be shown.
@@ -221,16 +243,9 @@ pub fn open(mods_path: &Path, game_id: &str) -> Result<()> {
     }
     settled();
     if !shelves::is_sorted(mods_path) {
-        sort_all(vec![game_id.to_owned()]);
+        sort_all(vec![game_id.to_owned()], || ());
         settled();
-        if !shelves::is_sorted(mods_path) {
-            if has_folders(mods_path)? || is_interrupted(mods_path) {
-                return Ok(());
-            }
-            shelves::create_tabs(mods_path, &catalog::default_characters(game_id))?;
-            shelves::write_marker(mods_path, None)?;
-            directories::ensure_default_character_folders(mods_path, game_id)?;
-        }
+        prepare_empty(mods_path, game_id)?;
     }
     file_former_places(game_id);
     Ok(())

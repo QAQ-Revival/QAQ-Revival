@@ -84,6 +84,11 @@ impl LibraryLayout {
         self.tabs.iter().map(|tab| tab.name.as_str())
     }
 
+    /// Every place of the library in the order of its tabs, also while nothing can be put there.
+    pub fn shown_places(&self) -> impl Iterator<Item = Place> {
+        self.tabs.iter().flat_map(places_of)
+    }
+
     /// A tab the library has, or everything.
     pub fn tab<'a>(&self, wanted: Option<&'a str>) -> Option<&'a str> {
         wanted.filter(|wanted| self.tabs().any(|tab| tab == *wanted))

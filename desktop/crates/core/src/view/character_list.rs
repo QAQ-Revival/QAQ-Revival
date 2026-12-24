@@ -320,11 +320,9 @@ mod tests {
         CharacterSummary {
             name: name.into(),
             counts: counts(mods, enabled),
-            cover: None,
             loaders: vec![half],
-            skin_count: 0,
             search_terms: vec![format!("alias of {name}")],
-            parts: None,
+            ..Default::default()
         }
     }
 
