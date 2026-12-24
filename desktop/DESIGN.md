@@ -45,4 +45,4 @@ The program is a manager for pictures of characters. The pictures are the colour
 
 A page is an `Entity` that keeps its data, loads it with `task::run`, listens to `Topic`s, and draws from memory: `render` never touches the disk, never sorts or filters a whole library, never allocates per item more than it shows. Lists longer than a screen are virtual. Aim at 120 frames per second while scrolling.
 
-Agents building pages look at them: `bash D:/StudioProjects/QAQR-wt/shot.sh <exe> <out.png> 1440x900 "click 38 200;wait 500"` starts the program hidden with a driver and saves a picture. Set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to a folder with made-up data. Do not photograph the user's own Mod previews.
+Look at every page you change, on a desktop of its own and never on the user's screen: `ARCHITECTURE.md`, "Trying the program without touching the screen". Use made-up data, not the user's own Mods.

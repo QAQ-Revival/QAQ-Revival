@@ -1,6 +1,6 @@
 # QAQ-Revival desktop
 
-The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with GPUI, `crates/app` is the program. It replaces the Electron manager in `../app`, reads the same files and must do everything that one does.
+The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with GPUI, `crates/app` is the program. It has replaced the Electron manager in `../app`, which is only maintained on the branch `electron`. Both read and write the same files.
 
 ## Crates
 
@@ -41,17 +41,6 @@ Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core
 6. Tests and trial runs never touch real data: set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to temporary folders. `D:\QAQ-Revival`, `%APPDATA%\QAQ-Revival` and game folders are read-only. Never start or stop the installed manager or a game.
 7. Comments state facts a reader needs and cannot see. No history, no "ported from" remarks, no names of people.
 
-## Working in parallel
-
-Every agent has its own checkout `D:\StudioProjects\QAQR-wt\<name>` on branch `rust-<name>`, with its own `desktop/target` already filled. The integration checkout is `D:\StudioProjects\QAQR-GPUI` on branch `rust`.
-
-- Change only the files of your area. Need something from another area: use its function if the signature is on `rust`; if the signature is missing or wrong, ask its owner through the coordinator or add the smallest correct function there and say so in your report.
-- **First deliver the skeleton**: all types, all `api` functions and every function other areas call, with real signatures and `todo!()` bodies, compiling. Merge it before writing bodies. Then implement, merging each finished module.
-- To merge: commit in your checkout; `git fetch . rust` is not needed, the branches share one repository; `git rebase rust`; `cargo check` the crates you touched; `git -C D:/StudioProjects/QAQR-GPUI merge --ff-only rust-<name>`. When it says the branch cannot be fast-forwarded, someone merged first: rebase again. Never force, never merge with failing `cargo check`, never `git add -A` outside your files, never `git stash`.
-- Commit messages are one English imperative sentence without a body or trailers. The author is configured. Never push.
-- `Cargo.toml` of core already lists the usual crates and `windows` features. Add one only when needed, in its own small commit merged at once. `Cargo.lock` conflicts: take `rust`'s file and run `cargo check`.
-- Up to a dozen agents build at once on 16 threads. Use `cargo check -p <crate>` while writing and `cargo test -p <crate> <filter>` for your own tests; do not run whole-workspace builds. Send output to a file and grep it.
-
 ## The program
 
 `crates/app` holds what is not a page. `main.rs` lets a helper process do its work and end, `start.rs` decides whether this process is the manager (one per profile, under its random name) and reads the configuration, `services.rs` starts and stops what runs beside the window, `window.rs` keeps the main window (place, closing, tray, zoom, the in-game window), `native.rs` talks to Windows about it, and `shell/` draws the rail, the bar and the stage with the pages.
@@ -64,3 +53,7 @@ Every agent has its own checkout `D:\StudioProjects\QAQR-wt\<name>` on branch `r
 ## Trying the program without touching the screen
 
 A build with `--features driver` obeys commands on standard input when `GPUI_KIT_DRIVER=stdin` is set: `click 38 200`, `scroll 700 500 0 -160`, `type 文字`, `key escape`, `wait 500`, `screenshot out.png`. On Windows the window is visible and takes the real mouse, so start the program on a desktop of its own (`CreateDesktop`, `STARTUPINFO.lpDesktop`). The commands are listed in `website/docs/driver.md` of gpui-kit.
+
+## Packaging and installing
+
+`tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` names a checkout with built helper programs and `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.

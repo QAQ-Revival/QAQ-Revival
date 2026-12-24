@@ -13,7 +13,7 @@ pub const NAMES: [&str; 8] =
 
 /// The icon of a game. `QAQR_FIXTURES` names their folder.
 pub fn icon(index: usize) -> Picture {
-    let folder = std::env::var("QAQR_FIXTURES").unwrap_or("D:/StudioProjects/QAQR-wt/fixtures/icons".into());
+    let folder = std::env::var("QAQR_FIXTURES").unwrap_or_default();
     Picture::file(format!("{folder}/{}", ICONS[index % ICONS.len()]))
 }
 
