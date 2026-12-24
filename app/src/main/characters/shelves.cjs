@@ -160,6 +160,6 @@ function overview(modsPath, roster, names) {
   } };
 }
 module.exports = {
-  MARKER, CHARACTERS, TABS, isShelved, looksSorted, tabs, items, finder, rootOf, newRoot, placeOf, strays, modDepth, directoryOf, identify, arrange, createTabs, overview, writeMarker,
+  MARKER, LAYOUT, CHARACTERS, TABS, isShelved, looksSorted, tabs, items, finder, rootOf, newRoot, placeOf, strays, modDepth, directoryOf, identify, arrange, createTabs, overview, writeMarker,
   placeOfName, defaultPlace, isLoose: name => loose.has(name), isMod, read, folders
 };

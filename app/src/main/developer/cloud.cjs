@@ -7,6 +7,7 @@ const fs = require("fs");
 const child_process = require("child_process");
 const charactersImages = require("../characters/images.cjs");
 const developerAccess = require("./access.cjs");
+const shelves = require("../characters/shelves.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const netQaqm = require("../net/qaqm.cjs");
 function registerIpc() {
@@ -35,7 +36,13 @@ function registerIpc() {
         };
       }
       const args = [batchScript, "--mode", mode, "--game-id", gameId2 || "endfield"];
-      const resolvedModsDir = modsDir || gamesSettings.getResolvedActiveGamePaths().modsPath || "";
+      // The library of the loader in use. EFMR's is not the folder the game's settings name.
+      const resolvedModsDir = modsDir || gamesSettings.getModsPath(gameId2 || "endfield") || "";
+      // The script is not part of QAQR. One that only knows <character>/<Mod> finds nothing in a library sorted into
+      // tabs, takes every published Mod for deleted here and offers all of them for deletion from the market.
+      if (mode === "detect-ghosts" && shelves.isShelved(resolvedModsDir) && !(gate.status.config?.libraryLayout >= shelves.LAYOUT)) {
+        return { success: false, error: i18n.t("backend.developer.cloud.libraryLayoutUnknown", { layout: shelves.LAYOUT }) };
+      }
       if (resolvedModsDir) args.push("--mods-dir", resolvedModsDir);
       if (characters) args.push("--characters", characters);
       if (password) args.push("--password", password);
@@ -107,7 +114,7 @@ function registerIpc() {
         modsPath
       } = modsPathStatus;
       const modIdToPath = {};
-      for (const charDir of require("../characters/shelves.cjs").items(modsPath)) {
+      for (const charDir of shelves.items(modsPath)) {
         const charPath = charDir.root;
         for (const modDir of fs.readdirSync(charPath, {
           withFileTypes: true

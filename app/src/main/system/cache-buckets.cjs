@@ -78,10 +78,12 @@ function tempItems({ extractRoots = [], systemTemp = "", startedAt }) {
 // data/Components/<package>/<source commit>: only the package in use is read. `active` maps each package the
 // manager knows to the commit it reads, null when the bundled copy wins; a package it could not settle is left
 // out of `active`'s keys and of the result. A folder of a package the manager no longer knows is read by nothing.
-function componentStoreItems({ root, known = [], active = {} }) {
+// `stores` are folders in there with a keeper of their own, such as the official packages the importers are installed
+// from, also without a network.
+function componentStoreItems({ root, known = [], active = {}, stores = [] }) {
   const found = [];
   for (const entry of entries(root)) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || stores.includes(entry.name)) continue;
     const folder = path.join(root, entry.name);
     if (!known.includes(entry.name)) {
       found.push(item(folder));
