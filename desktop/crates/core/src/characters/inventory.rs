@@ -3,7 +3,16 @@
 //! A library has thousands of folders. Each one is listed a single time, on several threads,
 //! and nothing asks for the attributes of single files.
 
-use std::{collections::HashMap, fs, thread};
+use std::{
+    collections::HashMap,
+    fs,
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{
+        Arc, Condvar, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
+    thread,
+};
 
 use super::directories::ModCounts;
 use crate::prelude::*;
@@ -130,22 +139,64 @@ pub fn read_listing(folder: &Path) -> std::io::Result<Listing> {
     read_folder(folder).map(Listing::from_entries)
 }
 
-/// Runs `work` for every item, on several threads when there are enough of them.
-fn spread<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    if items.len() < 16 {
-        return items.iter().map(work).collect();
+/// Work several threads share out among themselves.
+struct Shared<T, R> {
+    items: Vec<T>,
+    work: fn(&T) -> R,
+    next: AtomicUsize,
+    /// The results so far and how many items are finished.
+    found: Mutex<(Vec<Option<R>>, usize)>,
+    changed: Condvar,
+}
+
+impl<T, R> Shared<T, R> {
+    /// Takes the next items until none are left.
+    fn run(&self) {
+        const PIECE: usize = 8;
+        loop {
+            let start = self.next.fetch_add(PIECE, Relaxed);
+            let Some(piece) = self.items.get(start..(start + PIECE).min(self.items.len())).filter(|piece| !piece.is_empty())
+            else {
+                return;
+            };
+            let results = catch_unwind(AssertUnwindSafe(|| piece.iter().map(self.work).collect::<Vec<_>>()));
+            let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+            for (place, result) in results.into_iter().flatten().enumerate() {
+                found.0[start + place] = Some(result);
+            }
+            found.1 += piece.len();
+            self.changed.notify_all();
+        }
     }
-    let threads = thread::available_parallelism().map_or(4, usize::from).min(12);
-    // More pieces than threads: folders differ a lot in size.
-    let pieces = items.chunks(items.len().div_ceil(threads * 8));
-    let work = &work;
-    let jobs = pieces.map(|piece| move || piece.iter().map(work).collect::<Vec<_>>()).collect();
-    task::parallel(jobs, threads).into_iter().flatten().collect()
+}
+
+/// Runs `work` for every item with the help of other threads. This thread does its share, and
+/// what it waits for has begun: while a game keeps the processors busy a new thread may take
+/// longer to start than the whole work.
+fn spread<T: Send + Sync + 'static, R: Send + 'static>(items: Vec<T>, work: fn(&T) -> R) -> Vec<R> {
+    let count = items.len();
+    let threads = thread::available_parallelism().map_or(4, usize::from).min(12).min(count / 32 + 1);
+    let shared = Arc::new(Shared {
+        items,
+        work,
+        next: AtomicUsize::new(0),
+        found: Mutex::new(((0..count).map(|_| None).collect(), 0)),
+        changed: Condvar::new(),
+    });
+    for _ in 1..threads {
+        let shared = shared.clone();
+        blocking::unblock(move || shared.run()).detach();
+    }
+    shared.run();
+    let found = shared.found.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut found = shared.changed.wait_while(found, |found| found.1 < count).unwrap_or_else(PoisonError::into_inner);
+    let results = std::mem::take(&mut found.0);
+    results.into_iter().zip(&shared.items).map(|(result, item)| result.unwrap_or_else(|| work(item))).collect()
 }
 
 /// Lists many character folders at once. One that cannot be read has an empty listing.
 pub fn scan_folders(folders: &[PathBuf]) -> Listings {
-    let found = spread(folders, |folder| read_listing(folder).unwrap_or_default());
+    let found = spread(folders.to_vec(), |folder| read_listing(folder).unwrap_or_default());
     folders.iter().cloned().zip(found).collect()
 }
 
@@ -162,17 +213,21 @@ pub fn scan_tree(roots: &[TreeRoot]) -> Vec<Vec<TreeEntry>> {
     }
     // The roots differ a lot in size: one holds a thousand folders, another two. So the
     // folders right below them are what the threads share out.
-    let tops = spread(roots, |root| read_folder(&root.path).unwrap_or_default());
-    let folders: Vec<(usize, &Entry)> =
-        tops.iter().enumerate().flat_map(|(root, entries)| entries.iter().map(move |entry| (root, entry))).collect();
-    let below = spread(&folders, |(root, entry)| {
+    let tops = spread(roots.to_vec(), |root| read_folder(&root.path).unwrap_or_default());
+    let mut folders = Vec::new();
+    let mut owners = Vec::new();
+    for (owner, (root, entries)) in roots.iter().zip(tops).enumerate() {
+        owners.extend(entries.iter().map(|_| owner));
+        folders.extend(entries.into_iter().map(|entry| (root.depth, entry)));
+    }
+    let below = spread(folders, |(depth, entry)| {
         let mut found = Vec::new();
-        descend((*entry).clone(), 1, roots[*root].depth, &mut found);
+        descend(entry.clone(), 1, *depth, &mut found);
         found
     });
     let mut trees: Vec<Vec<TreeEntry>> = roots.iter().map(|_| Vec::new()).collect();
-    for ((root, _), found) in folders.iter().zip(below) {
-        trees[*root].extend(found);
+    for (owner, found) in owners.into_iter().zip(below) {
+        trees[owner].extend(found);
     }
     trees
 }
