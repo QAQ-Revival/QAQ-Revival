@@ -1,0 +1,12 @@
+[package]
+name = "qaqr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+gpui-kit.workspace = true
