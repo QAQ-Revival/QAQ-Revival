@@ -159,5 +159,28 @@
   },
   "enhance": {
     "sending": "正在应用"
+  },
+  "downloads": {
+    "updates": "更新",
+    "allAuthors": "全部作者",
+    "favorites": "收藏的作者",
+    "openedAuthors": "打开的作者",
+    "searchFavorites": "搜索收藏",
+    "noFavorites": "收藏的作者有新内容时，会列在「更新」里",
+    "sortAndFilter": "排序和筛选",
+    "unfavorite": "取消收藏",
+    "clearFilters": "清除筛选",
+    "openPost": "查看帖子",
+    "previousPost": "上一个帖子 · Page Up",
+    "nextPost": "下一个帖子 · Page Down",
+    "description": "介绍",
+    "import": "导入",
+    "allMods": "全部 Mod",
+    "hiddenAdult": "已隐藏 {{count}} 个成人内容",
+    "characters": "角色",
+    "searchCategories": "搜索分类或角色",
+    "visiting": "在打开的网页窗口里继续，完成后会自动刷新",
+    "noSection": "香蕉网没有这个游戏的分区",
+    "noSectionHint": "填入分区链接后可以浏览"
   }
 }
