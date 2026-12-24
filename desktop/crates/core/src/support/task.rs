@@ -2,6 +2,7 @@
 
 use std::{
     future::Future,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Condvar, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -14,6 +15,19 @@ use std::{
 /// when the future is dropped only if it was [`detach`]ed.
 pub fn run<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> impl Future<Output = T> {
     blocking::unblock(work)
+}
+
+/// [`run`] for work that may fail. A panic becomes an error too, so a page can show it and offer
+/// to try again.
+pub async fn attempt<T: Send + 'static>(work: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> anyhow::Result<T> {
+    run(move || {
+        catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+            let text = panic.downcast_ref::<String>().cloned();
+            let text = text.or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()));
+            Err(anyhow::Error::msg(text.unwrap_or_else(|| crate::t!("common.errors.unknown"))))
+        })
+    })
+    .await
 }
 
 /// Starts work nobody waits for.
