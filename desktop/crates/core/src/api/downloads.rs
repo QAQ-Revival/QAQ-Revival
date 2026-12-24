@@ -17,6 +17,7 @@ use crate::{
     market::{center, settings},
     prelude::*,
     support::operation_log,
+    system::files,
 };
 
 /// Runs work of the list and records how it went, by the name it had as an IPC channel.
@@ -62,7 +63,7 @@ pub fn clear_downloads(delete_files: bool) -> Result<Cleared> {
 pub fn open_download_folder(task_id: &str) -> Result<()> {
     observed("attachment:open", json!({ "id": task_id }), || {
         let path = center::location(task_id)?;
-        todo!("show {}", path.display())
+        if path.is_dir() { files::open_path(&path) } else { files::reveal(&path) }
     })
 }
 

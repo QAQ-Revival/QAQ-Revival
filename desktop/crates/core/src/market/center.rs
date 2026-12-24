@@ -97,11 +97,7 @@ impl archive_downloads::Host for System {
 }
 
 fn worker_file() -> PathBuf {
-    let name = "mega-worker/QAQRMegaWorker.exe";
-    match paths::repository() {
-        Some(repository) => repository.join("app/resources").join(name),
-        None => paths::resources_dir().join(name),
-    }
+    paths::resources_dir().join(r"mega-worker\QAQRMegaWorker.exe")
 }
 
 impl mega::Host for System {

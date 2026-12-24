@@ -869,7 +869,6 @@ mod tests {
     struct Fake {
         folder: PathBuf,
         post: Mutex<Post>,
-        reads: Mutex<usize>,
         runs: mpsc::Sender<Run>,
         locked: Mutex<Option<PathBuf>>,
         events: Mutex<Vec<DownloadTask>>,
@@ -877,7 +876,6 @@ mod tests {
 
     impl Host for Arc<Fake> {
         fn post(&self, _: Source, _: &PostRef) -> Result<Post> {
-            *self.reads.lock().unwrap() += 1;
             // Long enough for a second click to arrive.
             std::thread::sleep(Duration::from_millis(30));
             Ok(self.post.lock().unwrap().clone())
@@ -892,7 +890,7 @@ mod tests {
             assert!(spec.reject_html);
             let ((progress_in, progress_out), (end_in, end_out)) = (mpsc::channel(), mpsc::channel());
             let run = Run { url: spec.url.clone(), control: control.clone(), progress: progress_in, end: end_in };
-            self.runs.send(run).unwrap();
+            self.runs.send(run).map_err(|_| Error::msg("the test is over"))?;
             loop {
                 while let Ok(state) = progress_out.try_recv() {
                     progress(state);
@@ -947,7 +945,6 @@ mod tests {
         let fake = Arc::new(Fake {
             folder: folder.path().join("cache"),
             post: Mutex::new(post),
-            reads: Mutex::default(),
             runs: sender,
             locked: Mutex::default(),
             events: Mutex::default(),
@@ -1005,8 +1002,8 @@ mod tests {
             (one.join().unwrap(), two.join().unwrap())
         });
         assert_eq!(a.task_id, b.task_id);
-        assert_eq!(*f.fake.reads.lock().unwrap(), 1);
         let (id, run) = (a.task_id.as_str(), f.run());
+        assert!(f.runs.try_recv().is_err());
         assert_eq!(run.url, "https://file.pawchive.pw/data/aa/mod.zip?f=mod.zip");
         let half = |percent| TransferProgress { downloaded: 50, total: 100, percent, speed: 9., ..Default::default() };
         run.progress.send(half(50.)).unwrap();

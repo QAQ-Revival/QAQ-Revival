@@ -100,3 +100,28 @@ pub fn reset_cache_dir() -> Result<DownloadSettings> {
     save(&settings)?;
     Ok(read())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::testing::exclusive;
+
+    #[test]
+    fn a_chosen_folder_counts_unless_a_loader_would_read_it() {
+        let _alone = exclusive();
+        let folder = tempfile::tempdir().unwrap();
+        let library = folder.path().join("library");
+        config::update(|config| {
+            config.set("games", json!([{ "id": "demo", "modFolderPath": library }]));
+            Ok(())
+        })
+        .unwrap();
+        for (chosen, used) in [("downloads", true), ("library/cache", false), ("Mods/cache", false)] {
+            let chosen = paths::resolve(folder.path().join(chosen));
+            save(&json!({ "cacheDir": chosen, "future": 1 }).as_object().unwrap().clone()).unwrap();
+            assert_eq!(read().cache_dir == chosen, used, "{}", chosen.display());
+        }
+        assert!(reset_cache_dir().unwrap().is_default);
+        assert_eq!(load(), *json!({ "future": 1 }).as_object().unwrap());
+    }
+}

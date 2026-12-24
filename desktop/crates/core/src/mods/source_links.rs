@@ -5,21 +5,13 @@
 
 use std::{
     collections::HashMap,
-    fs::OpenOptions,
-    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
 use regex::Regex;
 use url::Url;
-use windows::Win32::{
-    Foundation::HANDLE,
-    Storage::FileSystem::{
-        FILE_BASIC_INFO, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FileBasicInfo, FileIdInfo, GetFileInformationByHandleEx,
-    },
-};
 
-use crate::prelude::*;
+use crate::{games::arknights::stat, prelude::*};
 
 type Resolver = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
 
@@ -43,7 +35,6 @@ impl Registration {
 impl Drop for Registration {
     fn drop(&mut self) {
         RESOLVERS.lock().unwrap_or_else(PoisonError::into_inner).known.retain(|(id, _)| *id != self.0);
-        todo!()
     }
 }
 
@@ -125,34 +116,9 @@ pub fn public_page(value: &str, source: Option<&str>) -> Option<String> {
 /// Identifies the file at a path, because a path may be used again after the cache was cleared:
 /// `dev:ino:size:mtimeNs:ctimeNs` as Node writes it. Nothing when there is no file.
 pub fn file_stamp(file: &Path) -> Option<String> {
-    let info = std::fs::symlink_metadata(file).ok()?;
-    if !info.is_file() {
-        return None;
-    }
-    // Asks for nothing but the attributes, so that a file in use can be read too.
-    let handle = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES.0).open(file).ok()?;
-    let raw = HANDLE(handle.as_raw_handle());
-    let (mut basic, mut id) = (FILE_BASIC_INFO::default(), FILE_ID_INFO::default());
-    // SAFETY: the handle is open and each buffer has the size passed with it.
-    unsafe {
-        let size = size_of::<FILE_BASIC_INFO>() as u32;
-        GetFileInformationByHandleEx(raw, FileBasicInfo, (&raw mut basic).cast(), size).ok()?;
-        let size = size_of::<FILE_ID_INFO>() as u32;
-        GetFileInformationByHandleEx(raw, FileIdInfo, (&raw mut id).cast(), size).ok()?;
-    }
-    // Node keeps the low halves of both numbers.
-    let volume = id.VolumeSerialNumber as u32;
-    let mut number = [0; 8];
-    number.copy_from_slice(&id.FileId.Identifier[..8]);
-    // 100-nanosecond steps since 1601.
-    let nanoseconds = |time: i64| i128::from(time - 116_444_736_000_000_000) * 100;
-    Some(format!(
-        "{volume}:{}:{}:{}:{}",
-        u64::from_le_bytes(number),
-        info.len(),
-        nanoseconds(basic.LastWriteTime),
-        nanoseconds(basic.ChangeTime)
-    ))
+    let stat = stat::read(file).ok()??;
+    (stat.kind == stat::Kind::File)
+        .then(|| format!("{}:{}:{}:{}:{}", stat.device, stat.file, stat.size, stat.modified_ns, stat.changed_ns))
 }
 
 /// `resolve` returns the page a downloaded file came from.
