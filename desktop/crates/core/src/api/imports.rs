@@ -133,7 +133,7 @@ pub fn peek_disguised_mod_name(file: &Path) -> Option<String> {
 
 /// The repair program of a game; the game in use when `game_id` is empty.
 pub fn fix_get_exe_path(game_id: &str) -> Result<Option<PathBuf>> {
-    fixes::service::program(game_id)
+    operation_log::run("fix:get-exe-path", json!({ "gameId": game_id }), || fixes::service::program(game_id))
 }
 
 /// Opens the repair program of a game, asking for it first when none is known. The programs read

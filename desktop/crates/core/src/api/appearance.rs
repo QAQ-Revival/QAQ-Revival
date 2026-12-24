@@ -75,8 +75,10 @@ fn custom_id(section_id: &str, refusal: &str) -> Result<String> {
 }
 
 pub fn get_character_sections(character_name: &str) -> Result<Vec<AppearanceSection>> {
-    let subject = Subject::find(character_name)?;
-    Ok(skins::section_definitions(&subject.name, &subject.game_id))
+    operation_log::run("character-section:list", json!({ "characterName": character_name }), || {
+        let subject = Subject::find(character_name)?;
+        Ok(skins::section_definitions(&subject.name, &subject.game_id))
+    })
 }
 
 pub fn create_character_section(

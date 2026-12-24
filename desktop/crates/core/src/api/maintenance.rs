@@ -130,11 +130,13 @@ const APPEARANCE_FILE_LIMIT: u64 = 16 * 1024;
 
 /// Asks for a file and writes an appearance into it. Nothing when the dialog was closed.
 pub fn appearance_export(text: &str) -> Result<Option<PathBuf>> {
-    ensure!(text.len() as u64 <= APPEARANCE_FILE_LIMIT, t!("backend.ipc.settings.appearanceFileTooLarge"));
-    let title = t!("backend.ipc.settings.exportAppearance");
-    let Some(file) = save_as(title, "QAQ-Revival-appearance.json".into(), "JSON", "json") else { return Ok(None) };
-    fs::write(&file, text).with_context(|| file.display().to_string())?;
-    Ok(Some(file))
+    operation_log::run("appearance:export", (), || {
+        ensure!(text.len() as u64 <= APPEARANCE_FILE_LIMIT, t!("backend.ipc.settings.appearanceFileTooLarge"));
+        let title = t!("backend.ipc.settings.exportAppearance");
+        let Some(file) = save_as(title, "QAQ-Revival-appearance.json".into(), "JSON", "json") else { return Ok(None) };
+        fs::write(&file, text).with_context(|| file.display().to_string())?;
+        Ok(Some(file))
+    })
 }
 
 /// Asks for an appearance file and returns its text, which the caller validates.
