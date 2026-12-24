@@ -15,5 +15,5 @@ mod say;
 
 pub use character::{Backups, CharacterMods, CharacterModsEvent, ModsTarget, SectionEdit};
 pub use details::ModDetails;
-pub use menu::{mod_menu, outfit_menu, version_menu};
+pub use menu::{mod_key, mod_menu, outfit_menu, version_menu};
 pub use page::{ModsEvent, ModsView};

@@ -7,7 +7,7 @@ pub(crate) mod layer;
 pub(crate) mod popup;
 
 use gpui_kit::{
-    App, Context, Entity, Global, InteractiveElement, IntoElement, ParentElement, Render, Styled, WeakEntity, Window,
+    App, Context, Entity, Global, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Styled, WeakEntity, Window,
     WindowId, base, deferred, div,
 };
 
@@ -30,6 +30,8 @@ pub struct Overlay {
     pub(crate) layers: Vec<Layer>,
     pub(crate) questions: layer::Questions,
     pub(crate) toasts: Vec<ToastEntry>,
+    /// What messages leave free at the foot of the window.
+    pub(crate) toast_room: Pixels,
     pub(crate) hover: Option<gpui_kit::Task<()>>,
     next: u64,
 }
@@ -53,6 +55,7 @@ impl Overlay {
             layers: Vec::new(),
             questions: Default::default(),
             toasts: Vec::new(),
+            toast_room: Pixels::ZERO,
             hover: None,
             next: 0,
         }

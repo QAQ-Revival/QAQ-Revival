@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Role, SharedString,
     StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
 };
 use qaqr_core::t;
@@ -234,6 +234,7 @@ impl Overlay {
             return None;
         }
         let narrow = window.viewport_size().width < NARROW;
+        let room = self.toast_room;
         let this = cx.entity();
         let toasts: Vec<AnyElement> =
             self.toasts.iter().map(|entry| entry.render(&this, window, cx).into_any_element()).collect();
@@ -241,10 +242,11 @@ impl Overlay {
             div()
                 .absolute()
                 .map(|stack| match (narrow, self.has_sheet()) {
-                    (true, sheet) => stack.bottom(px(if sheet { 78. } else { 12. })).left(px(12.)).right(px(12.)),
+                    (true, true) => stack.bottom(px(78.)).left(px(12.)).right(px(12.)),
+                    (true, false) => stack.bottom(room + px(12.)).left(px(12.)).right(px(12.)),
                     // At the right they would cover the buttons of the sheet.
                     (false, true) => stack.bottom(px(20.)).left(px(20.)).w(px(372.)),
-                    (false, false) => stack.bottom(px(20.)).right(px(20.)).w(px(372.)),
+                    (false, false) => stack.bottom(room + px(20.)).right(px(20.)).w(px(372.)),
                 })
                 .flex()
                 .flex_col()
@@ -252,6 +254,13 @@ impl Overlay {
                 .children(toasts)
                 .into_any_element(),
         )
+    }
+}
+
+/// Lets the messages of this window appear above a bar at its foot, so that it stays in reach.
+pub fn keep_above(bar: Pixels, window: &Window, cx: &mut App) {
+    if let Some(overlay) = Overlay::of(window, cx) {
+        overlay.update(cx, |overlay, _| overlay.toast_room = bar);
     }
 }
 

@@ -122,6 +122,24 @@ pub fn mod_menu(mods: &Entity<CharacterMods>, name: &str, menu: Menu, _: &mut Wi
     ))
 }
 
+/// Carries out the keys that [`mod_menu`] names. False for any other key.
+pub fn mod_key(
+    mods: &Entity<CharacterMods>,
+    targets: Vec<SharedString>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let keys = &event.keystroke;
+    match (keys.key.as_str(), keys.modifiers.control) {
+        ("delete", false) if !targets.is_empty() => dialogs::delete(mods, targets, window, cx),
+        ("f2", false) if targets.len() == 1 => dialogs::rename(mods, &targets[0], window, cx),
+        ("v", true) if targets.len() == 1 => mods.update(cx, |mods, cx| mods.paste_preview(&targets[0], cx)),
+        _ => return false,
+    }
+    true
+}
+
 /// What can be done with all chosen Mods.
 pub fn chosen_menu(mods: &Entity<CharacterMods>, _: &mut Window, cx: &mut App) -> Menu {
     let data = mods.read(cx);
@@ -174,7 +192,11 @@ pub fn outfit_menu(mods: &Entity<CharacterMods>, names: Vec<SharedString>, follo
 pub fn version_menu(mods: &Entity<CharacterMods>, name: &str, cx: &mut App) -> Menu {
     let data = mods.read(cx);
     let Some(collection) = data.collection_of(name) else { return Menu::new() };
-    let shown = data.selected().map(|item| item.name.clone());
+    let has = |name: &str| {
+        let mut items = collection.variants.iter().filter_map(|variant| data.mods().get(variant.index));
+        items.any(|item| item.name == name)
+    };
+    let shown = data.selected().map(|item| item.name.clone()).filter(|name| has(name));
     let entries = collection.variants.iter().filter_map(|variant| {
         let item = data.mods().get(variant.index)?;
         let is_shown = shown.as_ref().map_or(item.name == name, |shown| *shown == item.name);

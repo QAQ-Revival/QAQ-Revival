@@ -23,6 +23,7 @@ use super::{
     details::ModDetails,
     dialogs,
     marks::MarkTools,
+    menu::mod_key,
 };
 
 #[derive(Clone, Debug)]
@@ -203,18 +204,10 @@ impl ModsView {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let keys = &event.keystroke;
-        let targets = self.targets(cx);
-        match (keys.key.as_str(), keys.modifiers.control) {
-            ("escape", false) if self.mods.read(cx).is_choosing() => {
-                self.mods.update(cx, |mods, cx| mods.choose_none(cx));
-            }
-            ("delete", false) if !targets.is_empty() => dialogs::delete(&self.mods, targets, window, cx),
-            ("f2", false) if targets.len() == 1 => dialogs::rename(&self.mods, &targets[0], window, cx),
-            ("v", true) if targets.len() == 1 => {
-                self.mods.update(cx, |mods, cx| mods.paste_preview(&targets[0], cx));
-            }
-            _ => return,
+        if event.keystroke.key == "escape" && self.mods.read(cx).is_choosing() {
+            self.mods.update(cx, |mods, cx| mods.choose_none(cx));
+        } else if !mod_key(&self.mods, self.targets(cx), event, window, cx) {
+            return;
         }
         cx.stop_propagation();
     }
