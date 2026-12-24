@@ -688,7 +688,7 @@
     "gimiDirectoryTitle": "GIMI 组件目录",
     "gimiDirectoryMissing": "尚无可检查的 GIMI 目录，请先配置原神加载组件。",
     "graphicsApiTitle": "图形接口参数",
-    "graphicsApiAdvice": "发现 DX12 / Vulkan 参数。请核对 GIMI 所需的 DX11 环境，并在对应启动器中确认参数用途。",
+    "graphicsApiAdvice": "发现 DX12 / Vulkan 参数。请核对 GIMI 所需的 DX11 环境，并到启动附加参数里确认用途。",
     "extraComponentTitlePrefix": "游戏目录中的 ",
     "extraComponentAdvice": "存在额外组件，可能属于 ReShade、图形转换层或其他工具。仅提示人工核对，不会删除或替换。",
     "gameGraphicsTitle": "游戏画面配置",
@@ -1173,7 +1173,6 @@
     "confirmRequired": "这个文件替换后无法找回，确认后再开启",
     "operationInProgress": "另一个 Vulkan 操作正在进行",
     "closeGameFirst": "先关闭{{name}}",
-    "processStateUnknown": "读取不到进程状态，请重试",
     "invalidRelease": "上游发布的文件清单不完整",
     "downloadFailed": "下载上游组件失败（{{status}}）",
     "checksumFailed": "{{name}} 校验失败",
@@ -1387,7 +1386,6 @@
     "busy": "画质增强正在处理上一项操作",
     "invalidValue": "画质增强的设置值无效",
     "closeGame": "请先关闭游戏",
-    "processUnknown": "无法确认游戏是否已关闭，请稍后再试",
     "foreignFile": "游戏目录里已有其他工具的 {{name}}，请先移走它：{{path}}",
     "driverUnreadable": "无法读取 NVIDIA 驱动设置",
     "driverRefused": "NVIDIA 驱动没有接受这项设置：{{reason}}",
@@ -1438,8 +1436,8 @@
     "loaderElevation": "加载器需要管理员权限，请在系统提示时允许",
     "loaderBusy": "另一个 3DMigoto 加载器正在运行，请先关掉它",
     "libraryNotLoaded": "附加组件没有加载成功（{{code}}），游戏照常运行",
-    "settingsStartOnce": "还没有游戏的画质设置可改，Mod 可能显示不对。用官方启动器进一次游戏后再试",
-    "settingsFailed": "没能改好游戏的画质设置，Mod 可能显示不对。原因在日志里"
+    "settingsStartOnce": "还没有游戏的画质设置可改，Mod 可能显示不对。用官方启动器进一次游戏后再试。",
+    "settingsFailed": "没能改好游戏的画质设置，Mod 可能显示不对。原因在日志里。"
   },
   "officialPackages": {
     "missing": "还没有下载 {{name}} 的官方版本",

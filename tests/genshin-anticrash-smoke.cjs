@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { TWIN_EXE } = require('../app/out/main/games/genshin/anticrash.cjs');
+const { installImporter, installWuwa, loaderRequest } = require('./importer-fixture.cjs');
 
 module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, handlers, launchRequests, antiCrashRequests, passed, setLaunchFailure }) => {
   const call = (channel, ...args) => handlers.get(channel)({ sender: window.webContents }, ...args);
@@ -14,22 +15,18 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   })()`);
   const pe = Buffer.alloc(1024); pe.write('MZ'); pe.writeUInt32LE(128, 60); pe.write('PE\0\0', 128); pe.writeUInt16LE(0x8664, 132); pe.writeUInt16LE(1, 134); pe.writeUInt16LE(240, 148); pe.writeUInt16LE(0x20b, 152); pe.write('.text', 392); pe.writeUInt32LE(512, 408); pe.writeUInt32LE(512, 412);
   const write = (relative, value) => { const file = path.join(root, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, value); return file; };
-  const gameExe = write('GI/YuanShen.exe', pe), loader = write('GI-XXMI/Resources/Bin/XXMI Launcher.exe', pe), mods = path.join(root, 'GI-GIMI/Mods');
-  fs.mkdirSync(mods, { recursive: true }); write('GI-GIMI/d3d11.dll', pe); write('GI-GIMI/d3dx.ini', '[Loader]\n'); write('GI-GIMI/Core/GIMI/main.ini', '; GIMI fixture');
+  const gameExe = write('GI/YuanShen.exe', pe), mods = installImporter(path.join(root, 'GI-GIMI'), 'GIMI', { runtime: pe });
   write('GI/YuanShen_Data/app.info', 'fixture-data');
   const gameDir = path.dirname(gameExe);
-  const config = write('GI-XXMI/XXMI Launcher Config.json', JSON.stringify({
-    Launcher: { keep: true },
-    Importers: { GIMI: { Importer: { importer_folder: '../GI-GIMI', game_folder: gameDir.split(path.sep).join('/'), launch_options: '' } }, WWMI: { Importer: { untouched: true } } }
-  }, null, 4) + '\n');
-  const original = fs.readFileSync(config);
   const twins = () => fs.readdirSync(gameDir).filter(name => TWIN_EXE.test(name));
   const twinDataDirs = () => fs.readdirSync(gameDir).filter(name => /^[a-z][a-f0-9]{16}_Data$/.test(name));
-  const xxmiConfig = () => JSON.parse(fs.readFileSync(config, 'utf8'));
+  // The last start without what never changes, and the program GIMI is told to work in.
+  const lastStart = () => { const { game, method, start, arg } = loaderRequest(launchRequests.at(-1)); return { game, method, start, arg }; };
+  const target = () => /^target = (.*?)\r?$/m.exec(fs.readFileSync(path.join(root, 'GI-GIMI/d3dx.ini'), 'utf8'))[1];
   const adds = () => antiCrashRequests.filter(args => args.includes('add'));
   const deletes = () => antiCrashRequests.filter(args => args.includes('delete'));
 
-  await call('game:update', { gameId: 'genshin-impact', updates: { gamePath: gameExe, modLoaderPath: loader, modFolderPath: mods } });
+  await call('game:update', { gameId: 'genshin-impact', updates: { gamePath: gameExe, modFolderPath: mods } });
   await call('game:switch', 'genshin-impact');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('原神')`, 'Genshin selected');
   await click('.topbar-game-settings');
@@ -57,15 +54,14 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
 
   await click('[aria-label="DX11 启动"]');
   await waitFor(`document.querySelectorAll('.anticrash-session').length === 1`, 'session card shown');
-  const twinName = xxmiConfig().Importers.GIMI.Importer.process_exe_names?.[0];
+  const [twinName] = twins();
   assert.match(twinName, TWIN_EXE);
   assert.ok(fs.existsSync(path.join(gameDir, twinName)));
   assert.equal(fs.readFileSync(path.join(gameDir, path.basename(twinName, '.exe') + '_Data', 'app.info'), 'utf8'), 'fixture-data', 'twin data junction resolves to the original data folder');
-  assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'GIMI']);
-  assert.match(path.basename(launchRequests.at(-1).file), /^r[a-f0-9]{24}\.exe$/);
-  assert.equal(xxmiConfig().Importers.GIMI.Importer.d3dx_ini.core.Loader.loader, path.basename(launchRequests.at(-1).file), 'Hook uses the actual random XXMI name');
+  assert.deepEqual(lastStart(), { game: path.join(gameDir, twinName), method: 'hook', start: 'shell', arg: [] });
+  assert.equal(target(), twinName);
   assert.equal(adds().length, 0);
-  passed('Twin launch creates a random in-directory copy, redirects XXMI to it and reports the live session');
+  passed('Twin launch creates a random in-directory copy, starts it with GIMI and reports the live session');
 
   await click('.anticrash-advanced summary');
   await waitFor(`document.querySelector('.anticrash-advanced').open`, 'troubleshooting expanded');
@@ -75,26 +71,23 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await waitFor(`document.querySelector('[aria-label="原神网络屏蔽"]').checked`, 'network block enabled');
   await selectInjectMode('direct');
   await waitFor(`document.querySelector('[aria-label="原神注入方式"]').value === 'direct' && !document.querySelector('[aria-label="原神注入方式"]').disabled`, 'direct injection chosen');
-  assert.ok((await evaluate(`document.querySelector('.anticrash-session').textContent`)).includes('跟随 XXMI'), 'saving the next launch preference does not relabel the running session');
+  assert.ok((await evaluate(`document.querySelector('.anticrash-session').textContent`)).includes('注入方式：默认'), 'saving the next launch preference does not relabel the running session');
   await click('[aria-label="DX11 启动"]');
-  await waitFor(`!!document.querySelector('.launch-notice') && document.querySelector('.launch-notice').textContent.includes('等待你手动启动游戏')`, 'manual start notice shown');
-  const appliedNow = xxmiConfig().Importers.GIMI.Importer;
-  assert.equal(appliedNow.game_launch, 'MANUAL');
-  assert.equal(appliedNow.xxmi_dll_inject_mode, 'DIRECT');
+  await waitFor(`!!document.querySelector('.launch-notice') && document.querySelector('.launch-notice').textContent.includes('等你手动启动游戏')`, 'manual start notice shown');
+  assert.deepEqual(lastStart(), { game: path.join(gameDir, twins()[0]), method: undefined, start: 'manual', arg: [] });
   assert.equal((await call('genshin:get-anticrash')).session.injectMode, 'direct');
   assert.equal(adds().length, 2, 'firewall covers twin and original executable');
   assert.ok(adds().every(args => args.some(a => /^name=Block /.test(a))));
   assert.ok(adds().every(args => args.filter(a => a.startsWith('name=')).every(a => !/qaq|revival/i.test(a))), 'rule names carry no product identity');
-  passed('Manual start, direct injection and network blocking rewrite XXMI fields with identity-free firewall rules');
+  passed('Manual start and direct injection reach the loader; network blocking uses identity-free firewall rules');
 
   await textButton('立即清理');
   await waitFor(`document.querySelectorAll('.anticrash-session').length === 0`, 'session cleared');
-  assert.ok(fs.readFileSync(config).equals(original), 'cleanup restores the exact original XXMI config');
   assert.deepEqual(twins(), [], 'twin copies removed');
   assert.deepEqual(twinDataDirs(), [], 'twin data junctions removed');
   assert.equal(fs.readFileSync(path.join(gameDir, 'YuanShen_Data', 'app.info'), 'utf8'), 'fixture-data', 'original data folder intact');
   assert.equal(deletes().length, adds().length, 'every firewall rule removed');
-  passed('Manual cleanup restores config bytes, removes twins and firewall rules');
+  passed('Manual cleanup removes twins and firewall rules');
 
   await click('[aria-label="DX11 启动"]');
   await waitFor(`!!document.querySelector('.anticrash-session')`, 'new session after cleanup');
@@ -142,33 +135,29 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await click('[aria-label="DX11 启动"]');
   await waitFor(`document.querySelector('.anticrash-session')?.textContent.includes('外部定制组件生效中')`, 'session reports the mantle swap');
   assert.ok(fs.readFileSync(importerDll).equals(customDllBytes), 'importer component replaced with the local file');
-  const mantleConfig = xxmiConfig().Importers.GIMI;
-  assert.equal(mantleConfig.Importer.xxmi_dll_inject_mode, 'DIRECT', 'injection forced to Direct');
-  assert.equal(mantleConfig.Migoto.unsafe_mode, true, 'XXMI signature enforcement paused');
+  assert.deepEqual([lastStart().game, lastStart().method, target()], [gameExe, undefined, 'YuanShen.exe'], 'injection forced to Direct, into the game itself');
   assert.equal((await call('genshin:get-anticrash')).session.injectMode, 'direct');
   await evaluate(`document.querySelector('#settings-genshin-anticrash').scrollIntoView({ block: 'start', behavior: 'instant' })`);
   await captureUI('genshin-anticrash-custom-session.png');
   await textButton('立即清理');
   await waitFor(`document.querySelectorAll('.anticrash-session').length === 0`, 'mantle session cleared');
   assert.ok(fs.readFileSync(importerDll).equals(originalDllBytes), 'importer component restored byte-exact');
-  assert.ok(fs.readFileSync(config).equals(original), 'config restored byte-exact after mantle');
   setLaunchFailure(true);
   try {
     const failed = await call('launch-game', { launchMode: 'DIRECT', gameId: 'genshin-impact' });
     assert.equal(failed.success, false);
     assert.match(failed.error, /取消管理员授权/);
     assert.equal((await call('genshin:get-anticrash')).session, null);
-    assert.ok(fs.readFileSync(config).equals(original));
     assert.ok(fs.readFileSync(importerDll).equals(originalDllBytes));
     assert.equal(fs.existsSync(originalDll), false);
     assert.equal(deletes().length, adds().length);
   } finally { setLaunchFailure(false); }
-  passed('Failed XXMI launch rolls back the DLL, config and firewall session before returning');
+  passed('A failed launch rolls back the DLL and firewall session before returning');
   await click('[aria-label="原神不启用主方案"]');
   await waitFor(`!document.querySelector('[aria-label="原神外部定制组件"]').checked`, 'mantle disabled');
   await call('genshin:update-anticrash', { customDllPath: '' });
   assert.equal((await call('genshin:get-anticrash')).customDllPath, defaultReport.customDllPath, 'clearing a manual path restores the bundled default');
-  passed('Mantle swap uses a machine-local custom component with unsafe-mode pause, Direct injection and exact restore');
+  passed('Mantle swap uses a machine-local custom component with Direct injection and exact restore');
 
   const disableIfChecked = label => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)}); if (el.checked) el.click(); })()`);
   await waitFor(`!document.querySelector('[aria-label="原神双生启动"]').checked`, 'twin disabled');
@@ -180,7 +169,6 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await waitFor(`!document.querySelector('[aria-label="原神网络屏蔽"]').checked`, 'network disabled');
   await selectInjectMode('default');
   await waitFor(`document.querySelector('[aria-label="原神注入方式"]').value === 'default' && !document.querySelector('[aria-label="原神注入方式"]').disabled`, 'inject mode reset');
-  await call('settings:update-random-launch', { xxmi: false });
   const netshCount = antiCrashRequests.length, launchCount = launchRequests.length;
   await click('[aria-label="DX11 启动"]');
   await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'launch completed after disabling');
@@ -188,8 +176,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   assert.equal(launchRequests.length, launchCount + 1);
   assert.deepEqual(twins(), []);
   assert.equal(antiCrashRequests.length, netshCount, 'no firewall activity when disabled');
-  assert.ok(fs.readFileSync(config).equals(original), 'disabled configuration leaves XXMI untouched');
-  assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'GIMI']);
+  assert.deepEqual(lastStart(), { game: gameExe, method: 'hook', start: 'shell', arg: [] });
 
   const invalid = await call('genshin:update-anticrash', { twin: 'yes' });
   assert.equal(invalid.success, false);
@@ -233,6 +220,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   await call('game:switch', 'wuthering-waves');
   await waitFor(`document.querySelector('.game-settings-view')?.dataset.gameId === 'wuthering-waves'`, 'other game scope');
   assert.equal(await evaluate(`!!document.querySelector('#settings-genshin-anticrash, [data-section="genshin-anticrash"]')`), false);
+  assert.equal((await call('game:update', { gameId: 'wuthering-waves', updates: { gamePath: installWuwa(path.join(root, 'wuwa-game')), modFolderPath: installImporter(path.join(root, 'WWMI'), 'WWMI') } })).success, true);
   assert.equal((await call('launch-game', { launchMode: 'DIRECT', gameId: 'wuthering-waves' })).success, true);
   assert.equal(antiCrashRequests.length, netshCount, 'other games never touch anti-error machinery');
   passed('Anti-error stays scoped to Genshin and leaves other games untouched');

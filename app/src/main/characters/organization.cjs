@@ -4,7 +4,6 @@ module.exports = {
   getKnownCharacterDisplayName,
   isLegacyCharacterContainerName,
   scanImportCandidates,
-  shouldDeferDefaultCharacterBootstrap,
   buildImportMovePlan,
   executeImportMovePlan,
   organizeLegacyCharacterFoldersIfNeeded,
@@ -123,9 +122,6 @@ function scanImportCandidates(modsPath, gameId2 = gamesSettings.getActiveGameSco
     existingCategories,
     sourceRoots: Array.from(new Set(categories.map(category => category.relativeRoot || path.relative(modsPath, category.sourceRootPath) || ".")))
   };
-}
-function shouldDeferDefaultCharacterBootstrap(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  return scanImportCandidates(modsPath, gameId2).hasCandidates;
 }
 function buildImportMovePlan(scanResult, modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const plan = {

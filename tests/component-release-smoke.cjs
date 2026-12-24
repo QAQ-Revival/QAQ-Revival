@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createZip } = require('../tools/publish-component.cjs');
@@ -8,12 +7,12 @@ const { createZip } = require('../tools/publish-component.cjs');
 // The fork releases a later build of the XXMI-Libs fix than the one this QAQR ships. The release is
 // synthetic and served from memory: the bundled DLL with a later number in its version resource,
 // packed the way the fork's workflow packs it. Nothing is fetched and the DLL is never loaded.
-module.exports = async ({ electron, runtimeRequire, handlers, xxmi, runtimeBundle, launcherConfig, evaluate, waitFor, captureUI, passed }) => {
+module.exports = async ({ electron, runtimeRequire, handlers, mi, runtimeBundle, evaluate, waitFor, captureUI, passed }) => {
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
   const { runtimeUpdates } = runtimeRequire('./out/main/install/xxmi.cjs');
-  const repository = 'QAQ-Revival/XXMI-Libs-Package', bundleDir = path.dirname(runtimeBundle), mi = path.join(xxmi, 'WWMI');
-  const store = path.join(process.env.QAQR_DATA_DIR, 'Components/xxmi-runtime'), security = path.join(xxmi, 'Resources/Security');
+  const repository = 'QAQ-Revival/XXMI-Libs-Package', bundleDir = path.dirname(runtimeBundle);
+  const store = path.join(process.env.QAQR_DATA_DIR, 'Components/xxmi-runtime');
   const onDisk = () => fs.readFileSync(path.join(mi, 'd3d11.dll'));
   const bundledManifest = JSON.parse(fs.readFileSync(path.join(bundleDir, 'component.json'), 'utf8')), bundledDll = fs.readFileSync(runtimeBundle);
   const resource = bundledDll.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]));
@@ -47,7 +46,6 @@ module.exports = async ({ electron, runtimeRequire, handlers, xxmi, runtimeBundl
   const update = `document.querySelector('[aria-label="更新 XXMI-Libs 修复版"]')`;
   const refresh = () => { for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId: 'wuthering-waves' }); };
   const runtime = async () => (await call('xxmi:status', 'wuthering-waves')).fork.components.find(item => item.id === 'runtime');
-  const preservedConfig = fs.readFileSync(launcherConfig);
   try {
     await runtimeUpdates.check({ force: true });
     refresh();
@@ -63,30 +61,15 @@ module.exports = async ({ electron, runtimeRequire, handlers, xxmi, runtimeBundl
     await evaluate(`${row}.scrollIntoView({ block: 'center' })`);
     await captureUI('xxmi-fork-release.png');
 
-    // Unsafe Mode is off in this Launcher, so the download lands and the DLL in the game folder stays.
-    await evaluate(`${update}.click()`);
-    await waitFor(`document.querySelector('#settings-mi-forks [role="alert"]')?.textContent.includes('Unsafe Mode') && ${row}.dataset.status === 'update' && ${shown} === '${bundledVersion}' && ${latest} === '${nextVersion}'`, 'without Launcher consent the fix is downloaded but not put in the game folder');
-    assert.deepEqual(onDisk(), bundledDll);
-    assert.deepEqual(fs.readFileSync(path.join(store, 'c'.repeat(40), 'd3d11.dll')), nextDll);
-    assert.deepEqual(fs.readdirSync(store).sort(), ['catalog.json', 'c'.repeat(40)], 'one verified package and what the check found, nothing temporary');
-    assert.deepEqual(fs.readFileSync(runtimeBundle), bundledDll, 'the installation is not written');
-    assert.deepEqual(fs.readFileSync(launcherConfig), preservedConfig, 'QAQR does not grant itself consent');
-    assert.deepEqual({ kind: (await runtime()).local.kind, fork: (await runtime()).fork.version }, { kind: 'outdated', fork: nextVersion });
-
-    // The player turns Unsafe Mode on in the Launcher, which signs their user name with its own key.
-    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'secp384r1' }), configuration = JSON.parse(preservedConfig.toString('utf8'));
-    configuration.Importers.WWMI.Migoto = { unsafe_mode: true, unsafe_mode_signature: crypto.sign('sha256', Buffer.from(os.userInfo().username), privateKey).toString('base64') };
-    fs.mkdirSync(security, { recursive: true });
-    fs.writeFileSync(path.join(security, 'public_key.der'), publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
-    fs.writeFileSync(launcherConfig, JSON.stringify(configuration));
-    refresh();
-    await waitFor(`!!${update} && !${update}.disabled && !document.querySelector('#settings-mi-forks').textContent.includes('需要 Unsafe Mode')`, 'with consent the older fix in the game folder can be brought up to date');
     await evaluate(`${update}.click()`);
     await waitFor(`${row}.classList.contains('is-active') && ${row}.dataset.status === 'current' && ${shown} === '${nextVersion}' && !${update}`, 'the released fix is in use and nothing further is offered');
     assert.deepEqual(onDisk(), nextDll);
+    assert.deepEqual(fs.readFileSync(path.join(store, 'c'.repeat(40), 'd3d11.dll')), nextDll);
+    assert.deepEqual(fs.readdirSync(store).sort(), ['catalog.json', 'c'.repeat(40)], 'one verified package and what the check found, nothing temporary');
+    assert.deepEqual(fs.readFileSync(runtimeBundle), bundledDll, 'the installation is not written');
     await evaluate(`${row}.scrollIntoView({ block: 'center' })`);
     await captureUI('xxmi-fork-updated.png');
-    passed('A fix the fork released is found, verified and installed under data without touching the installation; the DLL in the game folder is replaced only with Launcher consent');
+    passed('A fix the fork released is found, verified and kept under data without touching the installation; the fix in use is replaced with it');
 
     // A manager that already ships what the fork released has nothing to offer.
     fs.rmSync(store, { recursive: true, force: true });
@@ -100,10 +83,8 @@ module.exports = async ({ electron, runtimeRequire, handlers, xxmi, runtimeBundl
   } finally {
     electron.net.fetch = outside;
     fs.rmSync(store, { recursive: true, force: true });
-    fs.rmSync(security, { recursive: true, force: true });
-    fs.writeFileSync(launcherConfig, preservedConfig);
     fs.copyFileSync(runtimeBundle, path.join(mi, 'd3d11.dll'));
     refresh();
   }
-  await waitFor(`${row}.classList.contains('is-active') && document.querySelector('#settings-mi-forks').textContent.includes('Unsafe Mode')`, 'the fixture is back to the bundled fix without consent');
+  await waitFor(`${row}.classList.contains('is-active') && ${shown} === '${bundledVersion}'`, 'the fixture is back to the bundled fix');
 };

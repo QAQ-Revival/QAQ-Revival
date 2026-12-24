@@ -94,22 +94,9 @@ function runPowershell(script) {
     });
   });
 }
-function isWindowsProcessRunning(imageName) {
-  return new Promise(resolve => {
-    child_process.exec(`tasklist /FI "IMAGENAME eq ${imageName}" /FO CSV /NH`, {
-      windowsHide: true
-    }, (_error, stdout) => {
-      resolve(String(stdout || "").toLowerCase().includes(imageName.toLowerCase()));
-    });
-  });
-}
-async function waitForWindowsProcess(imageName, timeoutMs = 3e4, intervalMs = 500) {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    if (await isWindowsProcessRunning(imageName)) return true;
-    await new Promise(resolve => setTimeout(resolve, intervalMs));
-  }
-  return false;
+// Asks the kernel, not tasklist or PowerShell: on a busy PC those take seconds, or longer than anyone waits.
+async function isWindowsProcessRunning(imageName) {
+  return require("../games/running-programs.cjs").runningPrograms([imageName]).length > 0;
 }
 function parseLaunchArgs(argsText) {
   return String(argsText || "").match(/"[^"]*"|'[^']*'|\S+/g)?.map(arg => arg.replace(/^["']|["']$/g, "")) || [];
@@ -132,7 +119,6 @@ module.exports = {
   formatWindowsFileOperationError,
   probeWritableDirectory,
   isWindowsProcessRunning,
-  waitForWindowsProcess,
   parseLaunchArgs,
   launchWindowsExecutableViaStart,
   launchElevated,

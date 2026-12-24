@@ -131,6 +131,11 @@ async function readCurrentCharacters(options) {
       return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }
     if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
+    try {
+      charactersDirectories.ensureLibraryGroups(status.modsPath, gameId2);
+    } catch (error) {
+      coreLogger.logger.warn("Default groups could not be created:", error.message);
+    }
     return {
       success: true,
       ...await charactersDirectories.buildCharacterRefreshResponse(status.modsPath, gameId2)

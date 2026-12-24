@@ -103,7 +103,7 @@ function officialRows(gameId, fork) {
   const runtime = fork.components?.find(item => item.id === "runtime")?.local;
   const row = (id, installed) => {
     const { latest, error, source, updateAvailable } = officialPackages(id).state(installed);
-    return { id, installed: installed || "", latest: latest || "", updateAvailable, error: error || "", source };
+    return { id, installed: installed || "", latest: latest || "", updateAvailable, error, source };
   };
   return [row("XXMI", runtime?.kind === "official" ? runtime.version : downloadedRuntime()?.version), row(importer, importerFiles.installedVersion(root, gameId))];
 }
@@ -171,10 +171,12 @@ async function updateFork({ gameId, component } = {}) {
   if (!forkUpdates[component]) throw Error(i18n.t("settings.mi.unsupported"));
   const entry = switchableEntry(gameId, component);
   if (entry.switchable === false) throw Error(i18n.t("settings.mi.unsupported"));
+  const inUse = ["fork", "outdated"].includes(entry.local.kind);
   return operate(gameId, async () => {
+    if (inUse) assertClosed(gameId);
     const installed = await forkUpdates[component].update(entry.fork?.version);
     let applied = false, pending = null;
-    if (["fork", "outdated"].includes(entry.local.kind)) {
+    if (inUse) {
       try { applied = maintained.change(gameId, component, "fork").success === true; }
       catch (failure) { pending = failure.message; }
     }

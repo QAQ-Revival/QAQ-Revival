@@ -8,6 +8,7 @@ const {
   FORK_MARK,
   runtimeBackend
 } = require("../../install/mi-forks.cjs");
+const { runningPrograms } = require("../running-programs.cjs");
 const RUNTIME = 'd3d11.dll';
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const isFile = file => {
@@ -216,9 +217,9 @@ function createEfmiVulkanService({
   };
 }
 // The XXMI Launcher writes into the same folder, for those who still open it.
-async function assertEndfieldStopped(run) {
-  const running = String(await run(`$ErrorActionPreference='Stop'; Get-Process | Where-Object { $_.ProcessName -in @('Endfield','XXMI Launcher') } | Select-Object -First 1 -ExpandProperty ProcessName`)).trim();
-  if (running) throw Error(i18n.t("backend.efmiVulkan.closeGameFirst", { name: running === 'Endfield' ? i18n.t("backend.efmiVulkan.gameTitle") : running }));
+async function assertEndfieldStopped(findPrograms = runningPrograms) {
+  const [running] = findPrograms(['Endfield.exe', 'XXMI Launcher.exe']);
+  if (running) throw Error(i18n.t("backend.efmiVulkan.closeGameFirst", { name: running.name === 'Endfield.exe' ? i18n.t("backend.efmiVulkan.gameTitle") : 'XXMI Launcher' }));
 }
 module.exports = {
   createEfmiVulkanService,

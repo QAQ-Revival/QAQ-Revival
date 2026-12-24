@@ -190,7 +190,7 @@ function MiComponentCard({
         <p className="settings-warning-text">{component.reason}</p>
       )}
       {note && <p role="status">{note}</p>}
-      {updates?.error && (
+      {!!updates?.error && (
         <p className="settings-error">{t("games.updates.failed")}</p>
       )}
       {children}

@@ -246,11 +246,6 @@ function GenshinAntiErrorSettings({ onPathsChanged }) {
                       getInjectModes().find(
                         (mode) => mode.value === session.injectMode,
                       )?.label || t("settings.genshin.injection.followXxmi"),
-                    otherStatus:
-                      session.injectMode === "default" &&
-                      session.effectiveInjectMode
-                        ? `（${session.effectiveInjectMode === "HOOK" ? "Hook" : session.effectiveInjectMode === "DIRECT" ? "Direct" : session.effectiveInjectMode}）`
-                        : "",
                   })}
                 </p>
                 {session.twinName && (

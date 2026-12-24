@@ -1,107 +1,117 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { installImporter, coreFiles, RUNTIME } = require('./importer-fixture.cjs');
 
-module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, waitFor, captureUI, window, press, passed, launchRequests }) => {
+const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+// The folder of an XXMI Launcher with importers in places of their own.
+const launcherConfig = root => path.join(root, 'shared-XXMI/XXMI Launcher Config.json');
+const XXMI_GAMES = [['endfield', 'EFMI', 'Rossi', '洛茜'], ['zzz', 'ZZMI', 'Sunna', '千夏'], ['wuthering-waves', 'WWMI', 'Aalto', '秋水'], ['honkai-star-rail', 'SRMI', 'Acheron', '黄泉']];
+
+// A profile of an earlier version, which started Wuthering Waves through that launcher.
+function prepare({ profile, root }) {
+  const file = path.join(profile, 'config.json'), config = JSON.parse(fs.readFileSync(file)), launcher = path.join(root, 'shared-XXMI/Resources/Bin/XXMI Launcher.exe');
+  write(launcher, 'Synthetic launcher, never executed');
+  for (const [, importer] of XXMI_GAMES) installImporter(path.join(root, 'shared-XXMI/custom-' + importer), importer);
+  write(launcherConfig(root), JSON.stringify({ Importers: Object.fromEntries(XXMI_GAMES.map(([, importer]) => [importer, { Importer: {
+    importer_folder: 'custom-' + importer, ...(importer === 'WWMI' ? { use_launch_options: true, launch_options: '-SkipSplash', configure_game: false } : {})
+  } }])) }));
+  Object.assign(config.games.find(game => game.id === 'wuthering-waves'), { modLoaderPath: launcher, modFolderPath: '', launchMode: 'XXMI', supportedLaunchModes: ['WWMI', 'XXMI'], launchArgs: '' });
+  Object.assign(config, { xxmiPath: launcher, randomLaunch: { manager: true, xxmi: true } });
+  fs.writeFileSync(file, JSON.stringify(config));
+}
+
+module.exports = async ({ electron, runtimeRequire, handlers, root, profile, evaluate, waitFor, captureUI, window, press, passed, launchRequests, importerReleases, launcherRoots }) => {
   const call = (name, ...args) => handlers.get(name)({}, ...args);
-  const xxmi = path.join(root, 'managed-XXMI');
-  const loader = path.join(xxmi, 'Resources/Bin/XXMI Launcher.exe');
-  const mods = path.join(xxmi, 'WWMI/Mods');
-  fs.mkdirSync(path.dirname(loader), { recursive: true });
-  // A real PE version resource is needed, but this copy is never launched.
-  fs.copyFileSync(process.execPath, loader);
-  fs.mkdirSync(mods, { recursive: true });
+  const announce = gameId => { for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId }); };
+  const launcherBytes = fs.readFileSync(launcherConfig(root)), saved = JSON.parse(fs.readFileSync(path.join(profile, 'config.json'))), taken = saved.games.find(game => game.id === 'wuthering-waves');
+  assert.deepEqual([taken.modFolderPath, taken.launchMode, taken.launchArgs, taken.adjustGameSettings], [path.join(root, 'shared-XXMI/custom-WWMI/Mods'), 'WWMI', '-SkipSplash', false]);
+  assert.deepEqual(['modLoaderPath' in taken, 'xxmiPath' in saved, saved.randomLaunch], [false, false, { manager: true }]);
+  passed('A profile that started the game through the XXMI Launcher takes over its Mods folder, launch options and game settings choice');
+
+  const importers = path.join(root, 'importers'), mi = path.join(importers, 'WWMI'), mods = path.join(mi, 'Mods');
+  write(path.join(mods, '安可/保留/mod.ini'), 'keep mod');
   const runtimeBundle = path.join(path.dirname(process.execPath), 'local-components/xxmi-runtime/d3d11.dll');
-  fs.copyFileSync(runtimeBundle, path.join(path.dirname(mods), 'd3d11.dll'));
-  fs.writeFileSync(path.join(path.dirname(mods), 'd3dx.ini'), '[Constants]\n');
-  const officialDll = path.join(xxmi, 'Resources/Packages/XXMI/d3d11.dll');
-  fs.mkdirSync(path.dirname(officialDll), { recursive: true });
-  fs.writeFileSync(officialDll, 'Synthetic official runtime, never executed');
-  fs.writeFileSync(path.join(path.dirname(officialDll), 'Manifest.json'), JSON.stringify({ version: '1.2.2' }));
-  fs.writeFileSync(path.join(xxmi, 'XXMI Launcher Config.json'), JSON.stringify({ Importers: { WWMI: { Importer: { importer_folder: path.dirname(mods) } } } }));
-  // Hold the local worker reply until the first paint, independent of machine speed.
+  const onDisk = () => fs.readFileSync(path.join(mi, 'd3d11.dll'));
+  // Hold the local versions until the first paint, independent of machine speed.
   const originalStatus = handlers.get('xxmi:status');
   let showVersions;
   const versions = new Promise(resolve => { showVersions = resolve; });
-  electron.ipcMain.removeHandler('xxmi:status');
-  electron.ipcMain.handle('xxmi:status', async (_, gameId) => gameId === 'wuthering-waves' ? versions : originalStatus(_, gameId));
-  assert.equal((await call('game:update', { gameId: 'wuthering-waves', updates: { modLoaderPath: loader, modFolderPath: mods } })).success, true);
-  const state = await originalStatus({}, 'wuthering-waves');
-  assert.equal(state.success, true, JSON.stringify(state));
-  assert.equal(state.root, xxmi);
-  assert.equal(state.components.length, 3);
-  assert.deepEqual(state.components.map(item => item.id), ['Launcher', 'XXMI', 'WWMI']);
-  assert.equal(state.components[0].id, 'Launcher');
-  assert.ok(state.components[0].installed);
-  assert.equal(state.fork.ready, true);
-  assert.equal(state.fork.approval, false);
-  assert.equal(state.fork.components.length, 2);
-  assert.equal(state.fork.components[0].local.kind, 'fork');
+  const replaceStatus = handler => { electron.ipcMain.removeHandler('xxmi:status'); electron.ipcMain.handle('xxmi:status', handler); };
+  replaceStatus(async (_, gameId) => gameId === 'wuthering-waves' ? versions : originalStatus(_, gameId));
+  assert.equal((await call('game:update', { gameId: 'wuthering-waves', updates: { modFolderPath: mods, launchArgs: '', adjustGameSettings: true } })).success, true);
+  const missing = await originalStatus({}, 'wuthering-waves');
+  assert.deepEqual([missing.success, missing.root, missing.installed, missing.fork.ready], [true, mi, false, false], JSON.stringify(missing));
   assert.equal((await call('xxmi:status', 'arknights')).success, false);
   const page = async id => { await waitFor(`!!document.querySelector('[data-section="${id}"]')`, 'settings page link ' + id); await evaluate(`document.querySelector('[data-section="${id}"]').click()`); await waitFor(`!!document.querySelector('.settings-page[data-page="${id}"]:not([hidden])')`, 'settings page ' + id); };
   await evaluate(`document.querySelector('.topbar-game-settings').click()`);
   await page('loader-components');
-  await waitFor(`document.querySelectorAll('[data-page="loader-components"] .component-card .version-local .spinner').length === 4`, 'Launcher, both runtime variants and Core render before versions arrive');
-  await captureUI('xxmi-settings-loading.png');
-  electron.ipcMain.removeHandler('xxmi:status');
-  electron.ipcMain.handle('xxmi:status', originalStatus);
-  showVersions(state);
-  await waitFor(`document.querySelector('#settings-xxmi-installer')?.textContent.includes('打开 Launcher')`, 'Launcher settings renders its installed version and open action');
-  assert.equal(await evaluate(`!!document.querySelector('[aria-label="更新 WWMI-Package 本地原版"]') && !!document.querySelector('[aria-label="更新 XXMI-Libs 本地原版"]')`), true);
-  assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="loader-components"] [data-action="check-updates"]').textContent`), '检查更新');
-  await evaluate(`document.querySelector('#settings-xxmi-installer').scrollIntoView({ block: 'start' })`);
-  await captureUI('xxmi-settings.png');
+  await waitFor(`document.querySelectorAll('[data-page="loader-components"] .component-card .version-local .spinner').length === 3`, 'both runtime variants and Core render before versions arrive');
+  await captureUI('importer-loading.png');
+  replaceStatus(originalStatus);
+  showVersions(missing);
+  const install = `document.querySelector('#settings-importer [data-action="install"]')`;
+  await waitFor(`${install} && !${install}.disabled`, 'a missing importer can be installed');
+  assert.equal(await evaluate(`document.querySelector('[data-section="loader-components"][aria-current="page"]') && document.querySelector('.settings-page[data-page="loader-components"]').textContent.includes('Launcher')`), false, 'the page has nothing of the XXMI Launcher');
+  await captureUI('importer-missing.png');
+  await evaluate(`${install}.click()`);
+  await waitFor(`document.querySelector('#settings-importer [role="alert"]')?.textContent.includes('GitHub') && !${install}.disabled`, 'an unreachable GitHub is told and leaves the button');
+  assert.equal(fs.existsSync(path.join(mi, 'd3dx.ini')), false);
+  importerReleases.publish('XXMI', '1.4.0', { 'd3d11.dll': RUNTIME });
+  importerReleases.publish('WWMI', '1.2.0', coreFiles('WWMI', '1.2.0'));
+  await evaluate(`${install}.click()`);
   const variant = channel => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-channel="${channel}"]')`;
   const useButton = channel => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-channel="${channel}"] [data-action="use"]')`;
-  await waitFor(`${variant('fork')}?.classList.contains('is-active') && !!${variant('official')} && !${variant('official')}.classList.contains('is-active') && document.querySelector('#settings-mi-forks').textContent.includes('Unsafe Mode')`, 'the installed fix is shown as active and asks for Launcher consent');
-  const launcherConfig = path.join(xxmi, 'XXMI Launcher Config.json');
-  const preservedConfig = fs.readFileSync(launcherConfig);
+  await waitFor(`!document.querySelector('#settings-importer') && ${variant('fork')}?.classList.contains('is-active') && document.querySelector('[data-component="core"] .version-local').textContent === '1.2.0'`, 'the importer is installed with the QAQR runtime', 30000);
+  assert.ok(onDisk().equals(fs.readFileSync(runtimeBundle)));
+  assert.match(fs.readFileSync(path.join(mi, 'd3dx.ini'), 'utf8'), /^hunting = 0\r$/m);
+  assert.equal(fs.readFileSync(path.join(mods, '安可/保留/mod.ini'), 'utf8'), 'keep mod');
+  const store = path.join(process.env.QAQR_DATA_DIR, 'Components/Official');
+  assert.deepEqual(['XXMI/1.4.0', 'WWMI/1.2.0'].map(name => fs.existsSync(path.join(store, name, 'package.json'))), [true, true], 'the downloads stay for use offline');
+  const state = await originalStatus({}, 'wuthering-waves');
+  assert.deepEqual([state.installed, state.components.map(item => item.id), state.fork.components.map(item => item.local.kind)], [true, ['XXMI', 'WWMI'], ['fork', 'official']]);
+  assert.equal(await evaluate(`document.querySelector('#settings-importer-directory input').value`), mi);
+  assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="loader-components"] [data-action="check-updates"]').textContent`), '检查更新');
+  await captureUI('importer-installed.png');
+  passed('A missing importer is offered for installation, tells a failed download, and installs from signed releases with the QAQR runtime, keeping Mods');
+
+  await waitFor(`${useButton('official')} && !${useButton('official')}.disabled`, 'the official runtime can be chosen');
   await evaluate(`${useButton('official')}.click()`);
-  await waitFor(`${variant('official')}.classList.contains('is-active') && ${variant('official')}.querySelector('.version-local').textContent === '1.2.2' && !!${variant('fork')}.querySelector('.version-local').textContent`, 'the official runtime from the Launcher cache is shown after switching');
-  assert.deepEqual(fs.readFileSync(path.join(path.dirname(mods), 'd3d11.dll')), fs.readFileSync(officialDll));
-  assert.deepEqual(fs.readFileSync(launcherConfig), preservedConfig);
-  await captureUI('xxmi-official.png');
-  assert.equal(await evaluate(`${useButton('fork')}.disabled`), true);
-  fs.copyFileSync(runtimeBundle, path.join(path.dirname(mods), 'd3d11.dll'));
-  for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId: 'wuthering-waves' });
+  await waitFor(`${variant('official')}.classList.contains('is-active') && ${variant('official')}.querySelector('.version-local').textContent === '1.4.0' && !!${variant('fork')}.querySelector('.version-local').textContent`, 'the downloaded official runtime is shown after switching');
+  assert.equal(onDisk().toString(), RUNTIME);
+  await captureUI('importer-official.png');
+  assert.equal(await evaluate(`${useButton('fork')}.disabled`), false, 'no consent of a launcher is asked for');
+  fs.copyFileSync(runtimeBundle, path.join(mi, 'd3d11.dll'));
+  announce('wuthering-waves');
   await waitFor(`${variant('fork')}.classList.contains('is-active')`, 'files changed outside QAQR are read back from disk');
-  passed('XXMI-Libs switches between the Launcher official DLL and the packaged fix, shows what is on disk, and keeps Launcher preferences');
-  await require('./component-release-smoke.cjs')({ electron, runtimeRequire, handlers, root, xxmi, runtimeBundle, launcherConfig, evaluate, waitFor, captureUI, passed });
+  passed('XXMI-Libs switches between the downloaded official DLL and the packaged fix and shows what is on disk');
+  await require('./component-release-smoke.cjs')({ electron, runtimeRequire, handlers, mi, runtimeBundle, evaluate, waitFor, captureUI, passed });
   let installing = true;
-  electron.ipcMain.removeHandler('xxmi:status');
-  electron.ipcMain.handle('xxmi:status', async () => ({ ...state, busy: installing }));
+  replaceStatus(async () => ({ ...state, busy: installing }));
   try {
     await evaluate(`window.dispatchEvent(new CustomEvent('qaqm-navigate', { detail: { tab: 'characters' } }))`);
-    await waitFor(`!document.querySelector('#settings-xxmi-installer')`, 'leave the installer settings');
+    await waitFor(`!document.querySelector('#settings-mi-forks')`, 'leave the component settings');
     await evaluate(`document.querySelector('.topbar-game-settings').click()`);
-    await waitFor(`!![...document.querySelectorAll('#settings-xxmi-installer button')].find(button => button.textContent === '打开 Launcher' && button.disabled)`, 'return during an active installation');
+    await waitFor(`${useButton('official')}?.disabled === true && ${variant('fork')}.classList.contains('is-active')`, 'return during an active installation');
     installing = false;
-    for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId: 'wuthering-waves', root: xxmi });
-    await waitFor(`!![...document.querySelectorAll('#settings-xxmi-installer button')].find(button => button.textContent === '打开 Launcher' && !button.disabled)`, 'installation completion refreshes the remounted page');
-  } finally {
-    electron.ipcMain.removeHandler('xxmi:status');
-    electron.ipcMain.handle('xxmi:status', originalStatus);
-  }
+    announce('wuthering-waves');
+    await waitFor(`${useButton('official')}?.disabled === false`, 'installation completion refreshes the remounted page');
+  } finally { replaceStatus(originalStatus); }
   const games = (await call('game:list')).games;
   assert.equal(games.find(game => game.id === 'arknights').modFolderPath, path.join(root, 'data/Arknights/Mods'));
   assert.equal((await call('xxmi:status', 'neverness-to-everness')).success, false);
-  passed('Launcher installation controls and maintained MI controls are separate; default Mods remain under data');
-  passed('Leaving and reopening settings during an installation recovers enabled controls when the main process announces completion');
+  passed('Leaving and reopening settings during an installation recovers enabled controls when the main process announces completion; default Mods remain under data');
 
-  const shared = path.join(root, 'shared-XXMI'), sharedLoader = path.join(shared, 'Resources/Bin/XXMI Launcher.exe'), sharedConfig = path.join(shared, 'XXMI Launcher Config.json');
-  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
-  const setMods = async (gameId, modFolderPath) => assert.equal((await call('game:update', { gameId, updates: { modLoaderPath: sharedLoader, modFolderPath } })).success, true);
+  launcherRoots.push(path.dirname(launcherConfig(root)));
+  const setMods = async (gameId, modFolderPath) => assert.equal((await call('game:update', { gameId, updates: { modFolderPath } })).success, true);
   const detect = async gameId => {
     const result = await call('auto-detect-paths', gameId);
     assert.equal(result.success, true, result.error);
     return (await call('game:get-settings', gameId)).game.modFolderPath;
   };
-  const xxmiGames = [['endfield', 'EFMI', 'Rossi', '洛茜'], ['zzz', 'ZZMI', 'Sunna', '千夏'], ['wuthering-waves', 'WWMI', 'Aalto', '秋水'], ['honkai-star-rail', 'SRMI', 'Acheron', '黄泉']];
   const defaultMods = importer => path.join(process.env.QAQR_DATA_DIR, 'XXMI', importer, 'Mods');
-  write(sharedLoader, 'Synthetic launcher, never executed');
-  write(sharedConfig, JSON.stringify({ Importers: Object.fromEntries(xxmiGames.map(([, importer]) => [importer, { Importer: { importer_folder: 'custom-' + importer } }])) }));
-  for (const [gameId, importer, alias, displayName] of xxmiGames) {
-    const customMods = path.join(shared, 'custom-' + importer, 'Mods'), adopted = path.join(defaultMods(importer), 'Adopted');
+  for (const [gameId, importer, alias, displayName] of XXMI_GAMES) {
+    const customMods = path.join(root, 'shared-XXMI/custom-' + importer, 'Mods'), adopted = path.join(defaultMods(importer), 'Adopted');
     write(path.join(customMods, alias, 'Original/mod.ini'), '[TextureOverrideFixture]\nhash = 12345678\n');
     write(path.join(adopted, 'mod.ini'), 'fixture');
     await setMods(gameId, defaultMods(importer));
@@ -117,17 +127,12 @@ module.exports = async ({ electron, runtimeRequire, handlers, root, evaluate, wa
     await setMods(gameId, chosen);
     assert.equal(await detect(gameId), chosen, gameId + ' never replaces a chosen folder');
   }
-  write(sharedConfig, '{}');
-  for (const [gameId, importer] of xxmiGames) {
-    const fallback = path.join(shared, importer, 'Mods');
-    fs.mkdirSync(fallback, { recursive: true });
-    await setMods(gameId, defaultMods(importer));
-    assert.equal(await detect(gameId), fallback, gameId + ' falls back to the importer folder when the launcher config names none');
-  }
   const nevernessMods = (await call('game:get-settings', 'neverness-to-everness')).game.modFolderPath;
   assert.equal(await detect('neverness-to-everness'), nevernessMods);
-  passed('Every XXMI game detects its Mods from a custom root; default folders holding Mods and chosen folders are kept; aliases are reused; non-XXMI games are unaffected');
-  await require('./efmi-vulkan-smoke.cjs')({ handlers, root, evaluate, waitFor, captureUI, passed });
+  assert.ok(fs.readFileSync(launcherConfig(root)).equals(launcherBytes), 'the launcher keeps its configuration');
+  passed('Every importer game finds the Mods someone keeps for the XXMI Launcher; default folders holding Mods and chosen folders are kept; aliases are reused; other games are unaffected');
+  await require('./efmi-vulkan-smoke.cjs')({ handlers, root, evaluate, waitFor, captureUI, passed, launchRequests, importerReleases });
   await require('./eff-smoke.cjs')({ electron, handlers, evaluate, waitFor, captureUI, window, press, passed, launchRequests });
-  await require('./mi-official-update-smoke.cjs')({ electron, handlers, root, evaluate, waitFor, captureUI, passed });
+  await require('./mi-official-update-smoke.cjs')({ electron, handlers, root, evaluate, waitFor, captureUI, passed, importerReleases });
 };
+module.exports.prepare = prepare;

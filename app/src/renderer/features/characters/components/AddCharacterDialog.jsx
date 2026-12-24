@@ -1,5 +1,6 @@
 import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
+import { placeLabel } from "./LibrarySections.jsx";
 export function AddCharacterDialog({
   folders,
   newType,
@@ -32,7 +33,7 @@ export function AddCharacterDialog({
         {folders && <label className="library-group-type">
           {t("characters.categories.choose")}
           <select className="select" value={newType} onChange={event => setNewType(event.target.value)}>
-            {["auto", ...folders.types].map(type => <option key={type} value={type}>{t(`characters.categories.${type}`)}</option>)}
+            {["auto", ...folders.places].map(place => <option key={place} value={place}>{placeLabel(place)}</option>)}
           </select>
         </label>}
         <div className="dialog-actions">

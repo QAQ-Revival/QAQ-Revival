@@ -432,6 +432,15 @@
     "旅骨",
     "结城理",
     "克莱门莎",
+    "行铃",
+    "奥尔佳",
+    "初旬",
+    "镜匠",
+    "罗兰",
+    "冻河",
+    "莫菲丝",
+    "国度",
+    "塔露拉",
     "UI",
     "其他"
   ],
@@ -5579,6 +5588,114 @@
     "艾露猫": {
       "displayName": "罗德岛隐秘队",
       "canonicalEnName": "char_4215_buddy"
+    },
+    "行铃": {
+      "displayName": "行铃",
+      "canonicalEnName": "char_4170_hdbell"
+    },
+    "char_4170_hdbell": {
+      "displayName": "行铃",
+      "canonicalEnName": "char_4170_hdbell"
+    },
+    "herdbells": {
+      "displayName": "行铃",
+      "canonicalEnName": "char_4170_hdbell"
+    },
+    "奥尔佳": {
+      "displayName": "奥尔佳",
+      "canonicalEnName": "char_4245_alga"
+    },
+    "char_4245_alga": {
+      "displayName": "奥尔佳",
+      "canonicalEnName": "char_4245_alga"
+    },
+    "ольга": {
+      "displayName": "奥尔佳",
+      "canonicalEnName": "char_4245_alga"
+    },
+    "初旬": {
+      "displayName": "初旬",
+      "canonicalEnName": "char_4241_renatu"
+    },
+    "char_4241_renatu": {
+      "displayName": "初旬",
+      "canonicalEnName": "char_4241_renatu"
+    },
+    "renature": {
+      "displayName": "初旬",
+      "canonicalEnName": "char_4241_renatu"
+    },
+    "镜匠": {
+      "displayName": "镜匠",
+      "canonicalEnName": "char_4169_caledo"
+    },
+    "char_4169_caledo": {
+      "displayName": "镜匠",
+      "canonicalEnName": "char_4169_caledo"
+    },
+    "caleido": {
+      "displayName": "镜匠",
+      "canonicalEnName": "char_4169_caledo"
+    },
+    "罗兰": {
+      "displayName": "罗兰",
+      "canonicalEnName": "char_4240_roland"
+    },
+    "char_4240_roland": {
+      "displayName": "罗兰",
+      "canonicalEnName": "char_4240_roland"
+    },
+    "roland": {
+      "displayName": "罗兰",
+      "canonicalEnName": "char_4240_roland"
+    },
+    "冻河": {
+      "displayName": "冻河",
+      "canonicalEnName": "char_4244_tocka"
+    },
+    "char_4244_tocka": {
+      "displayName": "冻河",
+      "canonicalEnName": "char_4244_tocka"
+    },
+    "тоска": {
+      "displayName": "冻河",
+      "canonicalEnName": "char_4244_tocka"
+    },
+    "莫菲丝": {
+      "displayName": "莫菲丝",
+      "canonicalEnName": "char_4152_morphs"
+    },
+    "char_4152_morphs": {
+      "displayName": "莫菲丝",
+      "canonicalEnName": "char_4152_morphs"
+    },
+    "morpheus": {
+      "displayName": "莫菲丝",
+      "canonicalEnName": "char_4152_morphs"
+    },
+    "国度": {
+      "displayName": "国度",
+      "canonicalEnName": "char_4246_dminon"
+    },
+    "char_4246_dminon": {
+      "displayName": "国度",
+      "canonicalEnName": "char_4246_dminon"
+    },
+    "территория": {
+      "displayName": "国度",
+      "canonicalEnName": "char_4246_dminon"
+    },
+    "塔露拉": {
+      "displayName": "塔露拉",
+      "canonicalEnName": "char_4247_oxi"
+    },
+    "char_4247_oxi": {
+      "displayName": "塔露拉",
+      "canonicalEnName": "char_4247_oxi"
+    },
+    "talulah": {
+      "displayName": "塔露拉",
+      "canonicalEnName": "char_4247_oxi"
     }
   },
   "characterNameMap": {
@@ -9018,6 +9135,51 @@
         "zh": "克莱门莎",
         "en": "char_4231_clemnt",
         "jasmName": "char_4231_clemnt"
+      },
+      {
+        "zh": "行铃",
+        "en": "char_4170_hdbell",
+        "jasmName": "char_4170_hdbell"
+      },
+      {
+        "zh": "奥尔佳",
+        "en": "char_4245_alga",
+        "jasmName": "char_4245_alga"
+      },
+      {
+        "zh": "初旬",
+        "en": "char_4241_renatu",
+        "jasmName": "char_4241_renatu"
+      },
+      {
+        "zh": "镜匠",
+        "en": "char_4169_caledo",
+        "jasmName": "char_4169_caledo"
+      },
+      {
+        "zh": "罗兰",
+        "en": "char_4240_roland",
+        "jasmName": "char_4240_roland"
+      },
+      {
+        "zh": "冻河",
+        "en": "char_4244_tocka",
+        "jasmName": "char_4244_tocka"
+      },
+      {
+        "zh": "莫菲丝",
+        "en": "char_4152_morphs",
+        "jasmName": "char_4152_morphs"
+      },
+      {
+        "zh": "国度",
+        "en": "char_4246_dminon",
+        "jasmName": "char_4246_dminon"
+      },
+      {
+        "zh": "塔露拉",
+        "en": "char_4247_oxi",
+        "jasmName": "char_4247_oxi"
       }
     ]
   },
@@ -9453,6 +9615,21 @@
     "岳羽由加莉": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4219_yukari.png",
     "旅骨": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4232_hbound.png",
     "结城理": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4217_makoto.png",
-    "克莱门莎": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4231_clemnt.png"
+    "克莱门莎": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4231_clemnt.png",
+    "行铃": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4170_hdbell.png",
+    "奥尔佳": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4245_alga.png",
+    "初旬": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4241_renatu.png",
+    "镜匠": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4169_caledo.png",
+    "罗兰": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4240_roland.png",
+    "冻河": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4244_tocka.png",
+    "莫菲丝": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4152_morphs.png",
+    "国度": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4246_dminon.png",
+    "塔露拉": "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charavatars/char_4247_oxi.png"
+  },
+  "onlineSource": {
+    "urls": [
+      "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/character_table.json"
+    ],
+    "checkedAt": "2026-12-24"
   }
 }

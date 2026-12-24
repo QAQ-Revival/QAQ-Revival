@@ -547,7 +547,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await waitFor(`!!document.querySelector('#settings-game-paths')`, 'Arknights paths page');
   assert.equal(await evaluate(`!!document.querySelector('#settings-fixer, [data-section="steam-bridge"], [data-backend-switch]')`), false);
   assert.equal(launchRequests.length, 0, 'No game or loader launches are permitted in this smoke scope');
-  passed('The version menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without XXMI controls; no game is launched');
+  passed('The version menu runs the offline worker and creates a disabled copy without changing its source; M4A settings render without the controls of other loaders; no game is launched');
   // The previous declined copy must not affect a new answer. Once kept,
   // importing those same pixels a third time must skip without a dialog.
   const accepted = call('add-mod', { characterName: '艾露猫', filePath: similar, modInfo: { name: 'keep this look' } });
