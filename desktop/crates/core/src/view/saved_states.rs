@@ -1,6 +1,6 @@
 //! The remembered values of a game, sorted by character and Mod.
 
-use crate::{persist::manager::SavedState, prelude::*, support::collate};
+use crate::{persist::manager::SavedState, support::collate};
 
 /// Remembered values of a character or a Mod.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

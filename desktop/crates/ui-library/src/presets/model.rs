@@ -58,7 +58,7 @@ impl Presets {
             }
             // The primary loader may be another one.
             SessionEvent::GamesChanged => this.reload(cx),
-            SessionEvent::RouteChanged => {}
+            _ => {}
         })
         .detach();
         cx.spawn(async move |this, cx| {

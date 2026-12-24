@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::{
-    prelude::*,
     presets::service::{NO_MOD_PRESET_ID, Preset, PresetResults},
     support::collate,
 };

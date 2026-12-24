@@ -7,6 +7,9 @@
 pub mod imports;
 pub mod library;
 pub mod mods;
+pub mod presets;
+
+pub use presets::PresetsPage;
 
 use qaqr_ui::prelude::*;
 
