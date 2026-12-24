@@ -1,21 +1,19 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { shortcutDefaults } from "../../../shared/efmr-shortcuts.mjs";
 import { snowState, snowValues, waterState, waterValues } from "../../../shared/efmr-weather.mjs";
-import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
-import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
+import { openSettings } from "./settingsPreferences.js";
+import { Button, Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
 
 const text = (key, values) => t("settings.efmr.options." + key, values);
-// A runtime only lists the switches it reads, so a group can come out shorter or empty.
-const groups = {
-  mod: ["menu", "menu_only", "proportions", "lod0", "no_fade", "block_log_upload"],
-  material: ["glow", "rain", "translucency", "texture_max_size"],
-  screen: ["radial_blur", "hud_key", "mods_key"],
-  shortcuts: ["reload_key", "capture_key", "skip_key"],
-  outline: ["outline", "outline_key", "outline_color", "outline_width"],
+// Which options a page shows, by section. A runtime only lists the switches it reads, so a section can come out shorter or
+// empty. Shortcuts and the menu-only switch are on the keys page, the only place that edits them.
+const pages = {
+  overview: { diagnostics: ["block_log_upload"] },
+  mods: { model: ["menu", "proportions", "lod0", "no_fade"], material: ["glow", "rain", "translucency", "texture_max_size"] },
+  view: { screen: ["radial_blur"], outline: ["outline", "outline_color", "outline_width"], weather: ["squad_snow"] },
 };
 // Rows shown only while the option they belong to is on.
-const under = { outline_key: "outline", outline_color: "outline", outline_width: "outline" };
+const under = { outline_color: "outline", outline_width: "outline" };
 // Options picked from a list rather than switched on and off.
 const lists = { texture_max_size: ["off", "1024", "2048", "4096"] };
 
@@ -125,12 +123,27 @@ function SquadWeather({ settings, disabled, save }) {
   );
 }
 
-// The camera's switch and hold keys yield to these shortcuts, including the outline only while enabled.
-export function NativeOptions({ settings, camera, disabled, run }) {
+// Where a feature's shortcut is changed: the keys page, showing that group.
+export function KeysButton({ filter }) {
+  return (
+    <Button small ghost data-action="open-keys" onClick={() => openSettings({ section: "efmr-hotkeys", focus: filter })}>
+      {t("settings.efmr.openKeys")}
+    </Button>
+  );
+}
+
+// Whether the installed runtime has anything for this page.
+export const hasNativeOptions = (settings, page) =>
+  !!settings && (settings.readOnly || Object.values(pages[page]).flat().some(field => settings[field] !== undefined));
+
+// `children` joins the last section of the page, and stands in it alone when the runtime reads none of its options.
+export function NativeOptions({ page, settings, disabled, run, children }) {
   if (settings.readOnly) {
     return (
-      <Section id="efmr-native-options" plain>
+      <Section id={`efmr-native-options-${page}`} plain={!children}
+        title={children && text("groups." + Object.keys(pages[page]).at(-1))}>
         <Notice kind="warning" role="status">{t("backend.efmr.optionsProtected")}</Notice>
+        {children}
       </Section>
     );
   }
@@ -140,22 +153,7 @@ export function NativeOptions({ settings, camera, disabled, run }) {
     }
   }
   const saveAll = values => run(() => window.api.efmrSetOption({ values }), text("saved"));
-  function cameraWarning(field) {
-    if (!["hud_key", "mods_key", "outline_key", "reload_key"].includes(field) || settings[field] === "off" ||
-        !camera?.exists || camera.enabled !== "on") return null;
-    const action = ["toggle", "hold"].find(name => camera[name] === settings[field]);
-    return action && (
-      <Notice kind="warning" role="status">
-        {t("settings.efmr.options.cameraKey", { name: t("settings.efmr.camera." + action), key: shortcutLabel(settings[field]) })}
-      </Notice>
-    );
-  }
-  const control = field => Object.hasOwn(shortcutDefaults, field) ? (
-    <span data-native-option={field} style={{ display: "contents" }}>
-      <EfmrShortcut field={field} label={text(field)} value={settings[field]} settings={settings}
-        extended={settings.reload_key !== undefined} disabled={disabled} onChange={value => save(field, value)} />
-    </span>
-  ) : lists[field] ? (
+  const control = field => lists[field] ? (
     <span data-native-option={field}>
       <Choices label={text(field)} value={settings[field]} disabled={disabled}
         options={lists[field].map(value => ({
@@ -177,29 +175,25 @@ export function NativeOptions({ settings, camera, disabled, run }) {
     <Switch data-native-option={field} label={text(field)} checked={settings[field] === "on"}
       disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
   );
-  const sections = Object.entries(groups).map(([group, fields]) => {
-    const shown = fields.filter(field => settings[field] !== undefined &&
-      (!under[field] || settings[under[field]] === "on" || (field === "outline_key" && settings.outline_saved)));
-    return shown.length > 0 && (
-      <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}>
+  const groups = Object.entries(pages[page]);
+  return groups.map(([group, fields], index) => {
+    const last = index === groups.length - 1 ? children : null;
+    const shown = fields.filter(field => settings[field] !== undefined && (!under[field] || settings[under[field]] === "on"));
+    if (!shown.length && !last) return null;
+    if (group === "weather") return <SquadWeather key={group} settings={settings} disabled={disabled} save={saveAll} />;
+    return (
+      <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}
+        actions={group === "outline" && settings.outline_key !== undefined && <KeysButton filter="framework" />}>
         {shown.map(field => (
-          <React.Fragment key={field}>
-            <Row title={text(field)} description={text("hints." + field + (field === "outline_key" && settings.outline_saved ? "_saved" : ""))}>
-              {control(field)}
-            </Row>
-            {cameraWarning(field)}
-          </React.Fragment>
+          <Row key={field} title={text(field)} description={text("hints." + field)}>
+            {control(field)}
+          </Row>
         ))}
         {group === "outline" && settings.outline === "on" && settings.outline_color_1 !== undefined && (
           <OutlineSlots settings={settings} disabled={disabled} save={save} />
         )}
+        {last}
       </Section>
     );
   });
-  return (
-    <>
-      {sections}
-      {settings.squad_snow !== undefined && <SquadWeather settings={settings} disabled={disabled} save={saveAll} />}
-    </>
-  );
 }

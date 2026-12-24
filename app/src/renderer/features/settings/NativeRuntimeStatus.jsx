@@ -1,7 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { Icon } from "../../components/Icon.jsx";
-import { Button, Section } from "./SettingsControls.jsx";
+import { Button } from "./SettingsControls.jsx";
 
 const field = (key, values) => t("settings.efmr.runtime." + key, values);
 
@@ -93,11 +93,9 @@ function RuntimeCheck({ disabled }) {
 export function NativeRuntimeStatus({ disabled }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <Section id="efmr-native-runtime" title={field("title")}>
-      <details className="efmr-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
-        <summary>{field("show")}<Icon name="chevron-down" size={14} /></summary>
-        {open && <RuntimeCheck disabled={disabled} />}
-      </details>
-    </Section>
+    <details className="efmr-runtime-status" onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>{field("show")}<Icon name="chevron-down" size={14} /></summary>
+      {open && <RuntimeCheck disabled={disabled} />}
+    </details>
   );
 }

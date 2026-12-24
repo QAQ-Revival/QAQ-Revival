@@ -25,33 +25,46 @@ const moduleLoader = (game) =>
     game.id === "endfield" ? loader.id === "efmi" : loader.primary,
   );
 
-// A game's settings as peer modules: the game itself and its Mod loaders; Endfield has EFMR, EFMI and EFF.
+// A game's settings as peer modules: the game itself, its picture and its Mod loaders; Endfield has EFMR, EFMI and
+// EFF. A module that names a `loader` belongs to that loader and folds away in the navigation while it is not in use.
+// A loader with one component shows its version in the overview; with several they get a page.
 // Page ids are stable; other views and tests open pages by them.
 function getGameModules(gameId) {
   const when = (condition, ...pages) => (condition ? pages : []);
   const page = ([id, icon, label]) => ({ id, icon, label });
+  const picture = [
+    // Arknights is 2D: there is nothing for DLSS to work on, and it has a sharpening of its own. NVIDIA has no profile of
+    // Azur Promilia to set.
+    ...when(gameId === "arknights", ["arknights-quality", "hd", t("arknights.settings.quality")]),
+    ...when(!["arknights", "azur-promilia"].includes(gameId), ["enhance", "sparkles", t("settings.enhance.title")]),
+    ...when(gameId === "endfield", ["endfield-hdr", "sun", "HDR"]),
+    ...when(gameId === "wuthering-waves", ["wuwa-tuning", "monitor", t("settings.game.rendering")]),
+    // Asset bundles (Arknights) and Pak files hold no loose textures a 3D loader uploads.
+    ...when(!["arknights", ...PAK_GAMES].includes(gameId), ["texture-memory", "image", t("settings.textures.page")]),
+  ];
   return [
     {
       id: "game",
       label: t("settings.game.gameModule"),
       pages: [
-        ["game-paths", "folder", t("settings.game.pathAndLaunch")],
-        ["game-updates", "refresh", t("settings.game.gameUpdate")],
-        // Arknights is 2D: there is nothing for DLSS to work on. NVIDIA has no profile of Azur Promilia to set.
-        ...when(!["arknights", "azur-promilia"].includes(gameId), ["enhance", "sparkles", t("settings.enhance.title")]),
-        ...when(gameId === "endfield", ["endfield-hdr", "monitor", "HDR"]),
-        ...when(gameId === "wuthering-waves", ["wuwa-tuning", "monitor", t("settings.game.rendering")]),
+        ["game-paths", "folder", t("settings.game.pathAndUpdate")],
         ...when(["endfield", "wuthering-waves"].includes(gameId), ["steam-bridge", "link", t("settings.game.steamBridge")]),
-        // Asset bundles (Arknights) and Pak files hold no loose textures a 3D loader uploads.
-        ...when(!["arknights", ...PAK_GAMES].includes(gameId), ["texture-memory", "image", t("settings.textures.page")]),
       ].map(page),
     },
+    ...when(picture.length > 0, {
+      id: "picture",
+      label: t("settings.game.pictureModule"),
+      pages: picture.map(page),
+    }),
     ...when(gameId === "endfield", {
       id: "efmr",
+      loader: "efmr",
       label: "EFMR",
       pages: [
         ["efmr", "grid", t("settings.game.overview")],
-        ["efmr-native", "sparkles", t("settings.game.nativeVulkan")],
+        ["efmr-native", "shirt", t("settings.efmr.pages.mods")],
+        ["efmr-view", "monitor", t("settings.efmr.pages.view")],
+        ["efmr-camera", "camera", t("settings.efmr.pages.camera")],
         ["efmr-hotkeys", "keyboard", t("settings.game.hotkeys")],
       ].map(page),
     }),
@@ -70,6 +83,7 @@ function getGameModules(gameId) {
     }),
     ...when(!OWN_MODULE.includes(gameId), {
       id: "loader",
+      ...(gameId === "endfield" && { loader: "efmi" }),
       label: loaderName(gameId),
       pages: [
         ["loader-overview", "grid", t("settings.game.overview")],
@@ -86,16 +100,15 @@ function getGameModules(gameId) {
         ...when(
           gameId === "arknights",
           ["arknights-input", "cursor", t("arknights.settings.input")],
-          ["arknights-tools", "wrench", t("arknights.settings.title")],
         ),
       ].map(page),
     }),
     ...when(gameId === "endfield", {
       id: "eff",
+      loader: "eff",
       label: "EFF",
       pages: [
         ["eff", "grid", t("settings.game.overview")],
-        ["eff-components", "box", t("settings.game.components")],
         ["eff-hotkeys", "keyboard", t("settings.game.hotkeys")],
       ].map(page),
     }),
@@ -105,13 +118,14 @@ function getGameModules(gameId) {
 // The pages of one game's settings, in navigation order.
 const getGamePages = (gameId) => getGameModules(gameId).flatMap((module) => module.pages);
 
-// Pages that became part of another one. A remembered or linked id still opens where its content went:
-// the Vulkan and DX12 backends are switched from the runtime card under Components, and the native
-// Vulkan features went with that runtime to EFMR.
+// Pages that became part of another one. A remembered or linked id still opens where its content went.
 const MOVED_PAGES = {
+  "game-updates": "game-paths",
   "efmi-vulkan": "loader-components",
   "wuwa-dx12": "loader-components",
   "efmi-native": "efmr-native",
+  "eff-components": "eff",
+  "arknights-tools": "loader-overview",
 };
 const resolveGamePage = (id) => MOVED_PAGES[id] || id;
 

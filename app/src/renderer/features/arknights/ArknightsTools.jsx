@@ -32,7 +32,23 @@ export function ArknightsInputSettings({ notify, gamePath }) {
   );
 }
 
-export function ArknightsSettings({ notify, gamePath }) {
+// How sharp the game's own art and Mods are drawn.
+export function ArknightsQualitySettings({ notify, gamePath }) {
+  return (
+    <>
+      <PageHead title={t("arknights.settings.quality")} description={t("arknights.settings.readOnly")} />
+      <Section id="arknights-quality">
+        <QualitySettings>
+          <ArknightsLaunchOption key={gamePath || ""} name="originalHD" notify={notify} />
+        </QualitySettings>
+      </Section>
+    </>
+  );
+}
+
+// The loader's own files on its overview: the loader, the resources it takes from enabled Mods, and the backup of the
+// former library layout.
+export function ArknightsLoaderSettings({ notify, gamePath }) {
   const [state, setState] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [asking, setAsking] = React.useState("");
@@ -57,14 +73,7 @@ export function ArknightsSettings({ notify, gamePath }) {
   }
   return (
     <>
-      <PageHead
-        title={t("arknights.settings.title")}
-        description={t("arknights.settings.readOnly")}
-      />
-      <Section id="arknights-tools">
-        <QualitySettings>
-          <ArknightsLaunchOption key={gamePath || ""} name="originalHD" notify={notify} />
-        </QualitySettings>
+      <Section id="arknights-tools" title={t("arknights.settings.title")}>
         {state?.migrationError && (
           <Notice kind="warning" role="alert">
             {t("settings.mi.legacyMigrationDeferred", {

@@ -520,10 +520,10 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
   await waitFor(`document.querySelector('${mouseSwitch}')?.checked === false && !document.querySelector('${mouseSwitch}').disabled`, 'mouse coalescing disabled');
   assert.equal((await call('arknights:mouse-status')).enabled, false);
   passed('Arknights high polling rate mouse switch sits in the mouse section, toggles through real IPC, persists only its own field, and never launches the game');
-  await click('[data-section="arknights-tools"]');
-  await waitFor(`!!document.querySelector('#settings-arknights-tools')`, 'M4A settings');
-  const hd = '#settings-arknights-tools [role="switch"][aria-label="增强游戏原版小人"]';
-  const master = '#settings-arknights-tools [role="switch"][aria-label="资源高清化"]';
+  await click('[data-section="arknights-quality"]');
+  await waitFor(`!!document.querySelector('#settings-arknights-quality')`, 'M4A settings');
+  const hd = '#settings-arknights-quality [role="switch"][aria-label="增强游戏原版小人"]';
+  const master = '#settings-arknights-quality [role="switch"][aria-label="资源高清化"]';
   await waitFor(`document.querySelector('${master}')?.checked`, 'global enhancement enabled');
   for (const enabled of [false, true]) {
     await click(master);
@@ -539,7 +539,8 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, handle
     assert.equal((await call('arknights:hd-status')).enabled, enabled);
   }
   passed('Original chibi enhancement can be enabled and disabled independently of installed Mods');
-  assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="arknights-tools"] .settings-page-title').textContent`), '加载器');
+  await click('[data-section="loader-overview"]');
+  await waitFor(`document.querySelector('.settings-page[data-page="loader-overview"] #settings-arknights-tools')?.textContent.includes('加载器') && !!document.querySelector('.settings-page[data-page="loader-overview"] [aria-label="Mods 文件夹"]')`, 'the loader overview holds the library and the loader files');
   await captureUI('arknights-settings.png');
   await call('game:update', { gameId: 'arknights', updates: { gamePath: game.gamePath || '' } });
   await click('[data-section="game-paths"]');

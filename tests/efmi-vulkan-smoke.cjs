@@ -109,7 +109,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   await call('game-updates:configure', { gameId, enabled: true, region: 'auto' });
   const checked = await call('game-updates:check', { gameId });
   assert.ok(checked.lastCheckedAt);
-  await waitFor(`document.querySelector('[data-section="eff-components"] .settings-category-count')?.textContent === '1'`, 'automatic Endfield check includes EFF before the page is opened');
+  await waitFor(`document.querySelector('[data-section="eff"] .settings-category-count')?.textContent === '1'`, 'automatic Endfield check includes EFF before the page is opened');
   await evaluate(`document.querySelector('.topbar-update-button').click()`);
   await waitFor(`!!document.querySelector('[data-update="eff-official"] [data-action="details"]')`, 'EFF update in the top bar');
   await evaluate(`document.querySelector('[data-update="eff-official"] [data-action="details"]').click()`);

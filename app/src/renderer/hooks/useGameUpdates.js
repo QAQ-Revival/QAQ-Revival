@@ -175,7 +175,7 @@ export function GameUpdatesProvider({ game, children }) {
   const details = (item) => {
     if (item?.backend) setPreview(item.backend);
     setTarget(item || null);
-    openSettings({ section: item?.section || "game-updates" });
+    openSettings({ section: item?.section || "game-paths" });
   };
   const partial = !!(state?.miError || views.mi?.workerError || state?.failedSources?.length || state?.client?.state === "error" ||
     state?.components?.some(item => item.error) || Object.values(errors).some(Boolean) ||

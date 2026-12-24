@@ -3,6 +3,7 @@ import React from "react";
 import { shortcutCodes } from "../../../shared/efmr-shortcuts.mjs";
 import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
 import { CameraPadControl, CameraPadReset, padLabel } from "./EfmrCameraPad.jsx";
+import { openSettings } from "./settingsPreferences.js";
 import { Icon } from "../../components/Icon.jsx";
 import { PageShown, usePageResult } from "../../hooks/usePageResult.js";
 import { Button, Choices, Notice, PageHead, Row, Section, Switch, check } from "./SettingsControls.jsx";
@@ -107,9 +108,9 @@ function ScriptList({ generation }) {
 }
 
 // EFMR's in-game keys: the runtime's shortcuts, the free camera and every key the Mods declare, with conflicts and
-// what the runtime does about them. Shortcuts and camera keys are written through the same calls as the native
-// features page, so both pages read and check one file.
-function EfmrHotkeysSettings() {
+// what the runtime does about them. This is the only page that changes a key; the feature pages link here, and `focus`
+// carries the group they ask for.
+function EfmrHotkeysSettings({ focus }) {
   const pageShown = React.useContext(PageShown);
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
@@ -120,6 +121,11 @@ function EfmrHotkeysSettings() {
   const [recording, setRecording] = React.useState("");
   const [draft, setDraft] = React.useState("");
   const latestRead = React.useRef(0);
+  React.useEffect(() => {
+    if (!FILTERS.includes(focus?.part)) return;
+    setFilter(focus.part);
+    setQuery("");
+  }, [focus]);
   const load = React.useCallback(async () => {
     const read = ++latestRead.current;
     setError("");
@@ -134,7 +140,7 @@ function EfmrHotkeysSettings() {
     }
   }, []);
   React.useEffect(() => {
-    // The native features page edits these same settings while this page stays mounted.
+    // The feature pages write the same files while this page stays mounted.
     if (pageShown) load();
   }, [load, pageShown]);
   async function save(action) {
@@ -193,8 +199,9 @@ function EfmrHotkeysSettings() {
         parts.push(text("state.step", { current: row.state.current + 1, steps: row.state.steps }));
       else if (row.kind === "script" && row.state && row.type === "toggle") parts.push(text(row.state.on ? "state.on" : "state.off"));
     } else if (["reload", "hud_key", "hud_escape", "mods_key", "outline_key", "capture", "skip"].includes(row.action)) {
-      parts.push(text("hints." + row.action));
+      parts.push(text("hints." + row.action + (row.persists ? "_saved" : "")));
     }
+    else if (["toggle", "hold", "pad_pad_toggle"].includes(row.action)) parts.push(text("hints." + row.action));
     if (row.inactive) parts.push(text("inactive." + row.inactive));
     const current = row.key ?? row.chords[0]?.split(/\s+/)[0] ?? "off";
     if (row.pad) {
@@ -217,7 +224,6 @@ function EfmrHotkeysSettings() {
     else if (row.pad && row.edit?.kind !== "cameraSwitch" && (!row.edit || row.key === rowValue(row)))
       parts.push(padLabel(row.action, row.key));
     if (row.fixed) parts.push(text("fixed." + row.fixed));
-    else if (row.source === "mod") parts.push(text("fixed.mod"));
     return parts.join(" · ");
   }
 
@@ -325,6 +331,10 @@ function EfmrHotkeysSettings() {
   const visibleIds = new Set(visible.map((row) => row.id));
   const conflicts = (data?.conflicts || []).filter((item) => item.rows.some((id) => visibleIds.has(id)));
   const section = (source) => visible.filter((row) => row.source === source);
+  // The switch and hold keys come first: the others only answer once the camera flies.
+  const cameraKeys = section("camera").filter((row) => !row.pad)
+    .sort((a, b) => ["hold", "toggle"].indexOf(b.action) - ["hold", "toggle"].indexOf(a.action));
+  const cameraPad = section("camera").filter((row) => row.pad);
   const modGroups = [];
   for (const row of visible.filter((item) => item.source === "mod")) {
     let group = modGroups.find((item) => item.id === row.group.id);
@@ -371,7 +381,10 @@ function EfmrHotkeysSettings() {
           {data.tooLarge && <p className="settings-footnote">{text("tooLarge")}</p>}
           {data.hidden && <Notice kind="warning" role="status">{text("hidden")}</Notice>}
           {(data.optionsReadOnly || data.cameraReadOnly) && (
-            <Notice kind="warning" role="status">{text("readOnly")}</Notice>
+            <Notice kind="warning" role="status">
+              {[text("readOnly"), data.optionsReadOnly && t("backend.efmr.optionsProtected"),
+                data.cameraReadOnly && t("backend.efmr.cameraProtected")].filter(Boolean).join(" ")}
+            </Notice>
           )}
           {notice && (
             <Notice kind="success" role="status">
@@ -397,24 +410,32 @@ function EfmrHotkeysSettings() {
           {section("framework").map(rowView)}
         </Section>
       )}
-      {data && section("camera").length > 0 && (
+      {data && cameraKeys.length > 0 && (
         <Section id="efmr-keys-camera" title={text("sources.camera")} description={text("cameraHint")}>
-          {savedPad.pad_chord && <p className="settings-footnote">{text("pad.hint")}</p>}
-          {section("camera").map(rowView)}
+          {cameraKeys.map(rowView)}
+        </Section>
+      )}
+      {data && cameraPad.length > 0 && (
+        <Section id="efmr-keys-camera-pad" title={text("sources.cameraPad")} description={savedPad.pad_chord && text("pad.hint")}>
+          {cameraPad.map(rowView)}
         </Section>
       )}
       {data && !data.cameraExists && (filter === "all" || filter === "camera") && (
         <Section id="efmr-keys-camera-off" title={text("sources.camera")}>
-          <p className="settings-footnote">{text("cameraMissing")}</p>
+          <Row title={text("cameraMissing")} description={text("cameraMissingHint")}>
+            <Button small onClick={() => openSettings({ section: "efmr-camera" })}>{text("openCamera")}</Button>
+          </Row>
         </Section>
       )}
-      {data && (filter === "all" || filter === "mod") && data.menuOnlySupported && (
+      {data && (filter === "all" || filter === "mod") && (
         <Section id="efmr-keys-mods" title={text("sources.mod")} description={text("modHint")}>
-          <Row title={t("settings.efmr.options.menu_only")} description={t("settings.efmr.options.hints.menu_only")}>
-            <Switch data-efmr-key="menu_only" label={t("settings.efmr.options.menu_only")} checked={data.menuOnly}
-              disabled={busy || data.optionsReadOnly} onChange={(on) => setOption("menu_only", on ? "on" : "off")} />
-          </Row>
-          {data.runtimeMenuOnly !== undefined && data.runtimeMenuOnly !== data.menuOnly && (
+          {data.menuOnlySupported && (
+            <Row title={t("settings.efmr.options.menu_only")} description={t("settings.efmr.options.hints.menu_only")}>
+              <Switch data-efmr-key="menu_only" label={t("settings.efmr.options.menu_only")} checked={data.menuOnly}
+                disabled={busy || data.optionsReadOnly} onChange={(on) => setOption("menu_only", on ? "on" : "off")} />
+            </Row>
+          )}
+          {data.menuOnlySupported && data.runtimeMenuOnly !== undefined && data.runtimeMenuOnly !== data.menuOnly && (
             <p className="settings-footnote">{text(data.runtimeMenuOnly ? "state.on" : "state.off")}</p>
           )}
           {!modGroups.length && <p className="settings-footnote">{text("noModKeys")}</p>}

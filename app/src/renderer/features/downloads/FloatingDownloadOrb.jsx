@@ -7,6 +7,7 @@ import {
   isNetworkDownloadFailure,
   getMarketNetdiskLinks,
 } from "../../lib/downloadErrors.js";
+import { openSettings } from "../settings/settingsPreferences.js";
 import { recordMarketModDownload } from "../../lib/marketDownloadHistory.js";
 import {
   BackgroundJobItem,
@@ -986,23 +987,7 @@ function FloatingDownloadOrb({ onImportTask, loaders = [] }) {
           type="button"
           className="icon-btn icon-btn-sm"
           onClick={() => {
-            try {
-              sessionStorage.setItem("qaqm.settings.category", "downloads");
-            } catch {}
-            window.dispatchEvent(
-              new CustomEvent("qaqm:settings-section", {
-                detail: {
-                  category: "downloads",
-                },
-              }),
-            );
-            window.dispatchEvent(
-              new CustomEvent("qaqm-navigate", {
-                detail: {
-                  tab: "settings",
-                },
-              }),
-            );
+            openSettings({ category: "general" });
             setPanelOpen(false);
           }}
           aria-label={t("downloads.tasks.settings")}
