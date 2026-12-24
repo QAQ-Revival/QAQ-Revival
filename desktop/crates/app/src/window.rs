@@ -29,7 +29,6 @@ use crate::{
     start::Started,
 };
 
-const MIN_SIZE: Size<Pixels> = size(px(960.), px(640.));
 const WARN_AFTER: Duration = Duration::from_secs(1);
 const ICON: &[u8] = include_bytes!("../../../assets/icon/icon.ico");
 
@@ -75,7 +74,8 @@ pub fn open(started: Started, cx: &mut App) {
     let title: SharedString = started.title.clone().into();
     let options = WindowOptions {
         titlebar: Some(TitlebarOptions { title: Some(title), appears_transparent: true, ..Default::default() }),
-        window_min_size: Some(MIN_SIZE),
+        // GPUI scales it with the screen and the zoom; `native` keeps it within the screen.
+        window_min_size: Some(least()),
         ..place(cx)
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)));
@@ -89,18 +89,25 @@ pub fn open(started: Started, cx: &mut App) {
     .detach();
 }
 
+/// The smallest size, before screen scaling and zoom.
+fn least() -> Size<Pixels> {
+    size(px(theme::MIN_WINDOW.0), px(theme::MIN_WINDOW.1))
+}
+
 /// Where the window was, if that place is still on a screen.
 fn place(cx: &App) -> WindowOptions {
     let saved = window_state::read((u32::MAX, u32::MAX));
     let Some((display, scale, area)) = native::screen_at(saved.x.zip(saved.y)) else {
-        let bounds = Bounds::centered(None, size(px(1600.), px(900.)), cx);
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         return WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
     };
     // GPUI counts places on a screen in that screen's scaling.
     let logical = |length: i32| length as f32 / scale;
     let (left, top) = (logical(area.left), logical(area.top));
     let (width, height) = (logical(area.right - area.left), logical(area.bottom - area.top));
-    let (w, h) = ((saved.width as f32).min(width), (saved.height as f32).min(height));
+    // A size remembered from before there was a smallest one is raised to it.
+    let (least_w, least_h) = theme::MIN_WINDOW;
+    let (w, h) = ((saved.width as f32).max(least_w).min(width), (saved.height as f32).max(least_h).min(height));
     let origin = match (saved.x, saved.y) {
         (Some(x), Some(y)) => (logical(x).clamp(left, left + width - w), logical(y).clamp(top, top + height - h)),
         _ => (left + (width - w) / 2., top + (height - h) / 2.),
@@ -123,7 +130,7 @@ fn set_up(window: AnyWindowHandle, shell: Entity<Shell>, started: Started, cx: &
         .ok()
         .flatten();
     if let Some(native) = native {
-        native.attach(events, is_process_elevated());
+        native.attach(events, is_process_elevated(), || services::stop(!is_driven()));
     }
     let (tray_calls, from_tray) = async_channel::unbounded();
     let outside = (!is_driven()).then(|| {
@@ -224,14 +231,19 @@ fn follow_settings(cx: &mut App) {
     .detach();
 }
 
+/// Runs something that Windows answers with messages to our window before it returns. GPUI cannot take them while the
+/// app is being changed, so it has to happen after that.
+fn natively(cx: &App, act: impl FnOnce() + 'static) {
+    cx.spawn(async move |_| act()).detach();
+}
+
 fn apply_zoom(cx: &mut App) {
     let zoom = settings::get_config().ui_zoom as f32;
     let main = cx.global_mut::<Main>();
     if std::mem::replace(&mut main.zoom, zoom) != zoom
         && let Some(native) = main.native
     {
-        // The window answers at once, which must not happen while it is being changed here.
-        cx.defer(move |_| native.set_zoom(zoom));
+        natively(cx, move || native.set_zoom(zoom, least()));
     }
 }
 
@@ -256,7 +268,7 @@ pub fn remember(window: &Window, cx: &App) {
 pub fn show(cx: &mut App) {
     let main = cx.global::<Main>();
     if let Some(native) = main.native {
-        cx.defer(move |_| native.show());
+        natively(cx, move || native.show());
     }
 }
 
@@ -303,10 +315,6 @@ fn on_native(event: NativeEvent, cx: &mut App) {
                     });
                 });
             });
-        }
-        NativeEvent::SessionEnds => {
-            cx.global::<Main>().tracker.flush();
-            services::stop(cx.global::<Main>().outside.is_some());
         }
     }
 }
@@ -360,7 +368,7 @@ fn close(cx: &mut App) {
 
 fn hide(cx: &mut App) {
     if let Some(native) = cx.global::<Main>().native {
-        cx.defer(move |_| native.hide());
+        natively(cx, move || native.hide());
     }
 }
 

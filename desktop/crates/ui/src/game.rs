@@ -45,7 +45,7 @@ impl GameIcon {
         Self {
             letter: name.chars().next().map(String::from).unwrap_or_default().into(),
             hue: hue(&game.id),
-            urls: game.icon_urls.clone(),
+            urls: icons::addresses(game),
             corner: px(9.),
             size: px(16.),
         }

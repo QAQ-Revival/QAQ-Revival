@@ -1,5 +1,7 @@
 //! What lies behind the pages: the user's wallpaper, or light in the colours of the current game.
 
+use std::time::Duration;
+
 use gpui_kit::Entity;
 use qaqr_core::{config, games::icons, task};
 use qaqr_ui::{
@@ -13,6 +15,9 @@ pub struct Scenery {
     ambient: Entity<Ambient>,
     looking: Option<Task<()>>,
 }
+
+/// Seconds until the icon is asked for again.
+const RETRY: [u64; 5] = [2, 5, 15, 60, 300];
 
 /// From this level on there is nothing but the window colour.
 const PLAIN_LEVEL: u8 = 3;
@@ -46,11 +51,25 @@ impl Scenery {
         if let Some(path) = path {
             return self.show(Scene::Wallpaper { path, blur, overlay, focus }, cx);
         }
-        let Some(urls) = game.map(|game| game.icon_urls).filter(|urls| !urls.is_empty()) else { return };
+        let urls = game.map(|game| icons::addresses(&game)).unwrap_or_default();
+        if urls.is_empty() {
+            return;
+        }
         self.looking = Some(cx.spawn(async move |this, cx| {
-            let icon = task::attempt(move || icons::icon_file(&urls)).await;
-            let scene = icon.map_or(Scene::Plain, Scene::Glow);
-            let _ = this.update(cx, |this, cx| this.show(scene, cx));
+            // The network may come later than the program.
+            for pause in RETRY {
+                let urls = urls.clone();
+                match task::attempt(move || icons::icon_file(&urls)).await {
+                    Ok(icon) => {
+                        let _ = this.update(cx, |this, cx| this.show(Scene::Glow(icon), cx));
+                        return;
+                    }
+                    Err(error) => log::debug!("no light: {error:#}"),
+                }
+                // Not the light of the game before.
+                let _ = this.update(cx, |this, cx| this.show(Scene::Plain, cx));
+                cx.background_executor().timer(Duration::from_secs(pause)).await;
+            }
         }));
     }
 

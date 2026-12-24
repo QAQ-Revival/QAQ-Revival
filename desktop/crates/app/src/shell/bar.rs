@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use gpui_kit::Entity;
-use qaqr_core::{api::games, task, view::loaders::LaunchLoaders};
+use qaqr_core::{api::games, task};
 use qaqr_ui::{label::tooltip, prelude::*};
 use qaqr_ui_downloads::market::DeveloperMenu;
 
@@ -70,15 +70,11 @@ impl Bar {
             (None, None) if session.is_loaded() => t!("navigation.chooseGame"),
             _ => String::new(),
         };
-        let loaders = game.filter(|_| session.switching().is_none()).map(|game| {
-            let on = LaunchLoaders::new(game);
-            let none = on.labels.is_empty() && !game.mod_loaders.is_empty();
-            let label = match (none, game.mod_loaders.as_slice()) {
-                (true, _) => t!("desktop.bar.noLoader"),
-                (false, [only]) => only.label.clone(),
-                _ => on.labels,
-            };
-            (label, none)
+        let loaders = game.filter(|game| session.switching().is_none() && !game.mod_loaders.is_empty()).map(|game| {
+            let on = game.mod_loaders.iter().filter(|loader| loader.enabled);
+            let on: Vec<&str> = on.map(|loader| loader.label.as_str()).collect();
+            let label = if on.is_empty() { t!("desktop.bar.noLoader") } else { on.join(&t!("common.listSeparator")) };
+            (label, on.is_empty())
         });
         div()
             .flex()

@@ -1,5 +1,6 @@
 //! The column at the left: the pages above, the games below.
 
+use gpui_kit::base::TestSupportExt as _;
 use qaqr_core::{api::games::GameInfo, prefs};
 use qaqr_ui::{
     Assets,
@@ -195,6 +196,7 @@ impl Rail {
                 let (key_id, ids) = (id.clone(), movable.clone());
                 div()
                     .id(id.clone())
+                    .test_support()
                     .control(&focus)
                     .on_key_down(cx.listener(move |rail, event: &KeyDownEvent, _, cx| {
                         if let Some(order) = order::step_of(event).and_then(|down| order::stepped(&ids, &key_id, down)) {
@@ -320,6 +322,7 @@ impl Rail {
         let key_id = id.clone();
         div()
             .id(id)
+            .test_support()
             .control(&focus)
             .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
                 if let Some(down) = order::step_of(event) {

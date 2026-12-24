@@ -10,7 +10,7 @@ use std::{
 };
 
 use async_channel::Sender;
-use gpui_kit::{Pixels, Point, Window, point, px};
+use gpui_kit::{Pixels, Point, Size, Window, point, px};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::{
     Win32::{
@@ -52,13 +52,12 @@ pub enum NativeEvent {
     Hovering(bool),
     /// In logical pixels of the window.
     Dropped { paths: Vec<PathBuf>, position: Point<Pixels> },
-    /// Windows is shutting down or the user signs out.
-    SessionEnds,
 }
 
 struct State {
     zoom: f32,
     events: Sender<NativeEvent>,
+    on_session_end: fn(),
 }
 
 thread_local! {
@@ -83,8 +82,11 @@ impl Native {
     }
 
     /// Starts listening to the window. Call it once, from the thread of the window.
-    pub fn attach(self, events: Sender<NativeEvent>, elevated: bool) {
-        STATE.with(|state| *state.borrow_mut() = Some(State { zoom: 1., events: events.clone() }));
+    ///
+    /// `on_session_end` is called when Windows shuts down or the user signs out. The process may be gone once it
+    /// returns, so it has to finish what must be finished.
+    pub fn attach(self, events: Sender<NativeEvent>, elevated: bool, on_session_end: fn()) {
+        STATE.with(|state| *state.borrow_mut() = Some(State { zoom: 1., events: events.clone(), on_session_end }));
         // SAFETY: the window belongs to this thread, and the procedure lives as long as the program.
         unsafe {
             if !SetWindowSubclass(self.hwnd(), Some(procedure), SUBCLASS, 0).as_bool() {
@@ -172,7 +174,8 @@ impl Native {
 
     /// Scales everything in the window. GPUI takes the zoom for a change of the screen's scaling, so text, pictures
     /// and the pointer stay exact.
-    pub fn set_zoom(self, zoom: f32) {
+    /// `least` is the smallest size at 100 %. A window that is smaller at the new zoom grows, within its screen.
+    pub fn set_zoom(self, zoom: f32, least: Size<Pixels>) {
         let changed = STATE.with(|state| {
             let mut state = state.borrow_mut();
             let Some(state) = state.as_mut() else { return false };
@@ -186,11 +189,29 @@ impl Native {
         unsafe {
             let dpi = GetDpiForWindow(self.hwnd()) as usize;
             if GetWindowRect(self.hwnd(), &mut bounds).is_ok() {
+                if let Some(info) = monitor_info(self.hwnd()) {
+                    let scale = dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32 * zoom;
+                    grow(&mut bounds, info.rcWork, |length| (f32::from(length) * scale).round() as i32, least);
+                }
                 let bounds = LPARAM(&raw const bounds as isize);
                 SendMessageW(self.hwnd(), WM_DPICHANGED, Some(WPARAM(dpi | dpi << 16)), Some(bounds));
             }
         }
     }
+}
+
+/// Makes a window as large as `least`, but not larger than `area`, and keeps it inside.
+fn grow(bounds: &mut RECT, area: RECT, pixels: impl Fn(Pixels) -> i32, least: Size<Pixels>) {
+    let fit = |from: &mut i32, to: &mut i32, least: i32, start: i32, end: i32| {
+        let length = (*to - *from).max(least);
+        if length != *to - *from {
+            let length = length.min(end - start);
+            *from = (*from).min(end - length).max(start);
+            *to = *from + length;
+        }
+    };
+    fit(&mut bounds.left, &mut bounds.right, pixels(least.width), area.left, area.right);
+    fit(&mut bounds.top, &mut bounds.bottom, pixels(least.height), area.top, area.bottom);
 }
 
 fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
@@ -297,7 +318,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lp
             return LRESULT(0);
         }
         WM_ENDSESSION if wparam.0 != 0 => {
-            with_state(|state| state.events.try_send(NativeEvent::SessionEnds));
+            if let Some(end) = with_state(|state| state.on_session_end) {
+                end();
+            }
         }
         _ => {}
     }
@@ -340,5 +363,25 @@ pub fn set_dark_menus(dark: bool) {
             let flush: unsafe extern "system" fn() = std::mem::transmute(flush);
             flush();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::size;
+
+    #[test]
+    fn a_window_grows_to_the_smallest_size_within_its_screen() {
+        let screen = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+        let grown = |bounds: [i32; 4], scale: f32| {
+            let [left, top, right, bottom] = bounds;
+            let mut bounds = RECT { left, top, right, bottom };
+            grow(&mut bounds, screen, |length| (f32::from(length) * scale) as i32, size(px(1280.), px(760.)));
+            [bounds.left, bounds.top, bounds.right, bounds.bottom]
+        };
+        assert_eq!(grown([100, 50, 1500, 900], 1.), [100, 50, 1500, 900]);
+        assert_eq!(grown([900, 500, 1700, 1000], 1.), [640, 280, 1920, 1040]);
+        assert_eq!(grown([300, 100, 1600, 900], 1.5), [0, 0, 1920, 1040]);
     }
 }

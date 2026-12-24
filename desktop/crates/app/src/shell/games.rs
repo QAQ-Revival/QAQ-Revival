@@ -1,5 +1,6 @@
 //! All games in one list, for those that find no room in the rail and those that are hidden.
 
+use gpui_kit::base::TestSupportExt as _;
 use qaqr_core::{
     api::games::{self, GameInfo},
     task,
@@ -40,6 +41,7 @@ impl GameList {
         let picture = game.clone();
         div()
             .id(id.clone())
+            .test_support()
             .group("game")
             .role(Role::MenuItemRadio)
             .aria_label(game.name.clone())

@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::support::{json_store, paths, task::Timer};
 
-const DEFAULT: (u32, u32) = (1600, 900);
+const DEFAULT: (u32, u32) = (1440, 900);
 const DELAY: Duration = Duration::from_millis(250);
 
 /// The size the window has when it is neither maximized nor minimized, in logical pixels.
@@ -122,7 +122,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("window-state.json");
         let screen = (1920, 1040);
-        let usual = WindowState { width: 1600, height: 900, ..Default::default() };
+        let usual = WindowState { width: 1440, height: 900, ..Default::default() };
         assert_eq!(read_from(&file, screen), usual);
         for text in ["{broken", r#"{"width":-1,"height":"700","maximized":"true"}"#] {
             fs::write(&file, text).unwrap();
