@@ -5,7 +5,6 @@ pub mod activity_channel;
 pub mod activity_tracker;
 pub mod global_hotkeys;
 pub mod helper;
-pub mod helper_paths;
 pub mod hotkey_expression;
 pub mod hotkey_translation;
 pub mod keypress;

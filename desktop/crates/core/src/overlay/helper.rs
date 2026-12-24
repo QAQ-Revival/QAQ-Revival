@@ -7,11 +7,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-use super::{
-    activity,
-    helper_paths::{KeyCommand, is_managed},
-    hotkey_expression::HotkeyPayload,
-};
+use super::{activity, hotkey_expression::HotkeyPayload};
 use crate::{
     games::{
         definitions,
@@ -26,6 +22,24 @@ use crate::{
     helpers::keys,
     support::config::{self, Fields},
 };
+
+/// The two commands of the configuration a user may replace by his own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyCommand {
+    Reload,
+    Hotkey,
+}
+
+/// True for a command that means the manager's own key press: it names a helper that any version of
+/// the manager shipped, as the default does. Anything else is the user's and runs as he wrote it.
+fn is_managed(command: &str, kind: KeyCommand) -> bool {
+    let command = command.to_lowercase();
+    let scripts = match kind {
+        KeyCommand::Reload => ["press_f10.py", "press_f10.ps1"],
+        KeyCommand::Hotkey => ["press_hotkey.py", "press_hotkey.ps1"],
+    };
+    ["qaqmkeyhelper.exe", "qaqrkeyhelper.exe"].iter().chain(&scripts).any(|name| command.contains(name))
+}
 
 /// What the game said about a reload it confirmed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,24 +134,31 @@ fn reload_by_keys(game_id: &str, efmr: Option<&Control>, with_eff: bool) -> Resu
         .filter(|efmr| efmr.is_running())
         .and_then(|efmr| LOG.inspect(&efmr.root, &LocalRuntime::default(), None, false).reload_key);
     let custom = loader_hotkeys::custom_reload_keys(game_id, loaded.as_deref())?;
-    let press = |binding: Option<&str>| {
-        let payload = HotkeyPayload::from_expression(binding.unwrap_or_default());
-        if payload.is_applicable() {
-            return keys::press(&payload);
+    let companion = with_eff.then(loader_hotkeys::companion_reload_keys).flatten();
+    for chord in reload_chords(custom.as_deref(), companion.as_deref(), efmr.is_some())? {
+        match chord {
+            Some(chord) => keys::press(&chord)?,
+            None => keys::press_reload()?,
         }
-        // 3DMigoto reloads on F10 whatever else is bound; EFMR has the one key.
-        ensure!(efmr.is_none() || binding.is_none(), payload.unsupported_message());
-        keys::press_reload()
-    };
-    press(custom.as_deref())?;
-    // EFF tells its own keys apart by the main key alone, so the same one reloaded it already.
-    if with_eff
-        && let Some(companion) = loader_hotkeys::companion_reload_keys()
-        && main_key(&companion) != main_key(custom.as_deref().unwrap_or("F10"))
-    {
-        press(Some(&companion))?;
     }
     Ok(())
+}
+
+/// What is pressed one after another, `None` standing for F10. `custom` is the loader's own key when it is another
+/// one, and `companion` that of an EFF which has to reload too.
+fn reload_chords(custom: Option<&str>, companion: Option<&str>, is_efmr: bool) -> Result<Vec<Option<HotkeyPayload>>> {
+    let chord = |binding: &str| {
+        let payload = HotkeyPayload::from_expression(binding);
+        // 3DMigoto reloads on F10 whatever else is bound; EFMR has the one key.
+        ensure!(payload.is_applicable() || !is_efmr, payload.unsupported_message());
+        Ok(Some(payload).filter(HotkeyPayload::is_applicable))
+    };
+    let mut chords = vec![custom.map(chord).transpose()?.flatten()];
+    // EFF tells its own keys apart by the main key alone, so the same one reloaded it already.
+    if let Some(companion) = companion.filter(|keys| main_key(keys) != main_key(custom.unwrap_or("F10"))) {
+        chords.push(chord(companion)?);
+    }
+    Ok(chords)
 }
 
 /// Presses a Mod's hotkey, or runs the user's own command for it.
@@ -198,6 +219,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn commands_of_every_shipped_helper_are_ours() {
+        for (command, kind) in [
+            (r#""D:\QAQ\resources\QaqrKeyHelper.exe" f10"#, KeyCommand::Reload),
+            (r#""D:\QAQ\resources\QaqmKeyHelper.exe" hotkey "{hotkeyBase64}""#, KeyCommand::Hotkey),
+            (r#"powershell -File "C:\a\press_f10.ps1""#, KeyCommand::Reload),
+            ("python press_hotkey.py {keys}", KeyCommand::Hotkey),
+        ] {
+            assert!(is_managed(command, kind), "{command}");
+        }
+        assert!(!is_managed("press_f10.py", KeyCommand::Hotkey));
+        assert!(!is_managed("nircmd sendkey f10 press", KeyCommand::Reload));
+    }
+
+    #[test]
     fn a_users_command_gets_the_keys_in_every_form() {
         let payload = HotkeyPayload::from_expression("no_shift ctrl ]");
         let command = command_for("x {keys} \"{display}\" {raw}|{rawEncoded}|{displayEncoded}|{unknown} {keys}", &payload);
@@ -216,8 +251,19 @@ mod tests {
     }
 
     #[test]
-    fn the_main_key_ignores_modifiers_and_spelling() {
-        assert_eq!(main_key("no_modifiers VK_F10"), main_key("ctrl f10"));
-        assert_ne!(main_key("F10"), main_key("F11"));
+    fn each_loader_gets_its_own_reload_key_once() {
+        let chords = |custom, companion, is_efmr| -> Result<Vec<String>> {
+            let chords = reload_chords(custom, companion, is_efmr)?;
+            Ok(chords.into_iter().map(|chord| chord.map_or("default".to_owned(), |chord| chord.command_text())).collect())
+        };
+        assert_eq!(chords(None, None, false).unwrap(), ["default"]);
+        assert_eq!(chords(Some("no_modifiers VK_ADD"), None, true).unwrap(), ["NumPadAdd"]);
+        assert_eq!(chords(Some("no_modifiers P"), Some("no_modifiers VK_F10"), true).unwrap(), ["P", "F10"]);
+        // The same key with other modifiers is the same key to EFF.
+        assert_eq!(chords(Some("no_modifiers P"), Some("ctrl no_alt no_shift P"), true).unwrap(), ["P"]);
+        assert_eq!(chords(None, Some("no_modifiers VK_F10"), true).unwrap(), ["default"]);
+        // d3dx.ini may hold a key that cannot be pressed; F10 works all the same.
+        assert_eq!(chords(Some("XB_A"), None, false).unwrap(), ["default"]);
+        assert!(chords(Some("XB_A"), None, true).is_err());
     }
 }

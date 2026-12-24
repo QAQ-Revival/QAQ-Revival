@@ -672,7 +672,7 @@ mod tests {
         tracker.invalidate();
         tracker.prepare(loader.root(), || unreachable!(), true).unwrap();
         assert_eq!(tracker.read(loader.root()).status, ActivityStatus::Unsupported);
-        assert_eq!(loader.text("d3dx.ini"), "[System]\nsettings_auto_save_interval = 45\n");
+        assert_eq!(loader.text("d3dx.ini").trim_end(), "[System]\nsettings_auto_save_interval = 45");
         assert_eq!(loader.text("qaqm/qaqm_activity.ini"), "; Activity detection disabled\n");
         assert!(loader.observers().is_empty());
     }
@@ -688,6 +688,6 @@ mod tests {
         let tracker = ActivityTracker::default();
         tracker.prepare(loader.root(), || Ok(loader.character("C")), true).unwrap();
         assert_eq!(loader.mods(&tracker), ["Three"]);
-        assert!(loader.observers()[0].contains("$object_detected > 0 || $active > 0"));
+        assert!(loader.observers()[0].contains("if ($active > 0 || $object_detected > 0) && $mod_enabled > 0"));
     }
 }

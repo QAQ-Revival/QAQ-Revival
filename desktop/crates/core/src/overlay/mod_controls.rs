@@ -177,6 +177,10 @@ pub fn use_control(action: &ControlUse) -> Result<UsedControl> {
         return Err(efmr_control::SPEC.error(Failure::NotRunning).into());
     }
     answers.sort_by_key(|answer| answer.0.0 != ControlSource::Efmr);
+    settle(refused, answers)
+}
+
+fn settle(refused: Option<String>, answers: Vec<(Source, ControlResult<Listed>)>) -> Result<UsedControl> {
     match collect(answers) {
         Ok(controls) => Ok(UsedControl { controls, refused }),
         Err(error) => {
@@ -190,6 +194,65 @@ pub fn use_control(action: &ControlUse) -> Result<UsedControl> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games::endfield::{
+        control_pipe::ControlListReply,
+        eff_control_list::EffValue,
+        efmr_control_list::{MenuAction, MenuControl, MenuControls},
+    };
+
+    fn efmr() -> Source {
+        (ControlSource::Efmr, efmr_control::control("C:\\none"))
+    }
+    fn eff() -> Source {
+        (ControlSource::Eff, eff_control::control("C:\\none"))
+    }
+    fn answer(list: ControlListReply) -> ControlResult<Listed> {
+        Ok(Listed { status: Default::default(), list })
+    }
+    /// One button that EFMR lists although its reply had no room for the rest.
+    fn truncated(controls: usize) -> ControlResult<Listed> {
+        let button = MenuControl {
+            id: 780,
+            kind: "button".to_owned(),
+            image: Some("resourcecoat".to_owned()),
+            enabled: true,
+            primary: Some(MenuAction { run: true, ..Default::default() }),
+            ..Default::default()
+        };
+        let menu = MenuControls { scope: "wardrobe".to_owned(), active: true, controls: vec![button; controls], ..Default::default() };
+        answer(ControlListReply { generation: Some(9), truncated: true, menus: vec![menu], ..Default::default() })
+    }
+    fn mods() -> ControlResult<Listed> {
+        let value = EffValue { variable: "$size".to_owned(), value: Some(1.), ..Default::default() };
+        let item = EffModControls { id: "Coat".to_owned(), enabled: true, values: vec![value], ..Default::default() };
+        answer(ControlListReply { mods: vec![item], ..Default::default() })
+    }
+
+    #[test]
+    fn a_runtime_that_does_not_answer_leaves_the_other_one() {
+        let titles = |controls: &ModControls| controls.groups.iter().map(|group| group.title.clone()).collect::<Vec<_>>();
+        let absent = || Err(eff_control::SPEC.error(Failure::NotRunning));
+        let old = || Err(eff_control::SPEC.error(Failure::TooOld));
+        let controls = collect(vec![(efmr(), truncated(1)), (eff(), mods())]).unwrap();
+        assert_eq!(titles(&controls), ["wardrobe", "Coat"]);
+        assert_eq!(controls.notes, [t!("settings.efmrKeys.partialControls")]);
+        assert!(collect(vec![(eff(), mods()), (efmr(), absent())]).unwrap().notes.is_empty());
+        let controls = collect(vec![(efmr(), answer(Default::default())), (eff(), old())]).unwrap();
+        assert_eq!(controls.notes, [eff_control::SPEC.error(Failure::TooOld).to_string()]);
+        let error = collect(vec![(efmr(), old()), (eff(), absent())]).unwrap_err();
+        assert_eq!(error.downcast_ref::<ControlError>().unwrap().failure, Failure::TooOld);
+        assert_eq!(collect(vec![]).unwrap_err().downcast_ref::<ControlError>().unwrap().failure, Failure::NotRunning);
+    }
+
+    #[test]
+    fn an_incomplete_list_never_claims_that_there_is_nothing() {
+        let error = collect(vec![(efmr(), truncated(0))]).unwrap_err();
+        assert_eq!(crate::support::error::error_code(&error), Some("incomplete"));
+        let applied = settle(None, vec![(efmr(), truncated(0))]).unwrap_err().to_string();
+        assert!(applied.starts_with(&t!("overlay.controls.applied")) && applied.ends_with(&error.to_string()), "{applied}");
+        let refused = settle(Some("stale".to_owned()), vec![(efmr(), truncated(1))]).unwrap();
+        assert_eq!((refused.refused.as_deref(), refused.controls.groups.len()), (Some("stale"), 1));
+    }
 
     #[test]
     fn titles_use_the_folder_names_on_disk() {
