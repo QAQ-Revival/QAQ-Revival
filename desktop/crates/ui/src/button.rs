@@ -4,13 +4,17 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, component::spinner::Spinner, div,
-    prelude::FluentBuilder, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt,
+    component::spinner::Spinner, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
+    focus::{Focusable, focus_handle, focus_ring},
     icon::{Lucide, icon},
     label::tooltip,
+    menu::Menu,
+    overlay::popup::{Content, MenuBuilder, PopupTrigger},
+    surface::Surface,
     theme::{ThemeExt, height, radius, text},
 };
 
@@ -40,9 +44,20 @@ pub struct Button {
     height: Pixels,
     disabled: bool,
     loading: bool,
+    selected: bool,
     wide: bool,
     tooltip: Option<SharedString>,
+    popup: Option<Content>,
+    align_end: bool,
     on_click: Option<ClickHandler>,
+}
+
+/// Opens the button's menu or panel instead of calling a handler.
+fn click_or_open(trigger: Option<PopupTrigger>, handler: Option<ClickHandler>) -> Option<ClickHandler> {
+    match trigger {
+        Some(trigger) => Some(Rc::new(move |_, window, cx| trigger.toggle(window, cx))),
+        None => handler,
+    }
 }
 
 impl Button {
@@ -56,8 +71,11 @@ impl Button {
             height: height::CONTROL,
             disabled: false,
             loading: false,
+            selected: false,
             wide: false,
             tooltip: None,
+            popup: None,
+            align_end: false,
             on_click: None,
         }
     }
@@ -101,6 +119,11 @@ impl Button {
         self.loading = loading;
         self
     }
+    /// Marks what the button stands for as on, such as filters that are set.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
     /// Fills the width it is given.
     pub fn wide(mut self) -> Self {
         self.wide = true;
@@ -110,6 +133,26 @@ impl Button {
         self.tooltip = Some(text.into());
         self
     }
+    /// Opens a menu, usually built with [`view_menu`](crate::menu::view_menu).
+    pub fn menu(mut self, build: impl Fn(&mut Window, &mut App) -> Menu + 'static) -> Self {
+        let build: MenuBuilder = Rc::new(build);
+        self.popup = Some(Content::Menu(build));
+        if self.trailing.is_none() {
+            self.trailing = Some(Lucide::ChevronDown);
+        }
+        self
+    }
+    /// Opens a panel with any content. [`close_popup`](crate::menu::close_popup) closes it.
+    pub fn popover<E: IntoElement>(mut self, content: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        let render = Rc::new(move |window: &mut Window, cx: &mut App| content(window, cx).into_any_element());
+        self.popup = Some(Content::Panel { render, focus: None });
+        self
+    }
+    /// Lines the menu up with the right edge of the button.
+    pub fn align_end(mut self) -> Self {
+        self.align_end = true;
+        self
+    }
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
         self
@@ -117,19 +160,34 @@ impl Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
+        let focus = focus_handle(&self.id, window, cx);
+        let trigger = self.popup.map(|content| {
+            let trigger = PopupTrigger::of(&self.id, window, cx).align_end(self.align_end);
+            trigger.content(content);
+            trigger
+        });
+        let open = trigger.as_ref().is_some_and(PopupTrigger::is_open);
+        let place = trigger.as_ref().map(PopupTrigger::measure);
+        let on_click = click_or_open(trigger, self.on_click);
         let small = self.height <= height::SMALL;
         let inactive = self.disabled || self.loading;
         let color = match self.kind {
+            ButtonKind::Quiet | ButtonKind::Ghost if self.selected => tokens.accent_text,
             ButtonKind::Primary => tokens.accent_fg,
             ButtonKind::Danger => tokens.danger,
             ButtonKind::Quiet => tokens.fg,
             ButtonKind::Ghost => tokens.fg2,
         };
         let icon_size = if small { px(14.) } else { px(16.) };
+        let corner = if small { px(8.) } else { radius::CONTROL };
         div()
             .id(self.id)
+            .test_support()
+            .role(Role::Button)
+            .when_some(self.label.clone(), |button, label| button.aria_label(label))
+            .relative()
             .h(self.height)
             .px(if small { px(10.) } else { px(14.) })
             .flex()
@@ -137,7 +195,7 @@ impl RenderOnce for Button {
             .items_center()
             .justify_center()
             .gap(px(7.))
-            .rounded(if small { px(8.) } else { radius::CONTROL })
+            .rounded(corner)
             .text_size(if small { text::SMALL } else { text::BODY })
             .when(self.kind == ButtonKind::Primary, |button| button.font_weight(FontWeight::SEMIBOLD))
             .text_color(color)
@@ -145,15 +203,22 @@ impl RenderOnce for Button {
             .when(self.wide, |button| button.w_full())
             .map(|button| match self.kind {
                 ButtonKind::Primary => button.bg(tokens.accent_fill()).shadow(tokens.glow()),
+                ButtonKind::Quiet | ButtonKind::Ghost if self.selected => button.bg(tokens.accent_soft),
                 ButtonKind::Quiet => button.bg(tokens.control),
                 ButtonKind::Danger => button.bg(tokens.danger_soft),
                 ButtonKind::Ghost => button,
             })
+            .when(open, |button| match self.kind {
+                ButtonKind::Primary => button.bg(tokens.accent_press),
+                _ => button.bg(tokens.control_press),
+            })
             .when(inactive, |button| button.opacity(0.5).cursor_default())
             .when(!inactive, |button| {
                 button
+                    .control(&focus)
                     .cursor_pointer()
                     .hover(|style| match self.kind {
+                        ButtonKind::Quiet | ButtonKind::Ghost if self.selected => style.bg(tokens.accent_soft2),
                         ButtonKind::Primary => style.bg(tokens.accent_hover),
                         ButtonKind::Quiet => style.bg(tokens.control_hover),
                         ButtonKind::Danger => style.bg(tokens.danger.opacity(0.24)),
@@ -164,8 +229,11 @@ impl RenderOnce for Button {
                         ButtonKind::Danger => style.bg(tokens.danger.opacity(0.32)),
                         _ => style.bg(tokens.control_press),
                     })
-                    .when_some(self.on_click, |button, handler| {
-                        button.on_click(move |event, window, cx| handler(event, window, cx))
+                    .when_some(on_click, |button, handler| {
+                        button.on_click(move |event, window, cx| {
+                            cx.stop_propagation();
+                            handler(event, window, cx)
+                        })
                     })
             })
             .when_some(self.tooltip, |button, text| button.tooltip(tooltip(text)))
@@ -180,6 +248,8 @@ impl RenderOnce for Button {
             .when_some(self.trailing, |button, name| {
                 button.child(icon(name, px(14.), color.opacity(0.7)))
             })
+            .children(place)
+            .child(focus_ring(&focus, corner, &tokens))
     }
 }
 
@@ -195,7 +265,10 @@ pub struct IconButton {
     disabled: bool,
     loading: bool,
     danger: bool,
+    on_image: bool,
     badge: Option<AnyElement>,
+    popup: Option<Content>,
+    align_end: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -211,7 +284,10 @@ impl IconButton {
             disabled: false,
             loading: false,
             danger: false,
+            on_image: false,
             badge: None,
+            popup: None,
+            align_end: false,
             on_click: None,
         }
     }
@@ -244,9 +320,31 @@ impl IconButton {
         self.loading = loading;
         self
     }
+    /// For a button that lies on a picture: a dark plate with a white icon.
+    pub fn on_image(mut self) -> Self {
+        self.on_image = true;
+        self
+    }
     /// A small mark over the upper right corner.
     pub fn badge(mut self, badge: impl IntoElement) -> Self {
         self.badge = Some(badge.into_any_element());
+        self
+    }
+    /// Opens a menu, usually built with [`view_menu`](crate::menu::view_menu).
+    pub fn menu(mut self, build: impl Fn(&mut Window, &mut App) -> Menu + 'static) -> Self {
+        let build: MenuBuilder = Rc::new(build);
+        self.popup = Some(Content::Menu(build));
+        self
+    }
+    /// Opens a panel with any content. [`close_popup`](crate::menu::close_popup) closes it.
+    pub fn popover<E: IntoElement>(mut self, content: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        let render = Rc::new(move |window: &mut Window, cx: &mut App| content(window, cx).into_any_element());
+        self.popup = Some(Content::Panel { render, focus: None });
+        self
+    }
+    /// Lines the menu up with the right edge of the button.
+    pub fn align_end(mut self) -> Self {
+        self.align_end = true;
         self
     }
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -256,13 +354,28 @@ impl IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let color = if self.active { tokens.accent_text } else { tokens.fg2 };
+        let focus = focus_handle(&self.id, window, cx);
+        let trigger = self.popup.map(|content| {
+            let trigger = PopupTrigger::of(&self.id, window, cx).align_end(self.align_end);
+            trigger.content(content);
+            trigger
+        });
+        let open = trigger.as_ref().is_some_and(PopupTrigger::is_open);
+        let place = trigger.as_ref().map(PopupTrigger::measure);
+        let on_click = click_or_open(trigger, self.on_click);
+        let color = match (self.on_image, self.active) {
+            (true, false) => gpui_kit::white().opacity(0.92),
+            // The accent as it is: the plate is dark in both themes.
+            (true, true) => tokens.accent,
+            (false, true) => tokens.accent_text,
+            (false, false) => tokens.fg2,
+        };
         let hover_color = if self.danger {
             tokens.danger
-        } else if self.active {
-            tokens.accent_text
+        } else if self.on_image || self.active {
+            color
         } else {
             tokens.fg
         };
@@ -271,6 +384,9 @@ impl RenderOnce for IconButton {
         let icon_size = (self.size * 0.52).round();
         div()
             .id(self.id)
+            .test_support()
+            .role(Role::Button)
+            .aria_label(self.label.clone())
             .group(group.clone())
             .relative()
             .size(self.size)
@@ -280,21 +396,32 @@ impl RenderOnce for IconButton {
             .justify_center()
             .rounded_full()
             .when(self.filled, |button| button.bg(tokens.control))
-            .when(self.active, |button| button.bg(tokens.accent_soft))
+            .when(self.active && !self.on_image, |button| button.bg(tokens.accent_soft))
+            .when(self.on_image, |button| {
+                button.child(div().absolute().inset_0().rounded_full().plate(&tokens))
+            })
+            .when(open, |button| button.bg(tokens.control_press))
             .when(inactive, |button| button.opacity(0.42).cursor_default())
             .when(!inactive, |button| {
                 button
+                    .control(&focus)
                     .cursor_pointer()
-                    .hover(|style| style.bg(if self.active { tokens.accent_soft2 } else { tokens.control_hover }))
+                    .hover(|style| {
+                        style.bg(match (self.on_image, self.active) {
+                            (true, _) => gpui_kit::black().opacity(0.34),
+                            (false, true) => tokens.accent_soft2,
+                            (false, false) => tokens.control_hover,
+                        })
+                    })
                     .active(|style| style.bg(tokens.control_press))
-                    .when_some(self.on_click, |button, handler| {
+                    .when_some(on_click, |button, handler| {
                         button.on_click(move |event, window, cx| {
                             cx.stop_propagation();
                             handler(event, window, cx)
                         })
                     })
             })
-            .tooltip(tooltip(self.label))
+            .when(!open, |button| button.tooltip(tooltip(self.label)))
             .map(|button| {
                 if self.loading {
                     button.child(Spinner::new().color(color))
@@ -312,5 +439,7 @@ impl RenderOnce for IconButton {
             .when_some(self.badge, |button, badge| {
                 button.child(div().absolute().top(px(-2.)).right(px(-2.)).child(badge))
             })
+            .children(place)
+            .child(focus_ring(&focus, px(99.), &tokens))
     }
 }

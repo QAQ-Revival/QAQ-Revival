@@ -5,30 +5,52 @@
 
 pub mod ambient;
 pub mod button;
+pub mod check;
 pub mod choice;
+pub mod dialog;
+pub mod feedback;
+pub mod field;
+pub mod focus;
 pub mod icon;
 pub mod label;
+pub mod menu;
 pub mod motion;
+pub mod number;
+pub mod overlay;
 pub mod picture;
+pub mod scroll;
+pub mod select;
 pub mod session;
+pub mod settings;
 pub mod surface;
 pub mod theme;
+pub mod toast;
 pub mod updates;
 
 pub mod prelude {
     pub use crate::{
         button::{Button, IconButton},
+        check::{CheckList, Checkbox, Chip, RadioList, Stepper, chips},
         choice::{Segmented, Switch},
+        dialog::{Dialog, DialogButton, LayerHandle, ProgressDialog, Question, Sheet, close_layer, confirm, finish},
+        feedback::{EmptyState, InlineError, Notice, ProgressBar, ProgressRing, Skeleton, StatusDot},
+        field::{InputState, Labeled, SearchField, TextArea, TextField, TextareaState},
         icon::{Lucide, icon},
         label::{Badge, Tone},
+        menu::{ContextMenu as _, Menu, MenuItem, close_popup, open_menu_at, view_menu},
         motion::animate,
+        number::{NumberField, Slider},
         picture::Picture,
+        scroll::{Insets, ScrollArea, ScrollPage, scrollbar},
+        select::{Combobox, FilterMenu, Select, SuggestField, Suggestion},
         session::{self, Route, Session, SessionEvent, SessionExt as _},
+        settings::{Disclosure, InfoRow, PageHead, PathRow, PathText, SettingGroup, SettingRow},
         surface::Surface as _,
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
+        toast::Toast,
         updates::{self, UpdatesExt as _},
     };
-    pub use gpui_kit::{prelude::FluentBuilder as _, *};
+    pub use gpui_kit::{component::spinner::Spinner, prelude::FluentBuilder as _, *};
     pub use qaqr_core::t;
 }
 
@@ -58,6 +80,9 @@ impl AssetSource for Assets {
 pub fn init(cx: &mut App) {
     theme::init(cx);
     picture::init(cx);
+    field::init(cx);
+    overlay::init(cx);
+    dialog::init(cx);
     session::init(cx);
     updates::init(cx);
 }

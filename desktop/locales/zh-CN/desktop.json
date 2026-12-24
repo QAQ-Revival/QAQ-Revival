@@ -1,5 +1,28 @@
 {
   "canceled": "已取消",
+  "fields": {
+    "show": "显示",
+    "hide": "隐藏"
+  },
+  "dialogs": {
+    "more": "还有 {{count}} 项"
+  },
+  "lists": {
+    "nothingFound": "没有找到",
+    "filter": "筛选",
+    "clearFilters": "清除筛选"
+  },
+  "keys": {
+    "press": "按下新的按键",
+    "unset": "未设置",
+    "change": "更改",
+    "back": "按 Esc 取消",
+    "unsupported": "这个按键不能用"
+  },
+  "colors": {
+    "custom": "自定义颜色",
+    "invalid": "填写 #RRGGBB 形式的颜色"
+  },
   "hotkeys": {
     "invalid": "“{{hotkey}}”不是可用的快捷键",
     "taken": "快捷键 {{hotkey}} 已被其他程序占用",
