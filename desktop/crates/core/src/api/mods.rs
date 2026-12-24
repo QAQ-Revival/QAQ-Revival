@@ -18,6 +18,20 @@ pub use crate::mods::{
     },
 };
 
+/// One of several switches made with one click.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModSwitch {
+    pub mod_name: String,
+    pub enable: bool,
+    /// See [`toggle_mod`].
+    pub displace: bool,
+}
+
+/// Queues all switches at once, in this order, and waits for them. One result per switch.
+pub fn toggle_mods(_character_name: &str, _switches: Vec<ModSwitch>, _overlay: bool) -> Vec<Result<Toggled>> {
+    todo!()
+}
+
 /// The picture a Mod shows now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownPreview {

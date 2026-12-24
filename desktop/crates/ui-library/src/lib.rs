@@ -1,5 +1,7 @@
 //! Characters, their Mods, imports and presets.
 
+pub mod mods;
+
 use qaqr_ui::prelude::*;
 
 /// The page. The window keeps it alive while another page is shown.
