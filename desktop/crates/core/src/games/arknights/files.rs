@@ -1057,3 +1057,123 @@ pub(super) fn retry_locked<T>(mut action: impl FnMut() -> io::Result<T>) -> io::
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        folder: tempfile::TempDir,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Self { folder: tempfile::tempdir().unwrap() }
+        }
+
+        fn root(&self) -> PathBuf {
+            paths::resolve(self.folder.path())
+        }
+
+        fn write(&self, relative: &str, content: &str) -> PathBuf {
+            let file = join(&self.root(), relative);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, content).unwrap();
+            file
+        }
+
+        fn bind(&self, folder: &str, file: &str, bundle: &str) -> PathBuf {
+            let target = file.rsplit('/').next().unwrap();
+            let resource = json!({ "file": file, "target": target, "bundle": bundle, "appearanceAliases": ["A"] });
+            let assets = json!({ bundle: ["char/test"], "other.ab": ["x"] });
+            let manifest = json!({ "schemaVersion": 1, "bundleAssets": assets, "resources": [resource] });
+            self.write(&format!("{folder}{RESOURCE_MANIFEST}"), &manifest.to_string())
+        }
+
+        fn bundles(&self) -> Vec<String> {
+            let read = read_bindings(&self.root(), ReadOptions::default()).unwrap();
+            read.bindings.iter().map(|(_, binding)| binding.bundle.clone()).collect()
+        }
+    }
+
+    #[test]
+    fn documents_move_to_the_database_and_mean_the_same_there() {
+        let mod_folder = Fixture::new();
+        mod_folder.write("images/a.png", "pixels");
+        mod_folder.write("sub/images/b.png", "second");
+        let manifests =
+            [mod_folder.bind("", "images/a.png", "skinpack/a.0a1b2c.ab"), mod_folder.bind("sub/", "images/b.png", "nested.ab")];
+        let root = mod_folder.root();
+        let before = source_snapshot(&root, WalkOptions::default()).unwrap();
+        let records = |found: &Inspection| {
+            let rows = found.manifests.iter().map(|it| (it.relative.clone(), it.size, it.modified.clone(), it.changed));
+            rows.collect::<Vec<_>>()
+        };
+        let deployed = records(&assert_loadable(&root, None).unwrap());
+        assert!(before.managed.is_none(), "the worker reads files by itself");
+        assert_eq!(store_bindings(&root, &root).unwrap(), [RESOURCE_MANIFEST, "sub/.qaqr-resources.json"]);
+        for manifest in &manifests {
+            fs::remove_file(manifest).unwrap();
+        }
+        let after = source_snapshot(&root, WalkOptions::default()).unwrap();
+        assert_eq!(after.fingerprint, before.fingerprint);
+        let managed = after.managed.unwrap();
+        assert_eq!(managed.bindings[1]["file"], "sub/images/b.png");
+        assert_eq!(managed.bindings[1]["appearanceAliases"], json!(["A"]));
+        assert_eq!(managed.binding_assets["nested.ab"], json!(["char/test"]));
+        // The times of the files are kept, so that an unchanged Mod is not deployed again.
+        assert_eq!(records(&assert_loadable(&root, None).unwrap()), deployed);
+        assert_eq!(mod_folder.bundles(), ["skinpack/a.ab", "nested.ab"]);
+        // The Mod keeps its documents when it is switched off.
+        let disabled = root.with_file_name(format!("DISABLED_{}", file_name(&root)));
+        fs::rename(&root, &disabled).unwrap();
+        assert_eq!(read_bindings(&disabled, ReadOptions::default()).unwrap().bindings.len(), 2);
+        fs::rename(&disabled, &root).unwrap();
+    }
+
+    #[test]
+    fn a_file_shadows_the_kept_document_of_its_own_folder_only() {
+        let mod_folder = Fixture::new();
+        mod_folder.write("images/a.png", "pixels");
+        mod_folder.write("sub/b.png", "second");
+        mod_folder.bind("", "images/a.png", "a.ab");
+        let nested = mod_folder.bind("sub/", "b.png", "nested.ab");
+        let root = mod_folder.root();
+        store_bindings(&root, &root).unwrap();
+        fs::remove_file(nested).unwrap();
+        mod_folder.bind("", "images/a.png", "override.ab");
+        assert_eq!(mod_folder.bundles(), ["override.ab", "nested.ab"]);
+        assert!(store_bindings(&root, &root).is_err(), "a conflicting document is not replaced");
+        mod_folder.bind("", "../outside.png", "a.ab");
+        assert!(inspect(&root).is_err());
+    }
+
+    #[test]
+    fn names_say_what_a_file_is() {
+        assert_ne!(resource_key("front_char_4215_buddy.png"), resource_key("back_char_4215_buddy.png"));
+        assert_eq!(resource_key("illust_char_4215_buddy[alphe].png"), resource_key("char_4215_buddy_alpha.png"));
+        assert_eq!((extension("A.PNG"), extension(".png"), extension("a")), (".png".into(), String::new(), String::new()));
+        assert_eq!((strip_disabled("disable_x"), strip_disabled("DISABLED_x"), is_disabled("DISABLEDx")), ("x", "x", false));
+        for name in [".hidden", "Preview.png", "_cover", "README", "licence.txt", "Tags.json", "LOGS"] {
+            assert!(is_ignored(name), "{name}");
+        }
+        for name in ["previews.png", "license_a.png", "a.png", "tags.png"] {
+            assert!(!is_ignored(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_junction_is_never_followed() {
+        let mod_folder = Fixture::new();
+        mod_folder.write("real/a.png", "pixels");
+        let (link, real) = (mod_folder.root().join("mod").join("linked"), mod_folder.root().join("real"));
+        fs::create_dir(link.parent().unwrap()).unwrap();
+        let command = ["/d", "/c", "mklink", "/J"].map(std::ffi::OsString::from);
+        let made = std::process::Command::new("cmd").args(command).args([&link, &real]).output().unwrap();
+        assert!(made.status.success());
+        assert!(walk(&link, WalkOptions::default(), None).is_err());
+        assert!(walk(link.parent().unwrap(), WalkOptions::default(), None).is_err());
+        assert!(assert_no_links(&link.join("a.png")).is_err());
+        fs::remove_dir(link).unwrap();
+    }
+}

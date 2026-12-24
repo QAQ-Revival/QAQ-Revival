@@ -56,3 +56,35 @@ pub fn parse_skins(table: &Value, config: &CharacterConfig) -> Value {
     let characters: Vec<Value> = characters.into_iter().map(|(_, character)| character).collect();
     json!({ "schemaVersion": 1, "gameId": super::GAME, "source": { "url": SKIN_SOURCE }, "characters": characters })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_outfits_of_known_operators_become_a_catalogue() {
+        let config: CharacterConfig = serde_json::from_value(json!({
+            "characterNameMap": { "pairs": [{ "zh": "缪尔赛思", "en": "char_249_mlyss", "aliases": ["Muelsyse"] }] },
+        }))
+        .unwrap();
+        let skin = json!({
+            "charId": "char_249_mlyss", "skinId": "char_249_mlyss@boc#8", "avatarId": "char_249_mlyss_boc#8",
+            "portraitId": "char_249_mlyss_boc#8", "dynIllustId": null, "displaySkin": { "skinName": "漫步于黄金之梦" },
+        });
+        let mut unnamed = skin.clone();
+        unnamed["displaySkin"]["skinName"] = Value::Null;
+        let mut stranger = skin.clone();
+        stranger["charId"] = "char_1_x".into();
+        let table = json!({ "charSkins": { "a": skin, "b": unnamed, "c": stranger } });
+        let found = parse_skins(&table, &config);
+        assert_eq!(found["characters"].as_array().unwrap().len(), 1);
+        let character = &found["characters"][0];
+        assert_eq!((&character["nameZh"], character["skins"].as_array().unwrap().len()), (&json!("缪尔赛思"), 1));
+        let skin = &character["skins"][0];
+        assert_eq!(skin["sectionId"], "skin:char_249_mlyss.boc.8");
+        assert_eq!(skin["type"], json!(["static"]));
+        assert!(skin["image"].as_str().unwrap().ends_with("/char_249_mlyss_boc%238.png"));
+        let aliases = ["char_249_mlyss@boc#8", "char_249_mlyss_boc_8", "char_249_mlyss_boc#8"];
+        assert_eq!(skin["aliases"], json!(aliases));
+    }
+}

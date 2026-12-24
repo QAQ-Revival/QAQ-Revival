@@ -120,3 +120,27 @@ pub fn can_remove_part(directory: &Path, key: &str) -> Result<bool> {
     let Available { bundles, loose } = available(directory, None)?;
     Ok(!loose && matches!(bundles.as_slice(), [only] if only.key == key))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn a_part_is_deleted_only_with_a_folder_that_holds_nothing_else() {
+        let folder = tempfile::tempdir().unwrap();
+        let write = |name: &str| fs::write(folder.path().join(name), "").unwrap();
+        let is_removable = |key: &str| can_remove_part(folder.path(), key).unwrap();
+        write("illust_char_4133_logos_ambiencesynesthesia#6.png");
+        let key = available(folder.path(), None).unwrap().bundles[0].key.clone();
+        assert!(is_removable(&key) && !is_removable(&key.replace("illustration", "battle")));
+        write("other.png");
+        assert!(!is_removable(&key));
+        fs::remove_file(folder.path().join("other.png")).unwrap();
+        write("build_char_4133_logos_ambiencesynesthesia#6.png");
+        assert_eq!(available(folder.path(), None).unwrap().bundles.len(), 2);
+        assert!(!is_removable(&key));
+        write("char_4133_logos.ab");
+        assert!(can_remove_part(folder.path(), &key).is_err());
+    }
+}

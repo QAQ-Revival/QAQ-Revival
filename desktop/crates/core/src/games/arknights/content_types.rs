@@ -343,3 +343,55 @@ pub fn classify_subjects(resources: &[ContentResource<'_>], has_operator: bool) 
     }
     subjects
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resource<'a>(bundle: &'a str, resource: &'a str) -> ContentResource<'a> {
+        ContentResource { bundle, resource, ..ContentResource::default() }
+    }
+
+    #[test]
+    fn where_a_bundle_lies_counts_before_the_names_of_its_textures() {
+        use ContentType::*;
+        for (bundle, name, kind, category) in [
+            ("avg/characters/avg_npc_083_1.ab", "bg_cloud.png", StoryPortrait, SubjectCategory::Story),
+            ("", "avg_npc_083.png", StoryPortrait, SubjectCategory::Story),
+            ("avg/imgs/event.ab", "avg_npc_083.png", Cg, SubjectCategory::Cg),
+            ("avg/images/event.ab", "event__texture_bg_sky.png", Background, SubjectCategory::Cg),
+            ("avg/backgrounds/scene.ab", "texture.png", Background, SubjectCategory::Cg),
+            ("audio/sound_beta_2/bgm/scene.ab", "track.wav", Music, SubjectCategory::Audio),
+            ("audio/sound_beta_2/player/scene.ab", "effect.wav", Sound, SubjectCategory::Audio),
+            ("arts/ui/homebackground/home.ab", "bg_sky.png", Ui, SubjectCategory::Interface),
+            ("arts/charavatars/avatar.ab", "avatar.png", Avatar, SubjectCategory::Interface),
+            ("arts/dynchars/effect_1.ab", "fx.png", Effect, SubjectCategory::Other),
+            ("battle/prefabs/enemies/boss.ab", "enemy_boss.png", Enemy, SubjectCategory::Other),
+        ] {
+            let resources = [resource(bundle, name)];
+            assert_eq!(classify_content_types(&resources, |_| String::new()), [kind], "{bundle} {name}");
+            assert_eq!(classify_subjects(&resources, true)[0].category, category, "{bundle} {name}");
+        }
+        for bundle in ["chararts/char_002_amiya.ab", "audio/sound_beta_2/voice_cn/char_002_amiya.ab"] {
+            let resources = [resource(bundle, "image.png")];
+            assert_eq!(classify_subjects(&resources, true)[0].category, SubjectCategory::Operators);
+            assert_eq!(classify_subjects(&resources, false)[0].category, SubjectCategory::Other);
+        }
+    }
+
+    #[test]
+    fn an_unconverted_bundle_is_the_file_its_folders_name() {
+        let packed = r"copy\AVG\Characters\avg_npc_083_1.FB6D92.ab";
+        let raw = [
+            ContentResource { relative: packed, ..resource("", "avg_npc_083_1.FB6D92.ab") },
+            ContentResource { relative: "arts/ui/home.ab", ..resource("", "home.ab") },
+            resource("", "mod.ini"),
+        ];
+        let found: Vec<_> = classify_subjects(&raw, false).into_iter().map(|it| (it.key, it.category)).collect();
+        let expected = [
+            ("avg/characters/avg_npc_083_1.ab", SubjectCategory::Story),
+            ("arts/ui/home.ab", SubjectCategory::Interface),
+        ];
+        assert_eq!(found, expected.map(|(key, category)| (key.to_owned(), category)));
+    }
+}

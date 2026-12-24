@@ -93,6 +93,10 @@ pub fn supports(capability: &str) -> bool {
 
 /// A program of the package by its path in the manifest, verified.
 pub fn resolve_file(relative: &str) -> Result<PathBuf> {
+    #[cfg(test)]
+    if worker::fake::tools().is_some() {
+        return Ok(PathBuf::from(relative));
+    }
     package()?.file(relative)
 }
 

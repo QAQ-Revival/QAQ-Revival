@@ -1,10 +1,7 @@
 //! Switching versions: one deployment and one reload cover every change of a request, and a
 //! request that fails puts every folder back.
 
-use std::{
-    any::Any,
-    collections::{HashMap, HashSet},
-};
+use std::collections::{HashMap, HashSet};
 
 use super::{
     super::{
@@ -16,7 +13,7 @@ use super::{
         settings_migration,
         upkeep::{self, Activation, Moved},
     },
-    Renamed, SwitchedVersion, UseOutcome, UsePart, UseVersions,
+    ReloadResult, Renamed, SwitchedVersion, ToggleOutcome, ToggleRequest, UseOutcome, UsePart, UseVersions,
     deploying::{self, Sync},
     library::{paths, resolve_mod},
     state::{self, Busy},
@@ -24,19 +21,21 @@ use super::{
 use crate::{
     characters::{directories, hidden},
     desktop::notifications::{self, ChangeReason, ModsChanged},
-    mods::{
-        conflicts,
-        library::ModToggle,
-        metadata,
-        selection::{ReloadState, SwitchedMod, Ticket, ToggleBatch, ToggleState, Toggled},
-        store,
-    },
+    mods::{conflicts, metadata, store},
     prelude::*,
     support::{
         js,
         logger::{self, Area, Level},
     },
 };
+
+/// What became of the reload of the running game.
+#[derive(Clone, Debug, Default)]
+struct Reload {
+    done: ReloadResult,
+    /// The Mods are switched but the game did not take them.
+    error: Option<String>,
+}
 
 /// A version whose folder was renamed for a switch that is not deployed yet.
 #[derive(Clone, Debug)]
@@ -48,7 +47,7 @@ pub(super) struct Staged {
     /// A failed reload takes the switch back instead of being reported.
     scoped: bool,
     auto_reload: bool,
-    reload: Option<ReloadState>,
+    reload: Option<Reload>,
 }
 
 fn stage_folder(library: &Path, directory: &Path, enable: bool, scoped: bool) -> Result<Option<Staged>> {
@@ -87,7 +86,7 @@ fn undo(staged: &[Staged]) {
 }
 
 /// A preset or a queued switch uses the same rule for conflicts as the picker of a page.
-fn stage_toggle(toggle: &ModToggle) -> Result<Vec<Staged>> {
+fn stage_toggle(toggle: &ToggleRequest) -> Result<Vec<Staged>> {
     let library = paths().library;
     let current = resolve_mod(&toggle.character_name, &toggle.mod_name)?;
     let mut switches = Vec::new();
@@ -154,14 +153,14 @@ fn reload_staged(staged: &mut [Staged]) -> Result<()> {
         }
         let targets: Vec<_> = group.iter().map(|at| Target { name: staged[*at].name.clone(), delta: true }).collect();
         let result = match reload::reload(&targets, true, true) {
-            Ok(done) => ReloadState { reloaded: done.auto_reloaded, ..ReloadState::default() },
+            Ok(done) => Reload { done, error: None },
             Err(error) if group.iter().any(|at| staged[*at].scoped) => return Err(error),
             // A combined patch that was not sent changed nothing in the game; each Mod is tried alone.
             Err(error) if group.len() > 1 && error_code(&error) != Some(PATCH_SENT) => {
                 groups.extend(single(&group).into_iter().rev());
                 continue;
             }
-            Err(error) => ReloadState { error: Some(error.to_string()), ..ReloadState::default() },
+            Err(error) => Reload { error: Some(error.to_string()), ..Reload::default() },
         };
         for at in group {
             staged[at].reload = Some(result.clone());
@@ -171,7 +170,7 @@ fn reload_staged(staged: &mut [Staged]) -> Result<()> {
 }
 
 /// What became of the reload of several switches.
-fn reload_of<'a>(staged: impl Iterator<Item = &'a Staged>) -> ReloadState {
+fn reload_of<'a>(staged: impl Iterator<Item = &'a Staged>) -> Reload {
     let mut last = None;
     for reload in staged.filter_map(|item| item.reload.as_ref()) {
         if reload.error.is_some() {
@@ -194,105 +193,128 @@ fn announce(staged: &[Staged]) {
 }
 
 /// The versions of the same character that were switched off to make room.
-fn displaced(staged: &[Staged], toggle: &ModToggle) -> Vec<String> {
+fn displaced<'a>(staged: impl Iterator<Item = &'a Staged>, toggle: &ToggleRequest) -> Vec<String> {
     let made_room = |item: &&Staged| {
         !item.enable && item.name.mod_name != toggle.mod_name && item.name.character_name == toggle.character_name
     };
-    staged.iter().filter(made_room).map(|item| item.name.mod_name.clone()).collect()
+    staged.filter(made_room).map(|item| item.name.mod_name.clone()).collect()
 }
 
-/// Switches one Mod with its deployment and reload, and announces it. In a batch only the folders
-/// are renamed; [`commit_toggle_batch`] does the rest and settles the result.
-pub fn toggle_mod(toggle: &ModToggle, batch: Option<&mut ToggleBatch>) -> Result<Toggled> {
-    if let Some(batch) = batch {
-        return stage_in_batch(toggle, batch);
+/// What to say about one request, from the folders it renamed.
+fn outcome<'a>(staged: impl Iterator<Item = &'a Staged> + Clone, toggle: &ToggleRequest) -> ToggleOutcome {
+    let Reload { done, error } = reload_of(staged.clone());
+    ToggleOutcome {
+        already_in_state: staged.clone().next().is_none(),
+        auto_reloaded: done.auto_reloaded,
+        refresh_required: done.refresh_required,
+        bundle_count: done.bundle_count,
+        reload_error: error,
+        displaced: displaced(staged, toggle),
     }
+}
+
+/// Switches one Mod with its deployment and reload, and announces it.
+pub fn toggle_mod(toggle: &ToggleRequest) -> Result<ToggleOutcome> {
     let _busy = Busy::operation()?;
     let mut staged = stage_toggle(toggle)?;
-    if staged.is_empty() {
-        return Ok(Toggled { state: ToggleState::AlreadyInState, ..Toggled::default() });
+    if !staged.is_empty() {
+        commit(&mut staged, false)?;
+        announce(&staged);
     }
-    commit(&mut staged, false)?;
-    announce(&staged);
-    Ok(Toggled { displaced: displaced(&staged, toggle), reload: reload_of(staged.iter()), ..Toggled::default() })
+    Ok(outcome(staged.iter(), toggle))
 }
 
-/// What a batch holds between staging folders and deploying them. No launch or build starts
-/// meanwhile.
-struct Batch {
-    _busy: Busy,
-    requests: Vec<(ModToggle, Ticket)>,
+/// Several switches with one deployment and one reload. Folders are renamed as they are staged;
+/// until the batch is committed or dropped no launch or build can start.
+#[derive(Default)]
+pub struct ToggleBatch {
+    busy: Option<Busy>,
+    requests: Vec<ToggleRequest>,
+    /// Why a request could not be staged, by its position.
+    failed: HashMap<usize, Error>,
     /// With the position of the request.
     staged: Vec<(usize, Staged)>,
 }
 
-fn stage_in_batch(toggle: &ModToggle, batch: &mut ToggleBatch) -> Result<Toggled> {
-    if batch.arknights.is_none() {
-        let held = Batch { _busy: Busy::operation()?, requests: Vec::new(), staged: Vec::new() };
-        batch.arknights = Some(Box::new(held));
-    }
-    let staged = stage_toggle(toggle)?;
-    if staged.is_empty() {
-        return Ok(Toggled { state: ToggleState::AlreadyInState, ..Toggled::default() });
-    }
-    let ticket = batch.defer();
-    let displaced = displaced(&staged, toggle);
-    if let Some(held) = batch.arknights.as_mut().and_then(|held| (&mut **held as &mut dyn Any).downcast_mut::<Batch>()) {
-        let at = held.requests.len();
-        held.requests.push((toggle.clone(), ticket));
-        held.staged.extend(staged.into_iter().map(|item| (at, item)));
-    }
-    Ok(Toggled { displaced, ticket: Some(ticket), ..Toggled::default() })
+pub struct BatchOutcome {
+    /// In the order of [`ToggleBatch::stage`].
+    pub results: Vec<Result<ToggleOutcome>>,
+    /// The versions that were switched, with those that made room. The caller announces them.
+    pub changed: Vec<ModName>,
 }
 
-/// Deploys and reloads a batch, settles its tickets and lists what changed for the caller to
-/// announce.
-pub fn commit_toggle_batch(batch: &mut ToggleBatch) -> Result<()> {
-    let Some(held) = batch.arknights.take().and_then(|held| (held as Box<dyn Any>).downcast::<Batch>().ok()) else {
-        return Ok(());
-    };
-    let Batch { _busy, requests, staged } = *held;
-    if staged.is_empty() {
-        return Ok(());
-    }
-    let (owners, mut staged): (Vec<usize>, Vec<Staged>) = staged.into_iter().unzip();
-    let results: Vec<Result<ReloadState>> = match commit(&mut staged, false) {
-        Ok(()) => {
-            let own = |request| staged.iter().zip(&owners).filter(move |(_, owner)| **owner == request);
-            (0..requests.len()).map(|request| Ok(reload_of(own(request).map(|(item, _)| item)))).collect()
+impl ToggleBatch {
+    /// Returns the position of the result. A request that fails does not stop the others.
+    pub fn stage(&mut self, request: ToggleRequest) -> usize {
+        let at = self.requests.len();
+        match self.rename_folders(&request) {
+            Ok(staged) => self.staged.extend(staged.into_iter().map(|item| (at, item))),
+            Err(error) => {
+                self.failed.insert(at, error);
+            }
         }
-        // Every folder is back where it was. One at a time shows which one fails.
-        Err(error) if requests.len() > 1 && error_code(&error) != Some(PATCH_SENT) => {
-            let alone = |toggle: &ModToggle| {
-                let mut again = stage_toggle(toggle)?;
-                if !again.is_empty() {
-                    commit(&mut again, false)?;
+        self.requests.push(request);
+        at
+    }
+
+    fn rename_folders(&mut self, request: &ToggleRequest) -> Result<Vec<Staged>> {
+        if self.busy.is_none() {
+            self.busy = Some(Busy::operation()?);
+        }
+        stage_toggle(request)
+    }
+
+    pub fn commit(mut self) -> BatchOutcome {
+        let requests = std::mem::take(&mut self.requests);
+        let mut failed = std::mem::take(&mut self.failed);
+        let (owners, mut staged): (Vec<usize>, Vec<Staged>) = std::mem::take(&mut self.staged).into_iter().unzip();
+        let involved: HashSet<usize> = owners.iter().copied().collect();
+        let done = if staged.is_empty() { Ok(()) } else { commit(&mut staged, false) };
+        let results: Vec<Result<ToggleOutcome>> = requests
+            .iter()
+            .enumerate()
+            .map(|(at, request)| match (failed.remove(&at), &done) {
+                (Some(error), _) => Err(error),
+                (None, Err(error)) if involved.contains(&at) => {
+                    // Every folder is back where it was. One at a time shows which one fails.
+                    let alone = involved.len() > 1 && error_code(error) != Some(PATCH_SENT);
+                    if alone { switch_alone(request) } else { Err(Error::msg(error.to_string())) }
                 }
-                Ok(reload_of(again.iter()))
-            };
-            requests.iter().map(|(toggle, _)| alone(toggle)).collect()
-        }
-        Err(error) => requests.iter().map(|_| Err(crate::error::anyhow!(error.to_string()))).collect(),
-    };
-    for (item, owner) in staged.iter().zip(&owners) {
-        if results[*owner].is_ok() {
-            let ModName { character_name, mod_name } = item.name.clone();
-            batch.changed.push(SwitchedMod { game_id: GAME.to_owned(), character_name, mod_name });
+                _ => {
+                    let own = staged.iter().zip(&owners).filter(|(_, owner)| **owner == at).map(|(item, _)| item);
+                    Ok(outcome(own, request))
+                }
+            })
+            .collect();
+        let switched = staged.iter().zip(&owners).filter(|(_, owner)| results[**owner].is_ok());
+        let changed = switched.map(|(item, _)| item.name.clone()).collect();
+        BatchOutcome { results, changed }
+    }
+}
+
+impl Drop for ToggleBatch {
+    fn drop(&mut self) {
+        // A batch nobody commits leaves its folders renamed. The deployment follows them.
+        if !self.staged.is_empty() {
+            state::with(|state| state.pending = true);
         }
     }
-    for ((_, ticket), result) in requests.iter().zip(results) {
-        batch.settle(*ticket, result);
+}
+
+fn switch_alone(request: &ToggleRequest) -> Result<ToggleOutcome> {
+    let mut staged = stage_toggle(request)?;
+    if !staged.is_empty() {
+        commit(&mut staged, false)?;
     }
-    Ok(())
+    Ok(outcome(staged.iter(), request))
 }
 
 /// Switches a whole set for a preset: every request is applied, or none.
-pub fn apply_preset_toggles(toggles: &[ModToggle]) -> Result<()> {
+pub fn apply_preset_toggles(mut toggles: Vec<ToggleRequest>) -> Result<()> {
     let _busy = Busy::operation()?;
-    let mut toggles: Vec<_> = toggles.iter().collect();
     toggles.sort_by_key(|toggle| toggle.enable);
     let mut staged = Vec::new();
-    for toggle in toggles {
+    for toggle in &toggles {
         match stage_toggle(toggle) {
             Ok(items) => staged.extend(items),
             Err(error) => {
@@ -351,9 +373,10 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
         }
     }
     // No folder is renamed before the user has confirmed this exact set.
-    if let Some(conflicts) = confirmation(&plan, &disabled, approval.as_deref())? {
-        let names = conflicts.1.iter().filter_map(|folder| layout::identify(&library, folder)).map(|found| found.name);
-        return Ok(UseOutcome::Confirm { approval: conflicts.0, conflicts: names.collect() });
+    if let Some((approval, folders)) = confirmation(&plan, &disabled, approval.as_deref())? {
+        let found = folders.iter().filter_map(|folder| layout::identify(&library, folder));
+        let conflicts = found.map(|found| SwitchedVersion { name: found.name, enabled: found.enabled });
+        return Ok(UseOutcome::Confirm { approval, conflicts: conflicts.collect() });
     }
     let switches: Vec<_> = disabled
         .into_iter()
@@ -413,14 +436,15 @@ pub(super) fn announce_label(character_name: &str, mod_name: &str) {
 
 /// Renames a version with its folder, so that the library reads the same in Explorer. What a
 /// folder cannot be called is only shown.
-pub fn rename_version(character_name: &str, mod_name: &str, name: &str) -> Result<Renamed> {
+pub fn rename_version(version: &ModName, name: &str) -> Result<Renamed> {
+    let ModName { character_name, mod_name } = version;
     let busy = Busy::operation()?;
     let library = paths().library;
     let current = resolve_mod(character_name, mod_name)?;
     let folder = file_name(&current);
     let before = strip_disabled(&folder);
     let label = super::super::placement::safe_name(name, "未命名");
-    let mut renamed = Renamed { display_name: name.to_owned(), mod_name: mod_name.to_owned(), path: current.clone() };
+    let mut renamed = Renamed { display_name: name.to_owned(), mod_name: mod_name.clone(), path: current.clone() };
     if label != before {
         let parent = current.parent().unwrap_or(&current);
         let free = filing::available_name(parent, &label, &mut HashSet::new(), before)?;
@@ -432,8 +456,8 @@ pub fn rename_version(character_name: &str, mod_name: &str, name: &str) -> Resul
         })?;
         let found = layout::identify(&library, &renamed.path).with_context(|| t!("arknights.errors.invalidPath"))?;
         renamed.mod_name = found.name.mod_name;
-        let from = ModName::new(character_name, mod_name);
-        settings_migration::follow(&[Moved { from, to: ModName::new(character_name, &renamed.mod_name) }])?;
+        let to = ModName::new(character_name, &renamed.mod_name);
+        settings_migration::follow(&[Moved { from: version.clone(), to }])?;
     }
     let folder = file_name(&renamed.path);
     let shown = if name == strip_disabled(&folder) { "" } else { name };

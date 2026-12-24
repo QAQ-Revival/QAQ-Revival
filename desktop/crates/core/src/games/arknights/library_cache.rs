@@ -75,8 +75,8 @@ impl Saved {
 /// Nothing when the file cannot be used: a cache must never prevent browsing.
 fn open(lane: Lane) -> Option<Connection> {
     let folder = store::directory().join("cache").join("arknights");
-    // The file of the Electron manager is another one: the answers are not written alike.
-    let file = folder.join(if lane == Lane::Library { "library-v6.sqlite" } else { "detail-v6.sqlite" });
+    // Shared with the Electron manager, which writes the answers, signatures and stamps alike.
+    let file = folder.join(if lane == Lane::Library { "library-v5.sqlite" } else { "detail-v5.sqlite" });
     files::assert_no_links(&file).ok()?;
     fs::create_dir_all(&folder).ok()?;
     let connection = Connection::open(file).ok()?;

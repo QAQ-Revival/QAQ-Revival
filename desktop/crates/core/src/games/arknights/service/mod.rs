@@ -22,11 +22,11 @@ pub use self::{
         change_layout_backup, character_ids, initialize, names, paths, ready, resolve_mod, status, tend,
         validate_library,
     },
-    switching::{apply_preset_toggles, commit_toggle_batch, rename_version, toggle_mod, use_part, use_versions},
+    switching::{BatchOutcome, ToggleBatch, apply_preset_toggles, rename_version, toggle_mod, use_part, use_versions},
 };
 pub(super) use self::deploying::sync_changed;
 use super::{component::ComponentState, files::Collision, layout::ModName};
-use crate::{imports::SkippedVersion, prelude::*};
+use crate::prelude::*;
 
 pub use super::GAME;
 
@@ -68,6 +68,34 @@ pub struct SyncState {
     pub mod_count: usize,
     pub file_count: usize,
     pub updated_at: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkipReason {
+    Identical,
+    Similar,
+}
+
+/// What an imported version turned out to repeat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "name")]
+pub enum Existing {
+    /// The game's own resources.
+    Game,
+    /// Something else of the game, as the tools call it.
+    Origin(String),
+    /// The Mod name of a version of the same character.
+    Mod(String),
+}
+
+/// An imported version that was not kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedVersion {
+    pub status: SkipReason,
+    pub mod_name: String,
+    pub existing: Existing,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -172,6 +200,28 @@ pub struct BindingCheck {
     pub notice: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToggleRequest {
+    pub character_name: String,
+    pub mod_name: String,
+    pub enable: bool,
+    /// Whether the running game takes the change over at once.
+    pub auto_reload: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToggleOutcome {
+    pub already_in_state: bool,
+    pub auto_reloaded: bool,
+    /// The game shows the change on pages opened from now on.
+    pub refresh_required: bool,
+    pub bundle_count: usize,
+    pub reload_error: Option<String>,
+    /// Mod names of the same character that were switched off to make room.
+    pub displaced: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UseVersions {
@@ -215,7 +265,8 @@ pub enum UseOutcome {
     },
     /// Nothing was done: these versions would be switched off or left out. Ask the user, then
     /// repeat the request with the approval.
-    Confirm { approval: String, conflicts: Vec<ModName> },
+    /// An enabled one is switched off, another one is left out.
+    Confirm { approval: String, conflicts: Vec<SwitchedVersion> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +308,9 @@ pub struct ReloadResult {
 #[serde(rename_all = "camelCase", default)]
 pub struct ResourcePlan {
     pub id: String,
+    /// The file it comes from, and the resource inside it.
+    pub source: String,
+    pub asset: String,
     pub resource: String,
     pub target: String,
     pub bundle: String,
@@ -286,6 +340,7 @@ pub struct Analysis {
     pub plans: Vec<ResourcePlan>,
     pub matched: usize,
     pub renamed: usize,
+    /// Finished texts.
     pub warnings: Vec<String>,
     pub sections: Vec<SectionName>,
     pub collisions: Vec<Collision>,

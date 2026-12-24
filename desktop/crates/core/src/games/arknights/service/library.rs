@@ -108,13 +108,13 @@ pub fn names() -> Arc<Names> {
 /// Everything that reads or changes the library waits for it through [`ready`].
 fn bring_over() {
     /// Ends the wait of everyone else, whatever happened.
-    struct Bringing(PathBuf, Option<Error>);
+    struct Bringing(Option<Error>);
     impl Drop for Bringing {
         fn drop(&mut self) {
             if std::thread::panicking() {
-                self.1.get_or_insert_with(|| crate::error::anyhow!("stopped"));
+                self.0.get_or_insert_with(|| crate::error::anyhow!("stopped"));
             }
-            state::stop_bringing(&self.0, self.1.as_ref());
+            state::stop_bringing(self.0.as_ref());
         }
     }
     if !state::start_bringing() {
@@ -122,15 +122,16 @@ fn bring_over() {
     }
     task::detach("arknights-layout", || {
         let places = paths();
-        let mut bringing = Bringing(places.library.clone(), None);
+        let mut bringing = Bringing(None);
         state::wait_for_operations();
         let job = JobSpec::new("arknights-layout", "downloads.jobs.kinds.arknightsLayout");
-        bringing.1 = jobs::track(job, |job| convert_library(&places, job)).err();
-        let done = bringing.1.is_none();
-        drop(bringing);
-        if done {
+        bringing.0 = jobs::track(job, |job| convert_library(&places, job)).err();
+        // Operators without a version get their empty folder before anyone reads the library.
+        if bringing.0.is_none() {
+            state::with(|state| state.initialized.remove(&places.library));
             initialize();
         }
+        drop(bringing);
         let change = ModsChanged { full_refresh: true, ..ModsChanged::of(GAME, ALL_CHARACTERS) };
         notifications::notify_mods_changed(change);
     });

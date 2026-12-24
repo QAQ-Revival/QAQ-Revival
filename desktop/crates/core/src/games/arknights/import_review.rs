@@ -12,10 +12,10 @@ use super::{
     layout::{self, ModName},
     preview_worker::{self, Priority},
     resource_groups::{bundle_of, loose_binding, selection_key},
-    service::Paths,
+    service::{Existing, Paths, SkipReason, SkippedVersion},
     stat::Kind,
 };
-use crate::{imports::SkippedVersion, mods::store, prelude::*};
+use crate::{mods::store, prelude::*};
 
 /// Removes a version an import just made. Only the disabled copy that filing created: the folder's
 /// identity and its content are compared again after the user answered. False when it is no
@@ -106,17 +106,23 @@ pub fn review(version: &NewVersion, places: &Paths) -> Result<Option<SkippedVers
     let request =
         json!({ "action": "review-import", "versions": versions, "bundle": bundle, "kind": kind, "gamePath": game });
     let result = preview_worker::request(request, Priority::User)?;
-    let status = result["status"].as_str().unwrap_or_default();
-    if status != "identical" && status != "similar" {
-        return Ok(None);
-    }
+    let status = match result["status"].as_str() {
+        Some("identical") => SkipReason::Identical,
+        Some("similar") => SkipReason::Similar,
+        _ => return Ok(None),
+    };
     let matched = result["index"].as_u64().and_then(|at| peers.get(at as usize));
     let origin = result["origin"].as_str().filter(|origin| !origin.is_empty());
     let name = |directory: &Path| layout::identify(&places.library, directory).map(|found| found.name);
     let Some(own) = name(directory) else { return Ok(None) };
     let prior = matched.and_then(|matched| name(&matched.source));
-    let Some(existing) = prior.as_ref().map(|prior| prior.mod_name.as_str()).or(origin) else { return Ok(None) };
-    if status == "similar" {
+    let existing = match (&prior, origin) {
+        (Some(prior), _) => Existing::Mod(prior.mod_name.clone()),
+        (None, Some("game")) => Existing::Game,
+        (None, Some(origin)) => Existing::Origin(origin.to_owned()),
+        (None, None) => return Ok(None),
+    };
+    if status == SkipReason::Similar {
         let sizes: ReviewSizes = Deserialize::deserialize(&result["sizes"]).unwrap_or_default();
         if comparison_window::review_import(question(&key, prior.as_ref(), &own), sizes)? {
             return Ok(None);
@@ -125,7 +131,7 @@ pub fn review(version: &NewVersion, places: &Paths) -> Result<Option<SkippedVers
     if matched.is_some_and(|matched| !matched.source.exists()) || !discard(version, places, &fingerprint)? {
         return Ok(None);
     }
-    Ok(Some(SkippedVersion { status: status.to_owned(), mod_name: own.mod_name.clone(), existing: existing.to_owned() }))
+    Ok(Some(SkippedVersion { status, mod_name: own.mod_name, existing }))
 }
 
 /// The existing version on the left, the import on the right.

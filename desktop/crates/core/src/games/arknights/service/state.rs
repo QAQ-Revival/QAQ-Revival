@@ -3,6 +3,7 @@
 use std::{
     collections::HashSet,
     sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    thread::{self, ThreadId},
     time::Instant,
 };
 
@@ -22,6 +23,8 @@ enum Holder {
 #[derive(Default)]
 pub(super) struct State {
     holder: Holder,
+    /// The thread that follows changes, which must not wait for itself.
+    follower: Option<ThreadId>,
     /// Files changed during an operation. They are deployed when it ends.
     pub pending: bool,
     pub sync: Option<SyncState>,
@@ -64,14 +67,17 @@ pub(super) struct Busy(());
 
 impl Busy {
     fn take(holder: Holder) -> Option<Self> {
+        let own = thread::current().id();
         when(
-            |state| state.holder != Holder::Upkeep,
+            |state| state.holder != Holder::Upkeep || state.follower == Some(own),
             |state| {
                 let free = state.holder == Holder::Nobody && !state.bringing;
                 if free {
                     state.holder = holder;
+                    state.follower = (holder == Holder::Upkeep).then_some(own);
                 }
-                free.then_some(Self(()))
+                // Not `then_some`: one that is made is also dropped, which takes the lock again.
+                free.then(|| Self(()))
             },
         )
     }
@@ -94,7 +100,7 @@ impl Drop for Busy {
             std::mem::take(&mut state.pending)
         });
         CHANGED.notify_all();
-        if pending && !std::thread::panicking() {
+        if pending && !thread::panicking() {
             super::on_mods_changed(super::GAME);
         }
     }
@@ -116,12 +122,11 @@ pub(super) fn wait_for_operations() {
     when(|state| state.holder == Holder::Nobody, |_| ());
 }
 
-pub(super) fn stop_bringing(library: &Path, error: Option<&Error>) {
+pub(super) fn stop_bringing(error: Option<&Error>) {
     with(|state| {
         state.bringing = false;
         state.signature.clear();
         state.reports = None;
-        state.initialized.remove(library);
         if let Some(error) = error {
             state.bring_error = error.to_string();
             state.bring_failed = Some(Instant::now());

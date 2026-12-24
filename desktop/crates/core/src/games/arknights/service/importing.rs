@@ -19,8 +19,9 @@ use super::{
         layout::{self, ModName},
         thumbnails,
     },
-    Analysis, ArchiveInfo, CreatedCopy, Imported, ResourcePlan, SectionName, VersionInfo,
-    building::run_worker,
+    Analysis, ArchiveInfo, CreatedCopy, Existing, Imported, ResourcePlan, SectionName, SkipReason, SkippedVersion,
+    VersionInfo,
+    building::{run_worker, supports_capability},
     library::{character_ids, names, paths, ready, resolve_mod, validate_library},
     state::Busy,
     switching::announce_label,
@@ -28,7 +29,6 @@ use super::{
 use crate::{
     characters::{directories, hidden, skins},
     desktop::notifications::{self, ModsChanged},
-    imports::{ModAddress, SkippedVersion},
     mods::{metadata, preview_gallery, source_links, store},
     prelude::*,
     support::js,
@@ -102,9 +102,9 @@ fn file_imported(mod_path: &Path, review: bool, shared: &mut Option<Shared>) -> 
             };
             match convert() {
                 Ok(None) => imported.skipped.push(SkippedVersion {
-                    status: "identical".into(),
+                    status: SkipReason::Identical,
                     mod_name: file_name(&item),
-                    existing: "game".into(),
+                    existing: Existing::Game,
                 }),
                 Ok(Some(parts)) => {
                     for part in parts.into_iter().rev() {
@@ -137,17 +137,19 @@ fn file_imported(mod_path: &Path, review: bool, shared: &mut Option<Shared>) -> 
 }
 
 fn keep(item: PathBuf, imported: &mut Imported) {
-    thumbnails::schedule(&item);
+    if supports_capability("preview-serve-v1") {
+        thumbnails::schedule(&item);
+    }
     imported.installed.push(item);
 }
 
 /// The names versions are addressed by, for the lists an import answers with.
-pub fn describe_versions(folders: &[PathBuf]) -> Vec<ModAddress> {
+pub fn describe_versions(folders: &[PathBuf]) -> Vec<ModName> {
     let library = paths().library;
     let described = folders.iter().filter_map(|folder| {
         let ModName { character_name, mod_name } = layout::identify(&library, folder)?.name;
         let entry = directories::resolve_character_folder(&character_name, GAME);
-        Some(ModAddress { character_name: entry.map_or(character_name, |entry| entry.display_name), mod_name })
+        Some(ModName { character_name: entry.map_or(character_name, |entry| entry.display_name), mod_name })
     });
     described.collect()
 }
@@ -170,9 +172,17 @@ fn plans_of(result: &Value) -> Vec<ResourcePlan> {
     Deserialize::deserialize(&result["plans"]).unwrap_or_default()
 }
 
+/// What a warning is about, then the file and the resource in it.
 fn warnings_of(result: &Value) -> Vec<String> {
-    let warnings = result["warnings"].as_array().into_iter().flatten();
-    warnings.map(|warning| warning.as_str().map_or_else(|| warning.to_string(), str::to_owned)).collect()
+    let text = |warning: &Value| {
+        let mut text = t!(format!("arknights.warnings.{}", warning["code"].as_str().unwrap_or_default()));
+        for detail in ["file", "asset"].iter().filter_map(|name| warning[*name].as_str()).filter(|it| !it.is_empty()) {
+            text.push_str(" · ");
+            text.push_str(detail);
+        }
+        text
+    };
+    result["warnings"].as_array().into_iter().flatten().map(text).collect()
 }
 
 fn scoped(plan: &ResourcePlan) -> appearance::ScopedResource<'_> {
