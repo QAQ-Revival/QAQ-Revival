@@ -68,7 +68,7 @@ pub struct Toggled {
     /// The Mod belongs to this loader, which reads it when the game starts.
     pub loader: Option<String>,
     /// Set while the batch still has to settle this result.
-    pub(super) ticket: Option<Ticket>,
+    pub(crate) ticket: Option<Ticket>,
 }
 
 /// What became of the reload of the running game.
