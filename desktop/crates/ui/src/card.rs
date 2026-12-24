@@ -174,7 +174,14 @@ impl RenderOnce for CoverCard {
         let tokens = cx.tokens().clone();
         let (hovered, lift) = hovering(&self.id, window, cx);
         let chosen = self.choosing == Some(true);
-        let ring = if self.selected || chosen { tokens.accent } else { white().opacity(0.07 + 0.1 * lift) };
+        // Without a picture the card is a plain surface: nothing to darken, text in its usual colours.
+        let bare = self.picture.is_none();
+        let ink = if bare { tokens.fg } else { white() };
+        let ring = match (self.selected || chosen, bare) {
+            (true, _) => tokens.accent,
+            (false, true) => tokens.line_strong,
+            (false, false) => white().opacity(0.07 + 0.1 * lift),
+        };
         let mut shadow = tokens.shadow_card();
         if lift > 0. {
             shadow.push(BoxShadow::new(px(0.), px(12.), black().opacity(0.22 * lift)).blur_radius(px(28.)));
@@ -207,13 +214,13 @@ impl RenderOnce for CoverCard {
             .items_center()
             .gap(px(6.))
             .when_some(self.choosing, |marks, chosen| {
-                marks.child(choice(part(&self.id, "choice"), chosen, true, self.on_choose, &tokens))
+                marks.child(choice(part(&self.id, "choice"), chosen, !bare, self.on_choose, &tokens))
             })
             .children(self.badges);
         let label = div()
             .flex_1()
             .min_w_0()
-            .text_color(white())
+            .text_color(ink)
             .child(
                 div()
                     .id(name_hint)
@@ -234,7 +241,7 @@ impl RenderOnce for CoverCard {
                         .truncate()
                         .text_size(text::TINY)
                         .line_height(px(16.))
-                        .text_color(white().opacity(0.72))
+                        .text_color(if bare { tokens.fg3 } else { white().opacity(0.72) })
                         .child(note),
                 )
             });
@@ -268,18 +275,20 @@ impl RenderOnce for CoverCard {
                     .shadow(shadow)
                     .bg(tokens.surface2)
                     .child(cover)
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
-                            .h(scrim)
-                            // A landscape card is not much higher than that.
-                            .max_h(relative(0.62))
-                            .rounded_b(radius::CARD)
-                            .bg(tokens.image_scrim()),
-                    )
+                    .when(!bare, |card| {
+                        card.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .bottom_0()
+                                .h(scrim)
+                                // A landscape card is not much higher than that.
+                                .max_h(relative(0.62))
+                                .rounded_b(radius::CARD)
+                                .bg(tokens.image_scrim()),
+                        )
+                    })
                     .child(marks)
                     .when(self.in_use && self.choosing.is_none(), |card| {
                         card.child(
@@ -378,7 +387,8 @@ impl CharacterCard {
 
 impl RenderOnce for CharacterCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let accent = cx.tokens().accent;
+        let (accent, fg2) = (cx.tokens().accent, cx.tokens().fg2);
+        let ink = if self.card.picture.is_none() { fg2 } else { white().opacity(0.86) };
         self.card.when_some(self.counts.filter(|counts| counts.1 > 0), |card, (on, all)| {
             card.trailing(
                 div()
@@ -388,7 +398,7 @@ impl RenderOnce for CharacterCard {
                     .gap(px(5.))
                     .text_size(text::SMALL)
                     .line_height(px(20.))
-                    .text_color(white().opacity(0.86))
+                    .text_color(ink)
                     .when(on > 0, |counts| counts.child(div().size(px(6.)).rounded_full().bg(accent)))
                     .child(SharedString::from(format!("{on}/{all}"))),
             )

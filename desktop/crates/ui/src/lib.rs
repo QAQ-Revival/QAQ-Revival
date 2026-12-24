@@ -37,6 +37,8 @@ pub mod session;
 pub mod settings;
 pub mod strip;
 pub mod surface;
+#[cfg(test)]
+mod testing;
 pub mod theme;
 pub mod toast;
 pub mod updates;

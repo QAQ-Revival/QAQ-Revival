@@ -6,7 +6,7 @@ use std::{rc::Rc, sync::Arc};
 use gpui_kit::{
     AnyElement, App, Bounds, DispatchPhase, Div, ElementId, Entity, FontWeight, Hsla, InteractiveElement,
     IntoElement, MouseMoveEvent, ParentElement, PathBuilder, Pixels, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder, px, relative,
+    StatefulInteractiveElement, Styled, Window, canvas, container_query, div, fill, point, prelude::FluentBuilder, px, relative,
     size,
 };
 
@@ -77,11 +77,9 @@ impl Frame {
         let gutter = px(10. + widest as f32 * 7.);
         let at = |tick: f64| relative(1. - (tick / top) as f32);
         let count = self.labels.len();
-        // About eight names fit below, more short ones; the first is always one of them.
-        let wide = |letter: char| if letter.is_ascii() { 1 } else { 2 };
-        let longest = self.labels.iter().map(|label| label.chars().map(wide).sum()).max().unwrap_or(0);
-        let every = count.div_ceil(if longest <= 5 { 16 } else { 8 }).max(1);
-        let points = self.points;
+        let wide = |letter: char| if letter.is_ascii() { 6.5 } else { 11.5 };
+        let longest = self.labels.iter().map(|label| label.chars().map(wide).sum::<f32>()).fold(0., f32::max);
+        let (points, labels) = (self.points, self.labels);
         div()
             .size_full()
             .flex()
@@ -117,25 +115,30 @@ impl Frame {
                             .child(plot),
                     ),
             )
-            .child(div().relative().h(px(22.)).flex_none().ml(gutter).children(
-                self.labels.into_iter().enumerate().step_by(every).map(move |(index, label)| {
-                    let part = if points && count > 1 {
-                        index as f32 / (count - 1) as f32
-                    } else {
-                        (index as f32 + 0.5) / count.max(1) as f32
-                    };
-                    let width = px(80.);
-                    div()
-                        .absolute()
-                        .top(px(7.))
-                        .left(relative(part))
-                        .ml(-width / 2.)
-                        .w(width)
-                        .flex()
-                        .justify_center()
-                        .child(div().truncate().child(label))
-                }),
-            ))
+            .child(div().h(px(22.)).flex_none().ml(gutter).child(container_query(move |room, _, _| {
+                // As many names as fit side by side; the first is always one of them.
+                let fitting = (f32::from(room.width) / (longest + 12.)).floor().max(1.) as usize;
+                let every = count.div_ceil(fitting).max(1);
+                div().relative().size_full().children(labels.into_iter().enumerate().step_by(every).map(
+                    move |(index, label)| {
+                        let part = if points && count > 1 {
+                            index as f32 / (count - 1) as f32
+                        } else {
+                            (index as f32 + 0.5) / count.max(1) as f32
+                        };
+                        let width = px(longest + 12.);
+                        div()
+                            .absolute()
+                            .top(px(7.))
+                            .left(relative(part))
+                            .ml(-width / 2.)
+                            .w(width)
+                            .flex()
+                            .justify_center()
+                            .child(label)
+                    },
+                ))
+            })))
     }
 }
 

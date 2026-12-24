@@ -67,7 +67,8 @@ impl Library {
                     let item = &this.items[index];
                     let id = item.id;
                     CoverCard::new(("mod", id), item.name.clone())
-                        .picture(icon(id))
+                        // Some have no picture.
+                        .when(id % 5 != 4, |card| card.picture(icon(id)))
                         .lines(2)
                         .badge(Badge::new(["EFMR", "EFF"][id % 2]).on_image())
                         .selected(this.selection.contains(&id))

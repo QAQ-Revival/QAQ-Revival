@@ -924,3 +924,64 @@ fn gap(cx: &App) -> AnyElement {
         .border_color(tokens.accent.opacity(0.7))
         .into_any_element()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use gpui_kit::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    struct Page {
+        state: VirtualState,
+        rows: Vec<char>,
+        moves: Rc<RefCell<Vec<Moved>>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            VirtualList::new("rows", &self.state, self.rows.len(), |_, _, _| div().size_full())
+                .item_height(px(40.))
+                .gap(px(0.))
+                .padding(px(0.))
+                .on_move(cx.listener(|this, moved: &Moved, _, cx| {
+                    moved.apply(&mut this.rows);
+                    this.moves.borrow_mut().push(moved.clone());
+                    cx.notify();
+                }))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_drag_moves_a_row_and_escape_leaves_it(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        let moves = Rc::new(RefCell::new(Vec::new()));
+        let (page, cx) = cx.add_window_view(|_, cx| Page {
+            state: VirtualState::new(cx),
+            rows: "abcde".chars().collect(),
+            moves: moves.clone(),
+        });
+        let row = |index: usize| point(px(30.), px(40. * index as f32 + 20.));
+        let left = MouseButton::Left;
+        let drag = |cx: &mut VisualTestContext, from: usize, to: usize| {
+            cx.simulate_mouse_down(row(from), left, Modifiers::default());
+            cx.simulate_mouse_move(row(from) + point(px(9.), px(0.)), left, Modifiers::default());
+            cx.simulate_mouse_move(row(to), left, Modifiers::default());
+            // The list looks at the pointer when it is drawn.
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        };
+
+        drag(cx, 0, 2);
+        cx.simulate_mouse_up(row(2), left, Modifiers::default());
+        assert_eq!(*moves.borrow(), [Moved { items: vec![0], before: 3, section: 0 }]);
+        assert_eq!(page.read_with(cx, |page, _| page.rows.iter().collect::<String>()), "bcade");
+
+        drag(cx, 0, 3);
+        assert!(cx.update(|_, cx| cx.has_active_drag()));
+        cx.simulate_keystrokes("escape");
+        assert!(!cx.update(|_, cx| cx.has_active_drag()));
+        cx.simulate_mouse_up(row(3), left, Modifiers::default());
+        assert_eq!(moves.borrow().len(), 1);
+    }
+}

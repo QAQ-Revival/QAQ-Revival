@@ -199,3 +199,57 @@ fn target(
             )
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use gpui_kit::{Context, FileDropEvent, Render, TestAppContext, point};
+
+    use super::*;
+
+    type Log = Rc<RefCell<Vec<String>>>;
+
+    struct Page(Log);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let log = |text: &'static str| {
+                let log = self.0.clone();
+                move |paths: &[PathBuf], _: &mut Window, _: &mut App| {
+                    log.borrow_mut().push(format!("{text} {}", paths[0].display()));
+                }
+            };
+            let archives = |paths: &[PathBuf], _: &App| {
+                paths[0].extension().is_some_and(|kind| kind == "zip").then(|| DropPlan::new("import"))
+            };
+            let refused = |_: &[PathBuf], _: &App| Some(DropPlan::refuse("not possible now"));
+            div().relative().size_full().child(
+                FileDrop::new("files").target(archives, log("imported")).target(refused, log("must not happen")),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn files_reach_the_target_they_are_released_on(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        let log = Log::default();
+        let (_, cx) = cx.add_window_view(|_, _| Page(log.clone()));
+        let width = cx.update(|window, _| window.viewport_size().width);
+        let (left, right) = (point(width * 0.25, px(200.)), point(width * 0.75, px(200.)));
+        let mut drag = |name: &str, to| {
+            let paths = ExternalPaths([PathBuf::from(name)].into_iter().collect());
+            cx.simulate_event(FileDropEvent::Entered { position: left, paths });
+            cx.simulate_event(FileDropEvent::Pending { position: left });
+            cx.simulate_event(FileDropEvent::Pending { position: to });
+            cx.simulate_event(FileDropEvent::Submit { position: to });
+        };
+        drag("mod.zip", left);
+        assert_eq!(*log.borrow(), ["imported mod.zip"]);
+        // The other target says that nothing will happen, and nothing does.
+        drag("mod.zip", right);
+        // Alone, the refusing target takes the whole area.
+        drag("notes.txt", left);
+        assert_eq!(log.borrow().len(), 1);
+    }
+}
