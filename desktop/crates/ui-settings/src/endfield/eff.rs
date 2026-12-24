@@ -8,7 +8,7 @@ use qaqr_core::{
     },
     error::Result,
 };
-use qaqr_ui::prelude::*;
+use qaqr_ui::{button::ButtonKind, prelude::*};
 
 use crate::{
     games::{
@@ -65,7 +65,7 @@ impl EffPage {
     }
 
     fn busy(&self, cx: &App) -> bool {
-        self.acting.is_busy() || cx.updates().read(cx).is_busy()
+        self.acting.is_busy() || cx.updates().read(cx).working().is_some()
     }
 
     /// Runs a change that answers with the state it left.
@@ -202,9 +202,11 @@ impl EffPage {
                 .latest(release.latest.clone(), release.state)
                 .action((status.installed && !fork_in_use).then(|| self.use_button(RuntimeChannel::Fork, cx)))
                 .action(release.released.then(|| {
+                    // Until EFF is installed, installing it is the page's main action.
+                    let kind = if status.installed { ButtonKind::Primary } else { ButtonKind::Quiet };
                     Button::new("update-fork", t!("settings.mi.update"))
                         .small()
-                        .primary()
+                        .kind(kind)
                         .tooltip(t!("settings.versions.downloadForkHint"))
                         .loading(self.acting.is("update-fork"))
                         .disabled(busy)
@@ -270,8 +272,7 @@ impl SettingsPart for EffPage {
                         .on_click(cx.listener(|page: &mut Self, _, window, cx| page.uninstall(window, cx))),
                 )
         }));
-        let summary = format!("{} · {}", text("summary"), last_checked(cx));
-        head.description(summary).action(check_button(cx)).action(more)
+        head.description(text("summary")).action(check_button(cx).tooltip(last_checked(cx))).action(more)
     }
 
     fn shown(&mut self, shown: bool, _: Option<SharedString>, _: &mut Window, cx: &mut Context<Self>) {

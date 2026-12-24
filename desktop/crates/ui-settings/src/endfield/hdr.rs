@@ -14,7 +14,7 @@ use qaqr_ui::prelude::*;
 
 use super::efmr::state::Efmr;
 use crate::{
-    games::{client::check_button, open_path, placeholder_rows, source_button},
+    games::{client::{check_button, last_checked}, open_path, placeholder_rows, source_button},
     outbox::{Delivery, Outbox, Sends, send},
     registry::{Head, PageDef, SettingsPart, groups},
     status::{Acting, Acts, Status, act, say},
@@ -142,7 +142,7 @@ impl HdrPage {
     }
 
     fn busy(&self, cx: &App) -> bool {
-        self.acting.is_busy() || cx.updates().read(cx).is_busy()
+        self.acting.is_busy() || cx.updates().read(cx).working().is_some()
     }
 
     fn look_at_last_run(&mut self, cx: &mut Context<Self>) {
@@ -382,7 +382,7 @@ impl HdrPage {
 
 impl SettingsPart for HdrPage {
     fn head(&mut self, head: Head, _: &mut Window, cx: &mut Context<Self>) -> Head {
-        Efmr::head(&self.efmr, head.description(text("summary")), cx).action(check_button(cx))
+        Efmr::head(&self.efmr, head.description(text("summary")), cx).action(check_button(cx).tooltip(last_checked(cx)))
     }
 
     fn shown(&mut self, shown: bool, _: Option<SharedString>, _: &mut Window, cx: &mut Context<Self>) {

@@ -67,7 +67,7 @@ impl KeysPage {
         let (own, other) = (parts.get(index).cloned().unwrap_or_default(), parts.get(1 - index).cloned().unwrap_or_default());
         BUTTONS
             .into_iter()
-            .fold(Select::new(("chord", index), own).small().locked(locked), |select, button| {
+            .fold(Select::new(("chord", index), own).small().width(px(96.)).locked(locked), |select, button| {
                 select.option(button.to_owned(), pad_button_name(button)).disabled(button == other)
             })
             .on_change(cx.listener(move |page, button: &String, _, cx| {
@@ -146,7 +146,7 @@ impl KeysPage {
         });
         let switch = switch.map(|row| {
             let mut element = SettingRow::new("pad-switch", list.title(row).into_owned())
-                .description(list.describe(row).hint);
+                .description(t!("desktop.gamepad.switchHint"));
             if let Some(chord) = chord {
                 element = element.control(chord);
             }

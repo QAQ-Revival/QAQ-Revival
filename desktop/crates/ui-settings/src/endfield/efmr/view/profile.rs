@@ -67,7 +67,7 @@ pub fn profile(efmr: &Entity<Efmr>, status: &EfmrStatus, cx: &App) -> Option<Set
         ));
     }
 
-    let column = || div().w(px(212.)).flex_none();
+    let column = || div().w(px(150.)).flex().flex_none();
     let line = || div().w_full().min_h(px(44.)).flex().items_center().gap(px(12.));
     if shows_uid.is_some() || shows_names.is_some() {
         let titles = line().min_h(px(28.)).text_size(text::SMALL).text_color(tokens.fg3).child(div().flex_1());

@@ -76,6 +76,6 @@ impl Render for ViewPage {
             .when(options.has(OptionField::Outline), |page| page.child(self.outline.clone()))
             .children(weather::weather(&self.efmr, &options, cx))
             .children(profile::profile(&self.efmr, &status, cx))
-            .child(SettingGroup::new(t!("settings.efmr.options.groups.screen")).children(hud).children(blur).child(hdr))
+            .child(SettingGroup::new(t!("desktop.efmr.screen")).children(hud).children(blur).child(hdr))
     }
 }

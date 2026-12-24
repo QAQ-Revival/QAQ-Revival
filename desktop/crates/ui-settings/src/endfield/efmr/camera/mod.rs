@@ -152,14 +152,15 @@ impl CameraPage {
         let mut group = SettingGroup::new(text("groups.lens")).child(div().py(px(10.)).child(picture)).child(
             Self::row(CameraField::Fov)
                 .disabled(locked)
-                .children(own.map(|fov| self.slider(CameraField::Fov, fov, [11., 150., 1.], "°", locked, cx)))
                 .control(
+                    line().children(own.map(|fov| self.slider(CameraField::Fov, fov, [11., 150., 1.], "°", locked, cx))).child(
                     Segmented::new("fov-source", own.is_some())
                         .option(false, text("fovGame"))
                         .disabled(locked)
                         .option(true, text("fovCustom"))
                         .disabled(locked)
                         .on_change(choose),
+                    ),
                 ),
         );
         if !blurs {
@@ -176,12 +177,12 @@ impl CameraPage {
                 .map(|metres| self.slider(CameraField::DofFocus, metres, [0.5, 200., 0.5], text("metres"), locked, cx));
             group = group
                 .child(
-                    Self::row(CameraField::DofFocus).children(distance).control(
+                    Self::row(CameraField::DofFocus).control(line().children(distance).child(
                         Segmented::new("focus-source", fixed.is_some())
                             .option(false, text("focusAuto"))
                             .option(true, text("focusFixed"))
                             .on_change(choose),
-                    ),
+                    )),
                 )
                 .children(camera.number(CameraField::DofFar).map(|far| {
                     Self::row(CameraField::DofFar)
@@ -217,6 +218,11 @@ impl CameraPage {
                 .child(div().py(px(14.)).child(picture)),
         )
     }
+}
+
+/// A value and where it comes from.
+fn line() -> Div {
+    div().flex().flex_wrap().items_center().justify_end().gap(px(10.))
 }
 
 impl SettingsPart for CameraPage {

@@ -158,7 +158,10 @@ impl Render for OutlineGroup {
         let places = (on && slots).then(|| {
             let squad = Segmented::new("outline-slot", self.slot).option(None, t!("desktop.efmr.wholeSquad"));
             (1..=4)
-                .fold(squad, |places, slot| places.option(Some(slot), text_slot(slot)))
+                .fold(squad, |places, slot| {
+                    let own = outlines[slot - 1].is_some_and(|outline| outline.own);
+                    places.option(Some(slot), if own { format!("{} •", text_slot(slot)) } else { text_slot(slot) })
+                })
                 .on_change(cx.listener(|group, slot: &Option<usize>, _, cx| {
                     group.moving = None;
                     group.slot = *slot;

@@ -48,6 +48,11 @@ impl OverviewPage {
         Self { efmr: Efmr::of(window, cx), record: cx.new(|_| RuntimeRecord::default()), acting: Acting::default() }
     }
 
+    /// A change of any loader keeps the others from being changed. A check for updates does not.
+    fn busy(&self, cx: &App) -> bool {
+        self.acting.is_busy() || cx.updates().read(cx).working().is_some()
+    }
+
     /// Changes the loader's files or its switch, one change at a time for all loaders, and reads EFMR again.
     fn change<T: Send + 'static>(
         &mut self,
@@ -90,7 +95,7 @@ impl OverviewPage {
 
     /// The switch, and beside it whatever keeps EFMR from working.
     fn state(&self, status: &EfmrStatus, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let busy = self.acting.is_busy() || cx.updates().read(cx).is_busy();
+        let busy = self.busy(cx);
         let game = cx.session().read(cx).game().cloned().unwrap_or_default();
         let find = |id: &str| game.mod_loaders.iter().find(|loader: &&ModLoaderInfo| loader.id == id).cloned();
         let mut group = SettingGroup::new("");
@@ -150,7 +155,7 @@ impl OverviewPage {
     }
 
     fn component(&self, status: &EfmrStatus, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let busy = self.acting.is_busy() || cx.updates().read(cx).is_busy();
+        let busy = self.busy(cx);
         let held = status.package.as_ref().and_then(|package| package.version.as_deref());
         let state = if status.installed && status.outdated { VersionState::Update } else { VersionState::Current };
         let release = ForkRelease::new(Some(&status.updates), held, state);
@@ -194,8 +199,7 @@ impl OverviewPage {
 
 impl SettingsPart for OverviewPage {
     fn head(&mut self, head: Head, _: &mut Window, cx: &mut Context<Self>) -> Head {
-        let summary = format!("{} · {}", text("summary"), last_checked(cx));
-        Efmr::head(&self.efmr, head.description(summary), cx).action(check_button(cx))
+        Efmr::head(&self.efmr, head.description(text("summary")), cx).action(check_button(cx).tooltip(last_checked(cx)))
     }
 
     fn shown(&mut self, shown: bool, _: Option<SharedString>, _: &mut Window, cx: &mut Context<Self>) {

@@ -132,11 +132,7 @@ impl RenderOnce for Squad {
                             .absolute()
                             .bottom(px(8.))
                             .left(px(8.))
-                            .child(Badge::new(slot.to_string()).on_image().tone(if outline.is_some_and(|outline| outline.own) {
-                                Tone::Accent
-                            } else {
-                                Tone::Neutral
-                            })),
+                            .child(Badge::new(slot.to_string()).on_image()),
                     )
                     .when_some(pick, |place, pick| {
                         place
