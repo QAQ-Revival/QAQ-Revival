@@ -123,21 +123,25 @@ pub(super) fn mod_mode(game_id: &str) -> String {
     mode.into()
 }
 
-/// Lets the current loader find Mods that were just installed.
+/// Lets the current loader find Mods that were just installed. They are in the library either way,
+/// and the next start tries again.
 pub(super) fn prepare_loader(game_id: &str, folders: &[PathBuf]) {
-    if folders.is_empty() {
-        return;
+    if !folders.is_empty()
+        && let Err(error) = refresh_loader(game_id, folders)
+    {
+        warn!("the loader is not ready for the new Mods yet: {error:#}");
     }
+}
+
+fn refresh_loader(game_id: &str, folders: &[PathBuf]) -> Result<()> {
     if environment::loader_environment(game_id).is_some() && persist::tracking::is_persist_bridge_enabled(game_id) {
         let options = persist::service::PrepareOptions { dirs: folders.to_vec(), ..Default::default() };
-        if let Err(error) = persist::service::prepare(game_id, options) {
-            warn!("the variables of new Mods are not remembered yet: {error:#}");
-            return;
-        }
+        persist::service::prepare(game_id, options)?;
     }
     if game_id == settings::active_game_id() {
-        keypress::ensure_bridge_for_active_game();
+        keypress::ensure_bridge_for_active_game()?;
     }
+    Ok(())
 }
 
 fn announce(character: &str, game_id: &str, mod_name: &str) {
