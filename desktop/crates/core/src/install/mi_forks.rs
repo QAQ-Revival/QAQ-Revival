@@ -203,11 +203,16 @@ pub fn bundle_directory(name: &str) -> Result<PathBuf> {
 }
 
 pub fn load_bundle_at(directory: &Path, repository: &str) -> Result<Bundle> {
+    load_package(directory, &format!("https://github.com/QAQ-Revival/{repository}"))
+}
+
+/// Reads a package whose manifest names `source`, the address of the repository it was built from.
+pub fn load_package(directory: &Path, source: &str) -> Result<Bundle> {
     let directory = paths::resolve(directory);
     ensure_plain(&directory)?;
     let invalid = || failure(INVALID_BUNDLE);
     let manifest: Manifest = json_store::read(&directory.join("component.json"))?;
-    if manifest.source != format!("https://github.com/QAQ-Revival/{repository}") || !is_hex(&manifest.source_commit, 40) {
+    if manifest.source != source || !is_hex(&manifest.source_commit, 40) {
         return Err(invalid());
     }
     let mut files = BTreeMap::new();

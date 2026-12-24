@@ -1,7 +1,10 @@
 //! The games: their settings, finding and starting them, and the loaders and tools of the ones without a page of
 //! their own.
 
-use crate::{games::loader_hotkeys, prelude::*};
+use crate::{
+    games::{loader_hotkeys, settings},
+    prelude::*,
+};
 
 pub use crate::games::{
     definitions::LaunchMode,
@@ -24,8 +27,11 @@ pub struct GameList {
 }
 
 /// The games that are not hidden, or all of them.
-pub fn game_list(_with_hidden: bool) -> Result<GameList> {
-    todo!()
+pub fn game_list(with_hidden: bool) -> Result<GameList> {
+    settings::ensure_built_in_games_configured()?;
+    let GamesChanged { mut games, active_game_id, .. } = settings::games_changed();
+    games.retain(|game| with_hidden || !game.hidden);
+    Ok(GameList { games, active_game_id })
 }
 
 /// A game as its settings page shows it: `mod_folder_path` is the folder the page edits, and a launcher that was
@@ -78,8 +84,10 @@ pub fn game_delete(_game_id: &str) -> Result<()> {
     todo!()
 }
 
-pub fn game_switch(_game_id: &str) -> Result<GameInfo> {
-    todo!()
+/// Makes a game the active one.
+pub fn game_switch(game_id: &str) -> Result<GameInfo> {
+    let game = settings::switch(game_id)?;
+    Ok(settings::game_info(&game))
 }
 
 /// Hides a game or shows it again, and returns the active one. When the active game is hidden, `next_game_id`
