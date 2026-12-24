@@ -36,6 +36,11 @@ pub(super) fn limit() -> Error {
     Error::msg(t!("mods.efmr3d.limit"))
 }
 
+/// How many files are read at once.
+pub(super) fn threads() -> usize {
+    std::thread::available_parallelism().map_or(4, |count| count.get()).clamp(1, 8)
+}
+
 /// A model with its draws by level of detail.
 #[derive(Clone, Debug)]
 pub(super) struct Model {
@@ -819,11 +824,12 @@ impl Identity {
 /// `root` is a path from [`real_path`].
 pub(super) fn catalog(root: &Path, cancel: &CancelToken) -> Result<Vec<Model>> {
     let Listing { files, scripts } = discover(root, cancel)?;
-    let mut parsed = Vec::new();
-    for script in &scripts {
-        cancel.check()?;
-        parsed.extend(parse(root, script, &files)?);
-    }
+    let read = scripts.iter().map(|script| {
+        let files = &files;
+        move || cancel.check().and_then(|()| parse(root, script, files))
+    });
+    let parsed: Vec<Option<Script>> = task::parallel(read.collect(), threads()).into_iter().collect::<Result<_>>()?;
+    let parsed: Vec<Script> = parsed.into_iter().flatten().collect();
     let namespaces: HashMap<_, _> = (parsed.iter())
         .filter(|script| !script.namespace.is_empty())
         .map(|script| (script.namespace.as_str(), &script.resources))

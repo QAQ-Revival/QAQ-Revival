@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::{
-    catalog::{Draw, Resource, ShapeSource, limit, safe_file},
+    catalog::{Draw, Resource, ShapeSource, limit, safe_file, threads},
     scene::{Mesh, Part, Scene, Shape, Texture, add_normals},
 };
 use crate::{prelude::*, task, task::CancelToken, textures::formats::{self, Format}};
@@ -154,7 +154,7 @@ struct Limits {
     indices: Budget,
 }
 
-/// Reserves what reading a group takes. Fails when that is over the limit; textures coordinates and
+/// Reserves what reading a group takes. Fails when that is over the limit; texture coordinates and
 /// shapes that do not fit are only left out.
 fn plan(root: &Path, draws: Vec<Arc<Draw>>, with_shapes: bool, limits: &mut Limits, warnings: &mut Warnings) -> Result<Group> {
     let first = draws[0].clone();
@@ -459,10 +459,6 @@ impl Textures<'_> {
             .collect();
         (textures, places)
     }
-}
-
-fn threads() -> usize {
-    std::thread::available_parallelism().map_or(4, |count| count.get()).clamp(1, 8)
 }
 
 /// Reads one level of a model. A piece that cannot be read is left out with a warning; the call fails
