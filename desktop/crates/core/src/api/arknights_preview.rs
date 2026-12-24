@@ -101,5 +101,5 @@ pub fn arknights_stories() -> Arc<StoryCatalogue> {
 
 /// The bundles the game lists below a folder, all of them for an empty prefix.
 pub fn arknights_game_bundles(prefix: &str) -> Vec<String> {
-    game_bundles::game_bundles(&service::paths().game_path, prefix)
+    service::paths().game.map_or_else(Vec::new, |game| game_bundles::game_bundles(&game, prefix))
 }

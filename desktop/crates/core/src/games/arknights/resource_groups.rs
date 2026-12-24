@@ -90,8 +90,8 @@ impl Stage {
 pub struct Resource<'a> {
     pub bundle: &'a str,
     pub target: &'a str,
-    /// The outfits whose prefabs use the resource, where that is known.
-    pub aliases: Option<&'a [String]>,
+    /// The outfits whose prefabs use the resource, empty when that is not known.
+    pub aliases: &'a [String],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

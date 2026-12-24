@@ -126,7 +126,7 @@ pub struct AppearanceScope {
 pub struct ScopedResource<'a> {
     pub resource: &'a str,
     pub bundle: &'a str,
-    pub aliases: Option<&'a [String]>,
+    pub aliases: &'a [String],
 }
 
 /// The category a subject is listed under.
