@@ -1,8 +1,6 @@
 //! Unpacking archives with the programs that come with the manager.
 
-use std::{fs, sync::LazyLock};
-
-use regex::Regex;
+use std::fs;
 
 use super::{program::{Output, Program}, zip};
 use crate::{imports::integrated, prelude::*};
@@ -17,7 +15,7 @@ pub enum Purpose {
     Mod,
     /// The analysis of an import, which can ask the user for a password.
     Batch,
-    /// Files of a loader; only the texts of the errors differ.
+    /// Files of a loader; only the text about a missing UnRAR differs.
     Update,
 }
 
@@ -51,13 +49,8 @@ pub(crate) fn extension(file: &Path) -> String {
 
 /// Fails with [`PASSWORD_REQUIRED`] when the program asked for a password or refused one.
 fn check_password(output: &Output, purpose: Purpose) -> Result<()> {
-    static ASKED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)enter password\s*\(|wrong password|incorrect password|输入密码|密码不正确|密碼不正確|輸入密碼").unwrap()
-    });
-    // UnRAR ends with 11 for a wrong password.
-    let refused = output.code == 11 || ASKED.is_match(&output.stdout) || ASKED.is_match(&output.stderr);
     ensure!(
-        purpose != Purpose::Batch || output.success() || !refused,
+        purpose != Purpose::Batch || !output.is_locked(),
         coded(PASSWORD_REQUIRED, t!("characters.import.passwordRequired"))
     );
     Ok(())
@@ -100,8 +93,7 @@ fn extract_rar(archive: &Path, target: &Path, options: &ExtractOptions) -> Resul
         .run()?;
     report("UnRAR", &output, options);
     check_password(&output, options.purpose)?;
-    let key = if update { "backend.install.managed.updateUnrarFailed" } else { "backend.archives.extract.unrarExtractionFailed" };
-    ensure!(output.success(), t!(key, code = output.code, stderr = output.complaint()));
+    ensure!(output.success(), output.failure());
     Ok(())
 }
 
@@ -113,7 +105,6 @@ fn folder_argument(folder: &Path) -> std::ffi::OsString {
 }
 
 fn extract_seven_zip(archive: &Path, target: &Path, options: &ExtractOptions) -> Result<()> {
-    let update = options.purpose == Purpose::Update;
     let output = unpack(archive, target).password(options.password.as_deref()).cancel(&options.cancel).run()?;
     report("7-Zip", &output, options);
     check_password(&output, options.purpose)?;
@@ -129,12 +120,11 @@ fn extract_seven_zip(archive: &Path, target: &Path, options: &ExtractOptions) ->
             .cancel(&options.cancel)
             .run()?;
         report("Bandizip", &second, options);
-        let key = if update { "backend.install.managed.updateExtractorsFailed" } else { "backend.archives.extract.extractorsFailed" };
-        ensure!(second.success(), t!(key, code = output.code, code2 = second.code));
-        return Ok(());
+        if second.success() {
+            return Ok(());
+        }
     }
-    let key = if update { "backend.install.managed.updateSevenZipFailed" } else { "backend.archives.extract.sevenZipExitedWithCode" };
-    bail!(t!(key, code = output.code, stderr = output.complaint()));
+    Err(output.failure())
 }
 
 /// The call of 7-Zip that unpacks everything over what is there.
@@ -146,12 +136,16 @@ pub(super) fn unpack<'a>(archive: &Path, target: &Path) -> Program<'a> {
         .arguments(["-y", "-aoa", "-sccUTF-8"])
 }
 
-/// What a program printed can repeat the password, so it is logged only without one.
+/// Logs how a program ended, and what it printed when that was not well.
 fn report(program: &str, output: &Output, options: &ExtractOptions) {
-    info!("{program} ended with {}", output.code);
-    if options.password.is_none() && !output.success() {
-        info!("{}", output.complaint().trim());
+    if output.success() {
+        return info!("{program} ended with 0");
     }
+    let mut text = output.complaint().trim().to_owned();
+    if let Some(password) = options.password.as_deref().filter(|password| !password.is_empty()) {
+        text = text.replace(password, "***");
+    }
+    info!("{program} ended with {}: {text}", output.code);
 }
 
 /// Moves the contents of a single folder up, unless it is `Mods` or wraps an integrated pack.
@@ -188,7 +182,7 @@ fn flatten(folder: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archives::{disguised::pack, hints};
+    use crate::archives::{disguised::pack, hints, program::Failure};
 
     #[test]
     fn a_locked_archive_asks_for_its_password_only_during_the_analysis() {
@@ -216,7 +210,7 @@ mod tests {
             // The only folder in it is dropped.
             assert_eq!(fs::read(root.join(format!("{name}-out/Textures/a.dds"))).unwrap(), b"dds");
             let error = extract(&root.join(name), &root.join("mod"), &ExtractOptions::default()).unwrap_err();
-            assert_eq!(error_code(&error), None);
+            assert_eq!((error_code(&error), error.to_string()), (None, t!("characters.import.passwordRequired")));
             assert!(hints::supplied(&root.join(name)).unwrap().is_empty());
         }
     }
@@ -232,7 +226,44 @@ mod tests {
         assert!(walkdir::WalkDir::new(&target).into_iter().flatten().any(|entry| entry.file_name() == "mod.ini"));
         fs::write(&archive, "This is not an archive").unwrap();
         let error = extract(&archive, &target, &ExtractOptions::default()).unwrap_err();
-        assert!(error.to_string().contains("UnRAR"), "{error}");
+        assert_eq!(format!("{error:#}"), t!("desktop.archives.damaged"));
+    }
+
+    #[test]
+    fn the_user_is_told_the_cause_and_the_log_keeps_the_output() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let bytes: Vec<u8> = (0..90_000u32).map(|index| (index.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+        fs::write(root.join("a.bin"), bytes).unwrap();
+        for name in ["mod.zip", "mod.7z"] {
+            pack(["a", name, "a.bin", "-mx=0"], Some(root)).unwrap();
+            let archive = root.join(name);
+            let whole = fs::read(&archive).unwrap();
+            let attempt = |target: &Path| extract(&archive, target, &ExtractOptions::default()).unwrap_err();
+            // A folder that cannot be made is not the fault of the archive.
+            let refused = attempt(&root.join("a.bin/target"));
+            assert!(!refused.to_string().contains("下载"), "{refused:#}");
+
+            let mut changed = whole.clone();
+            changed[50_000..50_008].fill(0);
+            for (index, damaged) in [&whole[..60_000], b"text", &changed].into_iter().enumerate() {
+                fs::write(&archive, damaged).unwrap();
+                let error = attempt(&root.join(format!("{name}-{index}")));
+                assert_eq!(format!("{error:#}"), t!("desktop.archives.damaged"), "{name} {index}");
+                let output = &error.downcast_ref::<Failure>().unwrap().output;
+                assert!(output.contains("code 2"), "{output}");
+            }
+        }
+        let failure = |stderr: &str, code: i32| {
+            Output { code, stderr: stderr.into(), ..Default::default() }.failure().to_string()
+        };
+        assert_eq!(failure("ERROR: a.dds\n磁盘空间不足。", 2), t!("desktop.archives.diskFull"));
+        assert_eq!(failure("ERROR: Unsupported Method : a.dds", 2), t!("desktop.archives.failed"));
+        assert_eq!(failure("无法创建目录 blocked", 9), t!("desktop.archives.failed"));
+        let named = Output { code: 9, stdout: "Extracting Corrupt.dds".into(), stderr: "Cannot create".into() };
+        assert_eq!(named.failure().to_string(), t!("desktop.archives.failed"));
+        let long = Output { code: 2, stderr: "长".repeat(9000), ..Default::default() }.failure();
+        assert_eq!(long.downcast_ref::<Failure>().unwrap().output.chars().count(), 4009);
     }
 
     #[test]

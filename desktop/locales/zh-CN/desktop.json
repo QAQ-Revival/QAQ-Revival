@@ -26,6 +26,11 @@
     "fullScreen": "全屏查看",
     "turn": "旋转"
   },
+  "archives": {
+    "damaged": "压缩包打不开，可能没有下载完整",
+    "diskFull": "磁盘空间不足，解压没有完成",
+    "failed": "解压没有成功，具体原因在操作日志里"
+  },
   "fields": {
     "show": "显示",
     "hide": "隐藏"

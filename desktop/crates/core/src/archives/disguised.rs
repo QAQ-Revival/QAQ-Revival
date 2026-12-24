@@ -16,7 +16,7 @@ use rand::seq::IndexedRandom;
 
 use super::{
     extract::{extension, flatten_single_subfolder, unpack},
-    program::Program,
+    program::{Output, Program},
     temp, zip,
 };
 use crate::{prelude::*, system};
@@ -312,10 +312,7 @@ fn unwrap_outer(file: &Path, folder: &Path, copy: &Copy<'_>) -> Result<PathBuf> 
     }
     let output = unpack(file, folder).cancel(copy.cancel).run()?;
     if !output.success() {
-        let full = temp::is_disk_space_error(&output.stderr) || temp::is_disk_space_error(&output.stdout);
-        ensure!(!full, t!("backend.archives.disguised.outerArchiveDiskFull", code = output.code));
-        let reason = output.complaint().trim();
-        bail!(t!("backend.archives.disguised.outerArchiveExtractionFailed", code = output.code, reason = reason));
+        return Err(refused(&output, file));
     }
     let names: Vec<_> =
         fs::read_dir(folder)?.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
@@ -323,6 +320,12 @@ fn unwrap_outer(file: &Path, folder: &Path, copy: &Copy<'_>) -> Result<PathBuf> 
         Some(name) => Ok(folder.join(name)),
         None => bail!(t!("backend.archives.disguised.innerArchiveMissing", path = names.join(", "))),
     }
+}
+
+/// Logs what 7-Zip said about a file and returns what to tell the user.
+fn refused(output: &Output, file: &Path) -> Error {
+    info!("7-Zip ended with {} for {}: {}", output.code, file.display(), output.complaint().trim());
+    output.failure()
 }
 
 /// The ZIP inside the encrypted 7z. Nothing when the Mod's files are in it directly.
@@ -333,11 +336,7 @@ fn inner_zip(archive: &Path, cancel: &task::CancelToken) -> Result<Option<String
         .argument(format!("-p{PASSWORD}"))
         .cancel(cancel)
         .run()?;
-    let complaint = output.complaint();
-    ensure!(
-        output.success(),
-        t!("backend.archives.disguised.archiveListingFailed", code = output.code, stderr = complaint)
-    );
+    ensure!(output.success(), refused(&output, archive));
     Ok(listed_paths(&output.stdout).into_iter().find(|path| path.to_lowercase().ends_with(".zip")).map(str::to_owned))
 }
 
@@ -404,11 +403,7 @@ pub fn extract(
 
     report(t!("backend.archives.disguised.decryptingArchive"));
     let output = unpack(&archive, destination).argument(format!("-p{PASSWORD}")).cancel(cancel).run()?;
-    let complaint = output.complaint();
-    ensure!(
-        output.success(),
-        t!("backend.archives.disguised.archiveDecryptionFailed", code = output.code, stderr = complaint)
-    );
+    ensure!(output.success(), refused(&output, file));
     // The 7z is no longer needed and can be as large as the Mod.
     let _ = fs::remove_file(&archive);
 

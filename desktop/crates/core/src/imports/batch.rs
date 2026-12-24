@@ -21,7 +21,9 @@ use crate::{
     archives::{
         disguised,
         extract::{self, ExtractOptions, PASSWORD_REQUIRED, Purpose, extension},
-        hints, temp,
+        hints,
+        program::Failure,
+        temp,
     },
     characters::directories,
     desktop::notifications::{self, ModsChanged},
@@ -201,7 +203,10 @@ impl Analysis<'_> {
             Area::Import,
             if locked { Level::Warn } else { Level::Error },
             format!("{title} · {}", self.item.name),
-            json!({ "path": self.item.path, "error": message }),
+            json!({
+                "path": self.item.path, "error": message,
+                "output": error.downcast_ref::<Failure>().map(|failure| failure.output.as_str()),
+            }),
         );
         self.outcome(if locked { PreparedStatus::NeedsPassword } else { PreparedStatus::Failed }, Some(message))
     }

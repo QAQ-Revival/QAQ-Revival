@@ -8,10 +8,12 @@ use std::{
         process::CommandExt,
     },
     process::{Command, Stdio},
+    sync::LazyLock,
     thread,
     time::Duration,
 };
 
+use regex::Regex;
 use windows::Win32::{
     Foundation::{HANDLE, WAIT_TIMEOUT},
     System::Threading::{CREATE_NO_WINDOW, INFINITE, TerminateProcess, WaitForSingleObject},
@@ -36,6 +38,61 @@ impl Output {
     /// What the program said went wrong.
     pub fn complaint(&self) -> &str {
         if self.stderr.trim().is_empty() { &self.stdout } else { &self.stderr }
+    }
+}
+
+/// The end of a program's output that the log keeps, in letters.
+const MOST_LOGGED: usize = 4000;
+
+/// A program that did not do its work. It reads as the sentence for the user; what the program
+/// printed is for the log.
+#[derive(Debug)]
+pub struct Failure {
+    message: String,
+    pub output: String,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+impl Output {
+    /// Whether the program asked for a password or refused the one it got. UnRAR ends with 11 then.
+    pub fn is_locked(&self) -> bool {
+        static LOCKED: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)enter password\s*\(|wrong password|incorrect password|输入密码|密码不正确|密碼不正確|輸入密碼").unwrap()
+        });
+        !self.success() && (self.code == 11 || LOCKED.is_match(&self.stdout) || LOCKED.is_match(&self.stderr))
+    }
+
+    /// Why an archive was not unpacked. It is called damaged only when the program says so: a
+    /// folder that cannot be written looks the same by the exit code.
+    pub fn failure(&self) -> Error {
+        static FULL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)空间不足|not enough space").unwrap());
+        static DAMAGED: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(
+                r"(?i)crc failed|data error|headers? error|checksum error|unexpected end of|as archive|as \[\w+\] archive|is not rar archive|corrupt|校验和错误|文件末尾|不是 RAR|损坏",
+            )
+            .unwrap()
+        });
+        // Not the list of files in front of it: their names can say anything.
+        let complaint = self.complaint().trim();
+        let message = if FULL.is_match(complaint) {
+            t!("desktop.archives.diskFull")
+        } else if self.is_locked() {
+            t!("characters.import.passwordRequired")
+        } else if DAMAGED.is_match(complaint) {
+            t!("desktop.archives.damaged")
+        } else {
+            t!("desktop.archives.failed")
+        };
+        let start = complaint.char_indices().rev().nth(MOST_LOGGED - 1).map_or(0, |(at, _)| at);
+        let output = format!("{} (code {})", &complaint[start..], self.code);
+        Failure { message, output }.into()
     }
 }
 

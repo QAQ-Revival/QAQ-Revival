@@ -51,8 +51,3 @@ fn remove_abandoned(base: &Path) {
         }
     }
 }
-
-/// Whether an unpacking program stopped because the drive is full.
-pub fn is_disk_space_error(message: &str) -> bool {
-    message.contains("空间不足") || message.to_lowercase().contains("not enough space")
-}
