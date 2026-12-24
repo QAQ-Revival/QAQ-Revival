@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  :root { color-scheme: light dark; --back: #f7f7f9; --text: #1d1d22; --soft: #6b6b76; --line: #0001; --button: #fff; --accent: #d9577f; --bad: #c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --back: #1f1f24; --text: #f1f1f4; --soft: #a5a5b0; --line: #fff1; --button: #2c2c33; --bad: #ff8a7a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--back); color: var(--text);
+    border-bottom: 1px solid var(--line); font: 13px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif; user-select: none; }
+  #where { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #host { font-weight: 600; margin-right: 8px; }
+  #note { color: var(--soft); }
+  #note.bad { color: var(--bad); }
+  button { font: inherit; color: var(--text); background: var(--button); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; }
+  button:hover { filter: brightness(1.06); }
+  button:disabled { opacity: .55; }
+  button.main { background: var(--accent); border-color: transparent; color: #fff; }
+</style>
+<div id="where"><span id="host"></span><span id="note" role="status"></span></div>
+<button id="reload"></button>
+<button id="finish" class="main"></button>
+<script>
+  const texts = /*TEXTS*/ {};
+  const get = id => document.getElementById(id);
+  get("reload").textContent = texts.reload;
+  get("finish").textContent = texts.finish;
+  for (const id of ["reload", "finish"]) get(id).onclick = () => chrome.webview.postMessage(id);
+  function show(state) {
+    get("host").textContent = state.host || texts.loading;
+    get("note").textContent = state.message || (state.status === 403 ? texts.forbidden : "");
+    get("note").classList.toggle("bad", !!state.message);
+    get("finish").disabled = !!state.busy;
+    get("finish").textContent = state.busy ? texts.confirming : texts.finish;
+  }
+  chrome.webview.addEventListener("message", event => show(event.data));
+  show({});
+  chrome.webview.postMessage("ready");
+</script>
