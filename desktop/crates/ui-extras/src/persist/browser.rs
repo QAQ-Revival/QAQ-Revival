@@ -1,11 +1,14 @@
 //! All remembered values: games, characters, Mods, variables.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use qaqr_core::{
-    api::presets::{
-        self as api, ListOptions, PersistGame, RemovedStates, SavedState, StateList, persist_bridge_games,
-        persist_bridge_list, persist_bridge_mod,
+    api::{
+        characters::{ImageSource, get_characters},
+        presets::{
+            self as api, ListOptions, PersistGame, RemovedStates, SavedState, StateList, persist_bridge_games,
+            persist_bridge_list, persist_bridge_mod,
+        },
     },
     error::Result,
     task,
@@ -28,7 +31,7 @@ struct Place {
     /// `Some(None)` are the values of no installed Mod.
     character: Option<Option<SharedString>>,
     game_mod: Option<SharedString>,
-    /// The states of the Mod, for one that cannot be found by its name.
+    /// The states listed under a name no installed Mod has.
     ids: Option<Vec<String>>,
 }
 
@@ -43,6 +46,8 @@ enum Found {
 pub struct PersistBrowser {
     at: Place,
     found: Option<Result<Found, SharedString>>,
+    /// The characters of the current game; others are listed without pictures.
+    covers: HashMap<String, ImageSource>,
     search: SharedString,
     limit: usize,
     busy: bool,
@@ -58,18 +63,21 @@ impl PersistBrowser {
             cx.subscribe(&session, |this, _, event, cx| {
                 if matches!(event, SessionEvent::GamesChanged | SessionEvent::GameSwitched) {
                     this.read(false, cx);
+                    this.read_covers(cx);
                 }
             }),
         ];
         let mut this = Self {
             at: Place::default(),
             found: None,
+            covers: HashMap::new(),
             search: SharedString::default(),
             limit: PAGE,
             busy: false,
             reading: None,
             _subscriptions: subscriptions,
         };
+        this.read_covers(cx);
         this.follow_request(cx);
         if this.reading.is_none() {
             this.read(false, cx);
@@ -103,7 +111,7 @@ impl PersistBrowser {
         self.reading = Some(cx.spawn(async move |this, cx| {
             let found = task::attempt(move || {
                 let Some(game) = &at.game else { return Ok(Found::Games(persist_bridge_games()?)) };
-                if let (Some(name), Some(Some(character)), None) = (&at.game_mod, &at.character, &at.ids) {
+                if let (Some(name), Some(Some(character))) = (&at.game_mod, &at.character) {
                     let states = persist_bridge_mod(game, character, name, refresh)?;
                     return Ok(Found::States { list: Arc::new(states.list), mod_exists: states.mod_exists });
                 }
@@ -117,6 +125,24 @@ impl PersistBrowser {
                 cx.notify();
             });
         }));
+    }
+
+    fn read_covers(&mut self, cx: &mut Context<Self>) {
+        self.covers.clear();
+        cx.spawn(async |this, cx| {
+            let Ok(found) = task::attempt(get_characters).await else { return };
+            let covers = found.characters.into_iter().filter_map(|character| Some((character.name, character.cover?)));
+            let _ = this.update(cx, |this, cx| {
+                this.covers = covers.collect();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Whether the shown game is the current one, whose Mods and characters can be opened.
+    fn is_current(&self, cx: &App) -> bool {
+        self.at.game.as_deref().is_some_and(|game| cx.session().read(cx).is_game(game))
     }
 
     /// Runs a change and reads the place again.
@@ -276,7 +302,7 @@ impl PersistBrowser {
             game_mod: at.game_mod.clone(),
             ..Default::default()
         };
-        let same_game = at.game.as_deref().is_some_and(|game| cx.session().read(cx).is_game(game));
+        let same_game = self.is_current(cx);
         let menu = (at.character.is_none() || at.game_mod.is_some()).then(|| {
             let (list, at) = (list.clone(), at.clone());
             let build = view_menu(cx, move |_: &mut Self, _, cx: &mut Context<Self>| {
@@ -365,6 +391,7 @@ impl PersistBrowser {
         let found: Vec<Group> =
             groups.into_iter().filter(|group| saved_states::group_matches(group, &self.search)).collect();
         let total = found.len();
+        let pictures = self.at.character.is_none() && self.is_current(cx);
         let rows = found.into_iter().take(self.limit).enumerate().map(|(index, group)| {
             let count = group.entries.len();
             let (note, place) = match &self.at.character {
@@ -382,11 +409,18 @@ impl PersistBrowser {
                         game: self.at.game.clone(),
                         character: Some(character.clone()),
                         game_mod: group.name.clone().map(SharedString::from),
-                        ids: Some(group.entries.iter().map(|entry| list.entries[*entry].id.clone()).collect()),
+                        ids: character
+                            .is_none()
+                            .then(|| group.entries.iter().map(|entry| list.entries[*entry].id.clone()).collect()),
                     },
                 ),
             };
             let active = group.active && self.at.character.is_some();
+            let cover = group.name.as_ref().filter(|_| pictures).and_then(|name| self.covers.get(name));
+            let picture = pictures.then(|| match cover {
+                Some(cover) => Picture::source(cover),
+                None => Picture::maybe(None::<&str>),
+            });
             div()
                 .id(("group", index))
                 .min_h(px(44.))
@@ -398,6 +432,9 @@ impl PersistBrowser {
                 .rounded(radius::CONTROL)
                 .cursor_pointer()
                 .hover(|style| style.bg(tokens.hover))
+                .children(picture.map(|picture| {
+                    div().size(px(28.)).flex_none().child(picture.rounded(px(8.)).focus(0.5, 0.1))
+                }))
                 .child(div().min_w_0().truncate().child(group.title()))
                 .when(active, |row| row.child(Badge::new(t!("common.status.enabled")).tone(Tone::Accent)))
                 .child(div().flex_1())

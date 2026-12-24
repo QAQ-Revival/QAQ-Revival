@@ -12,7 +12,7 @@ use std::{
 };
 
 use qaqr_core::{
-    api::graphics::{self, Controls, ModelInfo, Part, Preview, Scene, Values, View},
+    api::graphics::{self, Controls, ModelInfo, Preview, Scene, Values, View},
     error::is_canceled,
     task::{self, CancelToken},
 };
@@ -255,10 +255,6 @@ impl Model {
         Some(self.shown.as_ref()?.mesh.scene())
     }
 
-    fn part(&self, (mesh, part): PartId) -> Option<&Part> {
-        self.scene()?.meshes.get(mesh)?.parts.get(part)
-    }
-
     /// The value every switch has on the picture.
     pub fn value(&self, id: &str) -> i32 {
         let chosen = self.edits.choices.get(id).filter(|_| !self.comparing);
@@ -460,11 +456,6 @@ impl Model {
             Some(t!("mods.efmr3d.textureFailed", file = file).into())
         });
         scene.warnings.iter().map(|text| text.clone().into()).chain(refused).collect()
-    }
-
-    /// The part's name for people.
-    pub fn part_name(&self, id: PartId) -> SharedString {
-        self.part(id).map(|part| part.name.clone()).unwrap_or_default().into()
     }
 }
 

@@ -10,7 +10,7 @@ use super::{
     Preset, create,
     model::entries,
     mod_count, name,
-    page::{Filter, PresetsPage, Shown},
+    page::{Filter, PresetsPage},
 };
 
 /// The height of the bar with the title and that of the filters below it.

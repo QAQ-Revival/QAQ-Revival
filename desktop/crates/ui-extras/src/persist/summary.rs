@@ -91,7 +91,7 @@ impl Render for PersistSummary {
                     .list
                     .entries
                     .iter()
-                    .map(|entry| variables::script(entry, false, None, &tokens).into_any_element())
+                    .map(|entry| variables::script(entry, count == 1, None, &tokens).into_any_element())
                     .collect();
                 section.child(div().text_size(text::SMALL).text_color(tokens.fg3).child(text)).when(count > 0, |section| {
                     section.child(Disclosure::new("variables", t!("mods.persist.viewVariables")).children(scripts))

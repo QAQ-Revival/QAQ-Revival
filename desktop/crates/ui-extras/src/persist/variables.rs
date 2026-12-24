@@ -3,6 +3,9 @@
 use qaqr_core::{api::presets::SavedState, view::dates};
 use qaqr_ui::{label::tooltip, prelude::*};
 
+/// Paths with more characters may not fit into the details of a Mod.
+const LONG: usize = 28;
+
 /// Names and values in two columns.
 fn table(state: &SavedState, tokens: &Tokens) -> impl IntoElement + use<> {
     let line = || div().min_h(px(30.)).py(px(5.)).flex().items_start().gap(px(16.)).text_size(text::SMALL);
@@ -47,6 +50,6 @@ pub(super) fn script(state: &SavedState, open: bool, trailing: Option<AnyElement
     let body = div().pl(px(23.)).pb(px(10.)).flex().flex_col().children(changed).child(table(state, tokens));
     div()
         .id(SharedString::from(format!("script-{}", state.id)))
-        .tooltip(tooltip(title))
+        .when(title.chars().count() > LONG, |script| script.tooltip(tooltip(title)))
         .child(line.child(body))
 }
