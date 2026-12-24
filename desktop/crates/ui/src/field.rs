@@ -122,7 +122,7 @@ pub(crate) fn frame(id: ElementId, state: Frame, corner: Pixels, tokens: &Tokens
         .border_1()
         .border_color(edge)
         .text_color(tokens.fg)
-        .when(state.disabled, |field| field.opacity(0.5))
+        .when(state.disabled, |field| field.opacity(0.75))
         .when(!state.focused && !state.invalid && !state.disabled, |field| {
             field.hover(|style| style.border_color(tokens.fg3.opacity(0.55)))
         })
@@ -171,6 +171,9 @@ enum Source {
 #[derive(IntoElement)]
 pub struct TextField {
     source: Source,
+    /// The state of a control that wraps the field. Inside the wrapper the same id means another
+    /// element, so the state has to be handed down.
+    kept: Option<Entity<Kept>>,
     placeholder: Option<SharedString>,
     leading: Option<Lucide>,
     prefix: Option<AnyElement>,
@@ -197,6 +200,7 @@ impl TextField {
     fn build(source: Source) -> Self {
         Self {
             source,
+            kept: None,
             placeholder: None,
             leading: None,
             prefix: None,
@@ -327,7 +331,12 @@ impl TextField {
         self.handlers.holds = true;
         self
     }
-    /// The state under the id of a field made with `new`, to write to it.
+    /// Uses the state a wrapping control got from [`kept`](Self::kept).
+    pub(crate) fn on(mut self, kept: &Entity<Kept>) -> Self {
+        self.kept = Some(kept.clone());
+        self
+    }
+    /// The editing state of a control that wraps a field, to write to it.
     pub(crate) fn kept(id: &ElementId, value: &SharedString, window: &mut Window, cx: &mut App) -> Entity<Kept> {
         window.use_keyed_state(part(id, "text"), cx, |window, cx| Kept::new(value, window, cx))
     }
@@ -405,13 +414,12 @@ impl Kept {
 
 /// The kept state of the field `id`, brought up to date with what the view hands in.
 fn update_kept(
-    id: &ElementId,
+    kept: &Entity<Kept>,
     value: SharedString,
     handlers: Handlers,
     window: &mut Window,
     cx: &mut App,
-) -> Entity<Kept> {
-    let kept = window.use_keyed_state(part(id, "text"), cx, |window, cx| Kept::new(&value, window, cx));
+) -> Entity<InputState> {
     let holds = handlers.holds;
     let (state, stale, settled) = {
         let kept = kept.read(cx);
@@ -430,7 +438,7 @@ fn update_kept(
             kept.settled = None;
         });
     }
-    kept
+    state
 }
 
 impl RenderOnce for TextField {
@@ -438,8 +446,9 @@ impl RenderOnce for TextField {
         let tokens = cx.tokens().clone();
         let (id, state) = match self.source {
             Source::Own { id, value } => {
-                let kept = update_kept(&id, value, self.handlers, window, cx);
-                (id, kept.read(cx).state.clone())
+                let kept = self.kept.unwrap_or_else(|| Self::kept(&id, &value, window, cx));
+                let state = update_kept(&kept, value, self.handlers, window, cx);
+                (id, state)
             }
             Source::View(state) => (ElementId::from(("field", state.entity_id())), state),
         };

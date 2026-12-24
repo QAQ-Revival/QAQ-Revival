@@ -99,6 +99,12 @@ impl Overlay {
         self.layers.iter().any(|layer| layer.id == id && layer.leaving.is_none())
     }
 
+    pub(crate) fn has_sheet(&self) -> bool {
+        self.layers.iter().any(|layer| {
+            layer.leaving.is_none() && matches!(&layer.content, Content::Parts(Parts { shape: Shape::Sheet, .. }))
+        })
+    }
+
     pub(crate) fn top_layer(&self) -> Option<u64> {
         self.layers.iter().rfind(|layer| layer.leaving.is_none()).map(|layer| layer.id)
     }
@@ -404,6 +410,7 @@ impl Layer {
         let corner = if sheet { radius::ISLAND } else { radius::DIALOG };
         let surface = div()
             .glass(tokens, corner)
+            .bg(fill(tokens))
             .shadow(tokens.shadow_dialog())
             .w(width.min(view.width - px(16.)))
             .max_w_full()
@@ -449,9 +456,9 @@ impl Layer {
             .gap(px(16.))
             .child(head)
             .children(body.map(|body| {
-                // Only a window too low for the dialog makes this scroll. The room at the sides is
-                // for the rings of fields.
-                div().id("body").min_h_0().flex_shrink(1.).mx(px(-20.)).px(px(20.)).overflow_y_scroll().child(body)
+                // Only a window too low for the dialog makes this scroll. The room around it is for the
+                // rings of fields.
+                div().id("body").min_h_0().flex_shrink(1.).m(px(-8.)).p(px(8.)).overflow_y_scroll().child(body)
             }))
             .children(foot.map(|foot| div().flex_none().pt(px(2.)).child(foot)))
             .into_any_element()
@@ -523,6 +530,7 @@ impl Layer {
         }
         div()
             .glass(tokens, radius::DIALOG)
+            .bg(fill(tokens))
             .shadow(tokens.shadow_dialog())
             .w(px(420.))
             .max_w_full()
@@ -541,6 +549,11 @@ impl Layer {
             .child(div().flex().flex_wrap().justify_end().gap(px(8.)).children(buttons))
             .into_any_element()
     }
+}
+
+/// Glass lets the scrim and its own shadow shine through, which would make a light dialog grey.
+fn fill(tokens: &Tokens) -> gpui_kit::Hsla {
+    if tokens.effects { tokens.surface.opacity(if tokens.dark { 0.82 } else { 0.95 }) } else { tokens.surface }
 }
 
 /// An icon on a soft disc in its colour.

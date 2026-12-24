@@ -4,12 +4,15 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, AppContext, Axis, ClickEvent, Context, Div, ElementId, Entity, Focusable as _, Global,
+    AnyElement, App, AppContext, Axis, ClickEvent, Context, Div, ElementId, Entity, Focusable as _,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Role, ScrollStrategy,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, UniformListScrollHandle, Window,
     base::TestSupportExt, component::spinner::Spinner, deferred, div, prelude::FluentBuilder, px, uniform_list,
 };
-use qaqr_core::t;
+use qaqr_core::{
+    t,
+    view::search::{Searchable, normalize},
+};
 
 use crate::{
     button::Button,
@@ -268,18 +271,9 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Select<T> {
 /// Whether an entry fits what was typed: `matches(query, label)`.
 pub type Matcher = Rc<dyn Fn(&str, &str) -> bool>;
 
-struct DefaultMatcher(Matcher);
-impl Global for DefaultMatcher {}
-
-/// Sets how lists are searched, once at the start: the program hands in its pinyin search.
-pub fn set_matcher(cx: &mut App, matches: impl Fn(&str, &str) -> bool + 'static) {
-    cx.set_global(DefaultMatcher(Rc::new(matches)));
-}
-
-fn default_matcher(cx: &App) -> Matcher {
-    cx.try_global::<DefaultMatcher>()
-        .map(|matcher| matcher.0.clone())
-        .unwrap_or_else(|| Rc::new(|query, label| label.to_lowercase().contains(&query.to_lowercase())))
+/// By the text, by pinyin and by its initials.
+fn default_matcher() -> Matcher {
+    Rc::new(|query, label| Searchable::new(label, []).matches(&normalize(query)))
 }
 
 const ROW: Pixels = px(34.);
@@ -335,7 +329,7 @@ impl<T: Clone + PartialEq + 'static> Combobox<T> {
         }
         self
     }
-    /// Searches in its own way; otherwise as set with [`set_matcher`].
+    /// Searches in its own way instead of by text and pinyin.
     pub fn matcher(mut self, matches: impl Fn(&str, &str) -> bool + 'static) -> Self {
         self.matcher = Some(Rc::new(matches));
         self
@@ -562,7 +556,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Combobox<T> {
         let finder = window.use_keyed_state(part(&self.id, "finder"), cx, Finder::<T>::new);
         let trigger = PopupTrigger::of(&self.id, window, cx).match_width();
         let open = trigger.is_open();
-        let matches = self.matcher.unwrap_or_else(|| default_matcher(cx));
+        let matches = self.matcher.unwrap_or_else(|| default_matcher());
         let focus = finder.update(cx, |finder, cx| {
             finder.options = Rc::new(self.options);
             finder.selected = self.selected;
@@ -688,19 +682,20 @@ impl RenderOnce for SuggestField {
             (state.value(), state.focus_handle(cx).is_focused(window))
         };
         let offer = window.use_keyed_state(part(&self.id, "offer"), cx, |_, _| Offer::default());
-        let matches = default_matcher(cx);
+        let matches = default_matcher();
         let query = typed.trim().to_owned();
         let found: Vec<Suggestion> = self
             .suggestions
             .into_iter()
-            .filter(|entry| entry.value != typed && (query.is_empty() || matches(&query, &entry.value)))
+            .filter(|entry| focused && entry.value != typed && (query.is_empty() || matches(&query, &entry.value)))
             .take(SUGGESTIONS)
             .collect();
         let hidden = offer.read(cx).dismissed.as_ref() == Some(&typed);
         let open = focused && !hidden && !found.is_empty() && !self.disabled;
         let active = offer.read(cx).active.filter(|index| *index < found.len());
         let take = {
-            let (offer, change, commit) = (offer.clone(), self.on_change.clone(), self.on_commit.clone());
+            let (kept, offer) = (kept.clone(), offer.clone());
+            let (change, commit) = (self.on_change.clone(), self.on_commit.clone());
             Rc::new(move |value: &SharedString, window: &mut Window, cx: &mut App| {
                 kept.update(cx, |kept, cx| kept.put(value.clone(), window, cx));
                 offer.update(cx, |offer, cx| {
@@ -714,6 +709,7 @@ impl RenderOnce for SuggestField {
             })
         };
         let field = TextField::new(self.id.clone(), self.value)
+            .on(&kept)
             .disabled(self.disabled)
             .error(self.error)
             .when_some(self.placeholder, TextField::placeholder)

@@ -3,11 +3,13 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, black, div, prelude::FluentBuilder, px, white,
+    App, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Toggled, Window, base::TestSupportExt, black, div, prelude::FluentBuilder, px,
+    white,
 };
 
 use crate::{
+    focus::{Focusable, focus_handle, focus_ring},
     icon::{Lucide, icon},
     label::tooltip,
     motion::{self, animate},
@@ -94,13 +96,32 @@ impl<T: Clone + PartialEq + 'static> Segmented<T> {
 }
 
 impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
+        let focus = focus_handle(&self.id, window, cx);
+        let values: Vec<T> =
+            self.segments.iter().filter(|segment| !segment.disabled).map(|segment| segment.value.clone()).collect();
+        let (by_key, present) = (self.on_change.clone(), self.selected.clone());
         let inner = self.height - px(6.);
         let small = self.height <= height::SMALL;
         let thumb = if tokens.dark { tokens.surface3 } else { white() };
         div()
             .id(self.id.clone())
+            .role(Role::TabList)
+            .relative()
+            .control(&focus)
+            .on_key_down(move |event, window, cx| {
+                let step = match event.keystroke.key.as_str() {
+                    "left" => values.len().saturating_sub(1),
+                    "right" => 1,
+                    _ => return,
+                };
+                let index = values.iter().position(|value| *value == present).unwrap_or(0);
+                if let (Some(handler), Some(value)) = (&by_key, values.get((index + step) % values.len().max(1))) {
+                    cx.stop_propagation();
+                    handler(value, window, cx);
+                }
+            })
             .h(self.height)
             .p(px(3.))
             .flex()
@@ -115,6 +136,10 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
                 let handler = self.on_change.clone().filter(|_| !selected && !segment.disabled);
                 div()
                     .id(index)
+                    .test_support()
+                    .role(Role::Tab)
+                    .aria_selected(selected)
+                    .when_some(segment.label.clone().or(segment.hint.clone()), |item, label| item.aria_label(label))
                     .h(inner)
                     .min_w(inner)
                     .px(if segment.label.is_some() { px(if small { 9. } else { 12. }) } else { px(6.) })
@@ -147,6 +172,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
                         item.on_click(move |_, window, cx| handler(&value, window, cx))
                     })
             }))
+            .child(focus_ring(&focus, radius::CONTROL + px(1.), &tokens))
     }
 }
 
@@ -201,8 +227,12 @@ impl RenderOnce for Switch {
             color
         };
         let checked = self.checked;
+        let focus = focus_handle(&self.id, window, cx);
         div()
             .id(self.id)
+            .test_support()
+            .role(Role::Switch)
+            .aria_toggled(if checked { Toggled::True } else { Toggled::False })
             .w(width)
             .h(height)
             .flex_none()
@@ -211,7 +241,7 @@ impl RenderOnce for Switch {
             .bg(fill)
             .when(self.disabled, |track| track.opacity(0.42))
             .when(!self.disabled, |track| {
-                track.cursor_pointer().when_some(self.on_change, |track, handler| {
+                track.control(&focus).cursor_pointer().when_some(self.on_change, |track, handler| {
                     track.on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         handler(&!checked, window, cx)
@@ -228,5 +258,6 @@ impl RenderOnce for Switch {
                     .bg(white())
                     .shadow(vec![gpui_kit::BoxShadow::new(px(0.), px(1.), black().opacity(0.28)).blur_radius(px(3.))]),
             )
+            .child(focus_ring(&focus, px(99.), &tokens))
     }
 }

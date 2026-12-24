@@ -233,10 +233,12 @@ impl Overlay {
         Some(
             div()
                 .absolute()
-                .bottom(px(if narrow { 12. } else { 20. }))
-                .right(px(if narrow { 12. } else { 20. }))
-                .when(narrow, |stack| stack.left(px(12.)))
-                .when(!narrow, |stack| stack.w(px(372.)))
+                .map(|stack| match (narrow, self.has_sheet()) {
+                    (true, _) => stack.bottom(px(12.)).left(px(12.)).right(px(12.)),
+                    // At the right they would cover the buttons of the sheet.
+                    (false, true) => stack.bottom(px(20.)).left(px(20.)).w(px(372.)),
+                    (false, false) => stack.bottom(px(20.)).right(px(20.)).w(px(372.)),
+                })
                 .flex()
                 .flex_col()
                 .gap(px(8.))

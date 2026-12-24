@@ -228,7 +228,8 @@ impl Tokens {
             surface3: hex(palette.surface3),
             island: translucent(raised, if dark { 0.72 } else { 0.78 }),
             bar: translucent(raised, if dark { 0.62 } else { 0.7 }),
-            glass: translucent(surface, if dark { 0.7 } else { 0.76 }),
+            // A shadow lies beneath its element too, so light glass has to cover more of it.
+            glass: translucent(surface, if dark { 0.7 } else { 0.88 }),
             scrim: if dark { black().opacity(0.46) } else { fg.opacity(0.26) },
             control: line.opacity(if dark { 0.07 } else { 0.055 }),
             control_hover: line.opacity(if dark { 0.115 } else { 0.09 }),

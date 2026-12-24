@@ -393,8 +393,7 @@ impl RenderOnce for ColorField {
             .flex_none()
             .items_center()
             .gap(px(8.))
-            .when(self.disabled, |line| line.opacity(0.5))
-            .child(swatch)
+            .child(swatch.when(self.disabled, |swatch| swatch.opacity(0.5)))
             .when(!self.plain, |line| {
                 let picker = picker.clone();
                 line.child(

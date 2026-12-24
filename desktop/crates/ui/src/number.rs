@@ -67,6 +67,18 @@ impl Scale {
     }
 }
 
+/// How wide a field has to be for every number of its range, with unit and buttons.
+fn fitting_width(scale: &Scale, value: f64, unit: Option<&SharedString>) -> Pixels {
+    let digits = [scale.min, scale.max, value]
+        .into_iter()
+        .filter(|value| value.is_finite())
+        .map(|value| scale.write(value).chars().count())
+        .max()
+        .unwrap_or(4);
+    let unit = unit.map_or(0., |unit| 4. + unit.chars().map(|c| if c.is_ascii() { 7. } else { 12.5 }).sum::<f32>());
+    px(56. + digits as f32 * 8. + unit).max(px(92.))
+}
+
 /// A number to type, with buttons and arrow keys that change it by a step.
 #[derive(IntoElement)]
 pub struct NumberField {
@@ -74,7 +86,7 @@ pub struct NumberField {
     value: f64,
     scale: Scale,
     unit: Option<SharedString>,
-    width: Pixels,
+    width: Option<Pixels>,
     disabled: bool,
     error: Option<SharedString>,
     on_change: Option<Handler<f64>>,
@@ -88,7 +100,7 @@ impl NumberField {
             value,
             scale: Scale::default(),
             unit: None,
-            width: px(112.),
+            width: None,
             disabled: false,
             error: None,
             on_change: None,
@@ -113,8 +125,9 @@ impl NumberField {
         self.unit = Some(unit.into());
         self
     }
+    /// Without a width the field has room for the longest number of its range and the unit.
     pub fn width(mut self, width: Pixels) -> Self {
-        self.width = width;
+        self.width = Some(width);
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -142,12 +155,14 @@ impl RenderOnce for NumberField {
         let tokens = cx.tokens().clone();
         let scale = self.scale;
         let written = scale.write(self.value);
+        let width = self.width.unwrap_or_else(|| fitting_width(&scale, self.value, self.unit.as_ref()));
         let kept = TextField::kept(&self.id, &written, window, cx);
         let state = kept.read(cx).state.clone();
         let present = scale.read(&state.read(cx).value()).unwrap_or(self.value);
         let (change, commit) = (self.on_change, self.on_commit);
         let step: Rc<dyn Fn(f64, &mut Window, &mut App)> = {
             let (scale, state, change, commit) = (scale.clone(), state.clone(), change.clone(), commit.clone());
+            let kept = kept.clone();
             Rc::new(move |steps, window, cx| {
                 let current = scale.read(&state.read(cx).value()).unwrap_or(0.);
                 let next = scale.clamp(current + steps * scale.step);
@@ -195,7 +210,7 @@ impl RenderOnce for NumberField {
         div()
             .id(part(&self.id, "number"))
             .flex_none()
-            .w(self.width)
+            .w(width)
             .on_key_down(move |event, window, cx| {
                 let steps = match event.keystroke.key.as_str() {
                     "up" => 1.,
@@ -209,6 +224,7 @@ impl RenderOnce for NumberField {
             })
             .child(
                 TextField::new(self.id, written)
+                    .on(&kept)
                     .disabled(self.disabled)
                     .error(self.error)
                     .normalize(move |text| normalize.read(text).map(|value| normalize.write(value)))
@@ -482,7 +498,11 @@ impl RenderOnce for Slider {
             }
         };
         let invalid = self.invalid.is_some();
-        let color = if invalid { tokens.danger } else { tokens.accent };
+        let color = match (self.disabled, invalid) {
+            (true, _) => tokens.fg3,
+            (_, true) => tokens.danger,
+            _ => tokens.accent,
+        };
         let rail = |from: f32, to: f32, color| {
             div()
                 .absolute()
@@ -544,13 +564,16 @@ impl RenderOnce for Slider {
                             .left(relative(fraction))
                             .size(THUMB)
                             .rounded_full()
-                            .bg(white())
+                            .bg(if self.disabled { tokens.surface3 } else { white() })
                             .border_2()
                             .border_color(color)
                             .shadow(vec![
                                 gpui_kit::BoxShadow::new(px(0.), px(1.), black().opacity(0.3)).blur_radius(px(4.)),
                             ])
-                            .child(focus_ring(&focus, px(99.), &tokens)),
+                            // Around the border, which has the colour of the ring.
+                            .child(
+                                div().absolute().inset(px(-4.)).child(focus_ring(&focus, px(99.), &tokens)),
+                            ),
                     ),
             )
             .child(follow);
@@ -571,13 +594,12 @@ impl RenderOnce for Slider {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .child(track.when(self.disabled, |track| track.opacity(0.45)))
+                    .child(track)
                     .map(|line| {
                         if self.field {
                             let choose = choose.clone();
                             line.child(
                                 NumberField { scale: scale.clone(), unit: self.unit, ..NumberField::new(part(&self.id, "typed"), value) }
-                                    .width(px(96.))
                                     .disabled(self.disabled)
                                     .on_commit(move |value, window, cx| choose(*value, true, window, cx)),
                             )

@@ -21,6 +21,7 @@ pub mod keys;
 pub mod label;
 pub mod menu;
 pub mod motion;
+pub mod nav;
 pub mod number;
 pub mod overlay;
 pub mod panes;
@@ -52,6 +53,7 @@ pub mod prelude {
         label::{Badge, Key, Tone},
         menu::{ContextMenu as _, Menu, MenuItem, close_popup, open_menu_at, view_menu},
         motion::animate,
+        nav::{Breadcrumb, Tabs},
         number::{NumberField, Slider},
         panes::Panes,
         picture::Picture,

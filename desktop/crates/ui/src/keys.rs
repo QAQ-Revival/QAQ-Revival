@@ -6,9 +6,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    App, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeystrokeEvent, ParentElement, Pixels,
+    App, Context, ElementId, FocusHandle, IntoElement, KeystrokeEvent, ParentElement, Pixels,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, base::TestSupportExt,
-    div, prelude::FluentBuilder, px,
+    component::spinner::Spinner, div, prelude::FluentBuilder, px,
 };
 use qaqr_core::{overlay::global_hotkeys::Accelerator, t};
 use windows::Win32::{
@@ -21,9 +21,9 @@ use windows::Win32::{
 };
 
 use crate::{
-    button::{Button, IconButton},
+    button::IconButton,
     field::{Frame, Handler, frame, remark},
-    focus::{Focusable, focus_handle, part},
+    focus::{Focusable, focus_handle, focus_ring, part},
     icon::Lucide,
     label::Key,
     theme::{ThemeExt, height, radius, text},
@@ -223,10 +223,13 @@ fn split(text: &str) -> Vec<SharedString> {
         Some(rest) if rest.is_empty() || rest.ends_with('+') => (rest, Some("+")),
         _ => (text, None),
     };
-    let separator = if rest.contains(" + ") { " + " } else { "+" };
-    let rest = if separator == "+" { rest } else { text };
-    rest.split(separator)
-        .chain(plus)
+    let words: Vec<&str> = if text.contains(" + ") || text.ends_with(" +") {
+        text.split(" + ").collect()
+    } else {
+        rest.split('+').chain(plus).collect()
+    };
+    words
+        .into_iter()
         .map(str::trim)
         .filter(|word| !word.is_empty())
         .map(|word| word.to_owned().into())
@@ -397,7 +400,7 @@ impl RenderOnce for KeyCapture {
         });
         let recording = recorder.read(cx).recording.is_some();
         let refused = recorder.read(cx).refused.clone();
-        let look = Frame { focused: recording || focus.is_focused(window), invalid: refused.is_some(), disabled: self.disabled };
+        let look = Frame { focused: recording, invalid: refused.is_some(), disabled: self.disabled };
         let held = window.modifiers();
         let holding: Vec<SharedString> = [(held.control, "Ctrl"), (held.alt, "Alt"), (held.shift, "Shift")]
             .into_iter()
@@ -457,7 +460,7 @@ impl RenderOnce for KeyCapture {
                         )
                     })
                     .when(self.busy, |buttons| {
-                        buttons.child(IconButton::new("busy", Lucide::X, "").size(px(24.)).loading(true))
+                        buttons.child(div().px(px(5.)).child(Spinner::new().color(tokens.fg3)))
                     })
                     .when_some(self.on_restore.filter(|_| enabled && !recording), |buttons, handler| {
                         buttons.child(
@@ -475,10 +478,20 @@ impl RenderOnce for KeyCapture {
                     }),
             )
             .when(enabled, |field| {
-                field.control(&focus).cursor_pointer().on_click(move |_, window, cx| begin(window, cx))
+                field
+                    .control(&focus)
+                    .cursor_pointer()
+                    .when(!recording, |field| field.child(focus_ring(&focus, radius::CONTROL, &tokens)))
+                    .on_click(move |_, window, cx| begin(window, cx))
             });
-        let note = refused.or(self.conflict);
-        div().flex().flex_col().min_w_0().child(field).children(remark(note, None, &tokens))
+        let conflict = self.conflict.filter(|_| refused.is_none() && !recording);
+        div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .child(field)
+            .children(remark(refused, None, &tokens))
+            .children(conflict.and_then(|text| remark(None, Some(text), &tokens)).map(|line| line.text_color(tokens.warning)))
     }
 }
 
@@ -494,6 +507,7 @@ mod tests {
         assert_eq!(split("Ctrl+Shift+M"), ["Ctrl", "Shift", "M"]);
         assert_eq!(split("Ctrl++"), ["Ctrl", "+"]);
         assert_eq!(split("F6"), ["F6"]);
+        assert_eq!(split("Num +"), ["Num +"]);
         assert!(split("").is_empty());
     }
 
