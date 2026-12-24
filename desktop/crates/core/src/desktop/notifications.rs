@@ -2,7 +2,10 @@
 
 use crate::{
     characters::images::ImageSource,
-    games::arknights::service::{self as arknights, SyncState},
+    games::arknights::{
+        GAME,
+        service::{self as arknights, SyncState},
+    },
     overlay::activity,
     prelude::*,
 };
@@ -65,7 +68,7 @@ impl ModsChanged {
 
 /// Deploys an Arknights library again when its files changed, then tells everyone.
 pub fn notify_mods_changed(mut change: ModsChanged) {
-    if !change.resources_unchanged {
+    if change.game_id == GAME && !change.resources_unchanged {
         change.arknights_sync = arknights::on_mods_changed(&change.game_id);
     }
     MODS_CHANGED.emit(change);
