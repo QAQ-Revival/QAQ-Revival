@@ -6,6 +6,8 @@
 //! cx.subscribe(&cx.session(), |page, _, event: &SessionEvent, cx| match event { … }).detach();
 //! ```
 
+use std::path::PathBuf;
+
 use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EventEmitter, Global, SharedString};
 use qaqr_core::{
     api::games::{self, GAMES_CHANGED, GameInfo},
@@ -68,6 +70,20 @@ pub enum SessionEvent {
     /// The settings of a game, the list or its order changed.
     GamesChanged,
     RouteChanged,
+    DeveloperModeChanged,
+    /// A Mod is to be published. The publishing sheet answers.
+    PublishRequested(PublishTarget),
+}
+
+/// A Mod in the library that developer mode publishes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishTarget {
+    pub game_id: String,
+    pub character_name: String,
+    pub mod_name: String,
+    pub folder: PathBuf,
+    /// A package of an Unreal game instead of a loader Mod.
+    pub pak: bool,
 }
 
 const ORDER_KEY: &str = "qaqm.gameOrder";
@@ -80,6 +96,7 @@ pub struct Session {
     /// The game a switch is running for.
     switching: Option<String>,
     loaded: bool,
+    developer_mode: bool,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -148,6 +165,19 @@ impl Session {
         self.loaded
     }
 
+    /// True while the developer kit is unlocked. Pages show their publishing tools then.
+    pub fn developer_mode(&self) -> bool {
+        self.developer_mode
+    }
+
+    pub fn set_developer_mode(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.developer_mode != on {
+            self.developer_mode = on;
+            cx.emit(SessionEvent::DeveloperModeChanged);
+            cx.notify();
+        }
+    }
+
     pub fn switching(&self) -> Option<&str> {
         self.switching.as_deref()
     }
@@ -192,6 +222,11 @@ impl Session {
 /// Opens a page.
 pub fn open(route: Route, cx: &mut App) {
     cx.session().update(cx, |session, cx| session.open(route, cx));
+}
+
+/// Opens the publishing sheet for a Mod, or the one that is open for it already.
+pub fn publish(target: PublishTarget, cx: &mut App) {
+    cx.session().update(cx, |_, cx| cx.emit(SessionEvent::PublishRequested(target)));
 }
 
 /// Makes a game current. The error is for the user.
