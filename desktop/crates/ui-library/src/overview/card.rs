@@ -36,8 +36,10 @@ pub struct PortraitCard {
     name: SharedString,
     cover: Option<ImageSource>,
     symbol: Option<Lucide>,
+    note: Option<SharedString>,
     corner: Option<AnyElement>,
     badge: Option<AnyElement>,
+    marks: Vec<AnyElement>,
     spoken: Option<SharedString>,
     pinned: bool,
     faded: bool,
@@ -54,8 +56,10 @@ impl PortraitCard {
             name: name.into(),
             cover: None,
             symbol: None,
+            note: None,
             corner: None,
             badge: None,
+            marks: Vec::new(),
             spoken: None,
             pinned: false,
             faded: false,
@@ -72,6 +76,16 @@ impl PortraitCard {
     /// Stands for a folder without a picture, instead of its initials.
     pub fn symbol(mut self, symbol: Option<Lucide>) -> Self {
         self.symbol = symbol;
+        self
+    }
+    /// A quiet line below the name.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+    /// Always at the upper left. Several stand beside each other.
+    pub fn mark(mut self, mark: impl IntoElement) -> Self {
+        self.marks.push(mark.into_any_element());
         self
     }
     /// At the lower right, beside the name: [`numbers`].
@@ -145,14 +159,20 @@ impl RenderOnce for PortraitCard {
             .when(self.pinned, |line| line.child(icon(Lucide::Pin, px(12.), white().opacity(0.7))))
             .child(
                 div()
-                    .id("name")
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name.clone())
-                    .tooltip(tooltip(name.clone())),
+                    .child(
+                        div()
+                            .id("name")
+                            .truncate()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(name.clone())
+                            .tooltip(tooltip(name.clone())),
+                    )
+                    .children(self.note.map(|note| {
+                        div().truncate().text_size(text::TINY).text_color(white().opacity(0.72)).child(note)
+                    })),
             )
             .children(self.corner);
         div()
@@ -190,6 +210,10 @@ impl RenderOnce for PortraitCard {
                     .group_hover(group.clone(), |style| style.opacity(1.))
                     .child(badge)
             }))
+            .when(!self.marks.is_empty(), |card| {
+                let marks = div().absolute().top(px(8.)).left(px(8.)).right(px(8.)).flex().flex_wrap().gap(px(4.));
+                card.child(marks.children(self.marks))
+            })
             .child(edge)
             .when_some(self.menu, |card, menu| {
                 let build = menu.clone();

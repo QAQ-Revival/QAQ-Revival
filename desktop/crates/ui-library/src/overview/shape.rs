@@ -4,6 +4,8 @@
 use qaqr_core::{games::definitions::ENDFIELD, prefs, t};
 use qaqr_ui::prelude::*;
 
+use super::{CARD_WIDTH, bar::EDGE};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverShape {
     Square,
@@ -62,6 +64,12 @@ impl CoverShape {
 
 fn key(game_id: &str) -> String {
     format!("qaqr.library.coverShape.{game_id}")
+}
+
+/// Gives a grid the cards of the library page.
+pub fn cover_grid(grid: VirtualGrid, game_id: &str) -> VirtualGrid {
+    let shape = CoverShape::of(game_id);
+    grid.min_width(shape.least_width(CARD_WIDTH)).aspect(shape.aspect()).padding(EDGE)
 }
 
 /// Shows the present shape and offers the others. `changed` draws the page again.

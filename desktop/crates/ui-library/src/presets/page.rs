@@ -15,6 +15,7 @@ use qaqr_core::{
     },
     characters::images::ImageSource,
     desktop::notifications::{ALL_CHARACTERS, MODS_CHANGED, ModsChanged},
+    games::{arknights::view::listed::Tab, definitions::ARKNIGHTS},
     task,
     view::presets::{self as view, Change, Contents, Entry},
 };
@@ -52,6 +53,8 @@ pub struct PresetsPage {
     pub(super) shown: Shown,
     pub(super) filter: Filter,
     pub(super) search: SharedString,
+    /// The tab of the library whose Mods are listed, nothing for all of them.
+    pub(super) tab: Option<SharedString>,
     /// What is enabled now, `Err` when it could not be read.
     pub(super) current: Option<Result<Rc<Preset>, SharedString>>,
     pub(super) contents: Rc<Contents>,
@@ -85,6 +88,7 @@ impl PresetsPage {
             cx.subscribe(&session, |this, _, event, cx| match event {
                 SessionEvent::GameSwitched => {
                     this.forget();
+                    this.tab = None;
                     this.show(Shown::Current, cx);
                     this.refresh(cx);
                 }
@@ -108,6 +112,7 @@ impl PresetsPage {
             shown: Shown::Current,
             filter: Filter::Contents,
             search: SharedString::default(),
+            tab: None,
             current: None,
             contents: Rc::default(),
             listed: Rc::default(),
@@ -228,12 +233,12 @@ impl PresetsPage {
             }
             None => self.now().map(|now| view::contents(now, None)).unwrap_or_default(),
         });
-        self.list_mods();
+        self.list_mods(cx);
         cx.notify();
     }
 
-    /// Applies filter and search. The built-in preset has only Mods to switch off.
-    pub(super) fn list_mods(&mut self) {
+    /// Applies tab, filter and search. The built-in preset has only Mods to switch off.
+    pub(super) fn list_mods(&mut self, cx: &App) {
         let query = self.search.trim().to_lowercase();
         if self.contents.keep + self.contents.on == 0 && self.contents.off > 0 {
             self.filter = Filter::Off;
@@ -243,12 +248,22 @@ impl PresetsPage {
             Filter::On => &[Change::On],
             Filter::Off => &[Change::Off],
         };
+        let library = self.library.read(cx);
+        let is_arknights = library.game_id() == ARKNIGHTS;
+        let on_tab = |character: &str| {
+            let Some(tab) = &self.tab else { return true };
+            if is_arknights {
+                return *Tab::of_folder(character).as_str() == **tab;
+            }
+            library.character(character).and_then(|found| found.place.as_ref()).is_some_and(|place| place.tab == **tab)
+        };
         let fits = |character: &str, entry: &Entry| {
             let title = || self.installed_mod(character, &entry.mod_name).map(|item| item.display_name.to_lowercase());
-            query.is_empty()
-                || character.to_lowercase().contains(&query)
-                || entry.mod_name.to_lowercase().contains(&query)
-                || title().is_some_and(|title| title.contains(&query))
+            on_tab(character)
+                && (query.is_empty()
+                    || character.to_lowercase().contains(&query)
+                    || entry.mod_name.to_lowercase().contains(&query)
+                    || title().is_some_and(|title| title.contains(&query)))
         };
         let listed = self.contents.entries(wanted).filter(|(character, entry)| fits(character, entry));
         self.listed = Rc::new(listed.map(|(character, entry)| (character.to_owned().into(), entry.clone())).collect());

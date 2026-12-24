@@ -12,7 +12,8 @@ mod shape;
 mod tools;
 
 pub use card::{PortraitCard, numbers};
-pub use shape::{CoverShape, shape_button};
+pub use bar::library_tabs;
+pub use shape::{CoverShape, cover_grid, shape_button};
 pub use tools::LibraryTools;
 pub(crate) use tools::{perform, report};
 
@@ -118,17 +119,14 @@ impl Overview {
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let library = self.library.read(cx);
-        let shape = CoverShape::of(library.game_id());
         match library.state() {
             LoadState::Loading if library.sorting().is_some() => self.sorting(library.sorting().flatten(), cx),
-            LoadState::Loading => VirtualGrid::new("placeholders", &self.grid, PLACEHOLDERS, |_, _, cx| {
-                div().size_full().rounded(radius::CARD).bg(cx.tokens().placeholder())
-            })
-            .min_width(shape.least_width(CARD_WIDTH))
-            .aspect(shape.aspect())
-            .top(bar::HEIGHT)
-            .padding(bar::EDGE)
-            .into_any_element(),
+            LoadState::Loading => {
+                let cards = VirtualGrid::new("placeholders", &self.grid, PLACEHOLDERS, |_, _, cx| {
+                    div().size_full().rounded(radius::CARD).bg(cx.tokens().placeholder())
+                });
+                cover_grid(cards, library.game_id()).top(bar::HEIGHT).into_any_element()
+            }
             LoadState::MissingFolder => self.missing_folder(cx),
             LoadState::Failed(error) => self.failed(error.clone()),
             LoadState::Ready if self.rows.is_empty() && self.sections.is_empty() => self.nothing(cx),
@@ -137,14 +135,11 @@ impl Overview {
     }
 
     fn characters(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let shape = CoverShape::of(self.library.read(cx).game_id());
+        let game = self.library.read(cx).game_id().to_owned();
         let sections: Vec<usize> = self.sections.iter().map(|section| section.1).collect();
         let headings = self.sections.iter().any(|section| section.0 != Heading::None);
-        VirtualGrid::new("characters", &self.grid, self.rows.len(), cx.processor(Self::card))
-            .min_width(shape.least_width(CARD_WIDTH))
-            .aspect(shape.aspect())
+        cover_grid(VirtualGrid::new("characters", &self.grid, self.rows.len(), cx.processor(Self::card)), &game)
             .top(bar::HEIGHT)
-            .padding(bar::EDGE)
             .when(headings, |grid| grid.sections(sections, px(44.), cx.processor(Self::heading)).section_gap(px(12.)))
             .key(cx.processor(|this, item: usize, _, cx| this.character(item, cx).map(|character| character.name.clone())))
             .current(self.current)

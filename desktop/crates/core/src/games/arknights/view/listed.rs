@@ -6,6 +6,7 @@ use regex::Regex;
 
 use crate::games::arknights::{
     appearance::SubjectCategory,
+    library::Category,
     story_index::{GameNames, StoryRef},
 };
 
@@ -56,6 +57,18 @@ impl Tab {
 
     pub fn name(self) -> String {
         t!(&format!("arknights.categories.{}", self.as_str()))
+    }
+
+    /// The tab of what lies in a folder of the library: an operator's, or that of a category.
+    pub fn of_folder(name: &str) -> Self {
+        match Category::of_folder(name) {
+            None | Some(Category::Operators) => Self::Operators,
+            Some(Category::Npcs | Category::Albums | Category::Pictures) => Self::Story,
+            Some(Category::Namecards) => Self::Namecards,
+            Some(Category::Interface) => Self::Interface,
+            Some(Category::Audio) => Self::Audio,
+            Some(Category::Other) => Self::Other,
+        }
     }
 
     pub fn has_items(self) -> bool {

@@ -3,6 +3,7 @@
 
 use qaqr_core::{
     characters::shelves::CHARACTERS,
+    games::{arknights::view::listed::Tab, definitions::ARKNIGHTS},
     view::{categories::tab_label, character_list::CharacterSort},
 };
 use qaqr_ui::{label::tooltip, prelude::*};
@@ -10,12 +11,22 @@ use qaqr_ui::{label::tooltip, prelude::*};
 use super::{Overview, groups, shape_button};
 use crate::{
     imports::{self, ImportTarget},
-    library::Heading,
+    library::{Heading, Library},
 };
 
 pub const HEIGHT: Pixels = px(58.);
 /// The space at the left and right of the bar and of the cards below it.
 pub const EDGE: Pixels = px(16.);
+
+/// The tabs of a library with one for everything. Arknights has those of its own page.
+pub fn library_tabs(library: &Library, chosen: Option<SharedString>) -> Segmented<Option<SharedString>> {
+    let tabs = Segmented::new("tabs", chosen).option(None, t!("characters.categories.all"));
+    let add = |tabs: Segmented<_>, tab: &str, name: String| tabs.option(Some(SharedString::from(tab.to_owned())), name);
+    if library.game_id() == ARKNIGHTS {
+        return Tab::EVERY[1..].iter().fold(tabs, |tabs, tab| add(tabs, tab.as_str(), tab.name()));
+    }
+    library.layout().tabs().fold(tabs, |tabs, tab| add(tabs, tab, tab_label(tab)))
+}
 
 impl Overview {
     pub(super) fn bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -93,11 +104,7 @@ impl Overview {
 
     fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let library = self.library.read(cx);
-        let named = |tab: &str| Some(SharedString::from(tab.to_owned()));
-        let mut tabs = Segmented::new("tabs", library.tab().and_then(named)).option(None, t!("characters.categories.all"));
-        for tab in library.layout().tabs() {
-            tabs = tabs.option(named(tab), tab_label(tab));
-        }
+        let tabs = library_tabs(library, library.tab().map(|tab| tab.to_owned().into()));
         tabs.on_change(cx.listener(|this, tab: &Option<SharedString>, _, cx| this.show_tab(tab.as_deref(), cx)))
     }
 

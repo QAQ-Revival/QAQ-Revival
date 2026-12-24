@@ -1,10 +1,15 @@
 //! What is in a preset: its characters with their Mods, and what using it would change.
 
-use qaqr_core::view::{
-    dates,
-    presets::{Change, Entry},
+use qaqr_core::{
+    games::{arknights::view::listed::Tab, definitions::ARKNIGHTS},
+    view::{
+        dates,
+        presets::{Change, Entry},
+    },
 };
 use qaqr_ui::{prelude::*, session::LibraryTarget};
+
+use crate::overview::{CoverShape, PortraitCard, cover_grid, library_tabs};
 
 use super::{
     Preset, create,
@@ -15,14 +20,13 @@ use super::{
 
 /// The height of the bar with the title and that of the filters below it.
 const BAR: Pixels = px(64.);
-const FILTERS: Pixels = px(42.);
+const FILTERS: Pixels = px(48.);
 
 /// Why the shown preset cannot be used, in the place of the filters.
 fn warning(text: String, tokens: &Tokens) -> impl IntoElement + use<> {
     div()
         .id("warning")
-        .h(FILTERS)
-        .pb(px(12.))
+        .min_w_0()
         .flex()
         .items_center()
         .gap(px(8.))
@@ -32,7 +36,7 @@ fn warning(text: String, tokens: &Tokens) -> impl IntoElement + use<> {
 }
 
 impl PresetsPage {
-    /// The title with the main action, and the search when there are no filters to stand beside it.
+    /// The title with the search and the main action.
     fn head(&self, preset: Option<&Preset>, searched: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let presets = self.presets.read(cx);
@@ -131,7 +135,7 @@ impl PresetsPage {
             .on_change(cx.listener(|this, text: &SharedString, _, cx| {
                 this.search = text.clone();
                 this.grid.scroll_to_top();
-                this.list_mods();
+                this.list_mods(cx);
                 cx.notify();
             }))
     }
@@ -155,15 +159,25 @@ impl PresetsPage {
             .on_change(cx.listener(|this, filter: &Filter, _, cx| {
                 this.filter = *filter;
                 this.grid.scroll_to_top();
-                this.list_mods();
+                this.list_mods(cx);
                 cx.notify();
             }));
         let note = same.then(|| {
             let note = div().min_w_0().truncate().text_size(text::SMALL).text_color(tokens.fg3);
             note.child(t!("desktop.presets.same"))
         });
-        let row = div().h(FILTERS).pb(px(12.)).flex().items_center().gap(px(12.));
-        row.child(choice).children(note).child(div().flex_1()).child(self.search_field(cx))
+        div().min_w_0().flex().items_center().gap(px(12.)).children(note).child(choice)
+    }
+
+    /// The tabs of the library page.
+    fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let tabs = library_tabs(self.library.read(cx), self.tab.clone());
+        tabs.on_change(cx.listener(|this, tab: &Option<SharedString>, _, cx| {
+            this.tab = tab.clone();
+            this.grid.scroll_to_top();
+            this.list_mods(cx);
+            cx.notify();
+        }))
     }
 
     fn card(&mut self, character: &SharedString, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
@@ -175,24 +189,26 @@ impl PresetsPage {
         let conflict = entry.change == Change::Keep
             && self.contents.on + self.contents.off == 0
             && self.conflicts.contains(&(character.to_string(), entry.mod_name.clone()));
-        let mut card = CoverCard::new("mod", title.clone())
+        // A Mod without a picture has that of its character.
+        let library = self.library.read(cx);
+        let own = library.character(character);
+        let cover = cover.or_else(|| own.and_then(|own| own.cover.clone()));
+        let mut card = PortraitCard::new("mod", title.clone())
             .note(character.clone())
-            .empty(Lucide::Image)
-            .disabled(missing);
-        if let Some(cover) = cover {
-            card = card.picture(Picture::source(&cover).focus(0.5, 0.15));
-        }
+            .cover(cover.as_ref())
+            .symbol(own.and_then(|own| library.symbol(own)))
+            .faded(missing);
         if missing {
-            card = card.badge(Badge::new(t!("desktop.presets.missing")).icon(Lucide::CircleQuestionMark).on_image());
+            card = card.mark(Badge::new(t!("desktop.presets.missing")).icon(Lucide::CircleQuestionMark).on_image());
         } else if entry.change == Change::On && self.filter == Filter::Contents {
-            card = card.badge(Badge::new(t!("desktop.presets.turnsOn")).icon(Lucide::Plus).on_image());
+            card = card.mark(Badge::new(t!("desktop.presets.turnsOn")).icon(Lucide::Plus).on_image());
         }
         if conflict {
             let badge = Badge::new(t!("desktop.presets.conflict")).tone(Tone::Warning);
-            card = card.badge(badge.icon(Lucide::TriangleAlert).on_image());
+            card = card.mark(badge.icon(Lucide::TriangleAlert).on_image());
         }
         if let Some(loader) = &entry.loader {
-            card = card.badge(Badge::new(loader.clone()).on_image());
+            card = card.mark(Badge::new(loader.clone()).on_image());
         }
         let target = LibraryTarget {
             character: Some(character.clone()),
@@ -227,7 +243,7 @@ impl PresetsPage {
 
     fn mods(&self, top: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let (listed, keys) = (self.listed.clone(), self.listed.clone());
-        VirtualGrid::new(
+        let cards = VirtualGrid::new(
             "contents",
             &self.grid,
             listed.len(),
@@ -236,15 +252,17 @@ impl PresetsPage {
                 this.card(character, entry, cx)
             }),
         )
-        .min_width(px(148.))
-        .aspect(1.28)
-        .gap(px(12.))
         .top(top)
         .key(move |item, _, _| {
             let (character, entry) = &keys[item];
             (character.clone(), entry.mod_name.clone(), entry.loader.clone())
-        })
-        .into_any_element()
+        });
+        let game = self.library.read(cx).game_id();
+        let cards = cover_grid(cards, game);
+        // What Arknights has beside its operators is wide.
+        let is_wide = game == ARKNIGHTS && self.tab.as_ref().is_some_and(|tab| **tab != *Tab::Operators.as_str());
+        let cards = if is_wide { cards.min_width(px(208.)).aspect(CoverShape::Wide.aspect()) } else { cards };
+        cards.into_any_element()
     }
 
     pub(super) fn render_content(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -257,15 +275,19 @@ impl PresetsPage {
             _ => None,
         };
         let empty = self.contents.characters.is_empty();
-        let second = other.is_some() || compared && !empty;
+        let second = other.is_some() || !empty;
         let top = BAR + if second { FILTERS } else { px(0.) };
-        let head = self.head(preset.as_ref(), !compared && !empty, cx).into_any_element();
-        let filters = match other {
+        let head = self.head(preset.as_ref(), !empty, cx).into_any_element();
+        let side = match other {
             Some((owner, current)) => {
                 Some(warning(t!("mods.presets.wrongLoader", owner = owner, current = current), &tokens).into_any_element())
             }
-            None => second.then(|| self.filters(cx).into_any_element()),
+            None => (compared && !empty).then(|| self.filters(cx).into_any_element()),
         };
+        let filters = second.then(|| {
+            let row = div().h(FILTERS).pb(px(12.)).flex().items_center().gap(px(12.));
+            row.when(!empty, |row| row.child(self.tabs(cx))).child(div().flex_1()).children(side)
+        });
         let middle = |child: AnyElement| {
             let place = div().size_full().pt(top).px(px(24.)).flex().flex_col().items_center().justify_center();
             place.child(child).into_any_element()
