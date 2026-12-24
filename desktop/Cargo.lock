@@ -6035,6 +6035,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rfd",
+ "ring",
  "rusqlite",
  "rusty-leveldb",
  "scraper",

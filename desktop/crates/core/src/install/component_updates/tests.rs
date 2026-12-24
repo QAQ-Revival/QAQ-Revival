@@ -262,7 +262,7 @@ fn a_newer_release_is_verified_kept_and_read_in_place_of_the_shipped_copy() {
     test.github.release(RUNTIME, &runtime(16, 'c'));
     test.updates.check(true);
     test.update().unwrap();
-    assert_eq!((test.version(), test.stored()), ("1.3.3.16".into(), vec!["c".repeat(40), "catalog.json".into()]));
+    assert_eq!((test.version(), test.stored()), ("1.3.3.16".into(), vec!["catalog.json".into(), "c".repeat(40)]));
 
     // A manager that ships the same build or a later one takes over again.
     runtime(17, 'd').write(&test.root.join("shipped"));

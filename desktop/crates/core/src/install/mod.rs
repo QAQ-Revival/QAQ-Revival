@@ -5,5 +5,6 @@ pub mod component_updates;
 pub mod github;
 pub mod managed;
 pub mod mi_forks;
+pub mod official_packages;
 pub mod paths;
 pub mod xxmi;
