@@ -1,3 +1,3 @@
-//! The silver_palace part.
+//! Silver Palace. Its Mods are Unreal packages, see `pak`.
 
 pub mod paths;

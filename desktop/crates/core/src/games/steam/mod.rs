@@ -1,4 +1,7 @@
-//! The steam part.
+//! Playing the official clients through Steam, with the Steam bridge program.
 
 pub mod bridge;
-pub mod service;
+
+pub use bridge::{
+    ChannelId, LaunchMethod, SteamAutomation, SteamBridgeChange, SteamBridgeOptions, SteamBridgeStatus, SteamGameStatus,
+};

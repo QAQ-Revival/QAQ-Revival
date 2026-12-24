@@ -8,6 +8,7 @@ pub mod enhance;
 pub mod environment;
 pub mod genshin;
 pub mod importer_launch;
+pub mod importers;
 pub mod installed_programs;
 pub mod launch;
 pub mod loader_hotkeys;
