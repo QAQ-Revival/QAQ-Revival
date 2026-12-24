@@ -33,7 +33,6 @@ pub enum LooseReason {
     RootFolder,
     LooseFile,
     ResourceDirectory,
-    NonChineseFolder,
 }
 
 /// Something lying outside every Mod.
@@ -321,8 +320,8 @@ fn loose_item(entry: Entry, scope: &str, reason: LooseReason) -> LooseItem {
     }
 }
 
-/// Loose items in one character's folder.
-fn scan_character(folder: &Path, character_name: &str, aliases: &Aliases) -> Vec<LooseItem> {
+/// Loose items in one character's folder. Any other folder is a Mod, whatever language its name is in.
+fn scan_character(folder: &Path, character_name: &str) -> Vec<LooseItem> {
     let scope = if character_name.is_empty() { "character".to_owned() } else { format!("character:{character_name}") };
     let entries = read_folder(folder).unwrap_or_default();
     entries
@@ -331,16 +330,8 @@ fn scan_character(folder: &Path, character_name: &str, aliases: &Aliases) -> Vec
         .filter_map(|entry| {
             let reason = match entry.kind {
                 EntryKind::File if is_loose_file(&entry.name) => LooseReason::LooseFile,
-                EntryKind::Folder if !is_quarantine_folder(&entry.name) && directory_has_any_file(&entry.path) => {
-                    if is_resource_folder(&entry.name) {
-                        LooseReason::ResourceDirectory
-                    } else if contains_chinese(&entry.name) || aliases.misplaced(&entry.name, character_name).is_some()
-                    {
-                        // The other page offers to move those of another character.
-                        return None;
-                    } else {
-                        LooseReason::NonChineseFolder
-                    }
+                EntryKind::Folder if is_resource_folder(&entry.name) && directory_has_any_file(&entry.path) => {
+                    LooseReason::ResourceDirectory
                 }
                 _ => return None,
             };
@@ -379,7 +370,6 @@ pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> 
     if sorted {
         entries.extend(items(mods_path)?);
     }
-    let aliases = if entries.is_empty() { Aliases(Vec::new()) } else { Aliases::of(game_id) };
     for (index, entry) in entries.into_iter().enumerate() {
         let is_item = sorted && index >= top;
         match entry.kind {
@@ -389,7 +379,7 @@ pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> 
             EntryKind::Folder if !belongs_to_root(&entry.name) => {
                 let known = if is_item { Some(entry.name.clone()) } else { known_character_name(&entry.name, game_id) };
                 if let Some(character_name) = known {
-                    let items = scan_character(&entry.path, &character_name, &aliases);
+                    let items = scan_character(&entry.path, &character_name);
                     if !items.is_empty() {
                         found.character_groups.push(LooseGroup {
                             character_name,
@@ -654,10 +644,9 @@ mod tests {
         }
         fs::write(folder.join("mod.ini"), "").unwrap();
         let mut found: Vec<_> =
-            scan_character(&folder, "安可", &aliases()).into_iter().map(|item| (item.id, item.reason)).collect();
+            scan_character(&folder, "安可").into_iter().map(|item| (item.id, item.reason)).collect();
         found.sort_by(|left, right| left.0.cmp(&right.0));
         let expected = [
-            ("character:安可:directory:Encore Dress", LooseReason::NonChineseFolder),
             ("character:安可:directory:Textures", LooseReason::ResourceDirectory),
             ("character:安可:file:mod.ini", LooseReason::LooseFile),
         ];
