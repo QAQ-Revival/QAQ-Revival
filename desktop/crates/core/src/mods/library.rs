@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     characters::{images::ImageSource, skins::AppearanceSection},
+    games::arknights::appearance::AppearanceScope,
     prelude::*,
 };
 
@@ -54,6 +55,15 @@ pub struct Mod {
     /// An Unreal package, which has no scripts.
     pub pak: bool,
     pub appearance_section_id: String,
+    /// Arknights: what the version holds, by part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<AppearanceScope>,
+    /// Arknights: why the last import could not convert it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_issue: Option<String>,
+    /// Arknights: the package the version was cut from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_name: Option<String>,
     pub pinned: bool,
     /// The place among the pinned Mods.
     pub pinned_index: Option<usize>,
