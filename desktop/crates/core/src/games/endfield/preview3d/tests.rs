@@ -294,6 +294,52 @@ fn a_picture_larger_than_shown_is_reduced_and_a_long_chain_is_skipped() {
     assert_eq!((scene.textures[0].width, scene.textures[0].height, scene.textures[0].data[0]), (2048, 2, 2));
 }
 
+#[test]
+fn a_mod_of_the_current_loader_opens_and_gets_one_cover() {
+    use crate::{api::graphics as api, config, support::testing};
+    let _exclusive = testing::exclusive();
+    let library = paths::data_root().join("EFMR/Mods");
+    let _ = fs::remove_dir_all(&library);
+    let source = Fixture::new();
+    for name in ["DISABLED_Coat", "Painted"] {
+        for file in walkdir::WalkDir::new(&source.root).into_iter().flatten().filter(|file| file.file_type().is_file()) {
+            let target = library.join("Actor").join(name).join(file.path().strip_prefix(&source.root).unwrap());
+            fs::create_dir_all(target.parent().unwrap()).unwrap();
+            fs::copy(file.path(), target).unwrap();
+        }
+    }
+    fs::write(library.join("Actor/Painted/preview.png"), "author").unwrap();
+    let play = |loader: &str| {
+        let efmi = paths::data_root().join("XXMI/EFMI/Mods");
+        config::update(|config| {
+            config.set("activeGameId", ENDFIELD);
+            config.set("games", json!([{ "id": ENDFIELD, "name": "Endfield", "modFolderPath": efmi, "primaryLoader": loader }]));
+            Ok(())
+        })
+        .unwrap();
+    };
+    play("efmr");
+    let cancel = CancelToken::new();
+    let names = || -> Vec<String> { api::cover_candidates("Actor").unwrap().into_iter().map(|item| item.name).collect() };
+    assert_eq!(names(), ["Coat"]);
+    let preview = api::open_preview_3d("Actor", "Coat", &cancel).unwrap();
+    assert_eq!(preview.load_for_cover(0, &cancel).unwrap().meshes[0].indices, [0, 1, 2]);
+    let picture = vec![255; (covers::WIDTH * covers::HEIGHT * 4) as usize];
+    assert_eq!(api::save_cover("Actor", "Coat", &picture).unwrap(), CoverResult::Saved);
+    assert_eq!(api::save_cover("Actor", "Coat", &picture).unwrap(), CoverResult::Protected);
+    assert_eq!(api::save_cover("Actor", "Painted", &picture).unwrap(), CoverResult::Protected);
+    assert!(names().is_empty());
+    assert!(api::open_preview_3d("Actor", "missing", &cancel).is_err());
+
+    // The other graphics pages answer for the same game, whatever this computer has.
+    assert!(api::endfield_hdr_status().unwrap().local.is_none());
+    assert!(!api::efmi_vulkan_status().unwrap().enabled);
+    let injection = api::enhance_status(ENDFIELD).unwrap().injection.unwrap();
+    assert!(injection.kind == api::HostKind::Loader && !injection.enabled && injection.blocked != Some(api::Blocked::NeedsEfmr));
+    assert!(!api::get_dlss5().available);
+    assert!(api::enhance_status("azur-promilia").is_err());
+}
+
 /// Reads every EFMR Mod below `QAQR_PREVIEW_MODS` and describes it in `QAQR_PREVIEW_REPORT`, to compare two
 /// readers with each other. The Mods are only read.
 #[test]
