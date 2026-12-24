@@ -30,4 +30,3 @@ debug = false
 lto = "thin"
 codegen-units = 8
 strip = true
-panic = "abort"
