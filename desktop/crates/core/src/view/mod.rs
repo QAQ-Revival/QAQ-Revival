@@ -7,6 +7,7 @@ pub mod batch;
 pub mod categories;
 pub mod character_list;
 pub mod collections;
+pub mod downloads;
 pub mod installs;
 pub mod loaders;
 pub mod mod_list;
