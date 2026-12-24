@@ -1,8 +1,15 @@
 //! A decoded model, what can be switched on it, and the arithmetic a renderer needs.
 
-use super::conditions::{Condition, Values};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, LazyLock},
+};
+
+use regex::Regex;
+
+use super::conditions::{Condition, Operator, Values, is_lod, is_outfit};
 use crate::prelude::*;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bounds {
@@ -19,7 +26,7 @@ pub struct Part {
     /// Number of indices, three a triangle.
     pub count: u32,
     pub bounds: Bounds,
-    pub lod: u32,
+    pub lod: i32,
     pub outfit: Option<i32>,
     pub(super) guard: Arc<Condition>,
     /// Indices into [`Scene::textures`].
@@ -121,5 +128,186 @@ pub struct View {
 impl std::fmt::Debug for Texture {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{} {} {}x{}", self.name, self.label, self.width, self.height)
+    }
+}
+
+impl Part {
+    /// Whether the scripts show this part under `values`, or nothing when that depends on a test the
+    /// preview does not understand. Such a part stays hidden until someone asks for it.
+    pub fn enabled(&self, values: &Values) -> Option<bool> {
+        self.guard.evaluate(&|id, name| self.fixed(name).or_else(|| values.get(id).copied()))
+    }
+
+    /// The level of detail and the outfit are chosen with the model, not switched.
+    fn fixed(&self, name: &str) -> Option<i32> {
+        if is_lod(name) {
+            Some(self.lod)
+        } else if is_outfit(name) {
+            self.outfit
+        } else {
+            None
+        }
+    }
+
+    pub fn is_transparent(&self) -> bool {
+        self.opacity < 1. || self.mask.is_some()
+    }
+
+    pub fn triangles(&self) -> u32 {
+        self.count / 3
+    }
+}
+
+impl Mesh {
+    /// The positions with every shape applied by its weight, -1 to 1. Always built from the bind pose,
+    /// so repeated edits do not drift.
+    pub fn deformed(&self, weights: &BTreeMap<String, f32>) -> Cow<'_, [[f32; 3]]> {
+        let mut positions = Cow::Borrowed(self.positions.as_slice());
+        for shape in &self.shapes {
+            let weight = weights.get(&shape.id).copied().unwrap_or_default();
+            if weight == 0. || !weight.is_finite() {
+                continue;
+            }
+            for (position, delta) in positions.to_mut().iter_mut().zip(&shape.delta) {
+                for axis in 0..3 {
+                    position[axis] += delta[axis] * weight;
+                }
+            }
+        }
+        positions
+    }
+
+    /// Normals of the parts `is_shown` names, for positions from [`deformed`](Self::deformed). Parts
+    /// share vertices, so a hidden one must not shade the others.
+    pub fn surface_normals(&self, positions: &[[f32; 3]], is_shown: impl Fn(usize) -> bool) -> Vec<[f32; 3]> {
+        let mut normals = vec![[0.; 3]; positions.len()];
+        for (_, part) in self.parts.iter().enumerate().filter(|(index, _)| is_shown(*index)) {
+            let range = part.offset as usize..(part.offset + part.count) as usize;
+            add_normals(positions, &self.indices[range], &mut normals);
+        }
+        normals
+    }
+}
+
+/// Adds the triangles' normals weighted by area to their vertices. The packed tangent frame of a
+/// vertex buffer varies by exporter, so it is not used. Returns the bounds of what has an area.
+pub(super) fn add_normals(positions: &[[f32; 3]], indices: &[u32], normals: &mut [[f32; 3]]) -> Option<Bounds> {
+    let mut bounds: Option<Bounds> = None;
+    for triangle in indices.chunks_exact(3) {
+        let corners = [0, 1, 2].map(|corner| positions[triangle[corner] as usize].map(f64::from));
+        let edge = |to: usize| [0, 1, 2].map(|axis| corners[to][axis] - corners[0][axis]);
+        let ([x, y, z], [u, v, w]) = (edge(1), edge(2));
+        let normal = [y * w - z * v, z * u - x * w, x * v - y * u];
+        if normal == [0.; 3] {
+            continue;
+        }
+        for vertex in triangle {
+            let position = positions[*vertex as usize];
+            let bounds = bounds.get_or_insert(Bounds { min: position, max: position });
+            for axis in 0..3 {
+                let sum = &mut normals[*vertex as usize][axis];
+                *sum = (f64::from(*sum) + normal[axis]) as f32;
+                bounds.min[axis] = bounds.min[axis].min(position[axis]);
+                bounds.max[axis] = bounds.max[axis].max(position[axis]);
+            }
+        }
+    }
+    bounds
+}
+
+impl Scene {
+    pub fn parts(&self) -> impl Iterator<Item = &Part> {
+        self.meshes.iter().flat_map(|mesh| &mesh.parts)
+    }
+
+    /// The variables and shapes the model depends on, and a combination that shows something.
+    pub fn controls(&self) -> Controls {
+        // Persisted state of the loader lives outside the package. Without it a first outfit is picked
+        // the same way every time, with flags for masks and shapes off unless the scripts declare them.
+        static DRAWING: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)^drawing_").unwrap());
+        static OFF: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new("(?i)^SubGroup.*Active$|maskactive$|^RouteBodyToSkin$|^breast(?:small|large)$").unwrap()
+        });
+        let mut order: Vec<(&Arc<str>, &Arc<str>)> = Vec::new();
+        let mut options: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
+        let mut seen = std::collections::HashSet::new();
+        for part in self.parts().filter(|part| seen.insert((Arc::as_ptr(&part.guard), part.lod, part.outfit))) {
+            part.guard.comparisons(&mut |id, name, operator, value| {
+                if part.fixed(name).is_some() {
+                    return;
+                }
+                let options = options.entry(id).or_insert_with(|| {
+                    order.push((id, name));
+                    BTreeSet::from([0, 1])
+                });
+                options.insert(value);
+                match operator {
+                    Operator::Greater | Operator::LessEqual => options.insert(value + 1),
+                    Operator::Less | Operator::GreaterEqual if value != 0 => options.insert(value - 1),
+                    _ => false,
+                };
+            });
+        }
+        let mut defaults = Values::new();
+        let mut switches = Vec::new();
+        for (id, name) in order {
+            let declared = self.declared.get(&**id).copied();
+            let initial =
+                if DRAWING.is_match(name) { 1 } else { declared.unwrap_or(i32::from(!OFF.is_match(name))) };
+            let mut options = options.remove(&**id).unwrap_or_default();
+            options.insert(initial);
+            defaults.insert(id.to_string(), initial);
+            switches.push(Switch { id: id.to_string(), name: name.to_string(), options: options.into_iter().collect() });
+        }
+        self.show_something(&switches, &mut defaults);
+        let mut shapes: Vec<ShapeControl> = Vec::new();
+        for shape in self.meshes.iter().flat_map(|mesh| &mesh.shapes) {
+            if !shapes.iter().any(|known| known.id == shape.id) {
+                shapes.push(ShapeControl { id: shape.id.clone(), name: shape.name.clone() });
+            }
+        }
+        Controls { switches, shapes, defaults }
+    }
+
+    /// Moves one switch when the starting combination hides everything.
+    fn show_something(&self, switches: &[Switch], values: &mut Values) {
+        let any = |values: &Values| self.parts().any(|part| part.enabled(values) == Some(true));
+        if any(values) {
+            return;
+        }
+        for switch in switches {
+            let before = values.get(&switch.id).copied();
+            for option in &switch.options {
+                values.insert(switch.id.clone(), *option);
+                if any(values) {
+                    return;
+                }
+            }
+            if let Some(before) = before {
+                values.insert(switch.id.clone(), before);
+            }
+        }
+    }
+}
+
+impl View {
+    /// Frames the parts. A flat accessory or decal is faced instead of shown from its edge.
+    pub fn of<'a>(parts: impl IntoIterator<Item = &'a Part>) -> Option<Self> {
+        let whole = parts.into_iter().map(|part| part.bounds).reduce(|a, b| Bounds {
+            min: [0, 1, 2].map(|axis| a.min[axis].min(b.min[axis])),
+            max: [0, 1, 2].map(|axis| a.max[axis].max(b.max[axis])),
+        })?;
+        let size = [0, 1, 2].map(|axis| whole.max[axis] - whole.min[axis]);
+        let from_above = size[2] < size[1] * 0.05;
+        let from_side = !from_above && size[0] < size[1] * 0.05;
+        let quarter = std::f32::consts::FRAC_PI_2;
+        Some(Self {
+            center: [0, 1, 2].map(|axis| whole.min[axis] + size[axis] / 2.),
+            radius: (size.iter().map(|side| side * side).sum::<f32>().sqrt() / 2.).max(1e-6),
+            width: if from_side { size[1] } else { size[0] },
+            height: if from_above { size[1] } else { size[2] },
+            yaw: if from_side { quarter } else { 0. },
+            pitch: if from_above { quarter } else { 0. },
+        })
     }
 }
