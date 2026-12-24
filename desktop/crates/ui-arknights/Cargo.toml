@@ -6,10 +6,16 @@ license.workspace = true
 publish.workspace = true
 description = "The Arknights library: operators by part, stories, name cards, previews."
 
+[features]
+driver = ["gpui-kit/driver", "qaqr-ui/driver"]
+
 [dependencies]
 anyhow = "1"
+async-channel = "2"
 gpui-kit.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
 log = "0.4"
 qaqr-core = { path = "../core" }
 qaqr-ui = { path = "../ui" }
 qaqr-ui-library = { path = "../ui-library" }
+rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }

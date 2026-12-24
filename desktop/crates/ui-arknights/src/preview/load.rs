@@ -1,0 +1,239 @@
+//! Reading a source and unpacking what the user looks at. What is on the screen goes first; a few
+//! things beside it are made ready afterwards.
+
+use std::sync::Arc;
+
+use qaqr_core::{
+    api::arknights_preview::{
+        ExtractRequest, ItemFiles, ItemKind, PreviewItem, PreviewListing, PreviewSource, Priority,
+        arknights_preview_extract, arknights_preview_open,
+    },
+    error::{Error, Result},
+    games::arknights::view::{
+        spine::{SpineModel, SpinePlayer},
+        tree::{self, Shown},
+    },
+    task,
+};
+use qaqr_ui::{
+    gpu::sprites::{Alpha, SpriteTexture, Sprites},
+    prelude::*,
+    viewer::ViewerState,
+};
+
+use super::{KEPT, Kept, Place, Previewer, model::Model, portrait::Portrait};
+use crate::library::ArknightsLibrary;
+
+/// What one item is shown with.
+pub(super) enum Stage {
+    Picture { file: std::path::PathBuf },
+    Portrait(Portrait),
+    Model(Box<Model>),
+    Text { text: SharedString, note: Option<SharedString> },
+}
+
+/// What a worker makes ready of an item.
+enum Made {
+    Picture(std::path::PathBuf),
+    Portrait(Arc<ItemFiles>),
+    Model { player: Box<SpinePlayer>, pages: Vec<SpriteTexture>, borrowed: bool },
+    Text { text: String, note: Option<String> },
+}
+
+fn size_text(bytes: u64) -> String {
+    let bytes = bytes as f64;
+    if bytes >= 1048576. { format!("{:.1} MB", bytes / 1048576.) } else { format!("{:.0} KB", (bytes / 1024.).round().max(1.)) }
+}
+
+/// Unpacks items. A file that disappeared since is unpacked once more.
+pub(super) fn extract(source: &PreviewSource, key: &str, ids: Vec<String>, priority: Priority) -> Result<Vec<Arc<ItemFiles>>> {
+    let ask = |repair: bool| -> Result<Vec<ItemFiles>> {
+        let request = ExtractRequest { priority, repair, ..ExtractRequest::new(source.clone(), key, ids.clone()) };
+        let mut found = arknights_preview_extract(&request)?;
+        Ok(ids.iter().map(|id| found.remove(id).unwrap_or_default()).collect())
+    };
+    let is_there = |files: &ItemFiles| {
+        let names = [&files.image, &files.model, &files.audio, &files.text];
+        let own = names.into_iter().flatten().chain(files.variants.iter().map(|variant| &variant.image));
+        own.map(|name| files.path(name)).all(|path| path.exists())
+    };
+    let mut found = ask(false)?;
+    if !found.iter().all(is_there) {
+        found = ask(true)?;
+        if !found.iter().all(is_there) {
+            return Err(Error::msg(t!("arknights.preview.errors.unreadable")));
+        }
+    }
+    Ok(found.into_iter().map(Arc::new).collect())
+}
+
+fn make(source: &PreviewSource, key: &str, item: &PreviewItem, priority: Priority) -> Result<Made> {
+    let files = extract(source, key, vec![item.id.clone()], priority)?.remove(0);
+    if let Some(error) = &files.error {
+        return Err(Error::msg(error.clone()));
+    }
+    let unreadable = || Error::msg(t!("arknights.preview.errors.unreadable"));
+    Ok(match item.kind {
+        ItemKind::Spine => {
+            let model = SpineModel::load(&files, item.role)?;
+            let decode = model.pages.iter().map(|page| || page.decode()).collect();
+            let pages: Result<Vec<_>> = task::parallel(decode, 4).into_iter().collect();
+            let textures = pages?.into_iter().map(|page| {
+                let image = image::RgbaImage::from_raw(page.width, page.height, page.pixels).unwrap_or_default();
+                SpriteTexture::new(image, Alpha::Premultiplied)
+            });
+            let pages = textures.collect();
+            let player = Box::new(SpinePlayer::new(model));
+            Made::Model { pages, player, borrowed: files.origins.borrowed() }
+        }
+        ItemKind::Portrait if files.variants.is_empty() => return Err(unreadable()),
+        ItemKind::Portrait => Made::Portrait(files),
+        ItemKind::Text if files.binary => {
+            let size = size_text(files.size);
+            let text = if files.spine { t!("arknights.preview.spineData", size = size) } else { t!("arknights.preview.binary", size = size) };
+            Made::Text { text: String::new(), note: Some(text) }
+        }
+        ItemKind::Text => {
+            let file = files.text.as_ref().map(|name| files.path(name)).ok_or_else(unreadable)?;
+            let text = String::from_utf8_lossy(&std::fs::read(file)?).into_owned();
+            Made::Text { text, note: files.truncated.then(|| t!("arknights.preview.truncated")) }
+        }
+        ItemKind::Image | ItemKind::Audio => Made::Picture(files.image_path().ok_or_else(unreadable)?),
+    })
+}
+
+impl Stage {
+    fn new(made: Made) -> Self {
+        match made {
+            Made::Picture(file) => Self::Picture { file },
+            Made::Portrait(files) => Self::Portrait(Portrait::new(files)),
+            Made::Model { player, pages, borrowed } => {
+                Self::Model(Box::new(Model::new(*player, Sprites::new(pages), borrowed)))
+            }
+            Made::Text { text, note } => Self::Text { text: text.into(), note: note.map(Into::into) },
+        }
+    }
+}
+
+impl Previewer {
+    /// Reads the source again and keeps the tab that is open.
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        let source = self.source.clone();
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            let listing = task::attempt(move || arknights_preview_open(&source)).await;
+            let _ = this.update(cx, |this, cx| this.receive(listing.map(Arc::new), cx));
+        }));
+    }
+
+    pub(super) fn receive(&mut self, listing: Result<Arc<PreviewListing>>, cx: &mut Context<Self>) {
+        self.opening = None;
+        match listing {
+            Ok(listing) => {
+                let is_same = self.listing.as_ref().is_some_and(|known| known.key == listing.key);
+                self.error = None;
+                self.set_listing(listing);
+                if !is_same {
+                    self.kept.clear();
+                    self.loading.clear();
+                    self.failed.clear();
+                    self.ahead = None;
+                    self.sounds.stop();
+                }
+                self.show(cx);
+            }
+            Err(error) => {
+                self.listing = None;
+                self.error = Some(error.to_string().into());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Gets what the open tab shows.
+    pub(super) fn show(&mut self, cx: &mut Context<Self>) {
+        match self.shown() {
+            Shown::Item(item) => self.load(item, Priority::User, cx),
+            Shown::Sounds(sounds) => self.sounds.set_lines(tree::sound_lines(self.items(), &sounds)),
+            Shown::Nothing => {}
+        }
+    }
+
+    pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
+        self.failed.clear();
+        if self.listing.is_none() { self.open(cx) } else { self.show(cx) }
+        cx.notify();
+    }
+
+    fn load(&mut self, item: usize, priority: Priority, cx: &mut Context<Self>) {
+        let Some(listing) = self.listing.clone() else { return };
+        if self.loading.contains_key(&item) || self.failed.contains_key(&item) || self.kept(item).is_some() {
+            return;
+        }
+        let source = self.source.clone();
+        let ready = cx.spawn(async move |this, cx| {
+            let key = listing.key.clone();
+            let made = task::attempt(move || make(&source, &key, &listing.items[item], priority)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading.remove(&item);
+                match made {
+                    Ok(made) => this.keep(item, Stage::new(made), cx),
+                    Err(error) => {
+                        log::debug!("preview: {error:#}");
+                        this.failed.insert(item, error.to_string().into());
+                    }
+                }
+                cx.notify();
+            });
+        });
+        self.loading.insert(item, ready);
+    }
+
+    fn keep(&mut self, item: usize, stage: Stage, cx: &mut Context<Self>) {
+        if self.kept.len() >= KEPT {
+            let shown = self.shown();
+            if let Some(old) = self.kept.iter().position(|kept| shown != Shown::Item(kept.item)) {
+                self.kept.remove(old);
+            }
+        }
+        self.kept.push(Kept { item, stage, viewer: ViewerState::new(cx) });
+        // The other side of a figure or the other picture of an outfit is one click away. A page
+        // may hold a hundred figures, so only the nearest are made ready.
+        if self.options.place == Place::Card && self.shown() == Shown::Item(item) && self.ahead.is_none() {
+            let near: Vec<_> = self.tree.items().into_iter().filter(|other| *other != item).take(KEPT - 1).collect();
+            self.ahead = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                let _ = this.update(cx, |this, cx| {
+                    for other in near {
+                        if matches!(this.items()[other].kind, ItemKind::Image | ItemKind::Spine) {
+                            this.load(other, Priority::Prefetch, cx);
+                        }
+                    }
+                });
+            }));
+        }
+    }
+
+    /// Follows changes of the library: high resolution was switched, or files changed.
+    pub fn follow_library(&mut self, cx: &mut Context<Self>) {
+        let library = ArknightsLibrary::global(cx);
+        cx.subscribe(&library, |this, _, event: &crate::library::ArknightsEvent, cx| {
+            use crate::library::ArknightsEvent as Event;
+            if *event == Event::Quality {
+                // The same contents are unpacked with other pixels.
+                this.kept.clear();
+                this.loading.clear();
+                this.show(cx);
+            }
+            let changed = match (event, &this.source) {
+                (Event::Mods(None), _) => true,
+                (Event::Mods(Some(name)), PreviewSource::Mod { character_name, .. }) => *character_name == name.as_ref(),
+                (Event::Mods(Some(_)), source) => source.is_effective(),
+                _ => false,
+            };
+            if changed {
+                this.open(cx);
+            }
+        })
+        .detach();
+    }
+}

@@ -1,4 +1,9 @@
 {
+  "arknights": {
+    "andMore": "……等另外 {{count}} 个",
+    "filter": "筛选",
+    "showEverything": "显示全部"
+  },
   "rail": {
     "library": "Mod 库",
     "downloads": "下载",

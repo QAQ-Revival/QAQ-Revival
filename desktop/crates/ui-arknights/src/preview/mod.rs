@@ -1,0 +1,257 @@
+//! Looks into a Mod or the game: outfits, pictures, models with their animations, story portraits
+//! with their faces, sounds. One [`Previewer`] serves the cards of a part, the page of the game's
+//! resources and the full window.
+
+mod draw;
+mod full;
+mod load;
+mod model;
+mod portrait;
+mod sounds;
+
+use std::{collections::HashMap, rc::Rc, sync::Arc};
+
+use qaqr_core::{
+    api::arknights_preview::{ItemKind, PreviewItem, PreviewListing, PreviewSource, StoryCatalogue},
+    games::arknights::view::{
+        parts::Kind,
+        tree::{self, Node, Shown},
+    },
+    prefs,
+};
+use qaqr_ui::{prelude::*, viewer::ViewerState};
+
+pub use full::open_file;
+pub use sounds::stop_sounds;
+
+use load::Stage;
+pub(crate) use model::Model;
+
+/// Models and pictures one previewer keeps ready, the last ones it showed.
+const KEPT: usize = 4;
+
+const HEIGHT_KEY: &str = "qaqr.arknights.previewHeight";
+const DEFAULT_HEIGHT: f32 = 360.;
+
+/// How high the picture of a card is. The user drags it, for all cards alike.
+pub fn preview_height(window: &Window) -> Pixels {
+    let stored = prefs::get(HEIGHT_KEY).and_then(|text| text.parse().ok()).filter(|height| *height > 0.);
+    clamp_height(px(stored.unwrap_or(DEFAULT_HEIGHT)), window)
+}
+
+pub fn set_preview_height(height: Option<Pixels>, window: &Window) {
+    let height = clamp_height(height.unwrap_or(px(DEFAULT_HEIGHT)), window);
+    prefs::set(HEIGHT_KEY, f32::from(height).round().to_string());
+}
+
+fn clamp_height(height: Pixels, window: &Window) -> Pixels {
+    height.clamp(px(220.), (window.viewport_size().height * 0.75).max(px(320.)))
+}
+
+/// Where a previewer is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// In a card: its choices float over the picture, and the room below it is reserved.
+    #[default]
+    Card,
+    /// On a page of its own.
+    Page,
+}
+
+/// What of a source is shown, and how.
+#[derive(Clone, Default)]
+pub struct PreviewOptions {
+    /// Only what belongs to this part, or to the bundle it names.
+    pub part: Option<String>,
+    /// What the part is, which tells how much room its controls take before it was read.
+    pub kind: Option<Kind>,
+    /// Each bundle's own textures and texts too.
+    pub raw: bool,
+    /// The game's names, for summons and enemies.
+    pub catalogue: Option<Arc<StoryCatalogue>>,
+    /// Only what this picks.
+    pub includes: Option<fn(&PreviewItem) -> bool>,
+    pub place: Place,
+    /// For the full window.
+    pub title: SharedString,
+}
+
+/// A stage with its own zoom, so that going back to it finds it as it was left.
+struct Kept {
+    item: usize,
+    stage: Stage,
+    viewer: ViewerState,
+}
+
+pub struct Previewer {
+    source: PreviewSource,
+    options: PreviewOptions,
+    listing: Option<Arc<PreviewListing>>,
+    error: Option<SharedString>,
+    tree: Node,
+    path: Vec<String>,
+    kept: Vec<Kept>,
+    /// Items that are being unpacked, and those that could not be.
+    loading: HashMap<usize, Task<()>>,
+    failed: HashMap<usize, SharedString>,
+    opening: Option<Task<()>>,
+    /// Items made ready ahead of the user.
+    ahead: Option<Task<()>>,
+    sounds: sounds::Sounds,
+    /// Shown over the whole window. The place it came from stays empty meanwhile.
+    is_full: bool,
+}
+
+impl Previewer {
+    pub fn new(source: PreviewSource, options: PreviewOptions, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::empty(source, options);
+        this.open(cx);
+        this
+    }
+
+    /// Shows a listing the page has read already.
+    pub fn with_listing(source: PreviewSource, listing: Arc<PreviewListing>, options: PreviewOptions, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::empty(source, options);
+        this.receive(Ok(listing), cx);
+        this
+    }
+
+    fn empty(source: PreviewSource, options: PreviewOptions) -> Self {
+        Self {
+            source,
+            options,
+            listing: None,
+            error: None,
+            tree: tree::build(&[], false, |_| true),
+            path: Vec::new(),
+            kept: Vec::new(),
+            loading: HashMap::new(),
+            failed: HashMap::new(),
+            opening: None,
+            ahead: None,
+            sounds: sounds::Sounds::default(),
+            is_full: false,
+        }
+    }
+
+    pub fn source(&self) -> &PreviewSource {
+        &self.source
+    }
+
+    fn items(&self) -> &[PreviewItem] {
+        self.listing.as_ref().map_or(&[], |listing| &listing.items)
+    }
+
+    fn shown(&self) -> Shown {
+        tree::open(&self.tree, self.items(), &self.path).1
+    }
+
+    /// Whether there is nothing to show, once that is known.
+    pub fn is_empty(&self) -> bool {
+        self.listing.is_some() && self.tree.is_empty()
+    }
+
+    fn set_listing(&mut self, listing: Arc<PreviewListing>) {
+        let includes = |item: &PreviewItem| {
+            self.options.part.as_ref().is_none_or(|part| listing.in_part(item, part))
+                && self.options.includes.is_none_or(|includes| includes(item))
+        };
+        let raw = self.options.raw && self.options.part.is_none();
+        let mut tree = tree::build(&listing.items, raw, includes);
+        if let Some(replacements) = &listing.replacements {
+            let names = self.options.catalogue.as_ref().map(|catalogue| &catalogue.names);
+            tree::put_replaced_first(&mut tree, &listing.items, replacements, names);
+        }
+        if self.path.is_empty()
+            && let Some(first) = listing.card_items.as_ref().and_then(|ids| ids.first())
+            && self.options.place == Place::Card
+        {
+            self.path = tree::path_to(&tree, first);
+        }
+        self.tree = tree;
+        self.listing = Some(listing);
+    }
+
+    /// Opens a tab.
+    fn choose(&mut self, depth: usize, option: usize, cx: &mut Context<Self>) {
+        let mut path: Vec<String> = Vec::new();
+        {
+            let (rows, _) = tree::resolve(&self.tree, &self.path);
+            path.extend(rows.iter().take(depth).map(|row| row.node().id.clone()));
+            path.extend(rows.get(depth).and_then(|row| row.options.get(option)).map(|node| node.id.clone()));
+        }
+        self.path = path;
+        self.sounds.stop();
+        self.show(cx);
+        cx.notify();
+    }
+
+    fn kept(&mut self, item: usize) -> Option<&mut Kept> {
+        self.kept.iter_mut().find(|kept| kept.item == item)
+    }
+
+    /// Everything stops: the page is gone or the window is hidden.
+    pub fn suspend(&mut self, cx: &mut Context<Self>) {
+        self.sounds.stop();
+        cx.notify();
+    }
+
+    /// Whether the controls below the picture are for something that moves, has faces or is heard.
+    fn below(&self) -> Below {
+        let of_kind = match self.options.kind {
+            Some(Kind::Battle | Kind::Base | Kind::Dynamic) => Some(Below::Playback),
+            Some(Kind::Story) => Some(Below::Faces),
+            Some(_) => Some(Below::Nothing),
+            None => None,
+        };
+        if let (Place::Card, Some(below)) = (self.options.place, of_kind) {
+            return below;
+        }
+        match self.shown() {
+            Shown::Item(item) => match self.items()[item].kind {
+                ItemKind::Spine => Below::Playback,
+                ItemKind::Portrait => Below::Faces,
+                _ => Below::Nothing,
+            },
+            _ => Below::Nothing,
+        }
+    }
+
+    /// How high a card has to be for a picture of this height.
+    pub fn card_height(&self, picture: Pixels) -> Pixels {
+        let picture = match self.options.kind {
+            Some(kind) if kind.is_sound() => self.sounds.height(),
+            _ => picture,
+        };
+        picture + self.below().height()
+    }
+}
+
+/// The room of the controls below the picture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Below {
+    Nothing,
+    /// Animations, and a bar for the time.
+    Playback,
+    /// The faces of a portrait.
+    Faces,
+}
+
+impl Below {
+    fn height(self) -> Pixels {
+        match self {
+            Self::Nothing => px(0.),
+            Self::Playback => px(76.),
+            Self::Faces => px(42.),
+        }
+    }
+}
+
+/// What a previewer is about to do for the page around it.
+pub enum PreviewEvent {
+    /// The user wants to see this Mod on its page.
+    OpenMod(qaqr_core::api::arknights::ModName),
+}
+
+impl EventEmitter<PreviewEvent> for Previewer {}
+

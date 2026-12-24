@@ -9,6 +9,7 @@ pub mod card;
 pub mod chart;
 pub mod check;
 pub mod choice;
+pub mod choice_strip;
 pub mod collection;
 pub mod color_field;
 pub mod dialog;

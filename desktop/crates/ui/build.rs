@@ -3,8 +3,12 @@
 use std::{env, path::PathBuf, process::Command};
 
 /// File, entry point, profile, name of the compiled shader.
-const SHADERS: [(&str, &str, &str, &str); 2] =
-    [("sprites.hlsl", "vertex", "vs_4_1", "sprites_vs"), ("sprites.hlsl", "pixel", "ps_4_1", "sprites_ps")];
+const SHADERS: [(&str, &str, &str, &str); 4] = [
+    ("sprites.hlsl", "vertex", "vs_4_1", "sprites_vs"),
+    ("sprites.hlsl", "pixel", "ps_4_1", "sprites_ps"),
+    ("versus.hlsl", "vertex", "vs_4_1", "versus_vs"),
+    ("versus.hlsl", "pixel", "ps_4_1", "versus_ps"),
+];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");

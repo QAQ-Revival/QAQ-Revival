@@ -6,6 +6,7 @@
 
 pub mod mesh;
 pub mod sprites;
+pub mod versus;
 
 use anyhow::{Context, Result};
 use gpui_kit::{Bounds, GpuPainter, ScaledPixels, point, size};
