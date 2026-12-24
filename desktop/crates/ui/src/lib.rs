@@ -13,6 +13,7 @@ pub mod picture;
 pub mod session;
 pub mod surface;
 pub mod theme;
+pub mod updates;
 
 pub mod prelude {
     pub use crate::{
@@ -25,6 +26,7 @@ pub mod prelude {
         session::{self, Route, Session, SessionEvent, SessionExt as _},
         surface::Surface as _,
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
+        updates::{self, UpdatesExt as _},
     };
     pub use gpui_kit::{prelude::FluentBuilder as _, *};
     pub use qaqr_core::t;
@@ -57,4 +59,5 @@ pub fn init(cx: &mut App) {
     theme::init(cx);
     picture::init(cx);
     session::init(cx);
+    updates::init(cx);
 }
