@@ -13,6 +13,8 @@ const REGIONS = [
   { region: "tw", launcher: "NTETWLauncher.exe", data: "NTETW" }
 ];
 const LAUNCHERS = REGIONS.map(item => item.launcher);
+// The launcher hands over to a program of its own that shows the window.
+const LAUNCHER_PROCESSES = [...LAUNCHERS, "NTEGame.exe", "NTEGlobal.exe", "NTEGlobalGame.exe", "NTETWGame.exe"];
 // Programs of the official launcher that start the client. Run directly, they refuse or drop the login.
 const INNER = ["htgame.exe", "ntegame.exe", "nteglobalgame.exe", "ntetwgame.exe"];
 const CLIENTS = ["Client", path.join("fhd", "Client"), path.join("hd", "Client")];
@@ -75,4 +77,4 @@ function buildGamePathCandidates(steamFolder = programs.steamFolder) {
   return [...new Set(roots.filter(Boolean))].flatMap(root => LAUNCHERS.flatMap(name => [path.join(root, name), path.join(root, path.parse(name).name, name)]));
 }
 
-module.exports = { PROCESS, LAUNCHERS, describe, findOfficialLauncher, isInnerExecutable, resolveGamePath, buildGamePathCandidates };
+module.exports = { PROCESS, LAUNCHERS, LAUNCHER_PROCESSES, describe, findOfficialLauncher, isInnerExecutable, resolveGamePath, buildGamePathCandidates };

@@ -8,31 +8,31 @@ const { runningPrograms } = require("../running-programs.cjs");
 const aurora = require("./aurora.cjs");
 const { createPakService } = require("./service.cjs");
 const nevernessPaths = require("../neverness/paths.cjs");
-const nevernessLoader = require("../neverness/loader.cjs");
 const silverPalacePaths = require("../silver-palace/paths.cjs");
 const { isPakGame, getGameLoader } = require("../definitions.cjs");
 const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
 const { logger } = require("../../core/logger.cjs");
+// Both run on the player's Aurora. Its engine loads from AuroraMods and shows a folder with this prefix as a group.
+const FOLDER = ["AuroraMods", "AU GRP - QAQR"];
+// `id`: what Aurora calls the game.
+const auroraLoader = id => ({
+  defaultName: aurora.EXECUTABLE,
+  find: aurora.find,
+  silent: true,
+  prepare({ file, client }) {
+    if (runningPrograms([aurora.EXECUTABLE]).length) throw Error(i18n.t("backend.pak.auroraRunning"));
+    aurora.selectGame(id, client.root);
+    return { file, args: ["--quick-start"] };
+  }
+});
 const PROFILES = {
   "neverness-to-everness": {
-    engine: "bundled", dataRoot: "NTE", folder: ["MOD", "QAQR"],
-    process: nevernessPaths.PROCESS, launcherProcesses: nevernessPaths.LAUNCHERS, describe: nevernessPaths.describe,
-    loader: nevernessLoader
+    dataRoot: "NTE", folder: FOLDER, loader: auroraLoader("nte"),
+    process: nevernessPaths.PROCESS, launcherProcesses: nevernessPaths.LAUNCHER_PROCESSES, describe: nevernessPaths.describe
   },
   "silver-palace": {
-    // Aurora's engine watches AuroraMods, and shows a folder with this prefix as a group of Mods.
-    engine: "aurora", dataRoot: "SilverPalace", folder: ["AuroraMods", "AU GRP - QAQR"],
-    process: silverPalacePaths.PROCESS, launcherProcesses: silverPalacePaths.LAUNCHERS.map(name => name + ".exe"), describe: silverPalacePaths.describe,
-    loader: {
-      defaultName: aurora.EXECUTABLE,
-      find: aurora.find,
-      silent: true,
-      prepare({ file, client }) {
-        if (runningPrograms([aurora.EXECUTABLE]).length) throw Error(i18n.t("backend.pak.auroraRunning"));
-        aurora.selectGame("sp", client.root);
-        return { file, args: ["--quick-start"], extras: [] };
-      }
-    }
+    dataRoot: "SilverPalace", folder: FOLDER, loader: auroraLoader("sp"),
+    process: silverPalacePaths.PROCESS, launcherProcesses: silverPalacePaths.LAUNCHERS.map(name => name + ".exe"), describe: silverPalacePaths.describe
   }
 };
 const services = new Map();
@@ -69,7 +69,7 @@ async function migrateNeverness() {
   const settings = require("../settings.cjs");
   const game = settings.getGameById("neverness-to-everness");
   if (!game || game.pakMigrated) return;
-  const { migratePakMods, legacyFolders } = require("../neverness/migration.cjs");
+  const { migratePakMods, legacyFolders, removeLegacyPlugin } = require("../neverness/migration.cjs");
   const client = nevernessPaths.describe(game.gamePath || ""), target = service(game.id).modsRoot();
   const sources = legacyFolders(game, client, getLoaderDataRoot("NEMI"));
   if (sources.length && runningPrograms([nevernessPaths.PROCESS]).length) return;
@@ -78,6 +78,7 @@ async function migrateNeverness() {
     characterName: name => require("../../characters/catalog.cjs").getCharacterMappingEntry(name, game.id)?.displayName || name,
     moved: (from, to) => require("../../mods/store.cjs").move(from, to)
   });
+  if (client.found) removeLegacyPlugin(client.win64);
   // The enabled ones were in the game, so this is not over before its folder is known.
   settings.updateActiveGameConfig({ pakMigrated: client.found }, game.id);
   if (count) logger.info(`[Pak] ${count} Neverness to Everness Mods moved into ${target}`);
@@ -99,7 +100,7 @@ function registerIpc() {
       return error ? { success: false, error } : { success: true };
     },
     "pak:open-loader-page": async gameId => {
-      if (PROFILES[gameId]?.engine !== "aurora") throw Error(i18n.t("backend.pak.unsupported"));
+      if (!isPakGame(gameId)) throw Error(i18n.t("backend.pak.unsupported"));
       await electron.shell.openExternal(aurora.PAGE);
       return { success: true };
     },

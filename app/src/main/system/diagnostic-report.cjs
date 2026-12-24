@@ -316,10 +316,8 @@ function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "d
     } else if (id === "azur-promilia") {
       loaders.apmi = { ...inspectMi("apmi", { root: localPath("APMI", dataRoot), launcher: null, configured: null, importer: null }, bundles), enabled };
     } else if (mode === "PAK") {
-      // Two games have a loader of this name. Silver Palace's is a program of its own that only its player knows the place of.
-      const custom = game?.pakLoaderPath, bundled = id === "neverness-to-everness" &&
-        localPath("resources/dx12/neverness-to-everness/Neverness to Everness Mod Loader/Game start.exe", installRoot);
-      loaders[`${id}/pak`] = { enabled, installed: custom || bundled ? present(custom ? localPath(custom) : bundled) : null, version: null };
+      // Aurora is a program of its own. Without a picked copy only the registry knows its place, which is not asked here.
+      loaders[`${id}/pak`] = { enabled, installed: game?.pakLoaderPath ? present(localPath(game.pakLoaderPath)) : null, version: null };
     }
   }
   const report = { schemaVersion: 1, offline: true, manager, components, games: projections, loaders };
