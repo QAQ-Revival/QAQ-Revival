@@ -525,7 +525,10 @@ mod tests {
                 })
             }
         };
-        let open = |fetch| Packages::new(folder.path().join("bundled"), folder.path().join("packages"), fetch, || None);
+        let open = || {
+            let fetch = |address: &str, _: &str, _: u64, _: Duration| bail!("unexpected request {address}");
+            Packages::new(folder.path().join("bundled"), folder.path().join("packages"), fetch, || None)
+        };
         let packages = Packages::new(folder.path().join("bundled"), folder.path().join("packages"), answer, || None);
         packages.check().unwrap();
         let state = packages.state(&BTreeMap::new());
@@ -536,7 +539,7 @@ mod tests {
         assert_eq!((package.version.as_str(), package.files.len()), ("2026.11.1", addon_files("").len()));
         packages.commit_update(Dx12Component::Addon, &package).unwrap();
 
-        let next = open(|address: &str, _: &str, _: u64, _: Duration| bail!("unexpected request {address}"));
+        let next = open();
         assert_eq!(next.official(Dx12Component::Addon).unwrap(), package);
         assert!(!next.state(&BTreeMap::new()).components[&Dx12Component::Addon].update_available);
         *offline.lock().unwrap() = true;
@@ -546,7 +549,7 @@ mod tests {
         assert_eq!(state.components[&Dx12Component::Addon].available_version.as_deref(), Some("2026.11.1"));
 
         fs::write(folder.path().join("packages/versions.json"), r#"{"selected":{"addon":{"version":"9.9.9","file":"x","url":"https://example.com"}}}"#).unwrap();
-        let damaged = open(|address: &str, _: &str, _: u64, _: Duration| bail!("unexpected request {address}"));
+        let damaged = open();
         assert!(damaged.state(&BTreeMap::new()).storage_error.is_some());
         assert_eq!(damaged.version(Dx12Component::Addon), "2026.10.3");
     }

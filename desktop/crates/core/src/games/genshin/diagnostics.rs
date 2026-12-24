@@ -370,7 +370,7 @@ pub fn export(report: &CheckReport) -> Result<String> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(in crate::games) mod tests {
     use super::*;
 
     /// The smallest library [`pe_info`] accepts, with `mark` behind it.

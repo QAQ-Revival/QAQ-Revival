@@ -16,7 +16,7 @@ use windows::{
         Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0},
         System::Threading::{CREATE_NO_WINDOW, CreateMutexW, ReleaseMutex, WaitForSingleObject},
     },
-    core::{PCWSTR, w},
+    core::HSTRING,
 };
 
 use super::components::set_read_only;
@@ -89,13 +89,13 @@ struct Turn(HANDLE);
 
 impl Turn {
     fn take() -> Result<Option<Self>> {
-        Self::named(w!("QAQ.WWMI.DX12.Launch"))
+        Self::named("QAQ.WWMI.DX12.Launch")
     }
 
-    fn named(name: PCWSTR) -> Result<Option<Self>> {
+    fn named(name: &str) -> Result<Option<Self>> {
         // SAFETY: the handle is closed once, here or when the turn ends.
         unsafe {
-            let mutex = CreateMutexW(None, false, name)?;
+            let mutex = CreateMutexW(None, false, &HSTRING::from(name))?;
             // A helper that was ended leaves its turn abandoned; it is free then.
             if matches!(WaitForSingleObject(mutex, 0), WAIT_OBJECT_0 | WAIT_ABANDONED) {
                 return Ok(Some(Self(mutex)));
@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn a_turn_is_taken_once() {
-        let name = w!("QAQ.WWMI.DX12.Launch.Test");
+        let name = "QAQ.WWMI.DX12.Launch.Test";
         let turn = Turn::named(name).unwrap().unwrap();
         assert!(thread::spawn(move || Turn::named(name).unwrap().is_none()).join().unwrap());
         drop(turn);

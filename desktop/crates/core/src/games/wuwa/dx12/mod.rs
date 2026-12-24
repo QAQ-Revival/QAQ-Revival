@@ -684,3 +684,369 @@ pub fn update_component(component: Dx12Component) -> Result<Dx12Status> {
 pub fn update_fork() -> Result<Dx12Status> {
     service().update_fork()
 }
+
+#[cfg(test)]
+pub(in crate::games::wuwa) mod tests {
+    use std::sync::{
+        Arc, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    };
+
+    use super::*;
+    use crate::{
+        games::genshin::diagnostics::tests::library,
+        install::{component_updates::InstalledPackage, mi_forks::{Bundle, Manifest}},
+        support::hash::sha256,
+    };
+
+    pub fn addon_files(mark: &str) -> Vec<(String, Vec<u8>)> {
+        [
+            (ADDON, library(mark)),
+            ("wwmi_dx12/IbVbHash.cso", b"shader".to_vec()),
+            ("wwmi_dx12/BufCopy.cso", b"copy".to_vec()),
+            ("wwmi_dx12/dxc/dxcompiler.dll", library("")),
+            ("wwmi_dx12/dxc/dxil.dll", library("")),
+            ("wwmi_dx12/LICENSE", b"license".to_vec()),
+            ("wwmi_dx12/licenses/ReShade-LICENSE.md", b"BSD".to_vec()),
+        ]
+        .map(|(name, contents)| (name.to_owned(), contents))
+        .into()
+    }
+
+    fn package(version: &str, files: Vec<(String, Vec<u8>)>) -> Package {
+        Package { version: version.into(), info: None, files }
+    }
+
+    #[derive(Default)]
+    struct State {
+        enabled: AtomicBool,
+        running: AtomicBool,
+        unsaved: AtomicBool,
+        outcome: Mutex<Option<Outcome>>,
+        requests: Mutex<Vec<Request>>,
+        /// Kinds asked for, and what the fork and the official add-on are now.
+        asked: Mutex<Vec<Dx12Component>>,
+        fork: Mutex<Option<Bundle>>,
+        official: Mutex<Option<Package>>,
+        next: Mutex<Option<Package>>,
+        released: Mutex<Option<Bundle>>,
+        downloads: AtomicUsize,
+    }
+
+    fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        mutex.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[derive(Clone)]
+    struct Fake(PathBuf, Arc<State>);
+
+    impl Host for Fake {
+        fn paths(&self) -> Result<Dx12Paths> {
+            Ok(resolve_paths(Some(&self.0.join("鸣潮 & Game/Client/Binaries/Win64").join(CLIENT)), Some(&self.0.join("WWMI/Mods"))))
+        }
+        fn enabled(&self) -> bool {
+            self.1.enabled.load(SeqCst)
+        }
+        fn save_enabled(&self, enabled: bool) -> Result<()> {
+            ensure!(!self.1.unsaved.load(SeqCst), "not saved");
+            self.1.enabled.store(enabled, SeqCst);
+            Ok(())
+        }
+        fn assert_stopped(&self) -> Result<()> {
+            ensure!(!self.1.running.load(SeqCst), "game running");
+            Ok(())
+        }
+        fn inspect(&self, runtime: &Path) -> Result<Reshade> {
+            Ok(Reshade { ok: runtime.exists(), version: None, message: "ReShade".into() })
+        }
+        fn start_helper(&self, request: &Path) -> Result<()> {
+            lock(&self.1.requests).push(serde_json::from_slice(&fs::read(request)?)?);
+            Ok(())
+        }
+        fn outcome(&self, _file: &Path) -> Option<Outcome> {
+            lock(&self.1.outcome).clone()
+        }
+    }
+
+    impl Versions for Fake {
+        fn version(&self, component: Dx12Component) -> String {
+            packages::default_package(component).version
+        }
+        fn official(&self, component: Dx12Component) -> Result<Package> {
+            lock(&self.1.asked).push(component);
+            let license = ("wwmi_dx12/licenses/ReShade-LICENSE.md".to_owned(), b"BSD".to_vec());
+            Ok(match component {
+                Dx12Component::Reshade => package("6.8.0", vec![(RESHADE.into(), library("")), license]),
+                Dx12Component::Addon => lock(&self.1.official).clone().unwrap_or_else(|| package("2026.10.3", addon_files(""))),
+            })
+        }
+        fn fork(&self) -> Option<packages::Fork> {
+            packages::Fork::of(lock(&self.1.fork).as_ref()?)
+        }
+        fn state(&self, _sources: &BTreeMap<Dx12Component, Dx12Source>) -> Dx12Updates {
+            Dx12Updates::default()
+        }
+        fn check(&self) -> Result<()> {
+            Ok(())
+        }
+        fn prepare_update(&self, _component: Dx12Component, _current: Option<&str>) -> Result<Package> {
+            lock(&self.1.next).clone().context("nothing newer")
+        }
+        fn commit_update(&self, _component: Dx12Component, package: &Package) -> Result<()> {
+            *lock(&self.1.official) = Some(package.clone());
+            Ok(())
+        }
+    }
+
+    impl ComponentPackage for Fake {
+        fn active(&self) -> Result<Bundle> {
+            bail!("unused")
+        }
+        fn check(&self, _force: bool) {}
+        fn state(&self, _current: Option<&str>) -> PackageUpdates {
+            PackageUpdates::default()
+        }
+        fn update(&self, _current: Option<&str>) -> Result<InstalledPackage> {
+            self.1.downloads.fetch_add(1, SeqCst);
+            let bundle = lock(&self.1.released).clone().context("nothing newer")?;
+            let version = bundle.manifest.version.clone().unwrap_or_default();
+            *lock(&self.1.fork) = Some(bundle);
+            Ok(InstalledPackage { version, source_commit: String::new() })
+        }
+    }
+
+    struct Fixture {
+        folder: tempfile::TempDir,
+        state: Arc<State>,
+        service: Service,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let state = Arc::new(State::default());
+            let fake = Fake(paths::resolve(folder.path()), state.clone());
+            let service = Service {
+                host: Box::new(fake.clone()),
+                versions: Box::new(fake.clone()),
+                releases: Box::leak(Box::new(fake)),
+                components: Components { state_dir: folder.path().join("state") },
+                backup_dir: folder.path().join("backups"),
+                changing: Mutex::new(()),
+            };
+            let fixture = Self { folder, state, service };
+            fixture.write("鸣潮 & Game/Wuthering Waves.exe", b"game");
+            fixture.write("鸣潮 & Game/Client/Binaries/Win64/Client-Win64-Shipping.exe", b"client");
+            fixture.write("WWMI/d3dx.ini", b"WWMI");
+            fs::create_dir_all(fixture.path("WWMI/Core/WWMI")).unwrap();
+            fs::create_dir_all(fixture.path("WWMI/Mods")).unwrap();
+            fixture
+        }
+        fn path(&self, relative: &str) -> PathBuf {
+            paths::resolve(self.folder.path().join(relative))
+        }
+        fn write(&self, relative: &str, contents: &[u8]) -> PathBuf {
+            let file = self.path(relative);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, contents).unwrap();
+            file
+        }
+        fn win64(&self, name: &str) -> PathBuf {
+            self.path("鸣潮 & Game/Client/Binaries/Win64").join(name)
+        }
+        fn source(&self, component: Dx12Component) -> Dx12Source {
+            self.service.status().unwrap().sources[&component].clone()
+        }
+        /// A build of the fork on disk.
+        fn fork(&self, mark: &str, version: &str) -> Bundle {
+            let files = addon_files(mark).into_iter();
+            let files: Vec<_> = files.map(|(name, contents)| (self.write(&format!("{mark}/{name}"), &contents), name, sha256(&contents))).collect();
+            Bundle {
+                manifest: Manifest {
+                    source_commit: "a".repeat(40),
+                    version: Some(version.into()),
+                    files: files.iter().map(|(_, name, digest)| (name.clone(), digest.clone())).collect(),
+                    ..Default::default()
+                },
+                files: files.into_iter().map(|(file, name, _)| (name, file)).collect(),
+                ..Default::default()
+            }
+        }
+        fn addon(&self) -> Vec<u8> {
+            fs::read(self.win64(ADDON)).unwrap()
+        }
+    }
+
+    #[test]
+    fn components_are_installed_kept_aside_and_brought_back() {
+        let fixture = Fixture::new();
+        let ini = fixture.write("鸣潮 & Game/Client/Binaries/Win64/ReShade.ini", b"[GENERAL]\nPresetPath=user.ini\n");
+        assert!(!fixture.service.status().unwrap().ready && lock(&fixture.state.asked).is_empty());
+        let state = fixture.service.set_enabled(true).unwrap();
+        assert!(state.ready && state.enabled && state.message.is_some());
+        assert_eq!(state.sources[&Dx12Component::Reshade].origin, Origin::Managed);
+        fixture.service.set_enabled(false).unwrap();
+        for name in [RESHADE, ADDON] {
+            assert!(!fixture.win64(name).exists() && fixture.win64(&format!("{name}.qaqr-disabled")).exists());
+        }
+        assert!(!fixture.source(Dx12Component::Addon).active);
+        assert_eq!(fs::read(ini).unwrap(), b"[GENERAL]\nPresetPath=user.ini\n");
+        assert!(fixture.service.set_enabled(true).unwrap().sources[&Dx12Component::Addon].active);
+        // A failure at the very end leaves everything on.
+        fixture.state.unsaved.store(true, SeqCst);
+        assert!(fixture.service.set_enabled(false).unwrap_err().to_string().starts_with("not saved"));
+        assert!(fixture.service.status().unwrap().ready);
+    }
+
+    #[test]
+    fn the_users_files_come_first_and_stay() {
+        let fixture = Fixture::new();
+        let custom = fixture.path("Custom Addons");
+        fixture.write("鸣潮 & Game/Client/Binaries/Win64/dxgi.dll", &library("user"));
+        let ini = format!("[ADDON]\nAddonPath={}\n", custom.display());
+        fixture.write("鸣潮 & Game/Client/Binaries/Win64/ReShade.ini", ini.as_bytes());
+        *lock(&fixture.state.fork) = Some(fixture.fork("fork", "2026.11.1.2"));
+        let state = fixture.service.set_enabled(true).unwrap();
+        // The fork's build is preferred, and nothing had to be downloaded.
+        assert!(lock(&fixture.state.asked).is_empty());
+        assert_eq!((state.sources[&Dx12Component::Reshade].origin, state.channel.current), (Origin::User, Dx12Channel::Fork));
+        assert_eq!(fs::read(custom.join(ADDON)).unwrap(), library("fork"));
+        fixture.service.set_enabled(false).unwrap();
+        assert!(!custom.join(ADDON).exists() && fs::read(fixture.win64(RESHADE)).unwrap() == library("user"));
+        fs::write(custom.join(ADDON), library("user addon")).unwrap();
+        fixture.service.set_enabled(true).unwrap();
+        let state = fixture.service.set_enabled(false).unwrap();
+        assert!(state.message.unwrap().contains(ADDON));
+        assert_eq!(fs::read(custom.join(ADDON)).unwrap(), library("user addon"));
+        assert_eq!(state.sources[&Dx12Component::Addon].origin, Origin::User);
+        assert!(fixture.service.set_channel(Dx12Channel::Fork).is_err());
+    }
+
+    #[test]
+    fn a_running_game_and_a_wrong_folder_change_nothing() {
+        let fixture = Fixture::new();
+        fixture.state.running.store(true, SeqCst);
+        assert!(fixture.service.set_enabled(true).unwrap_err().to_string().starts_with("game running"));
+        assert!(!fixture.win64(RESHADE).exists());
+        fixture.state.running.store(false, SeqCst);
+        fs::remove_file(fixture.path("WWMI/d3dx.ini")).unwrap();
+        assert!(fixture.service.set_enabled(true).unwrap_err().to_string().contains("Mods"));
+        assert!(!fixture.win64(RESHADE).exists());
+        assert!(resolve_paths(Some(Path::new("")), Some(Path::new(""))) == Dx12Paths::default());
+    }
+
+    #[test]
+    fn an_update_keeps_the_users_shaders_and_goes_back_when_it_does_not_work() {
+        let fixture = Fixture::new();
+        fixture.service.set_enabled(true).unwrap();
+        let shader = fixture.write("鸣潮 & Game/Client/Binaries/Win64/wwmi_dx12/IbVbHash.cso", b"user shader");
+        set_read_only(&fixture.win64(ADDON), true).unwrap();
+        *lock(&fixture.state.next) = Some(package("2026.11.1", addon_files("new")));
+        let state = fixture.service.update_component(Dx12Component::Addon).unwrap();
+        assert_eq!(state.sources[&Dx12Component::Addon].version, "2026.11.1");
+        assert!(fixture.addon() == library("new") && fs::metadata(fixture.win64(ADDON)).unwrap().permissions().readonly());
+        assert_eq!(fs::read(&shader).unwrap(), b"user shader");
+
+        let failing = Steps { before: &|| Ok(()), validate: &|| bail!("does not work"), commit: &|| Ok(()) };
+        let result = fixture.service.components.update(&state.paths, Dx12Component::Addon, &package("2026.12.1", addon_files("bad")), failing);
+        assert!(result.unwrap_err().to_string().starts_with("does not work"));
+        assert_eq!((fixture.addon(), fixture.source(Dx12Component::Addon).version.as_str()), (library("new"), "2026.11.1"));
+        set_read_only(&fixture.win64(ADDON), false).unwrap();
+
+        // While DX12 is off the file kept aside is replaced, and DX12 stays off.
+        fixture.service.set_enabled(false).unwrap();
+        *lock(&fixture.state.next) = Some(package("2026.12.1", addon_files("newer")));
+        fixture.service.update_component(Dx12Component::Addon).unwrap();
+        assert!(!fixture.win64(ADDON).exists());
+        assert_eq!(fs::read(fixture.win64("wwmi_dx12.addon64.qaqr-disabled")).unwrap(), library("newer"));
+    }
+
+    #[test]
+    fn the_fork_and_the_official_build_take_turns() {
+        let fixture = Fixture::new();
+        fixture.service.set_enabled(true).unwrap();
+        *lock(&fixture.state.fork) = Some(fixture.fork("fork", "2026.10.4"));
+        *lock(&fixture.state.released) = Some(fixture.fork("next", "2026.11.3.1.10"));
+        // On the official build a new release only waits, even while the game runs.
+        fixture.state.running.store(true, SeqCst);
+        let state = fixture.service.update_fork().unwrap();
+        assert_eq!(state.fork_update, Some(ForkUpdate { version: "2026.11.3.1.10".into(), applied: false }));
+        assert_eq!((fixture.addon(), state.channel.current), (library(""), Dx12Channel::Official));
+        fixture.state.running.store(false, SeqCst);
+
+        *lock(&fixture.state.fork) = Some(fixture.fork("fork", "2026.10.4"));
+        let state = fixture.service.set_channel(Dx12Channel::Fork).unwrap();
+        assert_eq!((fixture.addon(), state.channel.current), (library("fork"), Dx12Channel::Fork));
+        // The official build is updated beside it.
+        *lock(&fixture.state.next) = Some(package("2026.11.1", addon_files("official")));
+        fixture.service.update_component(Dx12Component::Addon).unwrap();
+        assert_eq!(fixture.addon(), library("fork"));
+        // A running game keeps the build it has, and nothing is downloaded for it.
+        fixture.state.running.store(true, SeqCst);
+        fixture.state.downloads.store(0, SeqCst);
+        assert!(fixture.service.update_fork().is_err());
+        assert_eq!((fixture.state.downloads.load(SeqCst), fixture.addon()), (0, library("fork")));
+        fixture.state.running.store(false, SeqCst);
+        assert!(fixture.service.update_fork().unwrap().fork_update.unwrap().applied);
+        assert_eq!((fixture.addon(), fixture.source(Dx12Component::Addon).version.as_str()), (library("next"), "2026.11.3.1.10"));
+        fixture.service.set_enabled(false).unwrap();
+        let state = fixture.service.set_channel(Dx12Channel::Official).unwrap();
+        assert!(!state.enabled && !fixture.win64(ADDON).exists() && state.channel.current == Dx12Channel::Official);
+        fixture.service.set_enabled(true).unwrap();
+        assert_eq!(fixture.addon(), library("official"));
+    }
+
+    #[test]
+    fn a_start_sets_the_files_and_a_refused_one_puts_them_back() {
+        let fixture = Fixture::new();
+        let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        let root = "鸣潮 & Game/Client";
+        let addon = fixture.write(
+            &format!("{root}/Binaries/Win64/wwmi_dx12.ini"),
+            &wide("\u{feff}[wwmi-dx12]\r\nwwmi_dir = old\r\ndebug = 1\r\n"),
+        );
+        let engine = fixture.write(
+            &format!("{root}/Saved/Config/WindowsNoEditor/Engine.ini"),
+            b"; note\n[SystemSettings]\nr.Other=7\nr.Streaming.Boost=2\n",
+        );
+        let user = fixture.write(&format!("{root}/Config/UserEngine.ini"), format!("[ConsoleVariables]\n{FOV}=384\n").as_bytes());
+        set_read_only(&engine, true).unwrap();
+        let files = || [&addon, &engine, &user].map(|file| fs::read(file).unwrap());
+        assert!(fixture.service.launch(&[]).is_err());
+        fixture.service.set_enabled(true).unwrap();
+        let original = files();
+        *lock(&fixture.state.outcome) = Some(Outcome { success: false, error: Some("refused".into()), started: Some(false) });
+        assert!(fixture.service.launch(&[]).unwrap_err().to_string().contains("refused"));
+        assert_eq!(files(), original);
+        assert!(fs::metadata(&engine).unwrap().permissions().readonly());
+
+        *lock(&fixture.state.outcome) = Some(Outcome { success: true, ..Default::default() });
+        let result = fixture.service.launch(&["-dx11", "-krqlv=sd", "-windowed"].map(str::to_owned)).unwrap();
+        let [addon_after, engine_after, user_after] = files();
+        let folder = fixture.path("WWMI");
+        assert_eq!(addon_after, wide(&format!("\u{feff}[wwmi-dx12]\r\nwwmi_dir = {}\r\ndebug = 1\r\n", folder.display())));
+        let engine_after = String::from_utf8(engine_after).unwrap();
+        assert!(engine_after.contains("r.Streaming.Boost=30\n") && engine_after.contains("r.Other=7") && !engine_after.contains("Boost=2\n"));
+        assert_eq!(user_after, original[2]);
+        assert_eq!(fs::read(result.backup.join("1.ini")).unwrap(), original[1]);
+        let record: Value = serde_json::from_slice(&fs::read(result.backup.join("backup.json")).unwrap()).unwrap();
+        assert_eq!((&record[0]["mode"], &record[1]["mode"]), (&json!(33206), &json!(33060)));
+        let request = lock(&fixture.state.requests).last().cloned().unwrap();
+        assert_eq!(request.arguments, r#""-krqlv=sd" "-windowed" "-dx12""#);
+        assert!(request.engine_read_only && request.engine == engine);
+        // Without an answer the game may be running, so the files stay as they are.
+        *lock(&fixture.state.outcome) = None;
+        assert!(fixture.service.launch(&[]).unwrap_err().to_string().contains(&t!("desktop.wuwaDx12.helperResultMissing")));
+        assert_eq!(files()[0], addon_after);
+        set_read_only(&engine, false).unwrap();
+        assert_eq!(launch_args(&fixture.path("鸣潮 & Game"), &["-d3d11".into()]), ["-krqlv=hd", "-dx12"]);
+    }
+
+    #[test]
+    fn a_new_file_for_the_add_on_names_the_folder() {
+        let bytes = with_wwmi_folder("", Path::new(r"D:\模组\WWMI"));
+        let text = "\u{feff}\n\n[wwmi-dx12]\nwwmi_dir = D:\\模组\\WWMI\n";
+        assert_eq!(bytes, text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>());
+        assert_eq!(ini_setting("[ADDON]\nAddonPath=a\n[Other]\nAddonPath=b\n[addon]\naddonpath = c ", "ADDON", "AddonPath"), "c");
+    }
+}
