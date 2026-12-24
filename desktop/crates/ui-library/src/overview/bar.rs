@@ -7,7 +7,7 @@ use qaqr_core::{
 };
 use qaqr_ui::{label::tooltip, prelude::*};
 
-use super::{Overview, groups};
+use super::{Overview, groups, shape_button};
 use crate::{
     imports::{self, ImportTarget},
     library::Heading,
@@ -71,6 +71,12 @@ impl Overview {
                         })),
                 ),
             )
+            .child({
+                let this = cx.weak_entity();
+                shape_button(self.library.read(cx).game_id(), move |cx| {
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+            })
             .child(self.filters(cx))
             .child(
                 Button::new("import", t!("characters.import.title"))

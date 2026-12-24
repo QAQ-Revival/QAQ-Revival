@@ -12,7 +12,7 @@ use qaqr_ui::{
     viewer::{Cropper, CropperState},
 };
 
-use super::{COVER_ASPECT, report};
+use super::{CoverShape, report};
 use crate::library::LibraryExt as _;
 
 struct Form {
@@ -84,7 +84,8 @@ pub fn crop(
 /// Gives a character a part of this picture as its cover.
 pub fn edit_character(name: SharedString, picture: PathBuf, window: &mut Window, cx: &mut App) {
     let Some(source) = ImageSource::file(picture) else { return };
-    crop(source, Some(COVER_ASPECT), window, cx, move |part, window, cx| {
+    let shape = CoverShape::of(cx.library().read(cx).game_id());
+    crop(source, Some(shape.aspect()), window, cx, move |part, window, cx| {
         let name = name.to_string();
         let library = cx.library();
         let saved = library.update(cx, |_, cx| {

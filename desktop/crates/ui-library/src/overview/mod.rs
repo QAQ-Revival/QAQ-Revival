@@ -8,9 +8,11 @@ pub mod cover;
 mod groups;
 mod hidden;
 mod organize;
+mod shape;
 mod tools;
 
 pub use card::{PortraitCard, numbers};
+pub use shape::{CoverShape, shape_button};
 pub use tools::LibraryTools;
 pub(crate) use tools::{perform, report};
 
@@ -23,8 +25,6 @@ use qaqr_ui::prelude::*;
 
 use crate::library::{Heading, Library, LibraryEvent, LibraryExt as _, LoadState};
 
-/// Cards have the shape covers are cut to.
-pub const COVER_ASPECT: f32 = 4. / 3.;
 const CARD_WIDTH: Pixels = px(164.);
 /// Placeholders while the first list is read.
 const PLACEHOLDERS: usize = 24;
@@ -118,13 +118,14 @@ impl Overview {
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let library = self.library.read(cx);
+        let shape = CoverShape::of(library.game_id());
         match library.state() {
             LoadState::Loading if library.sorting().is_some() => self.sorting(library.sorting().flatten(), cx),
             LoadState::Loading => VirtualGrid::new("placeholders", &self.grid, PLACEHOLDERS, |_, _, cx| {
                 div().size_full().rounded(radius::CARD).bg(cx.tokens().placeholder())
             })
-            .min_width(CARD_WIDTH)
-            .aspect(COVER_ASPECT)
+            .min_width(shape.least_width(CARD_WIDTH))
+            .aspect(shape.aspect())
             .top(bar::HEIGHT)
             .padding(bar::EDGE)
             .into_any_element(),
@@ -136,11 +137,12 @@ impl Overview {
     }
 
     fn characters(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let shape = CoverShape::of(self.library.read(cx).game_id());
         let sections: Vec<usize> = self.sections.iter().map(|section| section.1).collect();
         let headings = self.sections.iter().any(|section| section.0 != Heading::None);
         VirtualGrid::new("characters", &self.grid, self.rows.len(), cx.processor(Self::card))
-            .min_width(CARD_WIDTH)
-            .aspect(COVER_ASPECT)
+            .min_width(shape.least_width(CARD_WIDTH))
+            .aspect(shape.aspect())
             .top(bar::HEIGHT)
             .padding(bar::EDGE)
             .when(headings, |grid| grid.sections(sections, px(44.), cx.processor(Self::heading)).section_gap(px(12.)))

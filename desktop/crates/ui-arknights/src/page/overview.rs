@@ -9,11 +9,14 @@ use std::{
 
 use qaqr_core::{
     api::arknights_preview::StoryKind,
-    games::arknights::view::{
-        items::{self, Listed as _, Sort, Status},
-        listed::{Section, Tab},
-        roster::Class,
-        stories::{self, runs},
+    games::{
+        arknights::view::{
+            items::{self, Listed as _, Sort, Status},
+            listed::{Section, Tab},
+            roster::Class,
+            stories::{self, runs},
+        },
+        definitions::ARKNIGHTS,
     },
     view::character_list::{CharacterListOptions, CharacterRow, Place as At, arrange},
 };
@@ -21,7 +24,7 @@ use qaqr_ui::prelude::*;
 use qaqr_ui_library::{
     imports::{self, ImportTarget},
     library::{LibraryEvent, LoadState},
-    overview::{LibraryTools, PortraitCard, numbers},
+    overview::{CoverShape, LibraryTools, PortraitCard, numbers, shape_button},
 };
 
 use super::{
@@ -455,7 +458,15 @@ impl Overview {
         let tile = if narrow { px(170.) } else { TILE_WIDTH };
         match tab {
             // Three beside each other in the narrow window, so that names have room.
-            Tab::Operators => (if narrow { px(112.) } else { OPERATOR_WIDTH }, |width| (width * 4. / 3.).round()),
+            Tab::Operators => {
+                let shape = CoverShape::of(ARKNIGHTS);
+                let least = shape.least_width(if narrow { px(112.) } else { OPERATOR_WIDTH });
+                (least, match shape {
+                    CoverShape::Square => |width| width,
+                    CoverShape::Upright => |width| (width * CoverShape::Upright.aspect()).round(),
+                    CoverShape::Wide => |width| (width * CoverShape::Wide.aspect()).round(),
+                })
+            }
             Tab::Audio => (LINE_WIDTH, |_| px(40.)),
             Tab::Story => (tile, |width| (width * 9. / 16.).round() + LONG_CAPTION),
             _ => (tile, |width| (width * 9. / 16.).round() + CAPTION),
@@ -743,6 +754,12 @@ impl Overview {
             })))
             .child(div().flex_1())
             .child(div().w(px(if roomy { 220. } else { 150. })).child(self.search_field(cx)))
+            .when(matches!(self.tab, Tab::All | Tab::Operators), |bar| {
+                let this = cx.weak_entity();
+                bar.child(shape_button(ARKNIGHTS, move |cx| {
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }))
+            })
             .map(|bar| {
                 let is_set = choices.is_set();
                 let menu = view_menu(cx, |this: &mut Self, _, cx| this.choices(cx).menu(Self::apply, cx));
