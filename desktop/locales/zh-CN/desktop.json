@@ -86,5 +86,43 @@
   },
   "sites": {
     "browserMissing": "无法打开站点网页，请先安装 Microsoft Edge WebView2 运行时"
+  },
+  "gamepad": {
+    "unbound": "未绑定",
+    "switchHint": "在游戏里同时按下这两个按钮，开启或关闭自由镜头。关掉开关后组合保留",
+    "unboundActions": "没有绑定按钮的动作：{{names}}",
+    "actions": {
+      "pad_move": "移动",
+      "pad_turn": "转向",
+      "pad_rise": "上升",
+      "pad_sink": "下降",
+      "pad_roll_left": "向左翻滚",
+      "pad_roll_right": "向右翻滚",
+      "pad_zoom_in": "拉近",
+      "pad_zoom_out": "拉远",
+      "pad_fast": "加速",
+      "pad_reset": "复位"
+    }
+  },
+  "efmr": {
+    "wholeSquad": "全队",
+    "apply": "应用到游戏",
+    "applyHint": "让正在运行的游戏重载 Mod，读取刚才的改动",
+    "applied": "游戏已读取新设置",
+    "appliedWithFailures": "游戏已读取新设置，但有 {{count}} 个脚本出错",
+    "keySent": "已按下重载键",
+    "screen": "画面与界面",
+    "pad": "手柄",
+    "takeOff": "怎么起飞",
+    "inGame": "游戏中：{{state}}",
+    "showAll": "显示全部 {{count}} 项",
+    "noConflicts": "没有互相冲突的按键"
+  },
+  "hdr": {
+    "off": "不使用 HDR",
+    "offHint": "按 SDR 输出"
+  },
+  "enhance": {
+    "sending": "正在应用"
   }
 }

@@ -9,6 +9,7 @@ pub mod character_list;
 pub mod collections;
 pub mod dates;
 pub mod downloads;
+pub mod efmr_keys;
 pub mod gacha;
 pub mod installs;
 pub mod loaders;

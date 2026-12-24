@@ -3,7 +3,7 @@
 //! The frame keeps the navigation, the title bar and the scrolling. Pages come from the areas'
 //! `pages()`, see [`registry`].
 
-mod endfield;
+pub mod endfield;
 mod enhance;
 mod games;
 mod general;

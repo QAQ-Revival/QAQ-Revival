@@ -41,6 +41,11 @@ pub fn efmr_runtime() -> Result<Option<RuntimeSnapshot>> {
     Ok(service::efmr().runtime())
 }
 
+/// Whether the game that EFMR's loader started still runs. Cheap.
+pub fn efmr_is_running() -> bool {
+    crate::games::endfield::efmr_control::control(&service::efmr().root).is_running()
+}
+
 /// Changes what shows of the profile. The game takes it over on its next start or reload, as it does the
 /// options and the camera.
 pub fn efmr_set_uid(change: ProfileChange) -> Result<ProfileSettings> {
