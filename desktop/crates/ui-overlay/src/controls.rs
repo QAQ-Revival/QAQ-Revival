@@ -183,7 +183,7 @@ impl ControlsPage {
                 let target = item.clone();
                 row.control(
                     NumberField::new(id("number"), *value)
-                        .range(min.unwrap_or(f64::MIN), max.unwrap_or(f64::MAX))
+                        .range(min.unwrap_or(f64::NEG_INFINITY), max.unwrap_or(f64::INFINITY))
                         .step(step.unwrap_or(1.))
                         .disabled(is_off && !is_waiting)
                         .on_commit(cx.listener(move |this, value: &f64, window, cx| {
