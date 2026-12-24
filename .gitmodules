@@ -52,5 +52,5 @@
 	branch = main
 [submodule "native/optiscaler"]
 	path = native/optiscaler
-	url = https://github.com/Dagherbou/OptiScaler_DLSSNR.git
+	url = https://github.com/QAQ-Revival/OptiScaler.git
 	branch = dlss-neural-rendering

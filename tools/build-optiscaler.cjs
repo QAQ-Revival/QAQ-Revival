@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'native/optiscaler');
-const REPOSITORY = 'https://github.com/Dagherbou/OptiScaler_DLSSNR';
+const REPOSITORY = 'https://github.com/QAQ-Revival/OptiScaler', UPSTREAM = 'https://github.com/Dagherbou/OptiScaler_DLSSNR';
 
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, { cwd: source, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
@@ -53,7 +53,7 @@ function build({ output = path.join(root, 'local-components/optiscaler') } = {})
     files[relative] = crypto.createHash('sha256').update(bytes).digest('hex');
   };
   for (const [relative, file] of Object.entries(entries)) pack(relative, fs.readFileSync(file));
-  pack('licenses/SOURCES.txt', Buffer.from(`OptiScaler with DLSS Neural Rendering, GPL-3.0\nBuilt from ${REPOSITORY}/tree/${base}\nwith ${own} commit(s) of QAQ-Revival on top, up to ${sourceCommit}.\nIts submodules, at the commits that tree records, are part of the corresponding source.\n`));
+  pack('licenses/SOURCES.txt', Buffer.from(`OptiScaler with DLSS Neural Rendering, GPL-3.0\nBuilt from ${REPOSITORY}/tree/${sourceCommit}\n${own} commit(s) on top of ${UPSTREAM}/tree/${base}\nIts submodules, at the commits that tree records, are part of the corresponding source.\n`));
   const manifest = { source: REPOSITORY, sourceCommit, version: version(own), base, sourceDirty: !!run('git', ['status', '--porcelain', '--ignore-submodules=all']), files };
   fs.writeFileSync(path.join(output, 'component.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log(`Built OptiScaler ${manifest.version} (${sourceCommit.slice(0, 12)})`);
