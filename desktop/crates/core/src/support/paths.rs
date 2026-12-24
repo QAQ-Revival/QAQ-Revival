@@ -37,11 +37,21 @@ fn overridden(names: &[&str]) -> Option<PathBuf> {
     names.iter().find_map(|name| env::var_os(name).filter(|value| !value.is_empty())).map(resolve)
 }
 
+/// Tests get folders of their own; see `support::testing`.
+#[cfg(test)]
+fn overridden_or_test(names: &[&str], folder: &str) -> Option<PathBuf> {
+    overridden(names).or_else(|| Some(super::testing::run_folder().join(folder)))
+}
+#[cfg(not(test))]
+fn overridden_or_test(names: &[&str], _folder: &str) -> Option<PathBuf> {
+    overridden(names)
+}
+
 /// Settings and small state files, Electron's `userData`.
 pub fn profile_dir() -> &'static Path {
     static PROFILE: OnceLock<PathBuf> = OnceLock::new();
     PROFILE.get_or_init(|| {
-        overridden(&["QAQR_USER_DATA", "QAQM_USER_DATA"])
+        overridden_or_test(&["QAQR_USER_DATA", "QAQM_USER_DATA"], "profile")
             .unwrap_or_else(|| PathBuf::from(env::var_os("APPDATA").unwrap_or_default()).join("QAQ-Revival"))
     })
 }
@@ -50,7 +60,7 @@ pub fn profile_dir() -> &'static Path {
 pub fn data_root() -> &'static Path {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     DATA.get_or_init(|| {
-        overridden(&["QAQR_DATA_DIR"]).unwrap_or_else(|| match repository() {
+        overridden_or_test(&["QAQR_DATA_DIR"], "data").unwrap_or_else(|| match repository() {
             Some(repository) => repository.join("desktop/target/dev-data"),
             None => install_dir().join("data"),
         })

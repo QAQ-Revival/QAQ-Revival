@@ -19,3 +19,5 @@ pub mod operation_log;
 pub mod paths;
 pub mod prefs;
 pub mod task;
+#[cfg(test)]
+pub mod testing;
