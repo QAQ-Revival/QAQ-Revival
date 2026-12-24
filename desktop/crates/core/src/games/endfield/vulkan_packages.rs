@@ -27,7 +27,7 @@ const DEFAULT_LIBRARIES: [&str; 2] = ["dxcompiler.dll", "dxil.dll"];
 /// project it built on and its own count: 1.3.4-nhd.44.
 const TAG: &str = r"v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-nhd\.([0-9]+))?";
 /// The release this version of the manager was checked against.
-const PINNED: (&str, [(&str, &str); 4]) = (
+pub(crate) const PINNED: (&str, [(&str, &str); 4]) = (
     "1.2.2-nhd.27",
     [
         (RUNTIME, "6b2bb820de27c2fd1ed7aa091bc15169db1fb6bb86e6f735605cbd5e765fb098"),

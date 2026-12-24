@@ -20,7 +20,7 @@ use windows::Win32::{
 use crate::{
     games::{
         definitions::BUILTIN_GAMES,
-        endfield::eff_packages,
+        endfield::{eff_packages, vulkan_packages},
         wuwa::dx12::{components::Dx12Component, packages},
     },
     install::{
@@ -257,9 +257,9 @@ const OFFICIAL_PACKAGES: &str = "Official";
 
 /// What a component reads: the source commit of a downloaded release, or nothing when the copy
 /// shipped with the manager wins.
-type InUse = Option<String>;
+pub(super) type InUse = Option<String>;
 
-fn component_in_use(bundle: &Bundle) -> InUse {
+pub(super) fn component_in_use(bundle: &Bundle) -> InUse {
     let is_downloaded = bundle.files.values().next().is_some_and(|file| paths::is_inside(file, component_store()));
     is_downloaded.then(|| bundle.manifest.source_commit.clone())
 }
@@ -346,7 +346,7 @@ fn components() -> Vec<Found> {
     let mut found = component_releases(&component_store(), &known, &active.collect());
     let profile = paths::profile_dir();
     let vulkan = profile.join("efmi-vulkan").join("packages");
-    found.extend(old_versions(&vulkan, "1.2.2-nhd.27"));
+    found.extend(old_versions(&vulkan, vulkan_packages::PINNED.0));
     found.extend(old_versions(&paths::data_root().join("EFF").join("packages"), eff_packages::PINNED.0));
     // EFF kept its packages in the profile before it moved to the data folder; nothing reads them now.
     let legacy = profile.join("eff").join("packages");
