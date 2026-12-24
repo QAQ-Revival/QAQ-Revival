@@ -1,18 +1,7 @@
-//! The wish history and the 3D Mod preview.
+//! The wish history, the 3D Mod preview and the remembered values of Mod variables.
 
-use qaqr_ui::prelude::*;
+pub mod gacha;
+pub mod persist;
+pub mod preview3d;
 
-/// The page. The window keeps it alive while another page is shown.
-pub struct GachaPage;
-
-impl GachaPage {
-    pub fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
-        Self
-    }
-}
-
-impl Render for GachaPage {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-    }
-}
+pub use gacha::GachaPage;

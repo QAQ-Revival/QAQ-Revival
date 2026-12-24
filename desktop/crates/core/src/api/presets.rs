@@ -82,6 +82,16 @@ pub fn preset_snapshot(_request: &PresetRequest) -> Result<Preset> {
     todo!()
 }
 
+/// Puts the saved presets of the current game into this order. Presets it does not name follow.
+pub fn preset_reorder(_preset_ids: &[String]) -> Result<()> {
+    todo!()
+}
+
+/// What [`preset_create`] would save now, without a name and not saved.
+pub fn preset_current() -> Result<Preset> {
+    todo!()
+}
+
 /// Reads the scripts of every Mod of a character again. Returns how many saved states it has.
 pub fn reset_character_ini(_character_name: &str) -> Result<usize> {
     todo!()
