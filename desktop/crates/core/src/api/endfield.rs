@@ -1,0 +1,125 @@
+//! Arknights: Endfield's loaders EFMR and EFF.
+
+use crate::{games::endfield::service, install::xxmi, prelude::*};
+
+pub use crate::games::endfield::{
+    control_pipe::ControlStatus,
+    controls::{ControlGroup, ControlItem, ControlKind, ControlSource, ControlTarget, ControlUse, KeyTrigger, UseKind},
+    eff::{EffForkUpdate, EffPaths, EffStatus},
+    efmr::{EfmrPaths, EfmrStatus, EfmrUpdate, ProfileSettings},
+    efmr_camera_pad::{self, CameraPad, PadField},
+    efmr_control::LoadedScripts,
+    efmr_keys::{
+        EfmrHotkeys, FixedBy, FrameworkAction, Inactive, KeyConflict, KeyEdit, KeyGroup, KeyLayout, KeyOrigin, KeyRow,
+        KeySource, KeySubject, MenuState, ModKeyKind, ScriptState,
+    },
+    efmr_shortcuts::{self, Modifiers, Shortcut},
+    efmr_weather::{self, Snow, Water},
+    native_camera::{CameraAction, CameraFeature, CameraField, CameraSettings, CameraValue},
+    native_runtime::{
+        Comparison, HdrOffReason, HdrReport, HudReport, RuntimeBuild, RuntimeSnapshot, ScriptCounts, UidReport,
+    },
+    native_settings::{
+        NameSettings, NativeOptions, OptionField, Place, ProfileChange, TEXTURE_SIZES, UidSettings, Visibility,
+    },
+    vulkan::{Check, ForkBuild, RuntimeChannel},
+};
+
+fn when_idle() -> Result<()> {
+    ensure!(!xxmi::is_busy(), t!("settings.mi.busy"));
+    Ok(())
+}
+
+pub fn efmr_status() -> Result<EfmrStatus> {
+    when_idle()?;
+    Ok(service::efmr().status())
+}
+
+/// What the last start of the game logged. Nothing while EFMR is not installed. A long log takes a moment.
+pub fn efmr_runtime() -> Result<Option<RuntimeSnapshot>> {
+    when_idle()?;
+    Ok(service::efmr().runtime())
+}
+
+/// Changes what shows of the profile. The game takes it over on its next start or reload, as it does the
+/// options and the camera.
+pub fn efmr_set_uid(change: ProfileChange) -> Result<ProfileSettings> {
+    when_idle()?;
+    service::efmr().set_profile(change)
+}
+
+/// Writes one option, or several that only make sense together, and returns all of them.
+pub fn efmr_set_option(changes: &[(OptionField, String)]) -> Result<NativeOptions> {
+    when_idle()?;
+    service::efmr().set_options(changes)
+}
+
+/// Writes camera settings in one step and returns all of them.
+pub fn efmr_set_camera(changes: &[(CameraField, CameraValue)]) -> Result<CameraSettings> {
+    when_idle()?;
+    service::efmr().set_camera(changes)
+}
+
+/// Every key of EFMR, as saved and as the running game uses it.
+pub fn efmr_hotkeys() -> Result<EfmrHotkeys> {
+    when_idle()?;
+    service::efmr().hotkeys()
+}
+
+/// The scripts the running game has loaded. `generation` is that of [`EfmrHotkeys`]; after a reload the
+/// answer is an error that says to refresh.
+pub fn efmr_loaded_scripts(generation: u32) -> Result<LoadedScripts> {
+    when_idle()?;
+    service::efmr().loaded_scripts(generation)
+}
+
+/// Downloads the newest package and replaces the installed files with it. The game has to be closed.
+pub fn efmr_update() -> Result<EfmrUpdate> {
+    when_idle()?;
+    service::efmr().update()
+}
+
+pub fn efmr_install() -> Result<EfmrStatus> {
+    when_idle()?;
+    service::efmr().install()
+}
+
+pub fn eff_status() -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().status()
+}
+
+/// Installs EFF, or removes its files. Its Mods and settings stay.
+pub fn eff_set_installed(installed: bool) -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().set_installed(installed)
+}
+
+pub fn eff_set_enabled(enabled: bool) -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().switch(enabled)
+}
+
+/// Leaves changing Mods to EFF's own panel.
+pub fn eff_set_menu_only(enabled: bool) -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().set_menu_only(enabled)
+}
+
+/// `Official` or `Fork`.
+pub fn eff_set_channel(channel: RuntimeChannel) -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().set_channel(channel)
+}
+
+/// Takes the upstream's newest release.
+pub fn eff_update() -> Result<EffStatus> {
+    when_idle()?;
+    service::eff().update()
+}
+
+/// Takes the repaired build the fork released last.
+pub fn eff_update_fork() -> Result<EffForkUpdate> {
+    when_idle()?;
+    service::eff().update_fork()
+}

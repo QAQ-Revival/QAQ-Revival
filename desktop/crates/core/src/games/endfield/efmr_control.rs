@@ -4,7 +4,7 @@ use super::{
     control_pipe::{Connection, Control, ControlError, Failure, Spec},
     efmr_keys::HotkeySnapshot,
 };
-use crate::{games::definitions, install::mi_forks, prelude::*};
+use crate::{games::settings, install::mi_forks, prelude::*};
 
 pub static SPEC: Spec = Spec {
     name: "EFMR",
@@ -32,18 +32,18 @@ pub fn control(root: impl Into<PathBuf>) -> Control {
 
 /// Every binding of the running game with its file and what it lost to. Older runtimes do not know the
 /// command.
-pub(super) fn hotkeys(control: &Control) -> Result<Option<HotkeySnapshot>, ControlError> {
+pub(super) fn hotkeys(control: &Control) -> std::result::Result<Option<HotkeySnapshot>, ControlError> {
     let reply = control.session(|connection| connection.request("hotkeys", &[])?.accepted(&SPEC))?;
     // An answer of another form is no snapshot, but the game did answer.
     Ok(reply.read(&SPEC).ok())
 }
 
 /// The scripts the game has loaded, all pages in one connection.
-pub(super) fn loaded_scripts(control: &Control, generation: u32) -> Result<LoadedScripts, ControlError> {
+pub(super) fn loaded_scripts(control: &Control, generation: u32) -> std::result::Result<LoadedScripts, ControlError> {
     control.session(|connection| read_files(connection, generation))
 }
 
-fn read_files(connection: &mut Connection, generation: u32) -> Result<LoadedScripts, ControlError> {
+fn read_files(connection: &mut Connection, generation: u32) -> std::result::Result<LoadedScripts, ControlError> {
     #[derive(Deserialize)]
     struct Page {
         generation: Option<u32>,
@@ -80,7 +80,7 @@ fn is_relative(file: &str) -> bool {
 }
 
 /// The control of a game whose loader is EFMR.
-pub fn control_for(_game_id: &str) -> Option<Control> {
-    let _ = definitions::ENDFIELD;
-    todo!()
+pub fn control_for(game_id: &str) -> Option<Control> {
+    let loader = settings::primary_loader(game_id).filter(|loader| loader.id == "efmr")?;
+    Some(control(paths::data_root().join(loader.data_root?)))
 }

@@ -1,7 +1,10 @@
 //! EFF's side of the control pipe, `native/eff/docs/control-pipe.md`.
 
-use super::control_pipe::{Control, Spec};
-use crate::prelude::*;
+use super::{
+    control_pipe::{Control, Spec},
+    service,
+};
+use crate::{games::definitions::ENDFIELD, prelude::*};
 
 pub static SPEC: Spec = Spec {
     name: "EFF",
@@ -25,6 +28,7 @@ pub fn control(root: impl Into<PathBuf>) -> Control {
 }
 
 /// The control of EFF when it is installed and switched on for this game.
-pub fn control_for(_game_id: &str) -> Option<Control> {
-    todo!()
+pub fn control_for(game_id: &str) -> Option<Control> {
+    let eff = service::eff();
+    (game_id == ENDFIELD && eff.is_switched_on()).then(|| control(paths::data_root().join("EFF")))
 }
