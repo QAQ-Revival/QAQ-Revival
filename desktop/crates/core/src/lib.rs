@@ -29,6 +29,7 @@ pub mod desktop;
 pub mod developer;
 pub mod fixes;
 pub mod games;
+pub mod helpers;
 pub mod imports;
 pub mod install;
 pub mod market;
