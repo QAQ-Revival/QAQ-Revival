@@ -280,8 +280,8 @@ impl ModsView {
         let tokens = cx.tokens().clone();
         let mods = self.mods.read(cx);
         let target = mods.open_section_definition().map(sections::import_target_name).unwrap_or_default();
-        let side = if self.look == Look::Pictures { px(16.) } else { px(12.) };
-        div().px(side).pt(px(12.)).pb(px(16.)).child(
+        // It has the edges of the cards or rows above it, and the distance they have from each other.
+        div().pt(if self.look == Look::Pictures { px(14.) } else { px(8.) }).child(
             div()
                 .id("import")
                 .h(px(52.))
