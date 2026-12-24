@@ -7,6 +7,5 @@ pub mod diagnostic_report;
 pub mod diagnostics;
 pub mod files;
 pub mod launch;
-pub mod paths;
 pub mod registry;
 pub mod windows;
