@@ -101,6 +101,9 @@ pub fn window_around(total: usize, count: usize, current: Option<usize>) -> Rang
 
 #[cfg(test)]
 mod tests {
+    // The prelude brings GPUI's attribute of the same name.
+    use std::prelude::v1::test;
+
     use super::*;
 
     fn ids(text: &str) -> Vec<SharedString> {

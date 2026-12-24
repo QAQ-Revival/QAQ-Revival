@@ -1,9 +1,12 @@
 //! What runs beside the window from the start of the program to its end.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::{
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use qaqr_core::{
-    api::sites,
+    api::{sites, wuwa},
     desktop::lifecycle,
     error::Result,
     games::{self, arknights, genshin},
@@ -25,6 +28,10 @@ fn step(name: &str, work: impl FnOnce() -> Result<()>) {
 pub fn prepare() {
     step("games", games::settings::initialize);
     step("Endfield", games::endfield::service::initialize);
+    step("Pak games", || {
+        games::pak::initialize();
+        Ok(())
+    });
     // The list of downloads is asked for as soon as there is a window.
     step("downloads", || {
         market::initialize();
@@ -51,7 +58,6 @@ pub fn start() {
         };
         step("path report", done(lifecycle::started));
         step("Arknights", done(open_arknights));
-        step("Pak games", done(games::pak::initialize));
         step("Steam", done(games::steam::bridge::initialize));
         step("Genshin Impact", done(genshin::anticrash::recover_orphan));
         step("software updates", done(software_updates::start));
@@ -76,8 +82,13 @@ pub fn game_switched() {
     });
 }
 
-/// Ends what must not outlive the program. Call it once, last.
+/// Ends what must not outlive the program. Only the first call does something: the end of the session and that of the
+/// program may both come.
 pub fn stop(with_overlay: bool) {
+    static STOPPED: AtomicBool = AtomicBool::new(false);
+    if STOPPED.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let done = |work: fn()| {
         move || {
             work();
@@ -87,6 +98,7 @@ pub fn stop(with_overlay: bool) {
     if with_overlay {
         step("in-game window", done(overlay::stop));
     }
+    step("wish history", done(wuwa::wuwa_gacha_close));
     step("downloads", done(market::shutdown));
     step("Arknights", done(arknights::service::shutdown));
     // What an interrupted session left behind is recovered at the next start as well.

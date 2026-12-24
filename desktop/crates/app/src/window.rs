@@ -8,7 +8,6 @@ use qaqr_core::{
     api::{
         desktop::{self as settings, CloseBehavior},
         overlay::{ManagerTarget, OPEN_MANAGER_TARGET},
-        wuwa::wuwa_gacha_close,
     },
     config::{self, CONFIG_CHANGED},
     desktop::{
@@ -139,6 +138,11 @@ fn set_up(window: AnyWindowHandle, shell: Entity<Shell>, started: Started, cx: &
     });
     cx.set_global(Main { window, shell, native, tracker: Tracker::default(), outside, zoom: 1., asking: false, _lock: started.lock });
     apply_zoom(cx);
+    cx.on_app_quit(|cx| {
+        finish(cx);
+        async {}
+    })
+    .detach();
     listen(native_events, on_native, cx);
     listen(
         from_tray,
@@ -372,20 +376,18 @@ fn hide(cx: &mut App) {
     }
 }
 
-/// Ends the program.
+/// Ends the program. A page may as well call `cx.quit()`: what has to be done is done in both cases.
 pub fn quit(cx: &mut App) {
-    let with_overlay = match cx.try_global::<Main>() {
-        Some(main) => {
-            main.tracker.flush();
-            main.outside.is_some()
-        }
-        None => false,
-    };
-    if with_overlay {
-        // Takes the icon away and closes the in-game window.
+    if cx.has_global::<Main>() {
+        // Takes the icon away and closes the in-game window at once.
         cx.global_mut::<Main>().outside = None;
     }
-    wuwa_gacha_close();
-    services::stop(with_overlay);
     cx.quit();
+}
+
+fn finish(cx: &mut App) {
+    if let Some(main) = cx.try_global::<Main>() {
+        main.tracker.flush();
+    }
+    services::stop(!is_driven());
 }
