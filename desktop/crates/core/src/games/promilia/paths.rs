@@ -15,7 +15,7 @@ use std::{collections::HashSet, fs};
 use crate::{
     games::installed_programs::{DRIVES, UNINSTALL, icon_file},
     prelude::*,
-    support::js,
+    support::collate,
     system::registry::{Hive, Key},
 };
 
@@ -243,7 +243,7 @@ fn official_launchers_in(records: &dyn Records, game: &Path) -> Vec<PathBuf> {
                 name.contains('.') && name.split('.').all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
             };
             let mut versions: Vec<_> = folder_names(install).into_iter().filter(is_version).collect();
-            versions.sort_by(|left, right| js::compare_numeric(right, left));
+            versions.sort_by(|left, right| collate::compare_numeric(right, left));
             let mut files: Vec<_> = versions.iter().map(|version| install.join(version).join(LAUNCHER)).collect();
             files.push(install.join(LAUNCHER));
             files
