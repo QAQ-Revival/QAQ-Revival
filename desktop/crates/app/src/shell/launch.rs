@@ -71,6 +71,10 @@ impl Launch {
 
     pub fn start(&mut self, request: LaunchRequest, cx: &mut Context<Self>) {
         let Some(game) = self.game.clone().filter(|_| self.work.is_none()) else { return };
+        // The made-up profiles name the games of this PC.
+        if crate::window::is_driven() {
+            return Toast::new("a script drives the program: no game is started").warning().key(MESSAGE).show(cx);
+        }
         self.work = Some(Work::Starting(request));
         Toast::dismiss(MESSAGE, cx);
         cx.notify();

@@ -187,6 +187,12 @@ pub fn close_popup(window: &mut Window, cx: &mut App) {
 }
 
 impl Overlay {
+    /// The topmost popup is a menu, not a panel, whose controls have hints of their own.
+    pub(crate) fn is_menu_open(window: &Window, cx: &App) -> bool {
+        let overlay = Self::of(window, cx);
+        overlay.is_some_and(|overlay| matches!(overlay.read(cx).popups.last().map(Popup::content), Some(Content::Menu(_))))
+    }
+
     fn open_popup(&mut self, origin: Origin, content: Content, window: &mut Window, cx: &mut Context<Self>) {
         self.close_popups(0, window, cx);
         let id = self.next_id();

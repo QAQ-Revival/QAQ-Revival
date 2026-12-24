@@ -61,7 +61,7 @@ struct Outside {
 impl Global for Main {}
 
 /// A script clicks through the program, see `desktop/ARCHITECTURE.md`.
-fn is_driven() -> bool {
+pub fn is_driven() -> bool {
     cfg!(feature = "driver") && std::env::var_os("GPUI_KIT_DRIVER").is_some()
 }
 

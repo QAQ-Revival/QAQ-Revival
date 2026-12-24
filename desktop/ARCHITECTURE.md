@@ -52,6 +52,15 @@ Every agent has its own checkout `D:\StudioProjects\QAQR-wt\<name>` on branch `r
 - `Cargo.toml` of core already lists the usual crates and `windows` features. Add one only when needed, in its own small commit merged at once. `Cargo.lock` conflicts: take `rust`'s file and run `cargo check`.
 - Up to a dozen agents build at once on 16 threads. Use `cargo check -p <crate>` while writing and `cargo test -p <crate> <filter>` for your own tests; do not run whole-workspace builds. Send output to a file and grep it.
 
+## The program
+
+`crates/app` holds what is not a page. `main.rs` lets a helper process do its work and end, `start.rs` decides whether this process is the manager (one per profile, under its random name) and reads the configuration, `services.rs` starts and stops what runs beside the window, `window.rs` keeps the main window (place, closing, tray, zoom, the in-game window), `native.rs` talks to Windows about it, and `shell/` draws the rail, the bar and the stage with the pages.
+
+- **An area that needs a call at start or exit** gets a `step` in `services.rs`. What the first list of games depends on belongs into `prepare`, before the window; everything else into `start`, on a worker.
+- **Calls into Windows about our own window** go through `natively` in `window.rs`: Windows answers them with messages before they return, and GPUI cannot take those while the app is borrowed.
+- **Trying a page:** `QAQR_OPEN` names it: `library[/<character>[/<Mod>]]`, `library/@<kind:id>`, `downloads[/<source>[/<item>]]`, `presets`, `gacha`, `game[/<section>]`, `settings[/<section>]`. While the driver runs (`GPUI_KIT_DRIVER`) there is no tray icon, no global hotkey and no in-game window, and the launch button starts nothing: made-up profiles name the real games of the PC. Leave other buttons that start or change a game alone.
+- **The installed program** is built with the feature `installed`, which only makes it ask for administrator rights. Files dropped on such a window come through `WM_DROPFILES`, because Explorer may not use OLE with it, and become the same events in GPUI.
+
 ## Trying the program without touching the screen
 
 A build with `--features driver` obeys commands on standard input when `GPUI_KIT_DRIVER=stdin` is set: `click 38 200`, `scroll 700 500 0 -160`, `type 文字`, `key escape`, `wait 500`, `screenshot out.png`. On Windows the window is visible and takes the real mouse, so start the program on a desktop of its own (`CreateDesktop`, `STARTUPINFO.lpDesktop`). The commands are listed in `website/docs/driver.md` of gpui-kit.

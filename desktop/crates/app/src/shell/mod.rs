@@ -50,8 +50,10 @@ impl Shell {
                 crate::services::game_switched();
             }
             SessionEvent::RouteChanged => {
-                // A field of the page that is left must not keep the keyboard.
-                window.focus(&shell.focus, cx);
+                // A field of the page that is left must not keep the keyboard. The rail may.
+                if !shell.rail.read(cx).focus.contains_focused(window, cx) {
+                    window.focus(&shell.focus, cx);
+                }
             }
             SessionEvent::ImportDownload { task_id, loader, character } => {
                 imports::start_download(task_id.clone(), loader.clone(), character.clone(), window, cx);

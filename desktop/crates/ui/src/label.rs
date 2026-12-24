@@ -8,6 +8,7 @@ use gpui_kit::{
 
 use crate::{
     icon::{Lucide, icon},
+    overlay::Overlay,
     surface::Surface,
     theme::{FONT_MONO, ThemeExt, Tokens, mix, radius, text},
 };
@@ -145,7 +146,11 @@ impl RenderOnce for Key {
 struct TooltipView(SharedString);
 
 impl Render for TooltipView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A menu that was opened from the hinted element says more than the hint and lies in the same place.
+        if Overlay::is_menu_open(window, cx) {
+            return div();
+        }
         let tokens = cx.tokens().clone();
         // The outer element keeps the plate clear of the pointer.
         div().pt(px(6.)).pl(px(4.)).child(

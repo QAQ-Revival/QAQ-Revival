@@ -98,6 +98,8 @@ impl Tab {
 }
 
 pub struct Rail {
+    /// Around everything in the rail, to tell whether the keyboard is here.
+    pub focus: FocusHandle,
     list: Entity<GameList>,
     /// All movable tabs in the user's order, by id.
     order: Vec<SharedString>,
@@ -123,7 +125,7 @@ impl Rail {
         let stored: Vec<String> = prefs::json(ORDER_KEY).unwrap_or_default();
         let mut order: Vec<SharedString> = Tab::MOVABLE.map(|tab| tab.id().into()).to_vec();
         order.sort_by_key(|id| stored.iter().position(|other| *other == **id).unwrap_or(usize::MAX));
-        Self { list: cx.new(GameList::new), order, tabs: Sorting::default(), games: Sorting::default(), last: Vec::new() }
+        Self { focus: cx.focus_handle(), list: cx.new(GameList::new), order, tabs: Sorting::default(), games: Sorting::default(), last: Vec::new() }
     }
 
     fn remember(&mut self, route: Route) {
@@ -478,6 +480,7 @@ impl Render for Rail {
         let list = self.list.clone();
         div()
             .size_full()
+            .track_focus(&self.focus)
             .flex()
             .flex_col()
             .items_center()
