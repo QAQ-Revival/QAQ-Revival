@@ -1,10 +1,19 @@
 //! Looking after the installation: software updates, random program names, logs, caches,
 //! diagnostics, texture memory, and the files settings are exported to.
 
+use std::fs;
+
+use chrono::Local;
+
 use crate::{
+    dialogs::{self, FileFilter, PickOptions},
+    games::settings::{active_game, active_game_id},
+    json_store,
     prelude::*,
+    presets::service::{PRESETS_CHANGED, load_presets, normalize_preset_scope, save_presets},
     runtime::{random_executable, software_updates},
-    system::{cache_buckets, capability_query, diagnostics},
+    support::{logger, operation_log::observe},
+    system::{cache_buckets, capability_query, diagnostics, files},
     textures::library,
 };
 
@@ -16,6 +25,7 @@ pub use crate::{
             Release, SOFTWARE_UPDATE_CHANGED, UpdateState, UpdateSummary,
         },
     },
+    support::history::{Area, Level, LogEntry, LogFilter, LogPage, RETENTION_CHOICES},
     system::{
         cache_buckets::{CacheBlocked, CacheBucket, CacheCleaned, CacheKind},
         capability_query::{
@@ -59,7 +69,7 @@ pub fn software_update_action(action: InstallAction) -> Result<UpdateState> {
 
 /// Opens the page of the release found.
 pub fn software_update_open_release() -> Result<()> {
-    todo!()
+    files::open_url(&software_updates::release_url()?)
 }
 
 /// Closes the notice of a version.
@@ -71,9 +81,60 @@ pub fn random_launch_settings() -> RandomLaunch {
     config::read(random_executable::settings)
 }
 
-/// A change of `manager` applies from the next start.
-pub fn update_random_launch_settings(_settings: RandomLaunch) -> Result<()> {
-    todo!()
+/// Applies from the next start.
+pub fn update_random_launch_settings(settings: RandomLaunch) -> Result<()> {
+    observe("settings:update-random-launch", &json!({ "enabled": settings.manager }), || {
+        config::update(|config| {
+            let mut saved: Map<String, Value> = config.get("randomLaunch");
+            saved.insert("manager".into(), settings.manager.into());
+            config.set("randomLaunch", saved);
+            Ok(())
+        })
+    })
+}
+
+/// A hundred entries of the manager's log that match, newest first.
+pub fn manager_logs(filter: &LogFilter) -> Result<LogPage> {
+    logger::history().list(filter)
+}
+
+/// Records archives an import left out because the user did not give their password.
+pub fn note_skipped_archives(files: &[PathBuf]) {
+    for file in files {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        logger::event(Area::Import, Level::Warn, format!("{} · {name}", t!("settings.logs.skipped")), json!({ "file": file }));
+    }
+}
+
+/// Keeps logs for one of [`RETENTION_CHOICES`] days, 0 for ever, and drops older ones.
+pub fn manager_log_retention(days: u32) -> Result<u32> {
+    let days = logger::history().set_retention(days)?;
+    logger::event(Area::Settings, Level::Info, t!("settings.logs.retention"), json!({ "days": days }));
+    Ok(days)
+}
+
+pub fn clear_manager_logs() -> Result<()> {
+    logger::history().clear()
+}
+
+/// Asks for a file and writes the matching entries into it. Returns how many, nothing when the
+/// dialog was closed.
+pub fn export_manager_logs(filter: &LogFilter) -> Result<Option<usize>> {
+    let name = format!("QAQR-{}.txt", Local::now().format("%Y-%m-%d"));
+    let Some(file) = save_as(String::new(), paths::downloads_dir().join(name), "Text", "txt") else { return Ok(None) };
+    logger::history().export(filter, &file).map(Some)
+}
+
+fn filter(name: &str, extension: &str) -> Vec<FileFilter> {
+    vec![FileFilter { name: name.into(), extensions: vec![extension.into()] }]
+}
+
+fn save_as(title: String, path: PathBuf, name: &str, extension: &str) -> Option<PathBuf> {
+    dialogs::save_file(&PickOptions { title, default_path: Some(path), filters: filter(name, extension) })
+}
+
+fn open_json(title: String) -> Option<PathBuf> {
+    dialogs::pick_file(&PickOptions { title, filters: filter("JSON", "json"), ..Default::default() })
 }
 
 /// Asks where to save the diagnostic package and writes it. Nothing when the dialog was closed.
@@ -95,25 +156,71 @@ pub fn game_loader_capabilities(refresh: bool) -> Result<std::sync::Arc<Capabili
     capability_query::read(refresh)
 }
 
+/// An appearance is a few colours and numbers, so anything longer is another file.
+const APPEARANCE_FILE_LIMIT: u64 = 16 * 1024;
+
 /// Asks for a file and writes an appearance into it. Nothing when the dialog was closed.
-pub fn appearance_export(_text: &str) -> Result<Option<PathBuf>> {
-    todo!()
+pub fn appearance_export(text: &str) -> Result<Option<PathBuf>> {
+    ensure!(text.len() as u64 <= APPEARANCE_FILE_LIMIT, t!("backend.ipc.settings.appearanceFileTooLarge"));
+    let title = t!("backend.ipc.settings.exportAppearance");
+    let Some(file) = save_as(title, "QAQ-Revival-appearance.json".into(), "JSON", "json") else { return Ok(None) };
+    fs::write(&file, text).with_context(|| file.display().to_string())?;
+    Ok(Some(file))
 }
 
 /// Asks for an appearance file and returns its text, which the caller validates.
 pub fn appearance_import() -> Result<Option<String>> {
-    todo!()
+    let Some(file) = open_json(t!("backend.ipc.settings.importAppearance")) else { return Ok(None) };
+    observe("appearance:import", &json!({ "path": file }), || {
+        ensure!(fs::metadata(&file)?.len() <= APPEARANCE_FILE_LIMIT, t!("backend.ipc.settings.appearanceFileTooLarge"));
+        Ok(Some(json_store::read_text(&file)?))
+    })
 }
 
-/// Exports the presets. Nothing when the dialog was closed.
+/// Exports the presets of the current game. Nothing when the dialog was closed.
 pub fn config_export() -> Result<Option<PathBuf>> {
-    todo!()
+    let game_id = active_game_id();
+    let now = Local::now();
+    let name = format!("QAQ-Revival_presets_{game_id}_{}.json", now.format("%Y-%m-%d"));
+    let Some(file) = save_as(t!("backend.ipc.settings.exportPresets"), name.into(), "JSON", "json") else { return Ok(None) };
+    observe("config:export", &json!({ "path": file }), || {
+        let data = json!({
+            "version": software_updates::VERSION,
+            "exportedAt": now.to_utc().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "gameId": game_id,
+            "gameName": active_game().map(|game| game.text("name")).unwrap_or_default(),
+            "presets": load_presets(&game_id),
+        });
+        json_store::write_pretty(&file, &data)?;
+        Ok(Some(file.clone()))
+    })
+}
+
+/// The presets for `game_id` in an exported file, or those of the game the file is from.
+fn exported_presets<'a>(data: &'a Value, game_id: &str) -> &'a Value {
+    let presets = &data["presets"];
+    let Some(by_game) = presets["presetsByGame"].as_object() else { return presets };
+    let exported = data["gameId"].as_str().unwrap_or_default();
+    by_game.get(game_id).or_else(|| by_game.get(exported)).or_else(|| by_game.values().next()).unwrap_or(&Value::Null)
 }
 
 /// Adds the presets of a file to those of the current game. Returns how many were new, nothing
 /// when the dialog was closed.
 pub fn config_import() -> Result<Option<usize>> {
-    todo!()
+    let Some(file) = open_json(t!("backend.ipc.settings.importPresets")) else { return Ok(None) };
+    observe("config:import", &json!({ "path": file }), || {
+        let data: Value = json_store::read(&file)?;
+        ensure!(data["presets"].is_object(), t!("backend.ipc.settings.invalidPresetFile"));
+        let game_id = active_game_id();
+        let mut scope = load_presets(&game_id);
+        let mut added = normalize_preset_scope(exported_presets(&data, &game_id), &game_id).presets;
+        added.retain(|preset| scope.presets.iter().all(|known| known.id != preset.id));
+        let count = added.len();
+        scope.presets.extend(added);
+        save_presets(&scope, &game_id)?;
+        PRESETS_CHANGED.emit(());
+        Ok(Some(count))
+    })
 }
 
 /// Reads the textures of a game's Mods. The page's other calls refer to the last scan.

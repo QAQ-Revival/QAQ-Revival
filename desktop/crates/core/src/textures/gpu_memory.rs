@@ -6,10 +6,11 @@ use windows::{
             CreateDXGIFactory1, DXGI_ADAPTER_FLAG_REMOTE, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
             DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter1, IDXGIAdapter3, IDXGIDevice, IDXGIFactory1,
         },
-        System::Registry::{HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, RRF_RT_REG_QWORD, RRF_RT_REG_SZ, RegGetValueW},
     },
-    core::{HSTRING, Interface},
+    core::Interface,
 };
+
+use crate::system::registry::{Hive, Key};
 
 /// The memory a texture estimate is compared with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,30 +140,14 @@ fn select(cards: &[Adapter]) -> Option<GpuMemory> {
     })
 }
 
-fn registry_value(key: &HSTRING, name: &str, kind: REG_ROUTINE_FLAGS, buffer: &mut [u8]) -> bool {
-    let mut length = buffer.len() as u32;
-    // SAFETY: the buffer is as long as `length` says, and the names are terminated.
-    unsafe {
-        RegGetValueW(HKEY_LOCAL_MACHINE, key, &HSTRING::from(name), kind, None, Some(buffer.as_mut_ptr().cast()), Some(&mut length)).is_ok()
-    }
-}
-
 /// The largest card by the size its driver wrote to the registry, exact also above 4 GB.
 fn from_registry() -> Option<GpuMemory> {
-    let class = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-    (0..32)
-        .filter_map(|index| {
-            let key = HSTRING::from(format!(r"{class}\{index:04}"));
-            let mut size = [0; 8];
-            registry_value(&key, "HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD, &mut size).then_some(())?;
-            let mut name = [0; 512];
-            let units: Vec<u16> = if registry_value(&key, "DriverDesc", RRF_RT_REG_SZ, &mut name) {
-                name.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect()
-            } else {
-                Vec::new()
-            };
-            Some((wide_text(&units), u64::from_le_bytes(size)))
-        })
+    let class = Key::open(Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}")?;
+    let cards = class.children().into_iter().filter_map(|name| {
+        let card = class.child(&name)?;
+        Some((card.string("DriverDesc").unwrap_or_default(), card.number("HardwareInformation.qwMemorySize")?))
+    });
+    cards
         .max_by_key(|card| card.1)
         .filter(|card| card.1 > 0)
         .map(|(name, bytes)| GpuMemory::Registry { name, bytes })

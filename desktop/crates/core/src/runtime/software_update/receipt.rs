@@ -9,15 +9,12 @@ use std::{collections::BTreeMap, sync::LazyLock};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use regex::Regex;
 use sha2::{Digest, Sha256};
-use windows::Win32::{
-    Foundation::{HLOCAL, LocalFree},
-    Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData},
-};
 
 use super::payload::FileEntry;
 use crate::{
     prelude::*,
     support::{hash, js},
+    system::windows::unprotect,
 };
 
 pub const RECEIPT: &str = "local-deployment-receipt.json";
@@ -88,49 +85,10 @@ fn fingerprint(data: &Value) -> Vec<u8> {
 /// Whether `seal` was made for `data` by this Windows account.
 pub fn is_sealed(data: &Value, seal: &str) -> bool {
     (1..=4096).contains(&seal.len())
-        && STANDARD.decode(seal).ok().and_then(|sealed| open(&sealed)).is_some_and(|digest| digest == fingerprint(data))
-}
-
-fn blob(bytes: &[u8]) -> CRYPT_INTEGER_BLOB {
-    CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr().cast_mut() }
-}
-
-/// Copies what the system allocated and gives it back.
-fn take(output: CRYPT_INTEGER_BLOB) -> Vec<u8> {
-    // SAFETY: the system filled the blob on success, and it is freed once, after the copy.
-    unsafe {
-        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        LocalFree(Some(HLOCAL(output.pbData.cast())));
-        bytes
-    }
-}
-
-fn open(sealed: &[u8]) -> Option<Vec<u8>> {
-    let mut output = CRYPT_INTEGER_BLOB::default();
-    // SAFETY: both inputs outlive the call, which does not write to them.
-    unsafe {
-        CryptUnprotectData(&blob(sealed), None, Some(&blob(FORMAT.as_bytes())), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
-    }
-    .ok()?;
-    Some(take(output))
+        && STANDARD.decode(seal).ok().and_then(|sealed| unprotect(&sealed, FORMAT).ok()).is_some_and(|digest| digest == fingerprint(data))
 }
 
 #[cfg(test)]
 pub fn seal(data: &Value) -> String {
-    use windows::Win32::Security::Cryptography::CryptProtectData;
-    let mut output = CRYPT_INTEGER_BLOB::default();
-    // SAFETY: as in `open`.
-    unsafe {
-        CryptProtectData(
-            &blob(&fingerprint(data)),
-            None,
-            Some(&blob(FORMAT.as_bytes())),
-            None,
-            None,
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut output,
-        )
-    }
-    .unwrap();
-    STANDARD.encode(take(output))
+    STANDARD.encode(crate::system::windows::protect(&fingerprint(data), FORMAT).unwrap())
 }

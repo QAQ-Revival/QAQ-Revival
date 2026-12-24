@@ -476,7 +476,7 @@ fn release(tie: Option<Tie>) {
     }
 }
 
-fn system_folder() -> PathBuf {
+pub(super) fn system_folder() -> PathBuf {
     PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32")
 }
 

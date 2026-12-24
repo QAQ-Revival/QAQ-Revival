@@ -89,6 +89,23 @@ pub fn components_dir() -> &'static Path {
     })
 }
 
+/// The user's Downloads folder, where a file dialog starts.
+pub fn downloads_dir() -> PathBuf {
+    use windows::Win32::{
+        System::Com::CoTaskMemFree,
+        UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
+    };
+    // SAFETY: the text is copied before it is freed, once.
+    let known = unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).ok().and_then(|text| {
+            let path = text.to_string().ok();
+            CoTaskMemFree(Some(text.0.cast()));
+            path
+        })
+    };
+    known.map_or_else(|| PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads"), PathBuf::from)
+}
+
 /// Node's `path.resolve`: absolute, without `.` and `..`, with backslashes. Does not touch the disk.
 pub fn resolve(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();

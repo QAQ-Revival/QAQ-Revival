@@ -4,31 +4,26 @@
 use std::{
     collections::BTreeMap,
     env, fs,
-    os::windows::process::CommandExt,
-    process::Command,
     thread::sleep,
     time::{Duration, Instant},
 };
 
-use windows::{
-    Win32::{
-        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_TIMEOUT},
-        System::{
-            Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
-            Threading::{
-                CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-                PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject,
-            },
-        },
-    },
-    core::PWSTR,
+use windows::Win32::{
+    Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_TIMEOUT},
+    System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
 };
 
 use super::{
     payload::{EXE, FileEntry, check_space, digest, fail, failure_of, file, read_json},
     transaction::{ENGINE, HOME, Job, apply, begin, read_state, record_failure, restore, slot_path, write_record},
 };
-use crate::{helpers, prelude::*, runtime::random_executable, task::CancelToken};
+use crate::{
+    helpers,
+    prelude::*,
+    runtime::random_executable,
+    system::{launch::Program, windows::processes_from},
+    task::CancelToken,
+};
 
 /// Tells the new version which update it has to confirm.
 pub const SWITCH: &str = "--qaqr-update=";
@@ -83,38 +78,10 @@ pub fn is_alive(process: u32) -> bool {
     }
 }
 
-/// The program of a process, when it may be asked.
-fn image_of(process: u32) -> Option<PathBuf> {
-    // SAFETY: the buffer outlives the call, which writes at most `length` characters.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
-        let mut buffer = vec![0; 32768];
-        let mut length = buffer.len() as u32;
-        let named = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
-        let _ = CloseHandle(handle);
-        named.ok()?;
-        Some(String::from_utf16_lossy(&buffer[..length as usize]).into())
-    }
-}
-
 /// Whether the manager of this installation runs, under its own or a random name.
 fn is_manager_running(root: &Path) -> Result<bool> {
-    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-    // SAFETY: the entry has its size set, and the snapshot is closed once.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?;
-        let mut found = false;
-        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
-        while more && !found {
-            let end = entry.szExeFile.iter().position(|unit| *unit == 0).unwrap_or(entry.szExeFile.len());
-            let name = String::from_utf16_lossy(&entry.szExeFile[..end]);
-            found = (name.eq_ignore_ascii_case(EXE) || random_executable::is_random_name(&name.to_lowercase()))
-                && image_of(entry.th32ProcessID).is_some_and(|image| image.parent().is_some_and(|folder| paths::same(folder, root)));
-            more = Process32NextW(snapshot, &mut entry).is_ok();
-        }
-        let _ = CloseHandle(snapshot);
-        Ok(found)
-    }
+    let is_manager = |name: &str| name.eq_ignore_ascii_case(EXE) || random_executable::is_random_name(&name.to_lowercase());
+    Ok(processes_from(root)?.iter().any(|process| is_manager(&process.name)))
 }
 
 /// Copies this program into the slot. `current` are the files the installation is meant to hold.
@@ -169,18 +136,14 @@ pub fn launch(root: &Path, job: &Job, mode: Mode) {
     let start = || -> Result<()> {
         let slot = slot_path(root, job)?;
         let engine = slot.join("engine");
-        let mut command = Command::new(engine.join(EXE));
-        if slot.join(LEGACY_SCRIPT).exists() {
-            command.arg(slot.join(LEGACY_SCRIPT)).env("ELECTRON_RUN_AS_NODE", "1").env("NODE_OPTIONS", "");
+        let program = Program::new(engine.join(EXE));
+        let program = if slot.join(LEGACY_SCRIPT).exists() {
+            program.arg(slot.join(LEGACY_SCRIPT)).env("ELECTRON_RUN_AS_NODE", "1").env("NODE_OPTIONS", "")
         } else {
-            command.args([helpers::ARGUMENT, HELPER]);
-        }
+            program.args([helpers::ARGUMENT, HELPER])
+        };
         let process = std::process::id().to_string();
-        command
-            .args([mode.name(), &process, &job.from, &job.to, &job.pin, job.review.as_deref().unwrap_or_default()])
-            .current_dir(engine)
-            .creation_flags((DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).0)
-            .spawn()?;
+        program.args([mode.name(), &process, &job.from, &job.to, &job.pin, job.review.as_deref().unwrap_or_default()]).folder(engine).detach()?;
         Ok(())
     };
     if let Err(error) = start() {
@@ -205,13 +168,13 @@ impl Manager for Installed<'_> {
     }
 
     fn start(&self, job: &Job) -> Result<()> {
-        Command::new(self.0.join(EXE))
+        Program::new(self.0.join(EXE))
             .arg(format!("{SWITCH}{}", job.slot))
-            .current_dir(self.0)
-            .env_remove("ELECTRON_RUN_AS_NODE")
-            .env_remove("NODE_OPTIONS")
-            .creation_flags((DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).0)
-            .spawn()?;
+            .folder(self.0)
+            .without_env("ELECTRON_RUN_AS_NODE")
+            .without_env("NODE_OPTIONS")
+            .visible()
+            .detach()?;
         Ok(())
     }
 

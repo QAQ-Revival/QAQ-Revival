@@ -8,32 +8,26 @@ use std::{
     ffi::OsString,
     fs,
     io::Write,
-    os::windows::process::CommandExt,
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
-
 use super::executable_name::{name_fields, name_length, write_name};
-use crate::{prelude::*, support::hash::sha256};
+use crate::{prelude::*, support::hash::sha256, system::launch::Program};
 
 const PROGRAM: &str = "QAQ-Revival.exe";
 /// A copy this young may not have been opened by the process it was made for.
 const STARTING: i64 = 60_000;
 
-/// Which programs start under a random name, `randomLaunch` in the configuration.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+/// `randomLaunch` in the configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RandomLaunch {
+    /// The manager starts under a random name.
     pub manager: bool,
-    /// The XXMI Launcher and the other loaders the manager starts.
-    pub xxmi: bool,
 }
 
 impl Default for RandomLaunch {
     fn default() -> Self {
-        Self { manager: true, xxmi: true }
+        Self { manager: true }
     }
 }
 
@@ -67,15 +61,11 @@ pub struct Handover {
 
 impl Handover {
     pub fn start(self) -> Result<()> {
-        let started = Command::new(&self.executable)
-            .args(&self.arguments)
-            .creation_flags((DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).0)
-            .spawn();
+        let started = Program::new(&self.executable).args(self.arguments).visible().detach();
         if let (Err(_), Some(copy)) = (&started, &self.prepared) {
             release(&copy.executable, &copy.source);
         }
-        started.with_context(|| self.executable.display().to_string())?;
-        Ok(())
+        started.map(drop)
     }
 }
 
@@ -102,8 +92,7 @@ pub fn settings(config: &Config) -> RandomLaunch {
 
 /// Anything but `false` means on.
 fn from_value(value: &Value) -> RandomLaunch {
-    let on = |name: &str| value.get(name) != Some(&Value::Bool(false));
-    RandomLaunch { manager: on("manager"), xxmi: on("xxmi") }
+    RandomLaunch { manager: value["manager"] != Value::Bool(false) }
 }
 
 /// The setting as saved, for the start of the program, before the configuration is loaded.
@@ -240,14 +229,6 @@ fn cleanup(source: &Path, except: &Path) {
     }
 }
 
-/// Runs `launch` with a random copy of `source`, and removes the copy when that fails.
-pub fn launch_random<T>(source: &Path, launch: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
-    let copy = prepare(source)?;
-    launch(&copy.executable).inspect_err(|_| {
-        release(&copy.executable, &copy.source);
-    })
-}
-
 /// Decides at the start of the program whether to go on under a random name.
 /// Programs started from the build folder never do.
 pub fn start_manager(arguments: Vec<OsString>, enabled: bool) -> Result<ManagerStart> {
@@ -314,20 +295,6 @@ mod tests {
         assert!(foreign.exists() && second.executable.exists());
     }
 
-    #[test]
-    fn a_failed_launch_leaves_no_copy() {
-        let (folder, source) = fixture();
-        let mut started = PathBuf::new();
-        let result: Result<()> = launch_random(&source, |copy| {
-            started = copy.to_path_buf();
-            assert_eq!(copy.parent(), Some(folder.path()));
-            bail!("refused")
-        });
-        assert_eq!(result.unwrap_err().to_string(), "refused");
-        assert!(!started.exists());
-        assert!(launch_random(&folder.path().join("missing.exe"), |_| Ok(())).is_err());
-    }
-
     fn successor(start: ManagerStart) -> PathBuf {
         match start {
             ManagerStart::Handover(next) => next.executable,
@@ -352,7 +319,7 @@ mod tests {
         let (folder, source) = fixture();
         fs::write(folder.path().join("config.json"), "{broken").unwrap();
         fs::write(folder.path().join("config.json.bak"), r#"{"randomLaunch":{"manager":false}}"#).unwrap();
-        assert_eq!(read_settings(folder.path()), RandomLaunch { manager: false, xxmi: true });
+        assert_eq!(read_settings(folder.path()), RandomLaunch { manager: false });
         assert!(matches!(decide(&source, &source, vec![], false).unwrap(), ManagerStart::Stay { name: None }));
         let copy = prepare(&source).unwrap();
         assert_eq!(successor(decide(&copy.executable, &source, vec![], false).unwrap()), source);

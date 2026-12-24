@@ -90,6 +90,16 @@ impl Key {
         self.string(name).map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).map(PathBuf::from)
     }
 
+    /// A whole number of 32 or 64 bits.
+    pub fn number(&self, name: &str) -> Option<u64> {
+        let (kind, bytes) = self.value(name)?;
+        match kind {
+            REG_DWORD => Some(u32::from_le_bytes(bytes.try_into().ok()?).into()),
+            REG_QWORD => Some(u64::from_le_bytes(bytes.try_into().ok()?)),
+            _ => None,
+        }
+    }
+
     pub fn binary(&self, name: &str) -> Option<Vec<u8>> {
         let (kind, bytes) = self.value(name)?;
         (kind == REG_BINARY).then_some(bytes)

@@ -2,17 +2,14 @@
 
 use std::{
     collections::HashSet,
+    ffi::OsStr,
     fs,
-    io::Read,
-    os::windows::process::CommandExt,
-    process::{Command, Stdio},
     sync::LazyLock,
     time::Duration,
 };
 
 use regex::Regex;
 use reqwest::header::HeaderMap;
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use super::payload::{
     MAX_BYTES, MAX_MANIFEST, RELEASE, UNRAR, check_name, check_space, digest, fail, failure, failure_of, file, is_digest, version_parts,
@@ -20,6 +17,7 @@ use super::payload::{
 use crate::{
     net::{self, DownloadOptions, Method, Response, Url},
     prelude::*,
+    system::launch::Program,
     task::CancelToken,
 };
 
@@ -275,53 +273,17 @@ fn check_listing(text: &str) -> Result<u64> {
     if seen.contains(RELEASE) { Ok(bytes) } else { fail("badManifest", RELEASE) }
 }
 
-/// Runs UnRAR and returns what it printed. A cancel ends it.
-fn run_unrar(program: &Path, arguments: &[&std::ffi::OsStr], cancel: &CancelToken) -> Result<String> {
-    let mut child = Command::new(program)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .spawn()?;
-    let output = child.stdout.take();
-    let reader = std::thread::spawn(move || {
-        let mut text = Vec::new();
-        output.map(|output| output.take(32 << 20).read_to_end(&mut text));
-        text
-    });
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if !cancel.sleep(Duration::from_millis(50)) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(crate::error::canceled());
-        }
-    };
-    ensure!(status.success(), "UnRAR {status}");
-    Ok(String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned())
-}
-
 pub fn unpack(program: &Path, archive: &Path, target: &Path, cancel: &CancelToken) -> Result<()> {
-    let run = |arguments: &[&str], paths: &[&std::ffi::OsStr]| {
-        let options = ["-cfg-", "-p-", "-scfr", "-c-"];
-        let command: Vec<&std::ffi::OsStr> = arguments[..1]
-            .iter()
-            .chain(&options)
-            .chain(&arguments[1..])
-            .map(|argument| std::ffi::OsStr::new(*argument))
-            .chain(paths.iter().copied())
-            .collect();
-        run_unrar(program, &command, cancel)
+    let run = |command: &str, rest: &[&OsStr]| {
+        let options = [command, "-cfg-", "-p-", "-scfr", "-c-"];
+        Program::new(program).args(options).args(rest.iter().copied()).cancel(cancel).run()?.checked()
     };
-    let listing = run(&["lt"], &[archive.as_os_str()])?;
+    let listing = run("lt", &[archive.as_os_str()])?.text();
     check_space(target.parent().unwrap_or(target), check_listing(&listing)?)?;
     fs::create_dir(target)?;
     let mut folder = target.as_os_str().to_owned();
     folder.push("\\");
-    run(&["x", "-idq", "-ol-", "-o-"], &[archive.as_os_str(), &folder])?;
+    run("x", &[OsStr::new("-idq"), OsStr::new("-ol-"), OsStr::new("-o-"), archive.as_os_str(), &folder])?;
     Ok(())
 }
 
