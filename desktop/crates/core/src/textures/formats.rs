@@ -145,7 +145,7 @@ impl DdsHeader {
     }
     /// A cube, an array or a volume rather than one picture.
     pub fn is_layered(&self) -> bool {
-        self.is_cube() || self.array_size > 1 || self.depth > 1
+        self.faces > 1 || self.array_size > 1 || self.depth > 1
     }
     /// Bytes of every level, face and slice, the size a loader uploads.
     pub fn data_bytes(&self) -> u64 {
