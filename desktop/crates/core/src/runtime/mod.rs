@@ -6,4 +6,5 @@ pub mod managed_paths;
 pub mod path_report;
 pub mod paths;
 pub mod random_executable;
+pub mod software_update;
 pub mod software_updates;
