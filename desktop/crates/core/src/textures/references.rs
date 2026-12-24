@@ -86,6 +86,8 @@ struct Call {
 pub struct Script {
     pub file: PathBuf,
     namespace: String,
+    /// Where names without a namespace of their own belong: the script's namespace, or the file alone.
+    scope: String,
     resources: Vec<Resource>,
     /// Files of an EFF package.
     replacements: Vec<String>,
@@ -165,6 +167,7 @@ pub fn parse(text: &str, file: &Path, native: bool) -> Script {
             script.uncertain |= !ON.is_match(value);
         }
     }
+    script.scope = if script.namespace.is_empty() { format!("file:{}", paths::comparable(file)) } else { format!("ns:{}", script.namespace) };
     for section in &sections {
         script.add_section(section);
     }
@@ -221,8 +224,7 @@ impl Script {
             let scope = format!("ns:{}", parts[1..parts.len() - 1].join("\\"));
             return Name { key: format!("{scope}|{bare}"), scope, bare, qualified: true };
         }
-        let scope = if self.namespace.is_empty() { format!("file:{}", paths::comparable(&self.file)) } else { format!("ns:{}", self.namespace) };
-        Name { key: format!("{scope}|{name}"), scope, bare: name.to_owned(), qualified: false }
+        Name { key: format!("{}|{name}", self.scope), scope: self.scope.clone(), bare: name.to_owned(), qualified: false }
     }
 
     fn command(&self, name: &str) -> String {

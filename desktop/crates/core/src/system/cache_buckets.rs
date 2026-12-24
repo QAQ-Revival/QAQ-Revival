@@ -368,12 +368,13 @@ const CHROMIUM_CACHES: [&str; 11] = [
     "node-compile-cache",
 ];
 
-/// Pictures of web pages, and what the Electron manager's browser left.
-fn browser(profile: &Path, pictures: &Path) -> Vec<Found> {
+/// What the browser of a site keeps, and what the Electron manager's browser left. `sites` can be
+/// deleted whole.
+fn browser(profile: &Path, sites: Vec<PathBuf>) -> Vec<Found> {
     let partitions = entries(&profile.join("Partitions")).into_iter().filter(|entry| entry.is_folder).map(|entry| entry.path);
     let caches = partitions.chain([profile.to_path_buf()]).flat_map(|folder| CHROMIUM_CACHES.map(|name| folder.join(name)));
-    let caches = caches.filter(|folder| fs::symlink_metadata(folder).is_ok_and(|data| data.is_dir()));
-    caches.chain(entries(pictures).into_iter().map(|entry| entry.path)).map(Found::new).collect()
+    let folders = caches.chain(sites).filter(|folder| fs::symlink_metadata(folder).is_ok_and(|data| data.is_dir()));
+    folders.map(Found::new).collect()
 }
 
 /// Removes what a finder returned. One that fails, because it is open, is counted.
@@ -443,7 +444,7 @@ fn look(kind: CacheKind) -> Result<Vec<Found>, CacheBlocked> {
         }
         CacheKind::Covers => Ok(covers(&paths::profile_dir().join("character-image-cache"), started)),
         CacheKind::Browser if market::center::download_use().busy => Err(CacheBlocked::Downloading),
-        CacheKind::Browser => Ok(browser(paths::profile_dir(), &sites::images::folder())),
+        CacheKind::Browser => Ok(browser(paths::profile_dir(), sites::sessions::cache_folders())),
     }
 }
 
@@ -626,7 +627,7 @@ mod tests {
         for name in ["Cache/x", "Network/Cookies", "Local Storage/x", "Partitions/mod-site-a/Cache/x", "Partitions/mod-site-a/Network/Cookies", "site-images/p"] {
             files.put(name, "x");
         }
-        let found = browser(files.0.path(), &files.at("site-images"));
-        assert_eq!(files.names(&found), ["Cache", "Partitions/mod-site-a/Cache", "site-images/p"]);
+        let found = browser(files.0.path(), vec![files.at("site-images"), files.at("gone")]);
+        assert_eq!(files.names(&found), ["Cache", "Partitions/mod-site-a/Cache", "site-images"]);
     }
 }
