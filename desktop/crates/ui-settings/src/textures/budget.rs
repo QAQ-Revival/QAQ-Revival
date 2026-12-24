@@ -71,16 +71,14 @@ impl TexturesPage {
         let over = share > 1.;
         let percent = format!("{:.1}", share * 100.);
         let line = |text: String| div().text_size(text::SMALL).line_height(px(18.)).text_color(tokens.fg3).child(text);
-        let compared = match gpu {
-            Some(GpuMemory::Range { .. }) => {
-                Some((t!("settings.textures.rangeShare", percent = percent), label("processHint")))
-            }
-            Some(GpuMemory::Budget { .. }) => {
-                Some((t!("settings.textures.share", percent = percent), label("processHint")))
-            }
-            Some(_) => Some((t!("settings.textures.share", percent = percent), label("capacityHint"))),
-            None => None,
-        };
+        let compared = gpu.map(|gpu| match gpu {
+            GpuMemory::Range { .. } => t!("settings.textures.rangeShare", percent = percent),
+            _ => t!("settings.textures.share", percent = percent),
+        });
+        let caution = gpu.map(|gpu| match gpu {
+            GpuMemory::Range { .. } | GpuMemory::Budget { .. } => "processHint",
+            _ => "capacityHint",
+        });
         let totals = &report.totals;
         let mut summary = t!(
             "settings.textures.summary",
@@ -122,10 +120,19 @@ impl TexturesPage {
                         let tone = if over { Tone::Warning } else { Tone::Accent };
                         lines.child(ProgressBar::new(share.min(1.)).tone(tone))
                     })
-                    .children(compared.map(|(share, hint)| line(format!("{share} · {hint}"))))
+                    .child(line(compared.map_or(summary.clone(), |share| format!("{share} · {summary}"))))
                     .when(over, |lines| lines.child(line(label("overBudget")).text_color(tokens.warning)))
-                    .child(line(summary))
-                    .child(line(label("basis"))),
+                    .child(
+                        Disclosure::new("texture-basis", t!("desktop.settings.textureBasis")).child(
+                            div()
+                                .pl(px(23.))
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .children(caution.map(|text| line(label(text))))
+                                .child(line(label("basis"))),
+                        ),
+                    ),
             )
             .child(
                 div()

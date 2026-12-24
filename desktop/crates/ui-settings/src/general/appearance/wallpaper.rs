@@ -138,26 +138,26 @@ impl AppearancePage {
             })
             .child(row);
         let Some(path) = path else { return group };
-        let centered = self.wallpaper.focus == (0.5, 0.5);
+        let focus = self.wallpaper.focus;
+        let centered = focus == (0.5, 0.5);
+        let position = t!("settings.wallpaper.focusValue", x = (focus.0 * 100.).round(), y = (focus.1 * 100.).round());
         group
-            .child(self.stage(path, tokens, cx))
-            .when(!centered, |group| {
-                group.child(
-                    SettingRow::new("focus", t!("settings.wallpaper.focus"))
-                        .description(t!(
-                            "settings.wallpaper.focusValue",
-                            x = (self.wallpaper.focus.0 * 100.).round(),
-                            y = (self.wallpaper.focus.1 * 100.).round()
-                        ))
-                        .control(Button::new("center", t!("settings.wallpaper.center")).on_click(cx.listener(
-                            |page, _, _, cx| {
-                                page.wallpaper.focus = (0.5, 0.5);
-                                page.wallpaper.store(cx);
-                                cx.notify();
-                            },
-                        ))),
-                )
-            })
+            .child(
+                SettingRow::new("focus", t!("settings.wallpaper.focus"))
+                    .description(t!("settings.wallpaper.focusHint"))
+                    .when(!centered, |row| {
+                        row.control(div().text_size(text::SMALL).text_color(tokens.fg3).child(position)).control(
+                            Button::new("center", t!("settings.wallpaper.center")).on_click(cx.listener(
+                                |page, _, _, cx| {
+                                    page.wallpaper.focus = (0.5, 0.5);
+                                    page.wallpaper.store(cx);
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                    })
+                    .child(self.stage(path, tokens, cx)),
+            )
             .child(
                 SettingRow::new("overlay", t!("settings.wallpaper.overlay"))
                     .description(t!("settings.wallpaper.overlayHint"))
@@ -181,6 +181,7 @@ impl AppearancePage {
                     div().w(px(300.)).child(
                         Slider::new("wallpaper-blur", f64::from(self.wallpaper.blur).round().min(20.))
                             .range(0., 20.)
+                            .step(1.)
                             .unit("px")
                             .field()
                             .on_commit(cx.listener(|page, value: &f64, _, cx| {
@@ -235,55 +236,45 @@ impl AppearancePage {
                     .shadow(tokens.shadow_card()),
             );
         div()
-            .py(px(12.))
             .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(t!("settings.wallpaper.focusHint")))
-            .child(
+            .gap(px(18.))
+            .when(self.editor.dragging, |stage| {
+                // The pointer may leave the picture while it drags.
+                stage.child(
+                    canvas(|_, _, _| (), {
+                        let page = cx.entity().downgrade();
+                        move |_, (), window, _| {
+                            let moving = page.clone();
+                            window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
+                                let _ = moving.update(cx, |page, cx| page.point_at(event.position, cx));
+                            });
+                            window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
+                                let _ = page.update(cx, |page, cx| {
+                                    if std::mem::take(&mut page.editor.dragging) {
+                                        page.wallpaper.store(cx);
+                                        cx.notify();
+                                    }
+                                });
+                            });
+                        }
+                    })
+                    .size_0(),
+                )
+            })
+            .child(div().min_w_0().child(picture))
+            .child(div().w(px(150.)).flex_none().flex().flex_col().gap(px(8.)).children(SHAPES.map(|(name, ratio)| {
                 div()
                     .flex()
-                    .gap(px(18.))
-                    .when(self.editor.dragging, |stage| {
-                        // The pointer may leave the picture while it drags.
-                        stage.child(
-                            canvas(|_, _, _| (), {
-                                let page = cx.entity().downgrade();
-                                move |_, (), window, _| {
-                                    let moving = page.clone();
-                                    window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
-                                        let _ = moving.update(cx, |page, cx| page.point_at(event.position, cx));
-                                    });
-                                    window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
-                                        let _ = page.update(cx, |page, cx| {
-                                            if std::mem::take(&mut page.editor.dragging) {
-                                                page.wallpaper.store(cx);
-                                                cx.notify();
-                                            }
-                                        });
-                                    });
-                                }
-                            })
-                            .size_0(),
-                        )
-                    })
-                    .child(div().flex_1().min_w_0().child(picture))
-                    .child(div().w(px(150.)).flex_none().flex().flex_col().gap(px(8.)).children(SHAPES.map(
-                        |(name, ratio)| {
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(3.))
-                                .child(
-                                    div()
-                                        .w(px(150.))
-                                        .h(px(150.) / ratio)
-                                        .child(Picture::file(&path).rounded(radius::CHIP).focus(focus.0, focus.1)),
-                                )
-                                .child(div().text_size(text::TINY).text_color(tokens.fg3).child(name))
-                        },
-                    ))),
-            )
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .w(px(150.))
+                            .h(px(150.) / ratio)
+                            .child(Picture::file(&path).rounded(radius::CHIP).focus(focus.0, focus.1)),
+                    )
+                    .child(div().text_size(text::TINY).text_color(tokens.fg3).child(name))
+            })))
     }
 }
 

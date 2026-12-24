@@ -47,7 +47,7 @@ impl SettingsPage {
             .size_full()
             .flex()
             .flex_col()
-            .child(div().flex_none().p(px(12.)).pb(px(6.)).child(SearchField::of(&self.search)))
+            .child(div().flex_none().p(px(12.)).pb(px(6.)).child(SearchField::of(&self.search).placeholder(t!("desktop.settings.search"))))
             .child(list)
     }
 

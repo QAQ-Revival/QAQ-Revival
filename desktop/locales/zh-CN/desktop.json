@@ -158,7 +158,8 @@
     "presetsExported": "预设已导出",
     "notes": "更新内容",
     "installation": "安装",
-    "daysBetween": "天一次"
+    "daysBetween": "天一次",
+    "textureBasis": "估算方法"
   },
   "wuwaDx12": {
     "startInProgress": "上一次 DX12 启动还没有结束，请稍候",

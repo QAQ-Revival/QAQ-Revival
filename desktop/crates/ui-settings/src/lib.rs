@@ -109,7 +109,7 @@ impl SettingsPage {
         .detach();
         let updates = cx.updates();
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("desktop.settings.search")));
+        let search = cx.new(|cx| InputState::new(window, cx));
         cx.subscribe_in(&search, window, |this, search, event: &InputEvent, window, cx| match event {
             InputEvent::Change => {
                 this.query = search.read(cx).value().trim().to_owned().into();
@@ -157,6 +157,7 @@ impl SettingsPage {
             self.game_modules = if game.id.is_empty() { Vec::new() } else { modules::of_game(&game.id) }.into();
             self.folds.clear();
             self.look_up();
+            self.reveal_in_navigation();
         }
         self.game = game;
         self.follow_route(window, cx);

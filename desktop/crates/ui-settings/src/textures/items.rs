@@ -54,6 +54,7 @@ impl TexturesPage {
             ConverterStatus::WrongChecksum => Some(label("backendChecksum")),
         });
         div()
+            .w_full()
             .flex()
             .flex_col()
             .gap(px(28.))
@@ -79,11 +80,11 @@ impl TexturesPage {
                     .flex()
                     .flex_col()
                     .gap(px(10.))
-                    .child(filter.on_change(cx.listener(|page, flag: &Option<Flag>, _, cx| {
+                    .child(div().flex().child(filter.on_change(cx.listener(|page, flag: &Option<Flag>, _, cx| {
                         page.filter = *flag;
                         page.sift();
                         cx.notify();
-                    })))
+                    }))))
                     .child(self.columns(tokens, cx)),
             )
     }

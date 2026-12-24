@@ -528,8 +528,10 @@ pub struct PathText {
 }
 
 impl PathText {
+    /// Paths put together from several sources may hold slashes, so they are written the Windows way.
     pub fn new(path: impl Into<SharedString>) -> Self {
-        Self { path: path.into() }
+        let path: SharedString = path.into();
+        Self { path: if path.contains('/') { path.replace('/', "\\").into() } else { path } }
     }
 }
 
