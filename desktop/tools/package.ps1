@@ -42,7 +42,7 @@ foreach ($name in 'mega-worker', 'steam-bridge', 'images') {
     if (Test-Path $source) { Copy-Tree $source (Join-Path $resources $name) }
 }
 Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $resources
-Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor')
+Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer')
 
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
 
