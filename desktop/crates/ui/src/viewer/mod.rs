@@ -260,7 +260,7 @@ impl RenderOnce for Viewer {
                 )
             })
             .when(!self.quiet, |viewer| {
-                viewer.children(self.pages.map(|pages| turning(&self.id, pages, &tokens))).child(buttons(
+                viewer.children(self.pages.map(|pages| turning(&self.id, pages, !self.takes_wheel, &tokens))).child(buttons(
                     &self.id,
                     &self.state,
                     view,
@@ -359,8 +359,13 @@ fn named(id: &ElementId, name: &'static str) -> ElementId {
     ElementId::NamedChild(Arc::new(id.clone()), name.into())
 }
 
-/// The arrows at the sides and the counter.
-fn turning(id: &ElementId, (shown, count, on_change): (usize, usize, On<usize>), tokens: &Tokens) -> AnyElement {
+/// The arrows at the sides, and the counter unless it stands elsewhere.
+fn turning(
+    id: &ElementId,
+    (shown, count, on_change): (usize, usize, On<usize>),
+    counted: bool,
+    tokens: &Tokens,
+) -> AnyElement {
     let arrow = |name, icon, label: SharedString, to: Option<usize>, left: bool| {
         let on_change = on_change.clone();
         div()
@@ -392,8 +397,9 @@ fn turning(id: &ElementId, (shown, count, on_change): (usize, usize, On<usize>),
             Some(shown + 1).filter(|next| *next < count),
             false,
         ))
-        .child(
-            div()
+        .when(counted, |arrows| {
+            arrows.child(
+                div()
                 .absolute()
                 .left(px(10.))
                 .bottom(px(10.))
@@ -406,7 +412,8 @@ fn turning(id: &ElementId, (shown, count, on_change): (usize, usize, On<usize>),
                 .text_size(text::SMALL)
                 .text_color(white())
                 .child(SharedString::from(format!("{} / {count}", shown + 1))),
-        )
+            )
+        })
         .into_any_element()
 }
 

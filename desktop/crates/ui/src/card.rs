@@ -220,7 +220,11 @@ impl RenderOnce for CoverCard {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)
-                    .map(|name| if self.lines > 1 { name.line_clamp(self.lines) } else { name.truncate() })
+                    .map(|name| match self.lines {
+                        0 | 1 => name.truncate(),
+                        // Without an ellipsis the last line runs on and is cut anywhere.
+                        lines => name.line_clamp(lines).text_ellipsis(),
+                    })
                     .tooltip(tooltip(self.name.clone()))
                     .child(self.name.clone()),
             )

@@ -11,8 +11,12 @@ use qaqr_ui::{
 
 #[path = "gallery/buttons.rs"]
 mod buttons;
+#[path = "gallery/charts.rs"]
+mod charts;
 #[path = "gallery/choices.rs"]
 mod choices;
+#[path = "gallery/collections.rs"]
+mod collections;
 #[path = "gallery/dialogs.rs"]
 mod dialogs;
 #[path = "gallery/feedback.rs"]
@@ -27,8 +31,16 @@ mod navigation;
 mod numbers;
 #[path = "gallery/pickers.rs"]
 mod pickers;
+#[path = "gallery/pictures.rs"]
+mod pictures;
+#[path = "gallery/post.rs"]
+mod post;
+#[path = "gallery/samples.rs"]
+mod samples;
 #[path = "gallery/settings.rs"]
 mod settings;
+#[path = "gallery/viewers.rs"]
+mod viewers;
 
 type Build = fn(&mut Window, &mut App) -> AnyView;
 
@@ -43,6 +55,11 @@ const SECTIONS: &[(&str, &str, Build)] = &[
     ("dialogs", "对话框", dialogs::view),
     ("navigation", "导航", navigation::view),
     ("feedback", "状态与提示", feedback::view),
+    ("collections", "列表与卡片", collections::view),
+    ("pictures", "图片", pictures::view),
+    ("viewers", "查看与裁剪", viewers::view),
+    ("charts", "图表", charts::view),
+    ("post", "文字", post::view),
 ];
 
 /// One group of examples in a section.

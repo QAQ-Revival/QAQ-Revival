@@ -14,7 +14,7 @@ use gpui_kit::{
 use crate::{
     icon::{Lucide, icon},
     surface::Surface,
-    theme::{ThemeExt, radius, text},
+    theme::{FONT, ThemeExt, radius, text},
 };
 
 /// What the page wants carried when an item is grabbed. See [`draggable`](super::Virtual::draggable).
@@ -165,7 +165,16 @@ impl Render for DragView {
         // Wide rows are carried by a shorter plate, held where they were grabbed.
         let width = self.size.width.min(px(320.));
         let shift = (self.grabbed.x - width / 2.).clamp(px(0.), (self.size.width - width).max(px(0.)));
-        div().relative().left(shift).w(width).h(self.size.height).child(
+        // It is drawn outside of the page and inherits none of its text style.
+        div()
+            .font_family(FONT)
+            .text_size(text::BODY)
+            .text_color(tokens.fg)
+            .relative()
+            .left(shift)
+            .w(width)
+            .h(self.size.height)
+            .child(
             div()
                 .size_full()
                 .opacity(0.94)
@@ -219,7 +228,7 @@ impl Render for DragPlate {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
         let place = self.grabbed + point(px(10.), px(8.));
-        div().pl(place.x).pt(place.y).child(
+        div().font_family(FONT).pl(place.x).pt(place.y).child(
             div()
                 .glass(&tokens, radius::CONTROL)
                 .h(px(32.))

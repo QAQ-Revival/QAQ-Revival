@@ -205,13 +205,18 @@ impl Writer {
             let start = content.len();
             content.push_str(&inline.text);
             let range = start..content.len();
+            let color = match (&inline.link, inline.strike) {
+                (Some(_), _) => Some(tokens.accent_text),
+                (None, true) => Some(tokens.fg3),
+                (None, false) => None,
+            };
             let style = HighlightStyle {
-                color: inline.link.is_some().then_some(tokens.accent_text),
+                color,
                 font_weight: inline.bold.then_some(FontWeight::BOLD),
                 font_style: inline.italic.then_some(FontStyle::Italic),
                 strikethrough: inline
                     .strike
-                    .then_some(StrikethroughStyle { thickness: px(1.), color: Some(tokens.fg3) }),
+                    .then_some(StrikethroughStyle { thickness: px(1.), color: Some(tokens.fg2) }),
                 ..Default::default()
             };
             if style != HighlightStyle::default() {

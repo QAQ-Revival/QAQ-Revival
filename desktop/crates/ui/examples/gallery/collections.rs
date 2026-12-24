@@ -1,17 +1,6 @@
-//! Grids, lists, panes and cards with made-up data: `cargo run -p qaqr-ui --example kitb`.
+use qaqr_ui::prelude::*;
 
-use qaqr_ui::{ambient::{Ambient, Scene}, prelude::*};
-use std::path::PathBuf;
-
-const ICONS: [&str; 9] = [
-    "arknights.jpg", "azur-promilia.jpg", "endfield.jpg", "genshin-impact.png", "honkai-star-rail.png",
-    "neverness-to-everness.jpg", "silver-palace.jpg", "wuthering-waves.jpg", "zzz.png",
-];
-
-fn picture(index: usize) -> Picture {
-    let folder = PathBuf::from(std::env::var("QAQR_FIXTURES").unwrap_or("D:/StudioProjects/QAQR-wt/fixtures/icons".into()));
-    Picture::file(folder.join(ICONS[index % ICONS.len()]))
-}
+use crate::samples::{NAMES, icon};
 
 #[derive(Clone)]
 struct Item {
@@ -20,8 +9,7 @@ struct Item {
     on: bool,
 }
 
-struct Gallery {
-    ambient: Entity<Ambient>,
+struct Library {
     grid: VirtualState,
     list: VirtualState,
     items: Vec<Item>,
@@ -32,29 +20,25 @@ struct Gallery {
     choosing: bool,
 }
 
-impl Gallery {
-    fn new(cx: &mut Context<Self>) -> Self {
-        let names = ["日常", "泳装", "礼服", "围巾与长外套 · 完整版本，带可拆卸的披风", "夜航", "雪原行动", "旧学院制服", "海滨假日"];
-        let make = |count: usize| {
-            (0..count).map(|id| Item { id, name: format!("{} {}", names[id % 8], id + 1).into(), on: id % 3 == 0 }).collect()
-        };
-        let ambient = cx.new(|_| Ambient::default());
-        ambient.update(cx, |ambient, cx| {
-            ambient.show(Scene::Glow("D:/StudioProjects/QAQR-wt/fixtures/icons/endfield.jpg".into()), cx)
-        });
-        Self {
-            ambient,
-            grid: VirtualState::new(cx),
-            list: VirtualState::new(cx),
-            items: make(4000),
-            rows: make(600),
-            selection: Selection::default(),
-            row: 1,
-            collapsed: false,
-            choosing: false,
-        }
-    }
+pub fn view(_: &mut Window, cx: &mut App) -> AnyView {
+    let make = |count: usize| {
+        let item = |id| Item { id, name: format!("{} {}", NAMES[id % 8], id + 1).into(), on: id % 3 == 0 };
+        (0..count).map(item).collect()
+    };
+    cx.new(|cx| Library {
+        grid: VirtualState::new(cx),
+        list: VirtualState::new(cx),
+        items: make(4000),
+        rows: make(600),
+        selection: Selection::default(),
+        row: 1,
+        collapsed: false,
+        choosing: false,
+    })
+    .into()
+}
 
+impl Library {
     fn bar(&self, tokens: &Tokens) -> Div {
         div()
             .absolute()
@@ -83,7 +67,8 @@ impl Gallery {
                     let item = &this.items[index];
                     let id = item.id;
                     CoverCard::new(("mod", id), item.name.clone())
-                        .picture(picture(id))
+                        .picture(icon(id))
+                        .lines(2)
                         .badge(Badge::new(["EFMR", "EFF"][id % 2]).on_image())
                         .selected(this.selection.contains(&id))
                         .disabled(id % 7 == 5)
@@ -145,7 +130,7 @@ impl Gallery {
         VirtualList::new("rows", &self.list, self.rows.len(), cx.processor(|this, index: usize, _, cx| {
             let row = &this.rows[index];
             ThumbRow::new(("row", row.id), row.name.clone())
-                .picture(picture(row.id + 3))
+                .picture(icon(row.id + 3))
                 .note("明日方舟：终末地")
                 .selected(this.row == index)
                 .trailing(SharedString::from(format!("{}/{}", index % 4, 3 + index % 7)))
@@ -178,57 +163,31 @@ impl Gallery {
     }
 }
 
-impl Render for Gallery {
+impl Render for Library {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = cx.tokens().clone();
+        let portrait = CharacterCard::new("portrait", "庄方宜").portrait(icon(4)).counts(2, 5);
         div()
-            .size_full()
             .relative()
-            .font_family(theme::FONT)
-            .text_size(text::BODY)
-            .text_color(tokens.fg)
-            .child(self.ambient.clone())
+            .h(px(760.))
             .child(
-                div().absolute().inset_0().p(px(8.)).child(
-                    Panes::new("panes", "kitb.panes")
-                        .list(self.characters(cx))
-                        .content(self.cards(cx))
-                        .details(
-                            div().p(px(16.)).flex().flex_col().gap(px(12.)).child(
-                                div().h(px(300.)).child(
-                                    CharacterCard::new("portrait", "庄方宜").portrait(picture(4)).counts(2, 5),
-                                ),
-                            ).child(format!("已选择 {} 个", self.selection.len())),
-                        )
-                        .collapsed(self.collapsed),
-                ),
+                Panes::new("panes", "gallery.panes")
+                    .list(self.characters(cx))
+                    .content(self.cards(cx))
+                    .details(
+                        div()
+                            .p(px(16.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .child(div().h(px(300.)).child(portrait))
+                            .child(format!("已选择 {} 个", self.selection.len())),
+                    )
+                    .details_width(px(240.), px(200.), px(360.))
+                    .collapsed(self.collapsed),
             )
             .child(FileDrop::new("files").target(
                 |paths, _| Some(DropPlan::new(format!("导入 {} 个 Mod", paths.len())).detail("洁尔佩塔")),
-                |paths, _, _| println!("dropped {paths:?}"),
+                |paths, _, cx| Toast::new(format!("{} 个文件", paths.len())).info().show(cx),
             ))
     }
-}
-
-fn main() {
-    // The gallery never reads or writes the user's own preferences.
-    for name in ["QAQR_USER_DATA", "QAQR_DATA_DIR"] {
-        if std::env::var_os(name).is_none() {
-            let folder = std::env::temp_dir().join("qaqr-gallery").join(name);
-            // SAFETY: no other thread is running yet.
-            unsafe { std::env::set_var(name, folder) };
-        }
-    }
-    if std::env::var("KITB_LIGHT").is_ok() {
-        qaqr_core::prefs::set("qaqr.theme", "light");
-    }
-    gpui_kit::application().with_assets(qaqr_ui::Assets).run(|cx| {
-        gpui_kit::init(cx);
-        qaqr_ui::init(cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.), px(900.)), cx))),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(Gallery::new)).detach_and_log_err(cx);
-    });
 }
