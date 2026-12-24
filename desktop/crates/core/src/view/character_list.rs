@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use super::{categories::LibraryCategory, loaders::LoaderFilter, or_default, search::Searchable};
+use super::{categories::LibraryLayout, loaders::LoaderFilter, or_default, search::Searchable};
 use crate::{
     characters::directories::{CharacterSummary, ModCounts},
     prelude::*,
@@ -230,7 +230,7 @@ pub fn in_game(
     show_empty: bool,
     selected: &str,
     on_screen: impl Fn(&str) -> bool,
-    tab: impl Fn(&str) -> LibraryCategory,
+    layout: &LibraryLayout,
 ) -> Vec<CharacterRow> {
     let mut rows: Vec<_> = characters
         .iter()
@@ -239,8 +239,9 @@ pub fn in_game(
         .filter(|row| show_empty || row.counts.mod_count > 0 || characters[row.index].name == selected)
         .collect();
     rows.sort_by_cached_key(|row| {
-        let name = &characters[row.index].name;
-        (!on_screen(name), !preferences.is_pinned(name), tab(name))
+        let CharacterSummary { name, place, .. } = &characters[row.index];
+        let tab = place.as_ref().and_then(|place| layout.tabs().position(|tab| tab == place.tab));
+        (!on_screen(name), !preferences.is_pinned(name), tab)
     });
     rows
 }
@@ -312,7 +313,10 @@ pub fn cover_initials(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::loaders::tests::loader;
+    use crate::{
+        characters::shelves::{LibraryShelves, LibraryTab, Place as Shelf},
+        view::loaders::tests::loader,
+    };
 
     fn character(name: &str, mods: usize, enabled: usize) -> CharacterSummary {
         let counts = |mod_count, enabled_count| ModCounts { mod_count, enabled_count };
@@ -361,8 +365,12 @@ mod tests {
         assert_eq!(picker(&characters, &index, &preferences, ""), [4, 2, 0, 1, 3]);
         let in_game = |show_empty, selected| {
             let loaders = LoaderFilter::default();
-            let tab = |name: &str| if name == "陈千语" { LibraryCategory::Npc } else { LibraryCategory::Characters };
-            let rows = in_game(&characters, &preferences, &loaders, show_empty, selected, |name| name == "安可", tab);
+            let place = |name: &str| Some(Shelf::tab(if name == "陈千语" { "NPC" } else { "角色" }));
+            let filed: Vec<_> =
+                characters.iter().map(|row| CharacterSummary { place: place(&row.name), ..row.clone() }).collect();
+            let tab = |name: &str| LibraryTab { name: name.into(), kinds: None };
+            let layout = LibraryLayout::new(&LibraryShelves { tabs: vec![tab("角色"), tab("NPC")], sorted: true });
+            let rows = in_game(&filed, &preferences, &loaders, show_empty, selected, |name| name == "安可", &layout);
             rows.iter().map(|row| row.index).collect::<Vec<_>>()
         };
         assert_eq!(in_game(false, ""), [3, 4, 2, 0]);

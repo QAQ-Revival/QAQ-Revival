@@ -5,7 +5,7 @@ use qaqr_core::{
     overlay::window as rules,
     prefs,
     view::{
-        categories::LibraryCategory,
+        categories::tab_label,
         character_list::{CharacterPreferences, CharacterRow, cover_initials, in_game},
     },
 };
@@ -95,7 +95,7 @@ impl Characters {
             !self.with_mods,
             selected,
             |name| state.is_on_screen(name),
-            |name| library.categories().map(|categories| categories.of(name)).unwrap_or_default(),
+            library.layout(),
         );
         cx.notify();
     }
@@ -196,10 +196,7 @@ impl Characters {
             let item = &library.characters()[row.index];
             Face {
                 name: item.name.clone().into(),
-                label: match library.categories() {
-                    Some(categories) => categories.label_of(&item.name).into(),
-                    None => item.name.clone().into(),
-                },
+                label: library.title(item),
                 cover: item.cover.clone(),
                 enabled: row.counts.enabled_count,
                 total: row.counts.mod_count,
@@ -387,7 +384,7 @@ pub struct CharacterPicker {
     query: SharedString,
     found: Vec<Face>,
     /// The tabs of the library with the number of faces of each, for a library with several.
-    tabs: Vec<(LibraryCategory, usize)>,
+    tabs: Vec<(String, usize)>,
     grid: VirtualState,
 }
 
@@ -402,15 +399,14 @@ impl CharacterPicker {
     fn search(&mut self, cx: &mut Context<Self>) {
         let list = self.characters.read(cx);
         let mut faces: Vec<_> = list.faces(&self.query, cx).into_iter().map(Some).collect();
-        let sections = match list.library.read(cx).categories() {
-            Some(categories) => categories.sections(faces.iter().flatten().map(|face| &*face.name)),
-            None => Vec::new(),
-        };
+        let library = list.library.read(cx);
+        let rows = faces.iter().flatten().filter_map(|face| library.character(&face.name));
+        let sections = library.layout().sections(rows);
         if sections.len() < 2 {
             self.found = faces.into_iter().flatten().collect();
             self.tabs.clear();
         } else {
-            self.tabs = sections.iter().map(|(tab, places)| (*tab, places.len())).collect();
+            self.tabs = sections.iter().map(|(tab, places)| ((*tab).to_owned(), places.len())).collect();
             let places = sections.into_iter().flat_map(|section| section.1);
             self.found = places.filter_map(|place| faces[place].take()).collect();
         }
@@ -485,7 +481,7 @@ impl Render for CharacterPicker {
                 .current(self.found.iter().position(|face| face.active))
                 .when(!self.tabs.is_empty(), |grid| {
                     let counts = self.tabs.iter().map(|tab| tab.1).collect();
-                    let names: Vec<_> = self.tabs.iter().map(|tab| tab.0.label()).collect();
+                    let names: Vec<_> = self.tabs.iter().map(|tab| tab_label(&tab.0)).collect();
                     let color = tokens.fg2;
                     grid.sections(counts, px(28.), move |tab, _, _| {
                         div()
