@@ -69,7 +69,7 @@ impl ImportTarget {
         }
         let name = directories::preview_install_target(name, &self.game_id)?.character_name;
         hidden::assert_character_visible(&name, &self.game_id)?;
-        let folder = self.root.join(&name);
+        let folder = loaders::item_folder(&self.game_id, &self.root, &name)?;
         Ok((name, Some(folder)))
     }
 

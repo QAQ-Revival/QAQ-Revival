@@ -9,7 +9,7 @@ use super::{
     target,
 };
 use crate::{
-    characters::{catalog::normalize_name, directories, hidden, organization},
+    characters::{catalog::normalize_name, directories, hidden, organization, shelves},
     desktop::notifications,
     games::{arknights, definitions::ARKNIGHTS, settings},
     mods::{
@@ -31,10 +31,14 @@ pub fn is_likely_mods_root(folder: &Path, known_characters: bool, game_id: &str)
 }
 
 fn is_mods_root(folder: &Folder, known_characters: bool, game_id: &str) -> bool {
-    let known = |character: &&Folder| {
-        !known_characters || organization::known_character_name(&character.name(), game_id).is_some()
-    };
-    folder.visible_folders().filter(known).any(|character| character.visible_folders().any(Folder::has_files))
+    let known = |name: &str| !known_characters || organization::known_character_name(name, game_id).is_some();
+    items(folder).iter().any(|(item, character)| known(&item.name) && character.visible_folders().any(Folder::has_files))
+}
+
+/// The items of a package. One made from a library sorted into tabs brings their places along.
+fn items(folder: &Folder) -> Vec<(shelves::Item, Folder)> {
+    let items = shelves::package_items(&folder.path).unwrap_or_default().into_iter();
+    items.map(|item| (Folder::new(&item.root), item)).map(|(folder, item)| (item, folder)).collect()
 }
 
 /// The library inside `source`: the folder itself, or a `Mods` folder up to `max_depth` below.
@@ -85,13 +89,13 @@ pub(super) fn find_in(source: &Folder, game_id: &str) -> Option<PathBuf> {
 pub(super) fn inspect_folder(source: &Folder, game_id: &str) -> Option<IntegratedPackage> {
     let library = find(source, SEARCH_DEPTH, game_id)?;
     let mut package = IntegratedPackage { mods_folder: library.path.clone(), ..Default::default() };
-    for character in library.visible_folders() {
+    for (item, character) in items(library) {
         let mods = character.visible_folders().filter(|folder| folder.has_files()).count();
         let files = character.files().iter().filter(|name| !name.starts_with('.')).count();
         package.counts.mods += mods;
         package.counts.items += mods + files;
         if mods + files > 0 {
-            package.characters.push(character.name());
+            package.characters.push(item.name);
         }
     }
     package.counts.characters = package.characters.len();
@@ -129,17 +133,17 @@ fn strip_disabled(name: &str) -> &str {
     super::strip_prefix(name, &["DISABLED_"])
 }
 
-fn plan(library: &Path, mods: &Path, game_id: &str) -> Vec<Entry> {
+fn plan(library: &Path, mods: &Path, game_id: &str) -> Result<Vec<Entry>> {
     let library = Folder::new(library);
     let mut entries = Vec::new();
-    for folder in library.visible_folders() {
-        let given = folder.name();
+    for (item, folder) in items(&library) {
+        let given = item.name;
         let character = directories::canonical_character_key(&given, game_id);
         // Arknights packages are unpacked beside the library and filed by what they hold.
         let target = if game_id == ARKNIGHTS {
             mods.join(arknights::layout::INCOMING).join(&character)
         } else {
-            mods.join(&character)
+            shelves::new_root(mods, &character, item.place.as_ref())?
         };
         let shown = if character == given { character.clone() } else { format!("{given} -> {character}") };
         // Mods of a hidden character stay off. In the other library their state is the author's.
@@ -167,7 +171,7 @@ fn plan(library: &Path, mods: &Path, game_id: &str) -> Vec<Entry> {
             add(file.clone(), false);
         }
     }
-    entries
+    Ok(entries)
 }
 
 /// Installs the library inside `source` into the current one. Nothing when there is none. Every
@@ -196,7 +200,7 @@ pub fn install(
     if !route.other {
         system::windows::probe_writable_directory(&route.root, &t!("backend.paths.modsDirectory"))?;
     }
-    let entries = plan(&library, &route.root, game_id);
+    let entries = plan(&library, &route.root, game_id)?;
     // Every destination is checked before the first Mod is installed. Interrupted replacements
     // of older versions can hold the only copy of edited scripts, so nothing is ever replaced.
     route.check_members(entries.iter().map(|entry| entry.source.as_path()))?;

@@ -5,10 +5,16 @@ use std::{collections::HashMap, fs};
 use reqwest::blocking::multipart::{Form, Part};
 
 use super::{
-    Cover, access,
+    Cover,
+    access::{self, DevKit},
     script::{self, LogLevel, ScriptOutput, ScriptRun},
 };
-use crate::{games::settings, net, prelude::*};
+use crate::{
+    characters::{libraries, shelves},
+    games::{definitions::ENDFIELD, settings},
+    net,
+    prelude::*,
+};
 
 /// What `batch_cloud_ops.py` is asked to do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,6 +26,8 @@ pub enum BatchMode {
     ListCloud,
     CheckLinks,
     FixLinks,
+    /// Finds published Mods that are no longer in the local library. The answer is only a list: a page
+    /// must not preselect any of it for deletion.
     DetectGhosts,
     DeleteMods,
 }
@@ -44,8 +52,6 @@ pub struct BatchRequest {
     pub mode: BatchMode,
     /// `endfield` when empty.
     pub game_id: String,
-    /// The Mods folder of the active game when missing.
-    pub mods_dir: Option<PathBuf>,
     pub characters: Vec<String>,
     pub password: String,
     pub force: bool,
@@ -153,10 +159,30 @@ fn update(output: ScriptOutput) -> Option<BatchUpdate> {
 
 pub static BATCH_CLOUD: Topic<BatchUpdate> = Topic::new();
 
+impl BatchRequest {
+    fn game(&self) -> &str {
+        if self.game_id.is_empty() { ENDFIELD } else { &self.game_id }
+    }
+
+    /// The scripts are not part of the manager. One that only knows `<character>/<Mod>` finds nothing
+    /// in a library sorted into tabs, takes every published Mod for deleted here and has all of them
+    /// offered for deletion from the market.
+    fn assert_library_is_known(&self, library: Option<&Path>, kit: &DevKit) -> Result<()> {
+        let is_known = |library: &Path| {
+            kit.knows_layout(shelves::LAYOUT) || !(shelves::is_sorted(library) || libraries::is_interrupted(library))
+        };
+        ensure!(
+            self.mode != BatchMode::DetectGhosts || library.is_none_or(is_known),
+            t!("backend.developer.cloud.libraryLayoutUnknown", layout = shelves::LAYOUT)
+        );
+        Ok(())
+    }
+}
+
 fn script_run(request: &BatchRequest, script: PathBuf, mods_dir: Option<PathBuf>) -> ScriptRun {
     let mut run = ScriptRun { python: request.python_path.clone(), script, ..Default::default() };
     run.option("--mode", request.mode.argument());
-    run.option("--game-id", if request.game_id.is_empty() { "endfield" } else { &request.game_id });
+    run.option("--game-id", request.game());
     run.option("--mods-dir", mods_dir.unwrap_or_default());
     run.option("--characters", request.characters.join(","));
     run.option("--password", &request.password);
@@ -170,9 +196,13 @@ fn script_run(request: &BatchRequest, script: PathBuf, mods_dir: Option<PathBuf>
 
 /// Starts a batch and returns at once; [`BATCH_CLOUD`] tells how it goes.
 pub fn start_batch(request: BatchRequest) -> Result<()> {
-    let script = access::require_dev_kit_unlocked()?.batch_script_path.filter(|script| script.exists());
+    let kit = access::require_dev_kit_unlocked()?;
+    let script = kit.batch_script_path.clone().filter(|script| script.exists());
     let script = script.with_context(|| t!("backend.developer.cloud.batchScriptMissing", batchScript = ""))?;
-    let mods_dir = request.mods_dir.clone().or_else(|| settings::mods_path(&settings::active_game_id()));
+    // The library of the loader in use. EFMR's is not the folder the game's settings name.
+    libraries::settled();
+    let mods_dir = settings::mods_path(request.game());
+    request.assert_library_is_known(mods_dir.as_deref(), &kit)?;
     let emit = |output| {
         if let Some(update) = update(output) {
             BATCH_CLOUD.emit(update);
@@ -210,7 +240,8 @@ fn local_mods(library: &Path) -> HashMap<u64, PathBuf> {
         entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path())
     };
     let id = |folder: &Path| -> Option<u64> { fs::read_to_string(folder.join(".qaqmod_id")).ok()?.trim().parse().ok() };
-    let mods = folders(library).flat_map(|character| folders(&character));
+    let items = shelves::items(library).unwrap_or_default().into_iter();
+    let mods = items.flat_map(|character| folders(&character.root));
     mods.filter_map(|folder| Some((id(&folder).filter(|id| *id > 0)?, folder))).collect()
 }
 

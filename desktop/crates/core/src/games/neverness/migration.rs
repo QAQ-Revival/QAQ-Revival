@@ -56,12 +56,11 @@ fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// Moves the Mods and returns how many there were. `character_name` turns a folder's name into the character's
-/// current one and `moved` hears of every move. Anything that is not one of the manager's Mods stays put.
+/// Moves the Mods and returns how many there were. `folder_of` turns a folder's name into the character's folder in
+/// the library and `moved` hears of every move. Anything that is not one of the manager's Mods stays put.
 pub fn migrate_mods(
     sources: &[Source],
-    target: &Path,
-    character_name: impl Fn(&str) -> String,
+    folder_of: impl Fn(&str) -> Result<PathBuf>,
     mut moved: impl FnMut(&Path, &Path),
 ) -> Result<usize> {
     let mut count = 0;
@@ -83,7 +82,7 @@ pub fn migrate_mods(
                 if clean.is_empty() || !files::has_packages(&from) {
                     continue;
                 }
-                let parent = target.join(character_name(&character));
+                let parent = folder_of(&character)?;
                 let prefix = if source.enabled && !disabled { "" } else { DISABLED_PREFIX };
                 let taken = |name: &str| parent.join(name).exists() || parent.join(format!("{DISABLED_PREFIX}{name}")).exists();
                 let free = std::iter::once(clean.to_owned())
@@ -156,8 +155,9 @@ mod tests {
         let client = Client { paks: root.join(r"game\Paks"), ..Default::default() };
         let sources = legacy_folders(&game, Some(&client), &root.join(r"data\NEMI"));
         let mut moves = 0;
-        let rename = |name: &str| if name == "黑鸟" { "黑羽".into() } else { name.to_owned() };
-        let count = migrate_mods(&sources, &root.join(r"data\NTE\Mods"), rename, |_, _| moves += 1).unwrap();
+        let library = root.join(r"data\NTE\Mods");
+        let folder_of = |name: &str| Ok(library.join(if name == "黑鸟" { "黑羽" } else { name }));
+        let count = migrate_mods(&sources, folder_of, |_, _| moves += 1).unwrap();
         assert_eq!((count, moves), (4, 4));
         let mut kept: Vec<_> =
             list(&root.join(r"data\NTE\Mods")).into_iter().filter(|name| name.ends_with(".pak")).collect();

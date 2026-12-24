@@ -20,6 +20,7 @@ use super::{
     runtime::{Values, is_number},
 };
 use crate::{
+    characters::shelves,
     mods::{metadata::TAGS_SOURCE, preview_gallery, store},
     prelude::*,
     support::{js, json_store},
@@ -253,7 +254,8 @@ pub(super) fn index_directory(scope: &Scope, dir: &Path) -> Result<()> {
             files.push((file, name));
         }
     })?;
-    let mut index = Index { scope, mods, mapped: HashSet::new(), locals: IndexMap::new(), references: IndexMap::new(), seen: HashSet::new() };
+    let sorted = shelves::is_sorted(mods);
+    let mut index = Index { scope, mods, sorted, mapped: HashSet::new(), locals: IndexMap::new(), references: IndexMap::new(), seen: HashSet::new() };
     // Many files, but not all of a library in memory.
     for chunk in files.chunks(512) {
         let readers: Vec<_> = chunk
@@ -261,7 +263,7 @@ pub(super) fn index_directory(scope: &Scope, dir: &Path) -> Result<()> {
             .filter_map(|(file, name)| {
                 let relative = file.strip_prefix(mods).ok()?;
                 let parts: Vec<String> = relative.iter().map(|part| part.to_string_lossy().into_owned()).collect();
-                let depth = if is_character_container(&parts[0]) { 3 } else { 2 };
+                let depth = shelves::mod_depth(&parts, sorted);
                 (parts.len() > depth).then_some((file, name, parts, depth))
             })
             .map(|(file, name, parts, depth)| {
@@ -279,11 +281,6 @@ pub(super) fn index_directory(scope: &Scope, dir: &Path) -> Result<()> {
     index.finish()
 }
 
-/// Libraries may keep their characters one level deeper.
-pub(super) fn is_character_container(folder: &str) -> bool {
-    folder.eq_ignore_ascii_case("character") || folder.eq_ignore_ascii_case("characters")
-}
-
 /// Variables the scripts of one namespace declare.
 struct Declared {
     logical: String,
@@ -295,6 +292,8 @@ struct Declared {
 struct Index<'a> {
     scope: &'a Scope,
     mods: &'a Path,
+    /// The library has tabs.
+    sorted: bool,
     /// States that belong to a script.
     mapped: HashSet<String>,
     locals: IndexMap<String, Declared>,
@@ -328,12 +327,21 @@ impl Index<'_> {
             Content::Kept(bytes) => return keep(&owner, &parts[depth..], &bytes),
         };
         let source = parts.join("/");
-        let primary = bridge_id(&ini::bridge_descriptor(self.mods, &file).state_file_name);
-        let is_known = store::with(|db| {
-            let mut statement = db.prepare_cached("SELECT 1 FROM states WHERE scope=? AND id=?")?;
-            Ok(statement.exists([&self.scope.key, &primary])?)
-        })?;
-        for id in is_known.then_some(primary).into_iter().chain(script.hosts) {
+        // Bridges were named after the path a script had before there were tabs. That still tells whose
+        // they are.
+        let former = parts[depth - 2..].iter().fold(self.mods.to_owned(), |path, part| path.join(part));
+        for place in std::iter::once(file.as_path()).chain(self.sorted.then_some(former.as_path())) {
+            let primary = bridge_id(&ini::bridge_descriptor(self.mods, place).state_file_name);
+            let is_known = store::with(|db| {
+                let mut statement = db.prepare_cached("SELECT 1 FROM states WHERE scope=? AND id=?")?;
+                Ok(statement.exists([&self.scope.key, &primary])?)
+            })?;
+            if is_known {
+                self.bind(&owner, &primary, &source)?;
+                self.mapped.insert(primary);
+            }
+        }
+        for id in script.hosts {
             self.bind(&owner, &id, &source)?;
             self.mapped.insert(id);
         }

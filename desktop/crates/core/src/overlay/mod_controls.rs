@@ -7,6 +7,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    characters::shelves::{self, Item},
     games::{
         endfield::{
             control_pipe::{Control, ControlError, Failure, Listed},
@@ -18,10 +19,7 @@ use crate::{
         },
         settings,
     },
-    support::{
-        error::{Error, coded},
-        paths,
-    },
+    support::error::{Error, coded},
 };
 
 /// What the loaded Mods offer.
@@ -43,48 +41,53 @@ pub struct UsedControl {
     pub refused: Option<String>,
 }
 
-/// The real names of folders the runtime reports in lower case.
+/// The real names of the Mods whose folders the runtime reports in lower case.
 struct FolderNames {
-    root: PathBuf,
-    read: RefCell<HashMap<String, HashMap<String, String>>>,
+    /// The items and where they are, relative to the library in lower case.
+    items: Vec<(String, Item)>,
+    /// The Mods of the items that were asked for, by their name in lower case.
+    mods: RefCell<HashMap<PathBuf, HashMap<String, String>>>,
 }
 
 impl FolderNames {
-    fn new(root: PathBuf) -> Self {
-        Self { root, read: RefCell::default() }
+    fn new(library: &Path) -> Self {
+        let place = |item: &Item| item.root.strip_prefix(library).unwrap_or(&item.root).to_string_lossy().to_lowercase();
+        let items = shelves::items(library).unwrap_or_default().into_iter();
+        Self { items: items.map(|item| (place(&item), item)).collect(), mods: RefCell::default() }
     }
 
-    fn name(&self, parent: &str, folder: &str) -> Option<String> {
-        let mut read = self.read.borrow_mut();
-        let names = read.entry(parent.to_owned()).or_insert_with(|| {
-            let entries = fs::read_dir(self.root.join(parent)).into_iter().flatten().flatten();
+    fn mod_name(&self, item: &Item, folder: &str) -> Option<String> {
+        let mut mods = self.mods.borrow_mut();
+        let names = mods.entry(item.root.clone()).or_insert_with(|| {
+            let entries = fs::read_dir(&item.root).into_iter().flatten().flatten();
             let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
-            folders.map(|entry| entry.file_name().to_string_lossy().into_owned()).map(|name| (name.to_lowercase(), name)).collect()
+            let names = folders.map(|entry| entry.file_name().to_string_lossy().into_owned());
+            names.map(|name| (name.to_lowercase(), name)).collect()
         });
         names.get(folder).cloned()
     }
 
     fn title(&self, group: &ScriptGroup) -> String {
         let Some(folders) = &group.folders else { return group.id.clone() };
-        let mut parent = String::new();
-        let mut names = Vec::new();
-        for folder in folders {
-            let name = self.name(&parent, folder).unwrap_or_else(|| folder.clone());
-            parent = if parent.is_empty() { name.clone() } else { format!("{parent}\\{name}") };
-            names.push(name);
+        let item_at = |folders: &[String]| {
+            let place = folders.join("\\");
+            self.items.iter().find(|(known, _)| *known == place).map(|(_, item)| item)
+        };
+        if let Some(item) = item_at(folders) {
+            return item.name.clone();
         }
-        names.join(" / ")
+        let Some((last, above)) = folders.split_last() else { return group.id.clone() };
+        let Some(item) = item_at(above) else { return folders.join(" / ") };
+        format!("{} / {}", item.name, self.mod_name(item, last).unwrap_or_else(|| last.clone()))
     }
 }
 
-/// An EFF Mod is named by its folder below EFF's Mods folder, else by its id.
-fn eff_title(root: &Path, item: &EffModControls) -> String {
-    if !paths::is_inside(&item.root, root) || paths::same(&item.root, root) {
-        return item.id.clone();
+/// An EFF Mod is named by its item and folder in EFF's library, else by its id.
+fn eff_title(library: &Path, item: &EffModControls) -> String {
+    match shelves::identify(library, Path::new(&item.root)) {
+        Some(place) => std::iter::once(place.name).chain(place.rest).collect::<Vec<_>>().join(" / "),
+        None => item.id.clone(),
     }
-    let above = paths::resolve(root).components().count();
-    let folder = paths::resolve(&item.root);
-    folder.iter().skip(above).map(|part| part.to_string_lossy()).collect::<Vec<_>>().join(" / ")
 }
 
 fn groups(source: ControlSource, control: &Control, listed: &Listed) -> Vec<ControlGroup> {
@@ -92,8 +95,10 @@ fn groups(source: ControlSource, control: &Control, listed: &Listed) -> Vec<Cont
     let hidden = listed.status.hidden;
     match source {
         ControlSource::Efmr => {
-            let names = FolderNames::new(mods);
-            efmr_control_list::organize(&listed.list, hidden, |group| names.title(group))
+            let names = FolderNames::new(&mods);
+            let sorted = shelves::is_sorted(&mods);
+            let depth = |levels: &[&str]| shelves::mod_depth(levels, sorted);
+            efmr_control_list::organize(&listed.list, hidden, depth, |group| names.title(group))
         }
         ControlSource::Eff => eff_control_list::organize(&listed.list, hidden, |item| eff_title(&mods, item)),
     }
@@ -258,13 +263,14 @@ mod tests {
     fn titles_use_the_folder_names_on_disk() {
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir_all(folder.path().join("Lifeng/Red Coat")).unwrap();
-        let names = FolderNames::new(folder.path().to_path_buf());
+        let names = FolderNames::new(folder.path());
         let group = |id: &str, folders: Option<&[&str]>| ScriptGroup {
             id: id.to_owned(),
             folders: folders.map(|folders| folders.iter().map(|name| (*name).to_owned()).collect()),
         };
         assert_eq!(names.title(&group("mods\\lifeng\\red coat", Some(&["lifeng", "red coat"]))), "Lifeng / Red Coat");
         assert_eq!(names.title(&group("x", Some(&["lifeng", "gone"]))), "Lifeng / gone");
+        assert_eq!(names.title(&group("x", Some(&["gone", "mod"]))), "gone / mod");
         assert_eq!(names.title(&group("author\\pack", None)), "author\\pack");
         let root = folder.path();
         let item = |path: &Path| EffModControls { id: "id".to_owned(), root: path.to_string_lossy().into_owned(), ..Default::default() };

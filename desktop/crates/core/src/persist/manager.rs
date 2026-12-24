@@ -15,6 +15,7 @@ use super::{
     service::PrepareOptions,
 };
 use crate::{
+    characters::shelves,
     games::definitions::ENDFIELD,
     mods::{
         backups::{ArchiveEntry, ExportedArchive, export_archive},
@@ -160,7 +161,7 @@ pub(super) trait Host: Send + Sync {
     fn mod_dir(&self, game_id: &str, character_name: &str, mod_name: &str) -> Option<PathBuf>;
     fn character_name(&self, game_id: &str, name: &str) -> String;
     /// The Mod of a script, given by its path parts below the library.
-    fn describe_source(&self, game_id: &str, parts: &[&str]) -> SourceMod;
+    fn describe_source(&self, game_id: &str, mods: &Path, parts: &[&str]) -> SourceMod;
 }
 
 pub struct PersistManager<H> {
@@ -363,14 +364,14 @@ impl<H: Host> PersistManager<H> {
             return Place { ini_path: file_name(&row.name), ..Default::default() };
         };
         let parts: Vec<&str> = source.split('/').collect();
-        let depth = if migration::is_character_container(parts[0]) { 3 } else { 2 };
+        let depth = shelves::mod_depth(&parts, shelves::is_sorted(mods));
         let ini_path = parts.get(depth..).unwrap_or_default().join("/");
         let Some(folder) = parts.get(depth - 1) else { return Place { ini_path, ..Default::default() } };
         let folder = migration::without_prefixes(folder);
         let parent = parts[..depth - 1].iter().fold(mods.clone(), |path, part| path.join(part));
         let place = folders.entry(parent.join(&folder)).or_insert_with(|| {
             let active = parent.join(&folder).exists();
-            let SourceMod { character_name, mod_name } = self.host.describe_source(&scope.game_id, &parts);
+            let SourceMod { character_name, mod_name } = self.host.describe_source(&scope.game_id, mods, &parts);
             let mod_exists = active || parent.join(format!("DISABLED_{folder}")).exists();
             Place { character_name, mod_name, mod_exists, active, ini_path: String::new() }
         });
@@ -633,7 +634,7 @@ mod tests {
         fn character_name(&self, _: &str, name: &str) -> String {
             name.to_owned()
         }
-        fn describe_source(&self, _: &str, parts: &[&str]) -> SourceMod {
+        fn describe_source(&self, _: &str, _: &Path, parts: &[&str]) -> SourceMod {
             SourceMod { character_name: Some(parts[0].into()), mod_name: Some(migration::without_prefixes(parts[1])) }
         }
     }

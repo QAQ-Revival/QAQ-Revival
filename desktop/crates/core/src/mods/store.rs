@@ -137,6 +137,11 @@ fn active() -> Option<Rc<Connection>> {
     ACTIVE.with_borrow(Clone::clone)
 }
 
+/// Whether this thread is using the database, maybe within a transaction others wait for.
+pub(crate) fn is_leased() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
 /// Runs statements on the shared database. Prefer the typed functions below.
 pub fn with<R>(action: impl FnOnce(&Connection) -> Result<R>) -> Result<R> {
     let _lease = if active().is_none() { Some(Lease::take()?) } else { None };
@@ -254,8 +259,9 @@ pub fn set_json(owner: &str, field: &str, value: &impl Serialize) -> Result<()> 
     set(owner, field, js::stringify(value))
 }
 
-/// Rows of an owner and of everything below it. The parameter is used three times.
-pub(crate) const UNDER_OWNER: &str = "(owner=?1 OR substr(owner,1,length(?1)+1)=?1 || '/')";
+/// Rows of an owner and of everything below it. Owners are paths, so what is below `a/b` sorts
+/// between `a/b/` and `a/b0`; asked for that way the index answers, however much is kept.
+pub(crate) const UNDER_OWNER: &str = "(owner=?1 OR owner>?1 || '/' AND owner<?1 || '0')";
 
 /// Lets the rows follow a folder that moved within one Mod library. Between libraries use
 /// [`relocate_mod`](crate::persist::relocate::relocate_mod).
@@ -266,8 +272,10 @@ pub fn move_owner(from: &Path, to: &Path) -> Result<()> {
     }
     transaction(|| {
         with(|connection| {
-            move_bindings(connection, &old, &new, to)?;
-            for table in ["preferences", "archive", "bindings"] {
+            for scope in scopes(connection)? {
+                move_bindings(connection, &scope, &old, &new, to)?;
+            }
+            for table in ["preferences", "archive"] {
                 let sql = format!("UPDATE {table} SET owner=?2 || substr(owner,length(?1)+1) WHERE {UNDER_OWNER}");
                 connection.prepare_cached(&sql)?.execute([&old, &new])?;
             }
@@ -276,26 +284,41 @@ pub fn move_owner(from: &Path, to: &Path) -> Result<()> {
     })
 }
 
-/// Rewrites the script paths of the bindings, which are relative to the Mod library.
-fn move_bindings(connection: &Connection, old: &str, new: &str, to: &Path) -> Result<()> {
-    let bindings: Vec<(String, String, String, String)> = connection
-        .prepare_cached(&format!("SELECT scope,id,source,owner FROM bindings WHERE {UNDER_OWNER}"))?
-        .query_map([old], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let target = paths::resolve(to).to_string_lossy().into_owned();
-    let folders: Vec<_> = target.split('\\').collect();
-    for (scope, id, source, row_owner) in bindings {
-        let library = scope.split_once('|').map_or(scope.as_str(), |(_, library)| library);
-        let below = &row_owner[old.len()..];
-        let Some(new_place) = new.strip_prefix(library).and_then(|rest| rest.strip_prefix('/')) else { continue };
-        let Some(old_place) = row_owner.strip_prefix(library).and_then(|rest| rest.strip_prefix('/')) else { continue };
-        let own = &folders[folders.len().saturating_sub(new_place.split('/').count())..];
-        let rest: Vec<_> = source.split('/').skip(old_place.split('/').count()).collect();
-        let moved = format!("{}{below}/{}", own.join("/"), rest.join("/"));
-        connection
-            .prepare_cached("UPDATE bindings SET source=? WHERE scope=? AND owner=? AND id=? AND source=?")?
-            .execute([&moved, &scope, &row_owner, &id, &source])?;
+/// The libraries that have bindings, one step of the index each.
+fn scopes(connection: &Connection) -> Result<Vec<String>> {
+    let mut found: Vec<String> = Vec::new();
+    let mut next = connection.prepare_cached("SELECT min(scope) FROM bindings WHERE scope>?")?;
+    while let Some(scope) = next.query_row([found.last().map_or("", String::as_str)], |row| row.get(0))? {
+        found.push(scope);
     }
+    Ok(found)
+}
+
+/// Moves the bindings of one library. Their script paths are relative to it, with the names as
+/// they are on disk.
+fn move_bindings(connection: &Connection, scope: &str, old: &str, new: &str, to: &Path) -> Result<()> {
+    let bindings: Vec<(String, String, String)> = connection
+        .prepare_cached(&format!("SELECT id,source,owner FROM bindings WHERE scope=?2 AND {UNDER_OWNER}"))?
+        .query_map([old, scope], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if bindings.is_empty() {
+        return Ok(());
+    }
+    let library = scope.split_once('|').map_or(scope, |(_, library)| library);
+    let levels = |owner: &str| Some(owner.strip_prefix(library)?.strip_prefix('/')?.split('/').count());
+    if let (Some(old_levels), Some(new_levels)) = (levels(old), levels(new)) {
+        let target = paths::resolve(to).to_string_lossy().into_owned();
+        let folders: Vec<_> = target.split('\\').collect();
+        let own = &folders[folders.len().saturating_sub(new_levels)..];
+        for (id, source, owner) in bindings {
+            let moved: Vec<_> = own.iter().copied().chain(source.split('/').skip(old_levels)).collect();
+            connection
+                .prepare_cached("UPDATE bindings SET source=? WHERE scope=? AND owner=? AND id=? AND source=?")?
+                .execute([&moved.join("/"), scope, &owner, &id, &source])?;
+        }
+    }
+    let sql = format!("UPDATE bindings SET owner=?2 || substr(owner,length(?1)+1) WHERE scope=?3 AND {UNDER_OWNER}");
+    connection.prepare_cached(&sql)?.execute([old, new, scope])?;
     Ok(())
 }
 

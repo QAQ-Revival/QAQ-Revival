@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, fs};
 
-use super::{catalog, directories::map_at};
+use super::{catalog, directories::map_at, shelves};
 use crate::prelude::*;
 
 const FIELD: &str = "hiddenCharactersByGame";
@@ -58,6 +58,20 @@ pub(crate) fn set_hidden(name: &str, game_id: &str, hidden: bool) -> Result<()> 
         Ok(())
     })
     .with_context(|| t!("backend.characters.hidden.saveHiddenFailed"))
+}
+
+/// Groups such as 武器 could be hidden like a character. A tab cannot, so the note goes with the
+/// folder.
+pub(super) fn forget_groups(mods_path: &Path, game_id: &str) -> Result<()> {
+    if !shelves::is_sorted(mods_path) {
+        return Ok(());
+    }
+    for name in hidden_characters(game_id).iter().filter(|name| shelves::is_loose(name)) {
+        if shelves::root_of(mods_path, name)?.is_none() {
+            set_hidden(name, game_id, false)?;
+        }
+    }
+    Ok(())
 }
 
 /// A folder and the name it gets when its Mod is switched off.

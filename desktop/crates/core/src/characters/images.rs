@@ -10,6 +10,7 @@ use super::{
     directories::{self, CharacterEntry},
     image_cache::ImageCache,
     inventory::{self, EntryKind, Listings},
+    shelves,
     skins::{assert_safe_path_segment, is_safe_path_segment},
 };
 use crate::{games, mods::preview_gallery, prelude::*};
@@ -238,12 +239,12 @@ pub fn find_character_cover_file(
     let mut names = catalog::alias_candidates(character_name, game_id, known);
     names.retain(|name| is_safe_path_segment(name));
     // Pictures of a time before games had folders of their own lie right in the folder of all.
-    let roots = [Some(images_dir().join(game_id)), Some(images_dir()), games::settings::mods_path(game_id)];
-    roots
-        .iter()
-        .flatten()
-        .flat_map(|root| names.iter().map(|name| root.join(name)))
-        .find_map(|folder| find_cover_in_dir(&folder))
+    let own = [images_dir().join(game_id), images_dir()];
+    let given = own.iter().flat_map(|root| names.iter().map(|name| root.join(name)));
+    given.into_iter().find_map(|folder| find_cover_in_dir(&folder)).or_else(|| {
+        let finder = shelves::Finder::new(&games::settings::mods_path(game_id)?).ok()?;
+        names.iter().filter_map(|name| finder.find(name)).find_map(|folder| find_cover_in_dir(&folder))
+    })
 }
 
 /// The user's picture of a character, or its portrait from the catalogue.
@@ -280,21 +281,21 @@ pub struct CoverLookup<'a> {
 }
 
 impl<'a> CoverLookup<'a> {
-    /// `listings` are the folders of the library when the caller has read them.
-    pub fn new(game_id: &'a str, listings: Option<&'a Listings>) -> Self {
+    /// `library` are the folders of the library and what lies in them, when the caller has read them.
+    pub fn new(game_id: &'a str, library: Option<(&[(String, PathBuf)], &'a Listings)>) -> Self {
         let folders = |root: PathBuf| -> HashMap<String, PathBuf> {
             let entries = inventory::read_folder(&root).unwrap_or_default();
             let folders = entries.into_iter().filter(|entry| entry.kind == EntryKind::Folder);
             folders.map(|entry| (entry.name.to_lowercase(), entry.path)).collect()
         };
-        let own = match listings {
-            Some(listings) => listings
-                .keys()
-                .filter_map(|folder| Some((folder.file_name()?.to_string_lossy().to_lowercase(), folder.clone())))
-                .collect(),
-            None => games::settings::mods_path(game_id).map(folders).unwrap_or_default(),
+        let own = match library {
+            Some((folders, _)) => folders.iter().map(|(name, root)| (name.to_lowercase(), root.clone())).collect(),
+            None => {
+                let items = games::settings::mods_path(game_id).and_then(|library| shelves::items(&library).ok());
+                items.unwrap_or_default().into_iter().map(|item| (item.name.to_lowercase(), item.root)).collect()
+            }
         };
-        Self { game_id, listings, roots: [folders(images_dir().join(game_id)), folders(images_dir()), own] }
+        Self { game_id, listings: library.map(|(_, listings)| listings), roots: [folders(images_dir().join(game_id)), folders(images_dir()), own] }
     }
 
     /// `aliases` are all names of the character and `folder` is where its Mods are.

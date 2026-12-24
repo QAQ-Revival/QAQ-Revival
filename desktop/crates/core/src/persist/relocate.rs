@@ -1,5 +1,5 @@
 //! What the manager keeps by a Mod's location, carried along when the Mod's folder moves from one
-//! Mod library to another under the same relative path.
+//! Mod library to another, into the folder of the same item.
 //!
 //! Within one library [`store::move_owner`] is enough. Across libraries the saved states change
 //! their scope as well. The old scope keeps a state only while a Mod still there uses it, and a
@@ -14,6 +14,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::migration::conflict_field;
 use crate::{
+    characters::shelves::levels_below,
     mods::store::{self, UNDER_OWNER},
     prelude::*,
 };
@@ -43,7 +44,9 @@ pub fn relocate_mod(relocation: &Relocation) -> Result<()> {
                 let sql = format!("UPDATE {table} SET owner=?2 || substr(owner,length(?1)+1) WHERE {UNDER_OWNER}");
                 db.prepare_cached(&sql)?.execute([&old, &new])?;
             }
-            move_states(db, &from, &to, &move_bindings(db, [&from, &to], [&old, &new])?)
+            let levels = |mods, folder| levels_below(mods, folder).unwrap_or_default();
+            let place = Place { levels: levels(from_mods, from_dir).len(), new: levels(to_mods, to_dir) };
+            move_states(db, &from, &to, &move_bindings(db, [&from, &to], [&old, &new], &place)?)
         })
     })?;
     // The old folder keeps its copy: its include list may still name the file.
@@ -62,8 +65,19 @@ pub fn relocate_mod(relocation: &Relocation) -> Result<()> {
     Ok(())
 }
 
+/// How many levels led to the Mod in its old library, and those that lead to it in the new one.
+struct Place {
+    levels: usize,
+    new: Vec<String>,
+}
+
 /// Returns the ids of the states the Mod uses.
-fn move_bindings(db: &Connection, [from, to]: [&str; 2], [old, new]: [&str; 2]) -> Result<Vec<String>> {
+fn move_bindings(
+    db: &Connection,
+    [from, to]: [&str; 2],
+    [old, new]: [&str; 2],
+    place: &Place,
+) -> Result<Vec<String>> {
     let bound: Vec<(String, String, String)> = db
         .prepare_cached(&format!("SELECT owner,id,source FROM bindings WHERE {UNDER_OWNER} AND scope=?2"))?
         .query_map([old, from], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -72,12 +86,47 @@ fn move_bindings(db: &Connection, [from, to]: [&str; 2], [old, new]: [&str; 2]) 
     let mut ids: Vec<String> = Vec::new();
     for (owner, id, source) in bound {
         let owner = format!("{new}{}", &owner[old.len()..]);
+        let below = source.split('/').skip(place.levels);
+        let source = place.new.iter().map(String::as_str).chain(below).collect::<Vec<_>>().join("/");
         db.prepare_cached("INSERT OR IGNORE INTO bindings VALUES(?,?,?,?)")?.execute([to, &owner, &id, &source])?;
         if !ids.contains(&id) {
             ids.push(id);
         }
     }
     Ok(ids)
+}
+
+/// Carries the states of scripts that are called after their path along when folders inside one
+/// library were renamed. `moved` gives the new name of `mods\\<path>`, in lower case as the runtime
+/// writes them, or nothing when it stays.
+pub(crate) fn rename_namespaces(scope: &str, moved: impl Fn(&str) -> Option<String>) -> Result<()> {
+    store::transaction(|| {
+        store::with(|db| {
+            let states: Vec<(String, String)> = db
+                .prepare_cached(r"SELECT id,ns FROM states WHERE scope=? AND kind='local' AND substr(ns,1,5)='mods\'")?
+                .query_map([scope], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, namespace) in states {
+                let Some(next) = moved(&namespace) else { continue };
+                let state = format!("local:{next}");
+                if db.prepare_cached("SELECT 1 FROM states WHERE scope=? AND id=?")?.exists([scope, &state])? {
+                    continue;
+                }
+                let name = next.get(5..).unwrap_or_default();
+                db.prepare_cached("UPDATE states SET id=?,name=?,ns=? WHERE scope=? AND id=?")?
+                    .execute([&state, name, &next, scope, &id])?;
+                db.prepare_cached("UPDATE OR IGNORE bindings SET id=? WHERE scope=? AND id=?")?
+                    .execute([&state, scope, &id])?;
+                db.prepare_cached("UPDATE OR IGNORE layers SET ns=? WHERE scope=? AND ns=?")?
+                    .execute([&next, scope, &namespace])?;
+                if let Some(conflict) = store::get(scope, &conflict_field(&id))? {
+                    store::set(scope, &conflict_field(&state), conflict)?;
+                    store::set(scope, &conflict_field(&id), None::<&str>)?;
+                }
+            }
+            Ok(())
+        })
+    })
 }
 
 /// Copies the states to the new scope and returns the state files that belong to them.

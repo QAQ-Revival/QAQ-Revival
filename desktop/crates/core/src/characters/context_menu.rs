@@ -1,13 +1,14 @@
 //! The entries of a character's context menu.
 
-use crate::{prelude::*, view::categories::LibraryPlace};
+use super::shelves::Place;
+use crate::{prelude::*, view::categories};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CharacterMenuAction {
     Pin,
     OpenFolder,
-    /// Files the folder there. Nothing leaves it to the folder's name.
-    Category(Option<LibraryPlace>),
+    /// Puts the folder there, with `set_character_place`.
+    Place(Place),
     MoveHere,
     Fix,
     ResetModIni,
@@ -35,10 +36,10 @@ pub enum CharacterMenuEntry {
 /// The choice of a place for a folder.
 #[derive(Clone, Debug, Default)]
 pub struct CharacterFiling {
-    /// The one the user chose, nothing while the folder's name decides.
-    pub chosen: Option<LibraryPlace>,
+    /// Where the folder is now.
+    pub current: Option<Place>,
     /// What the library offers, `LibraryLayout::places`.
-    pub places: Vec<LibraryPlace>,
+    pub places: Vec<Place>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -66,13 +67,14 @@ pub fn character_menu(options: CharacterMenuOptions) -> Vec<CharacterMenuEntry> 
         item(Action::Pin, if options.pinned { "unpin" } else { "pin" }, true),
         item(Action::OpenFolder, "openSourceFolder", true),
     ];
-    if let Some(CharacterFiling { chosen, places }) = options.filing {
-        let label =
-            |place: Option<LibraryPlace>| place.map_or_else(|| t!("characters.categories.auto"), LibraryPlace::label);
-        let places = std::iter::once(None).chain(places.into_iter().map(Some));
+    if let Some(CharacterFiling { current, places }) = options.filing.filter(|filing| !filing.places.is_empty()) {
+        let item = |place: Place| {
+            let (label, is_current) = (categories::label(&place), current.as_ref() == Some(&place));
+            (Action::Place(place), label, is_current)
+        };
         entries.push(CharacterMenuEntry::Submenu {
             label: t!("characters.categories.choose"),
-            items: places.map(|place| (Action::Category(place), label(place), place == chosen)).collect(),
+            items: places.into_iter().map(item).collect(),
         });
     }
     if options.can_move {

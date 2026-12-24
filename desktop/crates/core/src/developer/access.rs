@@ -26,6 +26,8 @@ struct KitConfig {
     server_path: Option<String>,
     python_path: Option<String>,
     winrar_path: Option<String>,
+    /// The layout of a library the scripts know, a number.
+    library_layout: Value,
 }
 
 /// A kit on this computer and what is in it.
@@ -103,6 +105,13 @@ fn open_kit(root: &Path) -> Option<DevKit> {
         server_root_path: server.filter(|folder| folder.exists()),
         config,
     })
+}
+
+impl DevKit {
+    /// Whether the kit says that its scripts find the Mods of a library with this layout.
+    pub fn knows_layout(&self, layout: u32) -> bool {
+        self.config.library_layout.as_f64().is_some_and(|known| known >= f64::from(layout))
+    }
 }
 
 pub fn dev_kit_status() -> DevKitStatus {

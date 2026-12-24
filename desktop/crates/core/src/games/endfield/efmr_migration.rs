@@ -13,6 +13,7 @@ use regex::Regex;
 
 use super::present_method::Vendor;
 use crate::{
+    characters::shelves,
     install::mi_forks::{RuntimeBackend, runtime_backend},
     prelude::*,
     support::paths,
@@ -117,14 +118,16 @@ fn enabled_folders(folder: &Path) -> Vec<String> {
 fn move_mods(host: &impl MigrationHost, efmi_mods: &Path, efmr_mods: &Path) -> Result<Vec<String>> {
     let mut moved = Vec::new();
     let is_off = |name: &str, prefix: &str| name.to_lowercase().starts_with(prefix);
-    for group in enabled_folders(efmi_mods).into_iter().filter(|name| !is_off(name, "disabled")) {
-        for name in enabled_folders(&efmi_mods.join(&group)).into_iter().filter(|name| !is_off(name, "disabled_")) {
-            let (source, target) = (efmi_mods.join(&group).join(&name), efmr_mods.join(&group).join(&name));
+    for item in shelves::items(efmi_mods)?.into_iter().filter(|item| !is_off(&item.name, "disabled")) {
+        let group = &item.name;
+        for name in enabled_folders(&item.root).into_iter().filter(|name| !is_off(name, "disabled_")) {
+            let folder = shelves::new_root(efmr_mods, group, item.place.as_ref())?;
+            let (source, target) = (item.root.join(&name), folder.join(&name));
             if target.exists() {
                 warn!("[EFMR] Not moving {group}/{name}: EFMR already has a folder of that name");
                 continue;
             }
-            fs::create_dir_all(efmr_mods.join(&group))?;
+            fs::create_dir_all(&folder)?;
             move_path(&source, &target)?;
             if let Err(error) = host.relocate(efmi_mods, efmr_mods, &source, &target) {
                 // Without its saved states the Mod would start over, so it goes back until the next attempt.

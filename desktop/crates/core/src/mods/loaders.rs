@@ -17,7 +17,10 @@ use std::{
 
 use super::{preview_gallery::PreviewOptions, store};
 use crate::{
-    characters::directories::{CharacterEntry, LoaderCounts, ModCounts},
+    characters::{
+        directories::{CharacterEntry, LoaderCounts, ModCounts},
+        shelves,
+    },
     games::{
         definitions::{self, LoaderDefinition, ModState as ModConvention},
         settings,
@@ -167,7 +170,20 @@ fn folders_in(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The Mods of a parked primary loader, by its convention: `<root>/<character>/[DISABLED_]<Mod>`.
+/// The folder an item has, or gets, in the library of a loader that is not the current one: under
+/// the same tab.
+pub fn item_folder(game_id: &str, root: &Path, name: &str) -> Result<PathBuf> {
+    if let Some(folder) = shelves::root_of(root, name)? {
+        return Ok(folder);
+    }
+    let place = match settings::mods_path(game_id) {
+        Some(library) => shelves::place_of(&library, name)?,
+        None => None,
+    };
+    Ok(shelves::new_root(root, name, place.as_ref())?)
+}
+
+/// The Mods of a parked primary loader, by its convention: `[DISABLED_]<Mod>` in the folder of its item.
 struct ParkedLoader {
     game_id: String,
     loader: &'static LoaderDefinition,
@@ -176,7 +192,10 @@ struct ParkedLoader {
 impl ParkedLoader {
     fn character_dir(&self, character_name: &str) -> Option<PathBuf> {
         let root = mods_root(&self.game_id, self.loader);
-        (!root.as_os_str().is_empty() && is_segment(character_name)).then(|| root.join(character_name))
+        if root.as_os_str().is_empty() || !is_segment(character_name) {
+            return None;
+        }
+        item_folder(&self.game_id, &root, character_name).ok()
     }
 
     fn describe(&self, dir: &Path, folder: &str) -> LoaderMod {
@@ -417,10 +436,9 @@ pub struct CountPlan(Vec<PlannedLoader>);
 struct PlannedLoader {
     loader: &'static LoaderDefinition,
     current: bool,
-    root: PathBuf,
-    /// The characters this loader has a folder for, in lower case. A sparse library need not open
+    /// The folders this loader has, by the item's name in lower case. A sparse library need not open
     /// a missing folder for every character.
-    folders: Option<HashSet<String>>,
+    folders: HashMap<String, PathBuf>,
 }
 
 impl CountPlan {
@@ -433,10 +451,9 @@ impl CountPlan {
         let plan = |loader: &'static LoaderDefinition| {
             let current = Some(loader.id) == current;
             let root = if current { PathBuf::new() } else { mods_root(game_id, loader) };
-            let folders = fs::read_dir(&root).ok().map(|entries| {
-                entries.flatten().map(|entry| entry.file_name().to_string_lossy().to_lowercase()).collect()
-            });
-            PlannedLoader { loader, current, root, folders }
+            let items = if root.as_os_str().is_empty() { Vec::new() } else { shelves::items(&root).unwrap_or_default() };
+            let folders = items.into_iter().map(|item| (item.name.to_lowercase(), item.root)).collect();
+            PlannedLoader { loader, current, folders }
         };
         Self(loaders.into_iter().map(plan).collect())
     }
@@ -458,12 +475,8 @@ impl CountPlan {
 
 impl PlannedLoader {
     fn count(&self, character_name: &str) -> ModCounts {
-        let known = self.folders.as_ref().is_none_or(|folders| folders.contains(&character_name.to_lowercase()));
-        let plain = Path::new(character_name).file_name().is_some_and(|name| name == character_name);
-        if self.root.as_os_str().is_empty() || !known || !plain {
-            return ModCounts::default();
-        }
-        count_mods(&self.root.join(character_name), self.loader.mod_state)
+        let folder = self.folders.get(&character_name.to_lowercase());
+        folder.map(|folder| count_mods(folder, self.loader.mod_state)).unwrap_or_default()
     }
 }
 
@@ -658,9 +671,8 @@ fn preset_characters(game_id: &str, loader: &LoaderDefinition) -> Vec<String> {
             folder.join(file).is_file() || is_switched_off(folder, file, disabled_suffixes)
         }
     };
-    let mut characters = folders_in(&root);
-    characters.retain(|name| is_segment(name) && !is_mod(&root.join(name)));
-    characters
+    let items = shelves::items(&root).unwrap_or_default().into_iter();
+    items.filter(|item| is_segment(&item.name) && !is_mod(&item.root)).map(|item| item.name).collect()
 }
 
 /// The enabled Mods and their state of every installed companion, by loader id.

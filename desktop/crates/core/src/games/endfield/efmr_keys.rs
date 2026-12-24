@@ -20,7 +20,7 @@ use super::{
     native_camera::{self, CameraAction, CameraFeature, CameraKeys},
     native_settings::{self, NativeOptions, OptionField},
 };
-use crate::{prelude::*, support::js};
+use crate::{characters::shelves, prelude::*, support::js};
 
 /// Controller buttons by their place, as PlayStation, Xbox and Switch name them.
 #[rustfmt::skip]
@@ -680,20 +680,37 @@ fn menu_bindings(lines: &[(String, String)]) -> Vec<Binding> {
     bindings
 }
 
-/// The character and Mod of a script by its path, also when it has a namespace of its own. The path
-/// keeps the spelling its author gave it.
-fn file_group(file: &str) -> KeyGroup {
-    let parts: Vec<&str> = file.split(['\\', '/']).collect();
-    if parts[0].eq_ignore_ascii_case("core") {
-        return KeyGroup { id: "core".into(), title: r"Core\EFMI".into(), core: true };
+/// Names the Mods of one runtime's folder by the paths of their scripts.
+#[derive(Clone, Copy)]
+struct Groups {
+    /// The library has tabs.
+    sorted: bool,
+}
+
+impl Groups {
+    fn of(root: &Path) -> Self {
+        Self { sorted: shelves::is_sorted(&root.join("Mods")) }
     }
-    let start = usize::from(parts[0].eq_ignore_ascii_case("mods"));
-    let folders = parts.get(start..parts.len() - 1).unwrap_or_default();
-    let folders = &folders[..folders.len().min(2)];
-    if folders.is_empty() {
-        return KeyGroup { id: file.to_lowercase(), title: parts[parts.len() - 1].to_owned(), core: false };
+
+    /// The character and Mod of a script by its path, also when it has a namespace of its own. The path
+    /// keeps the spelling its author gave it, and the tab they are under is left out of the title.
+    fn of_file(self, file: &str) -> KeyGroup {
+        let parts: Vec<&str> = file.split(['\\', '/']).collect();
+        if parts[0].eq_ignore_ascii_case("core") {
+            return KeyGroup { id: "core".into(), title: r"Core\EFMI".into(), core: true };
+        }
+        let in_mods = parts[0].eq_ignore_ascii_case("mods");
+        let levels = &parts[usize::from(in_mods)..];
+        let depth = if in_mods { shelves::mod_depth(levels, self.sorted) } else { 2 };
+        let folders = &levels[..levels.len().saturating_sub(1).min(depth)];
+        let title = folders.get(depth - 2..).unwrap_or_default().join(" / ");
+        let last = parts[parts.len() - 1];
+        KeyGroup {
+            id: if folders.is_empty() { file.to_lowercase() } else { folders.join("\\").to_lowercase() },
+            title: if title.is_empty() { last.to_owned() } else { title },
+            core: false,
+        }
     }
-    KeyGroup { id: folders.join("\\").to_lowercase(), title: folders.join(" / "), core: false }
 }
 
 /// The Mod of each namespace, or nothing for one that several Mods share.
@@ -701,8 +718,9 @@ type Namespaces = HashMap<String, Option<KeyGroup>>;
 
 fn disk_keys(root: &Path) -> (Vec<ScriptBinding>, Vec<MenuBindings>, Namespaces) {
     let (mut scripts, mut menus, mut namespaces) = (Vec::new(), Vec::new(), Namespaces::new());
+    let groups = Groups::of(root);
     for file in efmr_key_files::key_files(root) {
-        let group = file_group(&file.file);
+        let group = groups.of_file(&file.file);
         let scope = file.script.namespace.clone().unwrap_or_else(|| {
             let path = file.file.to_lowercase();
             path.strip_suffix(".efvk").map(|path| format!("{path}.ini")).unwrap_or(path)
@@ -718,26 +736,32 @@ fn disk_keys(root: &Path) -> (Vec<ScriptBinding>, Vec<MenuBindings>, Namespaces)
     (scripts, menus, namespaces)
 }
 
-fn origin(section: &str, scope: &str, index: u32, file: Option<&String>, namespaces: &Namespaces) -> Origin {
+fn origin(
+    groups: Groups,
+    [section, scope]: [&str; 2],
+    index: u32,
+    file: Option<&String>,
+    namespaces: &Namespaces,
+) -> Origin {
     let scope = if scope.is_empty() { section } else { scope };
     let group = if let Some(file) = file {
-        file_group(file)
+        groups.of_file(file)
     } else if let Some(Some(group)) = namespaces.get(scope) {
         group.clone()
     } else if ["mods\\", "core\\"].iter().any(|folder| scope.to_lowercase().starts_with(folder)) {
-        file_group(scope)
+        groups.of_file(scope)
     } else {
         KeyGroup { id: scope.to_owned(), title: scope.to_owned(), core: false }
     };
     Origin { group, file: file.cloned(), section: section.to_owned(), index }
 }
 
-fn live_scripts(keys: &[ScriptKey], files: &[String], namespaces: &Namespaces) -> Vec<ScriptBinding> {
+fn live_scripts(groups: Groups, keys: &[ScriptKey], files: &[String], namespaces: &Namespaces) -> Vec<ScriptBinding> {
     keys.iter()
         .map(|key| {
             let file = key.file.and_then(|file| files.get(file)).filter(|file| !file.is_empty());
             ScriptBinding {
-                origin: origin(&key.section, &key.scope, key.index, file, namespaces),
+                origin: origin(groups, [&key.section, &key.scope], key.index, file, namespaces),
                 trigger: key.trigger,
                 forward: key.keys.clone(),
                 back: key.back.clone(),
@@ -747,11 +771,11 @@ fn live_scripts(keys: &[ScriptKey], files: &[String], namespaces: &Namespaces) -
         .collect()
 }
 
-fn live_menus(snapshot: &HotkeySnapshot) -> Vec<MenuBindings> {
+fn live_menus(groups: Groups, snapshot: &HotkeySnapshot) -> Vec<MenuBindings> {
     let bindings = |menu: &ReportedMenu| {
         let file = menu.file.and_then(|file| snapshot.files.get(file)).filter(|file| !file.is_empty());
         MenuBindings {
-            origin: origin(&menu.section, &menu.scope, menu.index, file, &Namespaces::new()),
+            origin: origin(groups, [&menu.section, &menu.scope], menu.index, file, &Namespaces::new()),
             bindings: menu.bindings.clone(),
             state: Some(MenuState { active: menu.active, open: menu.open, page: menu.page, enabled: None }),
         }
@@ -1149,8 +1173,8 @@ fn read_hotkeys(root: &Path, version: Option<&str>, game: &impl LiveKeys) -> Efm
     }
     if let Some(snapshot) = &facts.snapshot {
         source = KeyOrigin::Game;
-        facts.scripts = live_scripts(&snapshot.keys, &snapshot.files, &Namespaces::new());
-        facts.menus = live_menus(snapshot);
+        facts.scripts = live_scripts(Groups::of(root), &snapshot.keys, &snapshot.files, &Namespaces::new());
+        facts.menus = live_menus(Groups::of(root), snapshot);
     } else {
         let (scripts, menus, namespaces) = disk_keys(root);
         facts.scripts = scripts;
@@ -1162,7 +1186,7 @@ fn read_hotkeys(root: &Path, version: Option<&str>, game: &impl LiveKeys) -> Efm
                 // Part of the keys would look like all of them.
                 if let Some(keys) = list.keys.filter(|keys| !list.truncated || Some(keys.len()) == list.total_keys) {
                     source = KeyOrigin::List;
-                    facts.scripts = live_scripts(&keys, &[], &namespaces);
+                    facts.scripts = live_scripts(Groups::of(root), &keys, &[], &namespaces);
                     status = Some(listed.status);
                 }
             }

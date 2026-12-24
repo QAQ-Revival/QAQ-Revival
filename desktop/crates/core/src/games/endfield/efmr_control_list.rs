@@ -100,9 +100,9 @@ fn without_prefix<'a>(section: &'a str, prefix: &str) -> &'a str {
     section.strip_prefix(prefix).filter(|rest| !rest.is_empty()).unwrap_or(section)
 }
 
-/// Scripts below the Mods folder belong to their first two folders and those with a namespace to the
-/// namespace. Other files are the runtime's own library and have no group.
-pub fn group_of(scope: &str) -> Option<ScriptGroup> {
+/// Scripts below the Mods folder belong to the folders down to their Mod's, `depth(levels)` of them, and
+/// those with a namespace to the namespace. Other files are the runtime's own library and have no group.
+pub fn group_of(scope: &str, depth: impl Fn(&[&str]) -> usize) -> Option<ScriptGroup> {
     let parts = parts(scope);
     if !parts.last()?.ends_with(".ini") {
         return Some(ScriptGroup { id: parts.join("\\"), folders: None });
@@ -110,7 +110,7 @@ pub fn group_of(scope: &str) -> Option<ScriptGroup> {
     if parts[0] != "mods" || parts.len() < 3 {
         return None;
     }
-    let folders: Vec<String> = parts[1..parts.len() - 1].iter().take(2).map(|part| (*part).to_owned()).collect();
+    let folders: Vec<String> = parts[1..parts.len() - 1].iter().take(depth(&parts[1..])).map(|part| (*part).to_owned()).collect();
     Some(ScriptGroup { id: format!("mods\\{}", folders.join("\\")), folders: Some(folders) })
 }
 
@@ -173,15 +173,17 @@ fn slider_item(control: &MenuControl) -> Option<(String, ControlKind)> {
     Some((label.to_owned(), ControlKind::Slider { value: control.value?, min: min.min(max), max: min.max(max), step: None }))
 }
 
-/// `title` gives a group's name. `hidden` greys out everything because hidden Mods take no input.
+/// `depth` is how many levels a path in the library has down to its Mod and `title` gives a group's
+/// name. `hidden` greys out everything because hidden Mods take no input.
 pub fn organize(
     list: &super::control_pipe::ControlListReply,
     hidden: bool,
+    depth: impl Fn(&[&str]) -> usize,
     title: impl Fn(&ScriptGroup) -> String,
 ) -> Vec<ControlGroup> {
     let mut groups: Vec<ControlGroup> = Vec::new();
     let mut add = |scope: &str, named: Option<(String, ControlKind)>, enabled: bool, menu: Option<String>, target, indices| {
-        let (Some((label, kind)), Some(group)) = (named, group_of(scope)) else { return };
+        let (Some((label, kind)), Some(group)) = (named, group_of(scope, &depth)) else { return };
         let target = ControlTarget { source: ControlSource::Efmr, generation: list.generation, kind: target, indices };
         let item = ControlItem { label, kind, enabled: enabled && !hidden, menu, target };
         match groups.iter_mut().find(|known| known.id == group.id) {

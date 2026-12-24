@@ -15,6 +15,7 @@ use super::{
     session::{INTERVAL, Programs, Run},
 };
 use crate::{
+    characters::shelves::{self, Item},
     games::definitions::DISABLED_PREFIX,
     prelude::*,
     support::task::{CancelToken, Solo, detach},
@@ -139,9 +140,8 @@ impl Service {
     }
 
     fn mods(&self) -> Vec<LibraryMod> {
-        let root = self.host.mods_root();
-        let of_character = |character: String| {
-            let folder = root.join(&character);
+        let items = shelves::items(&self.host.mods_root()).unwrap_or_default();
+        let of_character = |Item { name: character, root: folder, .. }: Item| {
             folders(&folder).into_iter().map(move |entry| {
                 let name = entry.strip_prefix(DISABLED_PREFIX);
                 LibraryMod {
@@ -154,7 +154,7 @@ impl Service {
                 }
             })
         };
-        folders(&root).into_iter().flat_map(of_character).collect()
+        items.into_iter().flat_map(of_character).collect()
     }
 
     fn game_running(&self) -> Result<bool> {

@@ -40,6 +40,9 @@ impl EffHost for Host {
         self.0.trashed.lock().unwrap().push(folder.to_owned());
         Ok(fs::remove_dir_all(folder)?)
     }
+    fn item_folder(&self, library: &Path, name: &str) -> Result<PathBuf> {
+        Ok(library.join(name))
+    }
     fn changed(&self) {}
 }
 

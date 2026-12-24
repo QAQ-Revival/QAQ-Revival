@@ -125,6 +125,9 @@ impl EffHost for Endfield {
     fn trash(&self, folder: &Path) -> Result<()> {
         files::move_path_to_recycle_bin(folder, "eff-mod")
     }
+    fn item_folder(&self, library: &Path, name: &str) -> Result<PathBuf> {
+        loaders::item_folder(ENDFIELD, library, name)
+    }
     fn changed(&self) {
         changed(ComponentSource::Eff);
     }
@@ -158,6 +161,11 @@ pub fn initialize() -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Whether EFMI's folder still has the native runtime of before EFMR.
+pub(crate) fn has_legacy_runtime(efmi: &Path) -> bool {
+    efmr_migration::has_legacy_runtime(efmi)
 }
 
 struct Move;

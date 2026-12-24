@@ -4,9 +4,11 @@ use std::fs;
 
 use crate::{
     characters::{
-        catalog, catalog_source, cleanup, directories, editing, hidden, images,
+        catalog, catalog_source, cleanup,
+        directories::{self, CharacterList},
+        editing, hidden, images,
         inventory::{EntryKind, read_folder},
-        organization, skins,
+        libraries, organization, shelves, skins,
     },
     desktop::notifications::{ALL_CHARACTERS, ModsChanged, notify_character_list_changed},
     games::{arknights, settings},
@@ -21,6 +23,7 @@ pub use crate::characters::{
     directories::{CharacterParts, CharacterSummary, LoaderCounts, ModCounts},
     images::{COVERS_CHANGED, ImageSource, NewImage},
     organization::{ImportPreview, ImportSummary},
+    shelves::{LibraryShelves, LibraryTab, Place},
     skins::{AppearanceSection, SectionKind, SkinRefresh},
 };
 
@@ -28,6 +31,8 @@ pub use crate::characters::{
 #[serde(rename_all = "camelCase")]
 pub struct Characters {
     pub characters: Vec<CharacterSummary>,
+    /// The tabs of the library. Nothing for Arknights, which has categories of its own.
+    pub library: Option<LibraryShelves>,
     pub hidden_count: usize,
 }
 
@@ -101,11 +106,11 @@ fn read_characters() -> Result<Characters> {
     if game_id == arknights::GAME {
         arknights::service::ready()?;
     }
-    if let Err(error) = directories::ensure_library_groups(&mods_path, &game_id) {
-        warn!("default groups could not be created: {error:#}");
+    if let Err(error) = libraries::open(&mods_path, &game_id) {
+        warn!("the library could not be prepared: {error:#}");
     }
-    let characters = directories::read_character_list(&mods_path, &game_id)?.characters;
-    Ok(Characters { characters, hidden_count: hidden::hidden_characters(&game_id).len() })
+    let CharacterList { characters, library, .. } = directories::read_character_list(&mods_path, &game_id)?;
+    Ok(Characters { characters, library, hidden_count: hidden::hidden_characters(&game_id).len() })
 }
 
 /// [`get_characters`] after forgetting the hotkeys read before.
@@ -203,9 +208,17 @@ pub fn save_mod_order(character_name: &str, order: Vec<String>) -> Result<()> {
     })
 }
 
-pub fn add_character(name: &str, cover: Option<NewImage>) -> Result<()> {
-    operation_log::run("add-character", json!({ "name": name }), || {
-        editing::add_character(&settings::active_game_id(), name, cover.as_ref())
+/// Without a place the name decides under which tab the folder goes.
+pub fn add_character(name: &str, cover: Option<NewImage>, place: Option<Place>) -> Result<()> {
+    operation_log::run("add-character", json!({ "name": name, "place": place }), || {
+        editing::add_character(&settings::active_game_id(), name, cover.as_ref(), place.as_ref())
+    })
+}
+
+/// Puts a folder under another tab or kind of a sorted library.
+pub fn set_character_place(name: &str, place: &Place) -> Result<()> {
+    operation_log::run("character:set-place", json!({ "characterName": name, "place": place }), || {
+        editing::set_character_place(&settings::active_game_id(), name, place)
     })
 }
 
@@ -238,6 +251,7 @@ pub fn set_character_cover(character_name: &str, image: NewImage) -> Result<Imag
 
 fn active_library() -> Result<(PathBuf, String)> {
     let game_id = settings::active_game_id();
+    libraries::settled();
     Ok((settings::existing_mods_path(&game_id)?, game_id))
 }
 
@@ -294,16 +308,12 @@ pub fn dev_list_local_mods(characters: &[String]) -> Result<Vec<LocalMod>> {
     operation_log::run("dev:list-local-mods", (), || {
         let (mods_path, _) = active_library()?;
         let mut found = Vec::new();
-        let folders = |folder: &Path| -> Result<Vec<_>> {
-            let mut entries = read_folder(folder).with_context(|| folder.display().to_string())?;
-            entries.retain(|entry| entry.kind == EntryKind::Folder);
-            Ok(entries)
-        };
-        for character in folders(&mods_path)? {
+        for character in shelves::items(&mods_path)? {
             if !characters.is_empty() && !characters.contains(&character.name) {
                 continue;
             }
-            for folder in folders(&character.path)? {
+            let entries = read_folder(&character.root).with_context(|| character.root.display().to_string())?;
+            for folder in entries.into_iter().filter(|entry| entry.kind == EntryKind::Folder) {
                 let id = fs::read_to_string(folder.path.join(".qaqmod_id")).unwrap_or_default();
                 found.push(LocalMod {
                     character_name: character.name.clone(),

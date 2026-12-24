@@ -1,13 +1,20 @@
 //! A library of characters from its first listing to a deleted character, with the files and the
 //! configuration of a profile made for the test.
 
-use std::{collections::HashMap, env, fs, path::Path};
+use std::{
+    collections::HashMap,
+    env,
+    fs::{self, File},
+    path::Path,
+};
 
 use qaqr_core::{
     api::characters::*,
     config::{self, Fields},
     desktop::notifications::MODS_CHANGED,
     prelude::*,
+    support::prefs,
+    view::categories::LibraryLayout,
 };
 
 const GAME: &str = "zzz";
@@ -51,6 +58,9 @@ fn a_library_is_listed_tidied_and_edited() {
     }
     fs::create_dir_all(library.join("佩丽卡")).unwrap();
     fs::write(library.join("艾莲/preview.png"), "").unwrap();
+    fs::create_dir_all(library.join("NPC")).unwrap();
+    // A folder in use cannot be moved, so the library keeps its flat layout until the next start.
+    let in_use = File::open(library.join("艾莲/泳装/mod.ini")).unwrap();
 
     // Folders carry the names of the catalogue, and empty ones of another game's characters are left out.
     let characters = listed();
@@ -59,8 +69,14 @@ fn a_library_is_listed_tidied_and_edited() {
     assert!(characters["猫又"].search_terms.contains(&"Nekomata".to_owned()));
     assert!(characters.contains_key("洛茜") && !characters.contains_key("佩丽卡"));
     assert!(matches!(characters["艾莲"].cover, Some(ImageSource::Remote { .. })));
-    // A library with characters only gets the game's groups for everything else.
-    assert!(library.join("NPC").is_dir() && library.join("武器").is_dir());
+    // It already shows the tabs it will have, without the folders that only stood for one.
+    assert_eq!(characters["艾莲"].place, Some(Place::tab("角色")));
+    assert!(!characters.contains_key("NPC") && library.join("NPC").exists());
+    let shelves = get_characters().unwrap().library.unwrap();
+    let names: Vec<_> = shelves.tabs.iter().map(|tab| tab.name.as_str()).collect();
+    assert_eq!((shelves.sorted, names), (false, vec!["角色", "NPC", "武器", "场景与载具", "界面", "功能", "其他"]));
+    assert!(set_character_place("艾莲", &Place::tab("武器")).is_err());
+    assert!(!library.join(".qaqr-sorting").exists() && library.join("艾莲/泳装/mod.ini").exists());
 
     let preview = preview_character_organization().unwrap();
     assert_eq!(preview.legacy_import.target_characters, ["猫又"]);
@@ -82,11 +98,43 @@ fn a_library_is_listed_tidied_and_edited() {
     let tidied = quarantine_loose_root_folders(Some(&[loose])).unwrap();
     assert!(tidied.moved[0].target_path.exists() && !library.join("艾莲/preview.png").exists());
 
+    // Somewhere else it is a library that was not tried yet, and it is sorted when it is opened.
+    drop(in_use);
+    let flat = library;
+    let library = root.path().join("Sorted").join("Mods");
+    fs::create_dir_all(library.parent().unwrap()).unwrap();
+    fs::rename(&flat, &library).unwrap();
+    config::update(|config| {
+        config.set("games", json!([{ "id": GAME, "name": "绝区零", "modFolderPath": library }]));
+        config.set("hiddenCharactersByGame", json!({ GAME: ["NPC"] }));
+        Ok(())
+    })
+    .unwrap();
+    // What the page had filed by hand goes to the folder of that place once.
+    prefs::set("qaqr.library.categories.zzz", r#"{"我的角色":"weapons"}"#);
+    let found = get_characters().unwrap();
+    assert!(found.library.as_ref().unwrap().sorted && found.hidden_count == 0);
+    assert!(library.join("角色/艾莲/泳装/mod.ini").exists() && library.join("武器/我的角色/B/mod.ini").exists());
+    assert_eq!(prefs::get("qaqr.library.categories.zzz"), None);
+    let layout = LibraryLayout::new(found.library.as_ref().unwrap());
+    let weapons = layout.groups("武器", &found.characters);
+    assert_eq!(found.characters[weapons[0].1[0]].name, "我的角色");
+    let characters = library.join("角色");
+
     let mut changes = MODS_CHANGED.stream();
     let picture = NewImage::Bytes { mime: "image/png".into(), bytes: b"picture".to_vec() };
-    add_character("新角色", Some(picture)).unwrap();
-    assert!(add_character("新角色", None).is_err() && add_character("a/b", None).is_err());
-    assert_eq!(listed()["新角色"].cover.as_ref().unwrap().load().unwrap(), b"picture");
+    let place = Place::tab("其他");
+    add_character("新角色", Some(picture), Some(place.clone())).unwrap();
+    assert!(add_character("新角色", None, None).is_err() && add_character("a/b", None, None).is_err());
+    assert!(add_character("外面", None, Some(Place::tab(".."))).is_err());
+    let added = &listed()["新角色"];
+    assert_eq!((added.place.as_ref(), added.cover.as_ref().unwrap().load().unwrap()), (Some(&place), b"picture".to_vec()));
+    set_character_place("新角色", &Place::tab("NPC")).unwrap();
+    assert!(library.join("NPC/新角色").is_dir() && !library.join("其他/新角色").exists());
+    // The name is taken there.
+    fs::create_dir_all(library.join("其他/新角色")).unwrap();
+    assert!(set_character_place("新角色", &place).is_err());
+    fs::remove_dir(library.join("其他/新角色")).unwrap();
 
     // What was saved by name goes along with a rename, and the character keeps its catalogue names.
     save_character_order(vec!["艾莲".into(), "柳".into()]).unwrap();
@@ -101,15 +149,16 @@ fn a_library_is_listed_tidied_and_edited() {
     assert!(list[0].skin_count > 0 && list[0].search_terms.contains(&"艾莲".to_owned()));
     assert!(rename_character("柳", "猫又").is_err());
 
+    assert!(characters.join("艾莲本人/泳装/mod.ini").exists());
     delete_character("艾莲本人").unwrap();
-    assert!(!library.join("艾莲本人").exists());
+    assert!(!characters.join("艾莲本人").exists());
     let saved = config::current();
     assert_eq!(saved.value("pinnedMods"), &json!({}));
     assert_eq!(saved.value("characterOrdersByGame")[GAME], json!(["柳"]));
 
     let change = set_character_hidden("Yanagi", true, None).unwrap();
     assert_eq!(change.disabled_count, 1);
-    assert!(library.join("柳/DISABLED_柳 和服").exists());
+    assert!(characters.join("柳/DISABLED_柳 和服").exists());
     assert_eq!(get_hidden_characters(None).unwrap()[0].name, "柳");
     let shown = get_characters().unwrap();
     assert!(shown.hidden_count == 1 && shown.characters.iter().all(|character| character.name != "柳"));
@@ -121,7 +170,7 @@ fn a_library_is_listed_tidied_and_edited() {
         assert!(change.full_refresh && change.game_id == GAME);
         names.extend(change.changed_character);
     }
-    assert_eq!(names, ["新角色", "艾莲本人", "艾莲本人", "柳", "柳"]);
+    assert_eq!(names, ["新角色", "新角色", "艾莲本人", "艾莲本人", "柳", "柳"]);
 }
 
 /// The value of a future that is ready.

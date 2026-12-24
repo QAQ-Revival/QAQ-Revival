@@ -21,7 +21,7 @@ use super::{
     neverness, running_programs, settings, silver_palace,
 };
 use crate::{
-    characters::{catalog, hidden},
+    characters::{catalog, hidden, shelves},
     mods::{loaders, store},
     prelude::*,
     system,
@@ -182,7 +182,8 @@ fn migrate_neverness() -> Result<()> {
             warn!("[Pak] {}: {error:#}", to.display());
         }
     };
-    let count = migration::migrate_mods(&sources, &target, |name| catalog::display_name(name, NEVERNESS), moved)?;
+    let folder_of = |name: &str| Ok(shelves::new_root(&target, &catalog::display_name(name, NEVERNESS), None)?);
+    let count = migration::migrate_mods(&sources, folder_of, moved)?;
     if let Some(client) = &found {
         migration::remove_legacy_plugin(&client.win64);
     }

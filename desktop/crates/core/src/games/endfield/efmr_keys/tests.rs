@@ -224,8 +224,19 @@ fn scripts_on_disk_are_read_as_the_runtime_loads_them() {
         ("close", "escape".into(), None, None),
     ]));
     let key = |index, scope: &str| ScriptKey { index, scope: scope.into(), section: "keyx".into(), current: Some(0), ..Default::default() };
-    let live = live_scripts(&[key(0, r"coat\main"), key(1, r"mods\佩丽卡\other\x.ini"), key(2, "elsewhere")], &[], &namespaces);
+    let live = live_scripts(Groups::of(folder.root()), &[key(0, r"coat\main"), key(1, r"mods\佩丽卡\other\x.ini"), key(2, "elsewhere")], &[], &namespaces);
     assert_eq!(live.iter().map(|item| item.origin.group.title.as_str()).collect::<Vec<_>>(), ["佩丽卡 / Coat", "佩丽卡 / other", "elsewhere"]);
+}
+
+#[test]
+fn a_library_sorted_into_tabs_names_the_mod_without_its_tab() {
+    let folder = Folder::new();
+    folder.write("Mods/.qaqr-layout.json", "{\"version\":3}");
+    let groups = Groups::of(folder.root());
+    let group = groups.of_file(r"Mods\角色\佩丽卡\Coat\coat.ini");
+    assert_eq!((group.id.as_str(), group.title.as_str()), (r"角色\佩丽卡\coat", "佩丽卡 / Coat"));
+    assert_eq!(groups.of_file(r"mods\_场景与载具_\载具\船\Red\a.ini").title, "船 / Red");
+    assert_eq!(groups.of_file(r"Mods\角色\loose.ini").title, "loose.ini");
 }
 
 #[test]

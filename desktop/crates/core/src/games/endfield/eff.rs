@@ -120,6 +120,8 @@ pub(super) trait EffHost: Send + Sync {
     /// Returns once the loader waits for the game.
     fn start_loader(&self, launch: &EffLaunch) -> Result<()>;
     fn trash(&self, folder: &Path) -> Result<()>;
+    /// The folder an item has or gets in EFF's library.
+    fn item_folder(&self, library: &Path, name: &str) -> Result<PathBuf>;
     fn changed(&self);
 }
 
@@ -775,7 +777,7 @@ impl EffService {
 
     fn character_folder(&self, character_name: &str) -> Result<PathBuf> {
         ensure!(is_folder_name(character_name), failure("modMissing"));
-        Ok(self.mods_folder().join(character_name))
+        self.host.item_folder(&self.mods_folder(), character_name)
     }
 
     /// Mods outside of a character's folder.

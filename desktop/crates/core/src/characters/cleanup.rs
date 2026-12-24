@@ -12,6 +12,7 @@ use super::{
     directories::{canonical_character_key, resolve_install_target},
     inventory::{Entry, EntryKind, read_folder, without_disabled_prefix},
     organization::{is_legacy_container, known_character_name},
+    shelves,
 };
 use crate::{
     desktop::notifications::{ALL_CHARACTERS, notify_all_mods_changed},
@@ -347,34 +348,53 @@ fn scan_character(folder: &Path, character_name: &str, aliases: &Aliases) -> Vec
         .collect()
 }
 
-/// The entries of the Mod folder, none when it is not there.
-fn root_entries(mods_path: &Path, game_id: &str) -> Result<Vec<Entry>> {
-    // Arknights files its library by itself, see `games::arknights::upkeep`.
-    if game_id == arknights::GAME || !mods_path.exists() {
-        return Ok(Vec::new());
-    }
-    let mut entries = read_folder(mods_path).with_context(|| mods_path.display().to_string())?;
-    entries.retain(|entry| !entry.name.starts_with('.'));
-    Ok(entries)
+/// The items of the library as folders, none when it is not there. Their paths say where they lie.
+fn items(mods_path: &Path) -> Result<Vec<Entry>> {
+    let items = shelves::items(mods_path).with_context(|| mods_path.display().to_string())?;
+    let folder = |item: shelves::Item| Entry { kind: EntryKind::Folder, name: item.name, path: item.root };
+    Ok(items.into_iter().map(folder).collect())
+}
+
+fn relative(mods_path: &Path, path: &Path) -> String {
+    path.strip_prefix(mods_path).unwrap_or(path).display().to_string()
 }
 
 pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> {
     let mut found = LooseScan { target_character_name: canonical_character_key(OTHER, game_id), ..Default::default() };
-    let entries = root_entries(mods_path, game_id)?;
+    // Arknights files its library by itself, see `games::arknights::upkeep`.
+    if game_id == arknights::GAME || !mods_path.exists() {
+        return Ok(found);
+    }
+    let mut entries = read_folder(mods_path).with_context(|| mods_path.display().to_string())?;
+    entries.retain(|entry| !entry.name.starts_with('.'));
+    // In a sorted library only a Mod can be loose at the top; everything else there is a tab.
+    let sorted = shelves::is_sorted(mods_path);
+    let top = if sorted {
+        entries.retain(|entry| entry.kind == EntryKind::File);
+        entries.extend(shelves::strays(mods_path)?);
+        entries.len()
+    } else {
+        0
+    };
+    if sorted {
+        entries.extend(items(mods_path)?);
+    }
     let aliases = if entries.is_empty() { Aliases(Vec::new()) } else { Aliases::of(game_id) };
-    for entry in entries {
+    for (index, entry) in entries.into_iter().enumerate() {
+        let is_item = sorted && index >= top;
         match entry.kind {
             EntryKind::File if is_loose_file(&entry.name) => {
                 found.root_files.push(loose_item(entry, "root", LooseReason::RootFile));
             }
             EntryKind::Folder if !belongs_to_root(&entry.name) => {
-                if let Some(character_name) = known_character_name(&entry.name, game_id) {
+                let known = if is_item { Some(entry.name.clone()) } else { known_character_name(&entry.name, game_id) };
+                if let Some(character_name) = known {
                     let items = scan_character(&entry.path, &character_name, &aliases);
                     if !items.is_empty() {
                         found.character_groups.push(LooseGroup {
                             character_name,
+                            relative_path: relative(mods_path, &entry.path),
                             path: entry.path,
-                            relative_path: entry.name,
                             items,
                         });
                     }
@@ -391,7 +411,7 @@ pub fn scan_loose_folders(mods_path: &Path, game_id: &str) -> Result<LooseScan> 
 }
 
 pub fn scan_misplaced_mods(mods_path: &Path, game_id: &str) -> Result<MisplacedScan> {
-    let entries = root_entries(mods_path, game_id)?;
+    let entries = if game_id == arknights::GAME { Vec::new() } else { items(mods_path)? };
     if entries.is_empty() {
         return Ok(MisplacedScan::default());
     }
@@ -403,10 +423,14 @@ pub fn scan_misplaced_mods(mods_path: &Path, game_id: &str) -> Result<MisplacedS
             && !is_legacy_container(&entry.name)
     });
     let characters = characters.filter_map(|entry| Some((known_character_name(&entry.name, game_id)?, entry)));
-    Ok(group_misplaced(characters, &aliases))
+    Ok(group_misplaced(mods_path, characters, &aliases))
 }
 
-fn group_misplaced(characters: impl Iterator<Item = (String, Entry)>, aliases: &Aliases) -> MisplacedScan {
+fn group_misplaced(
+    mods_path: &Path,
+    characters: impl Iterator<Item = (String, Entry)>,
+    aliases: &Aliases,
+) -> MisplacedScan {
     let mut groups: Vec<MisplacedGroup> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
     for (source, folder) in characters {
@@ -429,7 +453,7 @@ fn group_misplaced(characters: impl Iterator<Item = (String, Entry)>, aliases: &
             });
             groups[place].items.push(MisplacedItem {
                 id: format!("misplaced:{source}>{target}:directory:{}", entry.name),
-                relative_path: format!("{}\\{}", folder.name, entry.name),
+                relative_path: relative(mods_path, &entry.path),
                 name: entry.name,
                 path: entry.path,
                 source_character_name: source.clone(),
@@ -640,7 +664,8 @@ mod tests {
         assert_eq!(found, expected.map(|(id, reason)| (id.to_owned(), reason)));
 
         let entry = Entry { kind: EntryKind::Folder, name: "安可".into(), path: folder.clone() };
-        let misplaced = group_misplaced([("安可".to_owned(), entry)].into_iter(), &aliases());
+        let misplaced = group_misplaced(root.path(), [("安可".to_owned(), entry)].into_iter(), &aliases());
+        assert_eq!(misplaced.groups[0].items[0].relative_path, r"安可\Camellya Dress");
         assert_eq!((misplaced.count(), misplaced.groups[0].target_character_name.as_str()), (1, "椿"));
         assert_eq!(misplaced.groups[0].items[0].matched_alias, "Camellya");
         assert_eq!(available_path(root.path(), "安可").unwrap(), root.path().join("安可 (1)"));

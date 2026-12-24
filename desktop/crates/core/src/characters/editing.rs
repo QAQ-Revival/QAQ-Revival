@@ -8,13 +8,19 @@ use super::{
     hidden::{self, DisableMove},
     images::{self, NewImage},
     inventory::{DISABLED_PREFIX, EntryKind, read_folder, without_disabled_prefix},
+    item_moves, libraries,
     organization::LEGACY_CONTAINERS,
+    shelves::{self, Place},
     skins::{self, assert_safe_path_segment},
 };
 use crate::{
     desktop::notifications::{ModsChanged, notify_character_list_changed},
-    games::{arknights, definitions::ENDFIELD, settings},
-    mods::{conflicts::clear_conflict_cache, store},
+    games::{
+        arknights::{self, layout},
+        definitions::ENDFIELD,
+        settings,
+    },
+    mods::conflicts::clear_conflict_cache,
     overlay,
     persist::{
         service::{PrepareOptions, prepare},
@@ -27,11 +33,23 @@ use crate::{
 /// Maps of the configuration by character name.
 const STORES: [&str; 3] = ["modOrders", "pinnedMods", "characterUsage"];
 
-/// A character without Mods, with a picture when one is given.
-pub fn add_character(game_id: &str, name: &str, cover: Option<&NewImage>) -> Result<()> {
+/// A place whose names can become folders.
+fn safe_place(place: &Place) -> Result<Place> {
+    let safe = |name: &str| assert_safe_path_segment(name, &t!("characters.categories.choose"));
+    Ok(Place { tab: safe(&place.tab)?, kind: place.kind.as_deref().map(safe).transpose()? })
+}
+
+/// A character without Mods, with a picture when one is given. Without a place its name decides
+/// under which tab it goes.
+pub fn add_character(game_id: &str, name: &str, cover: Option<&NewImage>, place: Option<&Place>) -> Result<()> {
     let name = assert_safe_path_segment(name, &t!("backend.validation.characterName"))?;
     let mods_path = settings::existing_mods_path(game_id)?;
-    let folder = directories::character_root(&mods_path, &name, game_id);
+    libraries::settled();
+    let folder = if directories::is_by_part(game_id) {
+        layout::character_root(&mods_path, &name)
+    } else {
+        shelves::new_root(&mods_path, &name, place.map(safe_place).transpose()?.as_ref())?
+    };
     ensure!(paths::is_inside(&folder, &mods_path), t!("backend.characters.directories.invalidCharacterPath"));
     let is_taken = folder.exists() || directories::resolve_character_folder(&name, game_id).is_some();
     ensure!(!is_taken, t!("backend.ipc.characters.characterAlreadyExists"));
@@ -90,10 +108,10 @@ fn edit_order(config: &mut Config, game_id: &str, edit: impl FnOnce(&mut Vec<Str
 /// about it.
 pub fn delete_character(game_id: &str, character_name: &str) -> Result<()> {
     let name = assert_safe_path_segment(character_name, &t!("backend.validation.characterName"))?;
-    let mods_path = settings::existing_mods_path(game_id)?;
+    settings::existing_mods_path(game_id)?;
     let saved = SavedNames::of(&name, game_id);
-    let folder = directories::resolve_character_path(&name, game_id).unwrap_or_else(|| mods_path.join(&name));
-    ensure!(folder.exists(), t!("backend.ipc.characters.characterNotFound"));
+    let folder = directories::resolve_character_path(&name, game_id);
+    let folder = folder.with_context(|| t!("backend.ipc.characters.characterNotFound"))?;
     move_path_to_recycle_bin(&folder, "delete character")?;
     config::update(|config| {
         edit_order(config, game_id, |order| order.retain(|other| *other != name));
@@ -130,19 +148,18 @@ pub fn rename_character(game_id: &str, old_name: &str, new_name: &str) -> Result
         [entry.name_zh, entry.name_en, entry.character_id].into_iter().find(|name| !name.is_empty())
     });
     let mods_path = settings::existing_mods_path(game_id)?;
-    let from = folder.unwrap_or_else(|| mods_path.join(&old_name));
-    let to = directories::character_root(&mods_path, &new_name, game_id);
-    ensure!(from.exists(), t!("backend.ipc.characters.characterMissing"));
-    ensure!(!to.exists(), t!("backend.ipc.characters.namedCharacterAlreadyExists", trimmed = new_name));
+    let from = folder.with_context(|| t!("backend.ipc.characters.characterMissing"))?;
+    // An item stays under its tab.
+    let (to, is_taken) = if directories::is_by_part(game_id) {
+        (layout::character_root(&mods_path, &new_name), false)
+    } else {
+        (from.with_file_name(&new_name), shelves::root_of(&mods_path, &new_name)?.is_some())
+    };
+    let is_taken = is_taken || to.exists();
+    ensure!(!is_taken, t!("backend.ipc.characters.namedCharacterAlreadyExists", trimmed = new_name));
     let saved = SavedNames::of(&old_name, game_id);
 
-    fs::rename(&from, &to).with_context(|| from.display().to_string())?;
-    if let Err(error) = store::move_owner(&from, &to) {
-        if let Err(rollback) = fs::rename(&to, &from) {
-            warn!("could not rename {} back: {rollback}", to.display());
-        }
-        return Err(error);
-    }
+    item_moves::move_item(game_id, &mods_path, &from, &to)?;
     config::update(|config| {
         edit_order(config, game_id, |order| {
             order.iter_mut().filter(|other| **other == old_name).for_each(|other| other.clone_from(&new_name));
@@ -177,6 +194,29 @@ pub fn rename_character(game_id: &str, old_name: &str, new_name: &str) -> Result
     Ok(())
 }
 
+/// Puts an item under another tab or kind. False when it is there already.
+pub(super) fn place_character(game_id: &str, name: &str, place: &Place) -> Result<bool> {
+    let mods_path = settings::existing_mods_path(game_id)?;
+    let folder = directories::resolve_character_path(name, game_id);
+    let folder = folder
+        .filter(|_| !directories::is_by_part(game_id) && shelves::is_sorted(&mods_path))
+        .with_context(|| t!("backend.ipc.characters.characterNotFound"))?;
+    let name = folder.file_name().unwrap_or_default();
+    let target = shelves::directory_of(&mods_path, &safe_place(place)?)?.join(name);
+    if paths::same(&target, &folder) {
+        return Ok(false);
+    }
+    item_moves::move_item(game_id, &mods_path, &folder, &target)?;
+    Ok(true)
+}
+
+pub fn set_character_place(game_id: &str, name: &str, place: &Place) -> Result<()> {
+    place_character(game_id, name, place)?;
+    clear_conflict_cache(None, game_id);
+    notify_character_list_changed(ModsChanged::of(game_id, name));
+    Ok(())
+}
+
 /// The enabled Mods of a character, also those in folders under its other names, and the names
 /// they get when they are switched off.
 fn disable_plan(character_name: &str, game_id: &str) -> Result<Vec<DisableMove>> {
@@ -207,16 +247,11 @@ fn disable_plan_in(mods_path: &Path, names: &[String]) -> Result<Vec<DisableMove
     for root in std::iter::once(mods_path.to_path_buf()).chain(containers) {
         let Ok(data) = fs::symlink_metadata(&root) else { continue };
         ensure!(!data.is_symlink(), linked(&root.display().to_string()));
-        for character in read_folder(&root).with_context(|| root.display().to_string())? {
-            if !names.contains(&catalog::normalize_name(&character.name)) {
+        for item in shelves::items(&root).with_context(|| root.display().to_string())? {
+            if !names.contains(&catalog::normalize_name(&item.name)) {
                 continue;
             }
-            match character.kind {
-                EntryKind::Link => return Err(linked(&character.name)),
-                EntryKind::File => continue,
-                EntryKind::Folder => {}
-            }
-            for entry in read_folder(&character.path).with_context(|| character.path.display().to_string())? {
+            for entry in read_folder(&item.root).with_context(|| item.root.display().to_string())? {
                 match entry.kind {
                     _ if without_disabled_prefix(&entry.name) != entry.name => {}
                     EntryKind::Link => bail!(t!("backend.ipc.characters.linkedMod", name = entry.name)),

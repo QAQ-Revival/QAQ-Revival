@@ -7,7 +7,7 @@ use super::{
     tracking::is_persist_bridge_enabled,
 };
 use crate::{
-    characters::{catalog, directories, organization},
+    characters::{catalog, directories, shelves},
     games::settings,
     prelude::*,
 };
@@ -70,11 +70,19 @@ impl Host for Games {
     fn character_name(&self, game_id: &str, name: &str) -> String {
         catalog::display_name(name, game_id)
     }
-    fn describe_source(&self, game_id: &str, parts: &[&str]) -> SourceMod {
-        let parts = if organization::is_legacy_container(parts[0]) { &parts[1..] } else { parts };
-        let [character, folder, _, ..] = parts else { return SourceMod::default() };
+    fn describe_source(&self, game_id: &str, mods: &Path, parts: &[&str]) -> SourceMod {
+        let sorted = shelves::is_sorted(mods);
+        let depth = shelves::mod_depth(parts, sorted);
+        let [.., character, folder] = parts.get(..depth).unwrap_or_default() else { return SourceMod::default() };
+        let character = if sorted {
+            let file = parts.iter().fold(mods.to_path_buf(), |path, part| path.join(part));
+            shelves::identify(mods, &file).map(|found| found.name)
+        } else {
+            Some((*character).to_owned())
+        };
+        let Some(character) = character.filter(|_| parts.len() > depth) else { return SourceMod::default() };
         SourceMod {
-            character_name: Some(self.character_name(game_id, character)),
+            character_name: Some(self.character_name(game_id, &character)),
             mod_name: Some(super::migration::without_prefixes(folder)),
         }
     }

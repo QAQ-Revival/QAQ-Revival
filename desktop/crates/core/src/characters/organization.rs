@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use super::{
     catalog,
     inventory::{self, EntryKind},
+    shelves,
 };
 use crate::{games::arknights, prelude::*, system::files};
 
@@ -139,8 +140,9 @@ fn folders_in(folder: &Path) -> impl Iterator<Item = inventory::Entry> {
 }
 
 pub fn scan_import_candidates(mods_path: &Path, game_id: &str) -> ImportScan {
-    // Arknights files its library by itself, see `games::arknights::upkeep`.
-    if game_id == arknights::GAME {
+    // Arknights files its library by itself, see `games::arknights::upkeep`. In a sorted one nothing is
+    // left to file.
+    if game_id == arknights::GAME || shelves::is_sorted(mods_path) {
         return ImportScan::default();
     }
     scan(mods_path, |name| known_character_name(name, game_id))
