@@ -4,7 +4,9 @@ import { useCharacterTools } from "./hooks/useCharacterTools.js";
 import { useSubjectFilter } from "./hooks/useArknightsCategories.js";
 import { isOperator } from "./model/arknightsCategories.js";
 import { ArknightsSubjects } from "./components/ArknightsCategories.jsx";
-import { useFolderView } from "./components/LibrarySections.jsx";
+import { placeLabel, useFolderView } from "./components/LibrarySections.jsx";
+import { ALL, placeOf, toPlace } from "./model/libraryCategories.js";
+import { applyFormerPlaces } from "./hooks/useLibraryCategories.js";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
 import { withLoaderCounts } from "../../lib/modLoaders.js";
@@ -70,7 +72,8 @@ function CharacterView({
   const [hiddenCharacterCount, setHiddenCharacterCount] = React.useState(0);
   const [hidingCharacter, setHidingCharacter] = React.useState(false);
   const [newCharName, setNewCharName] = React.useState("");
-  const [newType, setNewType] = React.useState("auto");
+  const [newType, setNewType] = React.useState("");
+  const [folderLayout, setFolderLayout] = React.useState(initialCache?.library || null);
   const [toast, setToast] = React.useState(null);
   const fetchCharacters = useCoalescedRefresh(readCharacters);
   const {
@@ -169,11 +172,11 @@ function CharacterView({
   );
   const normalizedSearchQuery = normalizeSearchValue(searchQuery);
   const categories = useSubjectFilter(arknightsCategories, characters, searchQuery);
-  const folders = useFolderView(library, characters);
+  const folders = useFolderView(library, characters, folderLayout);
   const libraryCharacters = React.useMemo(() => {
     if (arknightsCategories && !pendingMoveMod) return characters.filter(isOperator);
     if (!folders) return characters;
-    return folders.id === "all" ? folders.rows : folders.rows.filter(row => folders.typeOf(row.name) === folders.id);
+    return folders.id === ALL ? folders.rows : folders.rows.filter(row => row.tab === folders.id);
   }, [!!arknightsCategories, !!pendingMoveMod, characters, folders]);
   const isWuwa = activeGame?.id === "wuthering-waves";
   const characterUsageMap = React.useMemo(() => {
@@ -544,6 +547,8 @@ function CharacterView({
         });
         setMissingPath(false);
         setLoadError("");
+        if (result.library?.sorted && await applyFormerPlaces(activeGame?.id)) return readCharacters(options, isCurrent);
+        setFolderLayout(result.library || null);
         setCharacters(nextCharacters);
         setHiddenCharacterCount(result.hiddenCount || 0);
         setCharacterCovers(nextCovers);
@@ -554,6 +559,7 @@ function CharacterView({
         setLegacyPromptDismissed(false);
         onCacheChange?.({
           characters: nextCharacters,
+          library: result.library || null,
           characterCovers: nextCovers,
           missingPath: false,
           loadError: "",
@@ -656,7 +662,7 @@ function CharacterView({
     }
   }
   // The tab on view, as a place for a new folder: its first kind where it has several.
-  const tabPlace = () => !folders || folders.id === "all" ? "auto" : folders.kinds(folders.id)[0] || folders.id;
+  const tabPlace = () => !folders ? "" : folders.id === ALL ? folders.places[0] || "" : folders.kinds(folders.id)[0] || folders.id;
   async function handleAddCharacter() {
     if (!newCharName.trim()) {
       setToast({
@@ -666,10 +672,10 @@ function CharacterView({
       return;
     }
     try {
-      const result = await window.api.addCharacter(newCharName, null);
+      const result = await window.api.addCharacter(newCharName, null, folders?.places.includes(newType) ? toPlace(newType) : null);
       if (result.success) {
         if (folders) {
-          folders.assign(newCharName.trim(), newType, true);
+          if (folders.places.includes(newType) && folders.id !== ALL) folders.select(toPlace(newType).tab);
           if (arknightsCategories) arknightsCategories.filter({ status: "game" });
           else setShowAllCharacters(true);
           setSearchQuery("");
@@ -701,7 +707,6 @@ function CharacterView({
     try {
       const result = await window.api.deleteCharacter(charName);
       if (result.success) {
-        folders?.rename(charName);
         setShowDeleteModal(null);
         setToast({
           type: "success",
@@ -901,7 +906,6 @@ function CharacterView({
     try {
       const result = await window.api.renameCharacter(oldName, newName);
       if (result.success) {
-        folders?.rename(oldName, newName);
         setToast({
           type: "success",
           message: t("common.status.renamed", {
@@ -1031,8 +1035,8 @@ function CharacterView({
     try {
       const action = await window.api.showCharacterContextMenu({
         pinned,
-        category: folders ? folders.map[charName] ? folders.settingOf(charName) : "auto" : undefined,
-        places: folders?.places,
+        place: folders?.rows.filter(row => row.name === charName).map(placeOf)[0],
+        places: folders?.places.map(id => ({ id, label: placeLabel(id) })),
         busy: fixRunning,
         fixer: activeGame?.id !== "arknights" && !usesPak(activeGame),
         canMove: !!pendingMoveMod && charName !== pendingMoveMod.characterName,
@@ -1052,7 +1056,11 @@ function CharacterView({
         hide: () => handleHideCharacter(charName),
         delete: () => setShowDeleteModal(charName),
       };
-      if (folders && action?.startsWith("category:")) folders.assign(charName, action.slice(9));
+      if (action?.startsWith("place:")) {
+        const result = await window.api.setCharacterPlace(charName, toPlace(action.slice(6)));
+        if (!result.success) throw new Error(result.error);
+        fetchCharacters({ keepVisible: true });
+      }
       else if (Object.hasOwn(actions, action)) await actions[action]();
     } catch (error) {
       setToast({

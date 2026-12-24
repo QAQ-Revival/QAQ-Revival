@@ -11,7 +11,8 @@ import { withLoaderCounts } from "../../../lib/modLoaders.js";
 import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
 import { ArknightsCategories, ArknightsSubjects } from "./ArknightsCategories.jsx";
 import { isOperator } from "../model/arknightsCategories.js";
-import { LibraryTabs, kindLabel, useFolderView } from "./LibrarySections.jsx";
+import { LibraryTabs, shelfLabel, useFolderView } from "./LibrarySections.jsx";
+import { ALL, placeOf } from "../model/libraryCategories.js";
 
 const RAIL_COLLAPSED_KEY = "qaqr.characterRailCollapsed";
 
@@ -62,9 +63,9 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
   );
   const covers = cache?.characterCovers || {};
   const categories = useSubjectFilter(arknightsCategories, characters, query, true);
-  const folders = useFolderView(library, characters);
+  const folders = useFolderView(library, characters, cache?.library);
   const browsing = categories?.browsing;
-  const backLabel = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
+  const backLabel = folders ? folders.id === ALL ? t("navigation.charactersOverview") : shelfLabel(folders.id)
     : browsing ? resourcePage ? t(`arknights.categories.${categories.parent.category}`) :
         categories.storyIndex.stories[categories.storyId]?.title || categories.resources?.find(group => group.id === categories.resourceId)?.title ||
         t(`arknights.categories.${categories.category}`) : t("mods.library.backToCharacters");
@@ -86,6 +87,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
         onCacheChange?.({
           ...cache,
           characters: next,
+          library: result.library || null,
           characterCovers: coversFrom(next),
           missingPath: false,
           loadError: "",
@@ -102,7 +104,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
   const normalizedQuery = normalizeSearchValue(query);
   const rows = React.useMemo(() => {
     const available = gameId === "arknights" ? characters.filter(isOperator) : folders
-      ? folders.sections.filter(([id]) => folders.id === "all" || id === folders.id).flatMap(([, entries]) => entries) : characters;
+      ? folders.sections.filter(([id]) => folders.id === ALL || id === folders.id).flatMap(([, entries]) => entries) : characters;
     if (normalizedQuery)
       return available.filter((item) => matchesQuery(item, normalizedQuery));
     const visible = available.filter(
@@ -115,13 +117,10 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
     ];
   }, [gameId, characters, normalizedQuery, pinned, selected, folders]);
   // Headings: the tabs while all are on view, and the kinds of a tab that has several.
-  const headingOf = name => {
-    const type = folders?.typeOf(name), place = type && folders.kinds(type).length && folders.placeOf(name);
-    return place ? kindLabel(place) : folders?.id === "all" ? t(`characters.categories.${type}`) : null;
-  };
+  const headingOf = row => !folders ? null : row.kind ? shelfLabel(placeOf(row)) : folders.id === ALL ? shelfLabel(row.tab) : null;
   const groupedRows = !folders ? rows : folders.sections.flatMap(([id]) => {
-    const own = rows.filter(row => folders.typeOf(row.name) === id), kinds = folders.kinds(id);
-    return kinds.length ? kinds.flatMap(place => own.filter(row => folders.placeOf(row.name) === place)) : own;
+    const own = rows.filter(row => row.tab === id), kinds = folders.kinds(id);
+    return kinds.length ? kinds.flatMap(place => own.filter(row => placeOf(row) === place)) : own;
   });
   React.useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
@@ -204,8 +203,8 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
         {(!browsing || categories.all) && groupedRows.map((character, index) => {
           const name = character.name;
           const label = folders?.labelOf(name) || name;
-          const heading = headingOf(name);
-          const first = heading && (!index || headingOf(groupedRows[index - 1].name) !== heading);
+          const heading = headingOf(character);
+          const first = heading && (!index || headingOf(groupedRows[index - 1]) !== heading);
           const enabled = Number(character.enabledPartCount ?? character.enabledCount ?? 0);
           const isCurrent = name === selected && !(categories?.all && managerTarget?.subjectKey);
           return (

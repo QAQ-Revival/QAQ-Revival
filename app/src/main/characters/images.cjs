@@ -20,6 +20,7 @@ const { pathToFileURL } = require("node:url");
 const charactersCatalog = require("./catalog.cjs");
 const charactersSkins = require("./skins.cjs");
 const gamesSettings = require("../games/settings.cjs");
+const shelves = require("./shelves.cjs");
 const IMAGES_PATH = path.join(electron.app.getPath("userData"), "images");
 function getScopedCharacterImagesDir(characterName, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const safeGameId = charactersSkins.assertSafeAppearancePathSegment(gameId2 || "default", i18n.t("backend.validation.gameId"));
@@ -96,8 +97,9 @@ function findCharacterCoverFilePath(characterName, gameId2 = gamesSettings.getAc
     if (legacyCoverPath) return legacyCoverPath;
   }
   if (modsPath) {
+    const folderOf = shelves.finder(modsPath);
     for (const alias of pathAliases) {
-      const modCoverPath = findImageFileInDir(path.join(modsPath, alias), {
+      const modCoverPath = findImageFileInDir(folderOf(alias), {
         requireCoverPrefix: true
       });
       if (modCoverPath) return modCoverPath;

@@ -1,10 +1,10 @@
 "use strict";
 
 // What the manager keeps by a Mod's location, carried along when the Mod's folder moves from one Mod root to another
-// under the same relative path (Mods/<character>/<Mod>). Within one root store.move() is enough; across roots the
-// saved states change scope (`<game>|<Mod root>`) as well:
+// into the folder of the same item. Within one root store.move() is enough; across roots the saved states change scope
+// (`<game>|<Mod root>`) as well:
 // - preferences and archive entries owned by the Mod follow its new location;
-// - its bindings move to the new scope with the same source paths;
+// - its bindings move to the new scope, with the source paths of the new place;
 // - each state they bind, with its layers (the saved values, by namespace) and conflict marks, is copied to the new
 //   scope; a bridge state's file goes into the new root's qaqm folder too. The old scope keeps a state only while a
 //   Mod still there binds it;
@@ -26,9 +26,11 @@ function relocateMod({ gameId, fromMods, toMods, fromDir, toDir }) {
     for (const table of ["preferences", "archive"]) {
       sql(`UPDATE ${table} SET owner=? || substr(owner,length(?)+1) WHERE ${underOwner}`).run(b, a, a, a, a);
     }
+    const place = path.relative(toMods, toDir).split(path.sep), depth = path.relative(fromMods, fromDir).split(path.sep).length;
     const bound = sql(`SELECT owner,id,source FROM bindings WHERE scope=? AND ${underOwner}`).all(from, a, a, a);
     sql(`DELETE FROM bindings WHERE scope=? AND ${underOwner}`).run(from, a, a, a);
-    for (const row of bound) sql("INSERT OR IGNORE INTO bindings VALUES(?,?,?,?)").run(to, b + row.owner.slice(a.length), row.id, row.source);
+    for (const row of bound) sql("INSERT OR IGNORE INTO bindings VALUES(?,?,?,?)").run(to, b + row.owner.slice(a.length), row.id,
+      [...place, ...row.source.split("/").slice(depth)].join("/"));
     const moved = new Set();
     for (const id of new Set(bound.map(row => row.id))) {
       const state = sql("SELECT * FROM states WHERE scope=? AND id=?").get(from, id);
@@ -64,4 +66,20 @@ function relocateMod({ gameId, fromMods, toMods, fromDir, toDir }) {
   }
 }
 
-module.exports = { relocateMod, scopeOf };
+// The states of scripts that are called after their path, when folders inside one root were renamed. moved(name) gives
+// the new name of "mods\\<path>", in lower case as the runtime writes them, or null when it stays.
+function renameNamespaces(scope, moved) {
+  store.transaction(() => {
+    for (const { id, ns } of sql("SELECT id,ns FROM states WHERE scope=? AND kind='local' AND substr(ns,1,5)='mods\\'").all(scope)) {
+      const next = moved(ns), state = "local:" + next;
+      if (!next || sql("SELECT 1 FROM states WHERE scope=? AND id=?").get(scope, state)) continue;
+      sql("UPDATE states SET id=?,name=?,ns=? WHERE scope=? AND id=?").run(state, next.slice(5), next, scope, id);
+      sql("UPDATE OR IGNORE bindings SET id=? WHERE scope=? AND id=?").run(state, scope, id);
+      sql("UPDATE OR IGNORE layers SET ns=? WHERE scope=? AND ns=?").run(next, scope, ns);
+      const conflict = store.get(scope, "conflict:" + id);
+      if (conflict != null) { store.set(scope, "conflict:" + state, conflict); store.set(scope, "conflict:" + id, null); }
+    }
+  });
+}
+
+module.exports = { relocateMod, renameNamespaces, scopeOf };

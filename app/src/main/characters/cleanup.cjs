@@ -17,6 +17,7 @@ const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
+const shelves = require("./shelves.cjs");
 const systemFiles = require("../system/files.cjs");
 const LOOSE_ROOT_IGNORE_KEYS = new Set(["character", "characters", "shaderfixes", "shaderfix", "buffer", "buffers", "resources", "resource", "qaqm", "mods", "npc", "ui", "功能", "大世界", "world", "openworld", "overworld", "weapon", "weapons", "武器", "vehicle", "vehicles", "载具", "lightcone", "lightcones", "光椎", "光锥"]);
 const LOOSE_CHARACTER_RESOURCE_DIR_KEYS = new Set(["mesh", "meshes", "texture", "textures", "resource", "resources", "shader", "shaders", "shaderfix", "shaderfixes", "buffer", "buffers", "buf", "paks", "pak"]);
@@ -209,6 +210,11 @@ function scanLooseRootModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
       error: error?.message || String(error)
     };
   }
+  // In a sorted library only a Mod can be loose at the top; everything else there is a tab.
+  if (shelves.isShelved(modsPath)) {
+    const strays = new Set(shelves.strays(modsPath).map(entry => entry.name));
+    entries = [...entries.filter(entry => entry.isFile() || strays.has(entry.name)), ...shelves.items(modsPath)];
+  }
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
     if (entry.isFile()) {
@@ -229,15 +235,15 @@ function scanLooseRootModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     const key = charactersCatalog.normalizeCharacterFolderKey(entry.name);
     if (!key || LOOSE_ROOT_IGNORE_KEYS.has(key)) continue;
     if (charactersOrganization.isLegacyCharacterContainerName(entry.name)) continue;
-    const fullPath = path.join(modsPath, entry.name);
-    const knownCharacterName = charactersOrganization.getKnownCharacterDisplayName(entry.name, gameId2);
+    const fullPath = entry.root || path.join(modsPath, entry.name);
+    const knownCharacterName = entry.tab ? entry.name : charactersOrganization.getKnownCharacterDisplayName(entry.name, gameId2);
     if (knownCharacterName) {
       const looseEntries = scanLooseCharacterEntries(fullPath, knownCharacterName, gameId2);
       if (looseEntries.length > 0) {
         result.characterGroups.push({
           characterName: knownCharacterName,
           path: fullPath,
-          relativePath: entry.name,
+          relativePath: path.relative(modsPath, fullPath),
           itemCount: looseEntries.length,
           items: looseEntries
         });
@@ -301,9 +307,7 @@ function scanMisplacedModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
   };
   let entries = [];
   try {
-    entries = fs.readdirSync(modsPath, {
-      withFileTypes: true
-    });
+    entries = shelves.items(modsPath);
   } catch (error) {
     return {
       ...result,
@@ -319,7 +323,7 @@ function scanMisplacedModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     if (!key || LOOSE_ROOT_IGNORE_KEYS.has(key) || charactersOrganization.isLegacyCharacterContainerName(entry.name)) {
       continue;
     }
-    const fullPath = path.join(modsPath, entry.name);
+    const fullPath = entry.root;
     const knownCharacterName = charactersOrganization.getKnownCharacterDisplayName(entry.name, gameId2);
     if (knownCharacterName) {
       let childEntries = [];
@@ -342,7 +346,7 @@ function scanMisplacedModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
         addItem(target, {
           name: child.name,
           path: childPath,
-          relativePath: path.join(entry.name, child.name),
+          relativePath: path.relative(modsPath, childPath),
           sourceCharacterName: knownCharacterName,
           sourceLabel: knownCharacterName,
           type: "directory",

@@ -2,7 +2,8 @@ import { getLanguage, t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { CategoryGrid } from "./CategoryGrid.jsx";
-import { kindLabel } from "./LibrarySections.jsx";
+import { shelfLabel } from "./LibrarySections.jsx";
+import { ALL, CHARACTERS, placeOf } from "../model/libraryCategories.js";
 import {
   coverInitials,
   getCharacterSkinCount,
@@ -10,29 +11,29 @@ import {
 } from "../model/characterHelpers.js";
 export function CharacterGrid({ folders, visibleCharacters, ...props }) {
   // Partition only after the same filters, pinning and ordering for every folder.
-  if (folders?.id === "all" && visibleCharacters.length) {
-    return folders.groupByCategory(visibleCharacters).map(([id, rows]) => (
+  if (folders?.id === ALL && visibleCharacters.length) {
+    return folders.tabs.map(id => [id, visibleCharacters.filter(row => row.tab === id)]).filter(([, rows]) => rows.length).map(([id, rows]) => (
       <section key={id} className="library-section" data-resource-category={id}>
         <FolderGrid {...props} labelOf={folders.labelOf} visibleCharacters={rows} hideAdd
-          overviewTitle={t("characters.categories." + id)} onViewAll={() => folders.select(id)} />
+          overviewTitle={shelfLabel(id)} onViewAll={() => folders.select(id)} />
       </section>
     ));
   }
-  const group = !!folders && folders.id !== "characters";
+  const group = !!folders && folders.id !== CHARACTERS;
   const kinds = folders ? folders.kinds(folders.id) : [];
   // Every kind has its place, also while nothing is in it. A search only shows what it found.
   if (kinds.length && (visibleCharacters.length || !props.searching)) {
-    return kinds.map(place => [place, visibleCharacters.filter(row => folders.placeOf(row.name) === place)])
+    return kinds.map(place => [place, visibleCharacters.filter(row => placeOf(row) === place)])
       .filter(([, rows]) => rows.length || !props.searching)
       .map(([place, rows]) => (
         <section key={place} className="library-section" data-library-kind={place}>
-          <FolderGrid {...props} labelOf={folders.labelOf} group visibleCharacters={rows} title={kindLabel(place)}
+          <FolderGrid {...props} labelOf={folders.labelOf} group visibleCharacters={rows} title={shelfLabel(place)}
             setShowAddModal={() => props.setShowAddModal(place)} />
         </section>
       ));
   }
   return <FolderGrid {...props} labelOf={folders?.labelOf} visibleCharacters={visibleCharacters} group={group}
-    emptyTab={group && !props.searching ? t("characters.categories." + folders.id) : null} />;
+    emptyTab={group && !props.searching ? shelfLabel(folders.id) : null} />;
 }
 
 function FolderGrid({

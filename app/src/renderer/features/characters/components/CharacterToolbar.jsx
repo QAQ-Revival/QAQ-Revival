@@ -3,7 +3,8 @@ import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { LoaderFilter } from "../../../components/LoaderFilter.jsx";
 import { ArknightsCategories, ArknightsFilters } from "./ArknightsCategories.jsx";
-import { LibraryTabs } from "./LibrarySections.jsx";
+import { LibraryTabs, shelfLabel } from "./LibrarySections.jsx";
+import { ALL, CHARACTERS } from "../model/libraryCategories.js";
 export function CharacterToolbar({
   categories,
   folders,
@@ -34,14 +35,14 @@ export function CharacterToolbar({
   const all = categories?.all;
   const operatorNames = all && new Set(visibleCharacters.map(character => character.name));
   const searchLabel = t(folders ? "characters.categories.search" : browsing ? "arknights.categories.search" : "characters.search.placeholder");
-  const title = folders ? t(folders.id === "all" ? "navigation.charactersOverview" : `characters.categories.${folders.id}`)
+  const title = folders ? folders.id === ALL ? t("navigation.charactersOverview") : shelfLabel(folders.id)
     : all ? t("navigation.charactersOverview") : categories ? t(`arknights.categories.${categories.category}`) : t("characters.list.title");
   return (
     <div className="page-header character-toolbar-shell">
       <div className="page-heading character-toolbar-head">
         <h1 className="page-title">{title}</h1>
         <span className="page-subtitle character-toolbar-subtitle">
-          {folders && folders.id !== "characters" ? t("characters.categories.summary", {
+          {folders && folders.id !== CHARACTERS ? t("characters.categories.summary", {
             count: visibleCharacters.length,
             mods: totalVisibleMods,
           }) : all ? t("arknights.categories.allSummary", {

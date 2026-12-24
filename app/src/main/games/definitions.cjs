@@ -8,7 +8,7 @@ const WUWA_FIX_GAME_ID = "wuthering-waves";
 // - primary: a loader that owns the game's Mod folder and is started by the game's own launch. A game may declare
 //   several; the game configuration's primaryLoader names the current one, the others are parked (see
 //   currentPrimaryLoader and mods/loaders.cjs). Without dataRoot its Mods are the game's modFolderPath.
-// - dataRoot: the loader keeps its Mods in data/<dataRoot>/Mods/<character>/<Mod>. One that is not primary has a
+// - dataRoot: the loader keeps its Mods in data/<dataRoot>/Mods (characters/shelves.cjs). One that is not primary has a
 //   service registered under the same id in mods/loaders.cjs.
 // - modState: how a Mod of it is told apart and switched off. "folder-prefix" renames the Mod's folder,
 //   "marker-file" renames the file that makes a folder a Mod (the first suffix is the one written).

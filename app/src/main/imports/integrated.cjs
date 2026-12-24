@@ -9,6 +9,7 @@ module.exports = {
   installIntegratedModsPackageIfPresent
 };
 const path = require("path");
+const shelves = require("../characters/shelves.cjs");
 const fs = require("fs");
 const charactersCatalog = require("../characters/catalog.cjs");
 const charactersDirectories = require("../characters/directories.cjs");
@@ -24,6 +25,7 @@ const modsConflicts = require("../mods/conflicts.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
+const packageItems = directory => shelves.items(directory, shelves.looksSorted(directory));
 function isLikelyIntegratedModsRoot(modsDir, {
   allowNamelessRoot = true,
   gameId: gameId2 = gamesSettings.getActiveGameScopeId()
@@ -31,15 +33,13 @@ function isLikelyIntegratedModsRoot(modsDir, {
   if (!modsDir || !fs.existsSync(modsDir)) return false;
   try {
     if (!fs.statSync(modsDir).isDirectory()) return false;
-    const characterDirs = fs.readdirSync(modsDir, {
-      withFileTypes: true
-    }).filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
+    const characterDirs = packageItems(modsDir);
     if (characterDirs.length === 0) return false;
     for (const characterDir of characterDirs) {
       if (allowNamelessRoot && !charactersOrganization.getKnownCharacterDisplayName(characterDir.name, gameId2)) {
         continue;
       }
-      const characterPath = path.join(modsDir, characterDir.name);
+      const characterPath = characterDir.root;
       const modDirs = fs.readdirSync(characterPath, {
         withFileTypes: true
       }).filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
@@ -107,14 +107,12 @@ function getIntegratedModsPackageStats(sourceRoot) {
   const sourceModsDir = findIntegratedModsDir(sourceRoot);
   if (!sourceModsDir) return null;
   try {
-    const characterDirs = fs.readdirSync(sourceModsDir, {
-      withFileTypes: true
-    }).filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
+    const characterDirs = packageItems(sourceModsDir);
     let modCount = 0;
     let totalItems = 0;
     const affectedCharacters = [];
     for (const characterDir of characterDirs) {
-      const sourceCharacterDir = path.join(sourceModsDir, characterDir.name);
+      const sourceCharacterDir = characterDir.root;
       const childEntries = fs.readdirSync(sourceCharacterDir, {
         withFileTypes: true
       });
@@ -145,17 +143,15 @@ function getIntegratedModsPackageStats(sourceRoot) {
   }
 }
 async function buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  const sourceEntries = await fs.promises.readdir(sourceModsDir, {
-    withFileTypes: true
-  });
-  const characterDirs = sourceEntries.filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
+  // A library sorted into tabs brings the place of each item along.
+  const characterDirs = packageItems(sourceModsDir);
   const plan = [];
   const affectedCharacters = new Set();
   for (const characterDir of characterDirs) {
     const canonicalCharacterName = charactersDirectories.getCanonicalCharacterConfigKey(characterDir.name, gameId2);
-    const sourceCharacterDir = path.join(sourceModsDir, characterDir.name);
+    const sourceCharacterDir = characterDir.root;
     // Arknights packages are unpacked beside the library and filed by what they hold.
-    const targetCharacterDir = gameId2 === "arknights" ? path.join(targetModsDir, require("../games/arknights/layout.cjs").INCOMING, canonicalCharacterName) : path.join(targetModsDir, canonicalCharacterName);
+    const targetCharacterDir = gameId2 === "arknights" ? path.join(targetModsDir, require("../games/arknights/layout.cjs").INCOMING, canonicalCharacterName) : shelves.newRoot(targetModsDir, canonicalCharacterName, characterDir.tab && characterDir);
     const childEntries = await fs.promises.readdir(sourceCharacterDir, {
       withFileTypes: true
     });

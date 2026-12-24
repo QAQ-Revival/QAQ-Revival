@@ -52,7 +52,10 @@ function registerContract(ipcMain, register, registry = contract, scopeOf = wind
           }
         }
         if (method !== "handle" || channel.startsWith("logs:") || registry !== contract) return action.call(this, event, ...args);
-        return require("../core/operation-log.cjs").observe(channel, args, () => action.call(this, event, ...args));
+        const run = () => require("../core/operation-log.cjs").observe(channel, args, () => action.call(this, event, ...args));
+        // Folders are moving while an older library is sorted into tabs.
+        const moving = row.library && require("../characters/libraries.cjs").pending();
+        return moving ? moving.then(run) : run();
       });
     };
   }

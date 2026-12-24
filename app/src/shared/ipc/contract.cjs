@@ -5,13 +5,16 @@ const { calls } = require("./loaders.cjs");
 
 // These internal wires have no window.api method. Native drag is installed
 // per window after registration, with its own sender and frame checks.
+// Requests that read or change the folders of a library.
+const LIBRARY = new Set(["launch-game", "market:download-install-mod", "market:retry-install-downloaded-mod"]);
+const library = rows => rows.map(row => ({ ...row, library: true }));
 const nativeDrop = { ready: "files:native-drop-ready", drag: "files:internal-drag" };
 const declarations = [
   ...require("./desktop.cjs"),
   ...require("./games.cjs"),
   ...Object.entries(calls).map(([name, call]) => main(name, call.channel, call.request)),
-  ...require("./mods.cjs"),
-  ...require("./presets.cjs"),
+  ...library(require("./mods.cjs")),
+  ...library(require("./presets.cjs")),
   ...require("./overlay.cjs"),
   ...require("./market.cjs"),
   ...require("./downloads.cjs"),
@@ -28,6 +31,7 @@ function compile(rows) {
   const methods = { main: new Map(), overlay: new Map() };
   for (const row of rows) {
     const { channel } = row;
+    if (LIBRARY.has(channel)) row.library = true;
     // A push and a request can share a wire name (jobs:log).
     const table = row.receive ? pushes : row.message ? messages : requests;
     if (!channel || table.has(channel) || (!row.receive && (requests.has(channel) || messages.has(channel))))

@@ -64,6 +64,8 @@ if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
   fixture('UI/DISABLED_小地图/mod.ini');
   fixture('公用/公共材质/mod.ini');
   fixture('功能/辅助设置/mod.ini');
+  fixture('武器/_cover.png', 'cover');
+  fixture('滑翔翼/DISABLED_云海/mod.ini');
   for (const name of ['ModularFollow', 'ModularMenuFocus', 'ModularPalette']) {
     const folder = path.join(root, 'data/EFMR/Mods', name, name);
     fs.mkdirSync(folder, { recursive: true });
@@ -288,6 +290,8 @@ const replaceModule = (id, change) => {
 // theirs is found, taken for running or changed.
 const registry = new Map(), launcherRoots = [];
 replaceModule('./out/main/games/running-programs.cjs', () => ({ runningPrograms: () => [] }));
+// Only the smoke of the tabs starts with a library from before them that is sorted; the others keep the flat one of their fixtures.
+if (process.env.QAQR_SMOKE_SCOPE !== 'library-sections') replaceModule('./out/main/characters/libraries.cjs', () => ({ initialize() {}, open: async () => {} }));
 replaceModule('./out/main/system/registry.cjs', () => ({ readBinary: (key, name) => registry.get(key + '\\' + name) || null, writeBinary: (key, name, bytes) => { registry.set(key + '\\' + name, bytes); } }));
 replaceModule('./out/main/games/detection.cjs', detection => ({
   buildClientPathCandidates: () => Object.fromEntries(Object.keys(detection.buildClientPathCandidates()).map(id => [id, []])),
@@ -599,7 +603,7 @@ async function main() {
     return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'library-sections') {
-    await require('./library-sections-smoke.cjs')({ electron, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction: action => { nextNativeMenuAction = action; } });
+    await require('./library-sections-smoke.cjs')({ electron, root, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction: action => { nextNativeMenuAction = action; } });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }

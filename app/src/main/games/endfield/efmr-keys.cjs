@@ -9,6 +9,7 @@
 //   controller names and their places in src/script/virtual_key.cpp and follow_pad_layout in src/script/key_latch.cpp.
 const fs = require("node:fs");
 const path = require("node:path");
+const { modDepth } = require("../../characters/shelves.cjs");
 const { shortcutDefaults, legacyChoices, allowsCtrl } = require("../../../shared/efmr-shortcuts.mjs");
 const { padDefaults, isStick, validPad } = require("../../../shared/efmr-camera-pad.mjs");
 const { readScript, keyFiles } = require("./efmr-key-files.cjs");
@@ -310,17 +311,19 @@ function scriptKeys(file, group, native, source) {
 }
 
 // The display path retains the author's case. Group by the character and Mod even with an explicit namespace.
-function fileGroup(file) {
+function fileGroup(root, file) {
   const rel = file.split(/[\\/]/);
   if (rel[0].toLowerCase() === "core") return { id: "core", title: "Core\\EFMI", core: true };
-  const folders = rel.slice(rel[0].toLowerCase() === "mods" ? 1 : 0, -1).slice(0, 2);
-  return { id: (folders.join("\\") || file).toLowerCase(), title: folders.join(" / ") || rel.at(-1) };
+  const inMods = rel[0].toLowerCase() === "mods", levels = rel.slice(inMods ? 1 : 0), depth = inMods ? modDepth(path.join(root, "Mods"), levels) : 2;
+  const folders = levels.slice(0, -1).slice(0, depth);
+  // Named by the character and the Mod, without the tab they are under.
+  return { id: (folders.join("\\") || file).toLowerCase(), title: folders.slice(depth - 2).join(" / ") || rel.at(-1) };
 }
 function diskKeys(root) {
   const scripts = [], menus = [], namespaces = new Map();
   for (const { file, parsed, native } of keyFiles(root)) {
     if (parsed.disabled) continue;
-    const group = fileGroup(file);
+    const group = fileGroup(root, file);
     const scope = parsed.namespace || file.toLowerCase().replace(/\.efvk$/, ".ini");
     // With an old list we cannot positively attribute a namespace shared by several Mods.
     if (!namespaces.has(scope)) namespaces.set(scope, group);
@@ -332,16 +335,16 @@ function diskKeys(root) {
   return { scripts, menus, namespaces };
 }
 
-function originOf(item, files, namespaces) {
+function originOf(root, item, files, namespaces) {
   const file = files?.[item.file] || null;
   const scope = item.scope || item.section;
-  const group = file ? fileGroup(file) : namespaces?.get(scope) ||
-    (/^(mods|core)\\/i.test(scope) ? fileGroup(scope) : { id: scope, title: scope });
+  const group = file ? fileGroup(root, file) : namespaces?.get(scope) ||
+    (/^(mods|core)\\/i.test(scope) ? fileGroup(root, scope) : { id: scope, title: scope });
   return { group, file, section: item.section, index: item.index };
 }
-function liveScripts(list, namespaces) {
+function liveScripts(root, list, namespaces) {
   return list.keys.map(key => ({
-    ...originOf(key, list.files, namespaces), type: key.type, forward: key.keys, back: key.back,
+    ...originOf(root, key, list.files, namespaces), type: key.type, forward: key.keys, back: key.back,
     state: { current: key.current ?? null, steps: key.steps ?? null, on: key.on === true }
   }));
 }
@@ -365,10 +368,10 @@ async function modKeys(root, control) {
       const snapshot = await control.hotkeys();
       if (isSnapshot(snapshot)) {
         const menus = snapshot.menus.map(menu => ({
-          ...originOf(menu, snapshot.files), bindings: menu.bindings,
+          ...originOf(root, menu, snapshot.files), bindings: menu.bindings,
           state: { active: menu.active, open: menu.open, page: menu.page }
         }));
-        return { source: "game", scripts: liveScripts(snapshot), menus, snapshot };
+        return { source: "game", scripts: liveScripts(root, snapshot), menus, snapshot };
       }
     } catch (error) {
       if (error?.name !== "ControlError") throw error;
@@ -382,7 +385,7 @@ async function modKeys(root, control) {
       const { list, status } = await control.list();
       if (list?.truncated) tooLarge = true;
       if (hasKeys(list) && (!list.truncated || list.keys.length === list.totalKeys))
-        return { source: "list", scripts: liveScripts(list, namespaces), menus, status, tooLarge };
+        return { source: "list", scripts: liveScripts(root, list, namespaces), menus, status, tooLarge };
     } catch (error) {
       if (error?.name !== "ControlError") throw error;
       tooLarge ||= error.remote === "too_large";

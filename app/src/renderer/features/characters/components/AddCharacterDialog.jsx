@@ -30,10 +30,10 @@ export function AddCharacterDialog({
           onKeyDown={handleKeyDown}
           className="input dialog-body"
         />
-        {folders && <label className="library-group-type">
+        {folders?.places.length > 0 && <label className="library-group-type">
           {t("characters.categories.choose")}
           <select className="select" value={newType} onChange={event => setNewType(event.target.value)}>
-            {["auto", ...folders.places].map(place => <option key={place} value={place}>{placeLabel(place)}</option>)}
+            {folders.places.map(place => <option key={place} value={place}>{placeLabel(place)}</option>)}
           </select>
         </label>}
         <div className="dialog-actions">

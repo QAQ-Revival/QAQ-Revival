@@ -8,6 +8,7 @@ const store = require("../mods/store.cjs");
 const { sql } = store;
 const runtime = require("./runtime.cjs");
 const history = require("./history.cjs");
+const shelves = require("../characters/shelves.cjs");
 
 function createPersistManager(api) {
   const queue = new Map();
@@ -56,7 +57,7 @@ function createPersistManager(api) {
     }
     if (!row.source) return { iniPath: path.basename(row.name), active: false, modExists: false };
     const parts = row.source.split("/");
-    const depth = /^characters?$/i.test(parts[0]) ? 3 : 2;
+    const depth = shelves.modDepth(ctx.mods, parts);
     const folder = parts[depth - 1].replace(/^DISABLED_/i, "");
     const parent = path.join(ctx.mods, ...parts.slice(0, depth - 1));
     const key = path.join(parent, folder);

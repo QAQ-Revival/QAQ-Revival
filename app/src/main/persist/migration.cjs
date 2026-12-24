@@ -7,6 +7,7 @@ const path = require("node:path");
 const store = require("../mods/store.cjs");
 const ini = require("./ini.cjs");
 const layout = require("./layout.cjs");
+const shelves = require("../characters/shelves.cjs");
 const { sql } = store;
 const script = /\.(?:ini|vkini|efvk|efpart)$/i;
 const sidecar = /(?:\.qaqm-persistbak|\.qaqm-inibak-\d{8}-\d{6}(?:-[\da-f]+)*|_\d{4}-\d\d-\d\d \d\d-\d\d-\d\d(?:\.\d{3})?\.bak)$|^\.qaqr-preview\.json$|^\.qaqm-dx12-pak\.json$/i;
@@ -89,7 +90,7 @@ function importLegacy(ctx) {
 }
 function indexDirectory(ctx, dir) {
   if (!dir || !fs.existsSync(dir)) return;
-  const root = ctx.mods;
+  const root = ctx.mods, sorted = shelves.isShelved(root);
   const mapped = new Set(), locals = new Map();
   // A menu can refer to hundreds of other scripts. Prefer the owning declaration
   // or hosting comment over an indirect reference when grouping by Mod.
@@ -99,7 +100,7 @@ function indexDirectory(ctx, dir) {
   walk(dir, (file, name) => {
     if (!script.test(name) && !sidecar.test(name) && !/^tags\.json$/i.test(name)) return;
     const parts = path.relative(root, file).split(path.sep);
-    const depth = /^characters?$/i.test(parts[0]) ? 3 : 2;
+    const depth = shelves.modDepth(root, parts, sorted);
     if (parts.length <= depth || parts[0] === "..") return;
     const relative = parts.join("/");
     const folder = path.join(root, ...parts.slice(0, depth));
@@ -121,14 +122,15 @@ function indexDirectory(ctx, dir) {
       return;
     }
     const content = bytes.toString("utf8");
-    const descriptor = ini.buildPersistBridgeDescriptor(root, file);
+    // Bridges were named after the path a script had before there were tabs. That still tells whose they are.
+    const primaries = new Set([file, ...(sorted ? [path.join(root, ...parts.slice(depth - 2))] : [])]
+      .map(place => key(ini.buildPersistBridgeDescriptor(root, place).stateFileName)));
     const declared = defaults(content);
-    const primary = key(descriptor.stateFileName);
     const register = id => {
       bind.run(ctx.scope, owner, id, relative);
       mapped.add(id);
     };
-    if (sql("SELECT 1 FROM states WHERE scope=? AND id=?").get(ctx.scope, primary)) register(primary);
+    for (const primary of primaries) if (sql("SELECT 1 FROM states WHERE scope=? AND id=?").get(ctx.scope, primary)) register(primary);
     for (const match of content.matchAll(/^[ \t]*;[ \t]*Persisted state is hosted by[ \t]+(qaqm_state_[\w.-]+\.ini)/gim)) register(key(match[1]));
     for (const match of content.matchAll(/\$\\QAQM\\Persist\\Bridge_([\da-f]+)\\/gi)) {
       const id = key("qaqm_state_" + match[1] + ".ini");

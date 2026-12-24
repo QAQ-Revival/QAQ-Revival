@@ -76,6 +76,7 @@ async function migrateNeverness() {
   const count = await migratePakMods({
     sources, target,
     characterName: name => require("../../characters/catalog.cjs").getCharacterMappingEntry(name, game.id)?.displayName || name,
+    folderOf: name => require("../../characters/shelves.cjs").newRoot(target, name),
     moved: (from, to) => require("../../mods/store.cjs").move(from, to)
   });
   if (client.found) removeLegacyPlugin(client.win64);
