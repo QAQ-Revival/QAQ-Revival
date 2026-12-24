@@ -1,5 +1,6 @@
 //! What the windows call. See `desktop/ARCHITECTURE.md`.
 
+pub mod appearance;
 pub mod arknights;
 pub mod arknights_preview;
 pub mod characters;

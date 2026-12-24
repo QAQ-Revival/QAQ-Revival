@@ -16,6 +16,7 @@ pub fn run_if_requested() -> Option<i32> {
     let arguments: Vec<String> = arguments.collect();
     Some(match name.as_str() {
         "keys" => keys::run(&arguments),
+        "update" => crate::runtime::software_update::worker::run(&arguments),
         _ => 2,
     })
 }
