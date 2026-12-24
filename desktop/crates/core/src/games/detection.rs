@@ -1,7 +1,10 @@
 //! Finding a game on the disk.
 
 use super::{
-    definitions::{ARKNIGHTS, AZUR_PROMILIA, ENDFIELD, GENSHIN_IMPACT, NEVERNESS, SILVER_PALACE, STAR_RAIL, WUTHERING_WAVES, ZENLESS_ZONE_ZERO},
+    definitions::{
+        ARKNIGHTS, AZUR_PROMILIA, ENDFIELD, GENSHIN_IMPACT, NEVERNESS, SILVER_PALACE, STAR_RAIL, WUTHERING_WAVES,
+        ZENLESS_ZONE_ZERO,
+    },
     genshin, neverness, official_launcher, promilia, silver_palace,
 };
 use crate::{
