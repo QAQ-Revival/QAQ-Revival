@@ -22,6 +22,7 @@ use crate::{
 };
 
 const RUNTIME: &str = "d3d11.dll";
+const ENDFIELD_PROGRAM: &str = "Endfield.exe";
 
 /// Whose build the runtime on disk is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -451,8 +452,14 @@ pub fn update_fork() -> Result<VulkanForkUpdate> {
 /// Fails while Endfield or the XXMI Launcher runs. The Launcher writes into the same folder, for those
 /// who still open it.
 pub fn assert_endfield_stopped() -> Result<()> {
-    let running = running_programs(&["Endfield.exe", "XXMI Launcher.exe"]).map_err(|_| failure("processStateUnknown"))?;
-    if running.is_empty() { Ok(()) } else { Err(failure("closeGameFirst")) }
+    match running_programs(&[ENDFIELD_PROGRAM, "XXMI Launcher.exe"])?.first() {
+        None => Ok(()),
+        Some(program) => {
+            let is_game = program.name.eq_ignore_ascii_case(ENDFIELD_PROGRAM);
+            let name = if is_game { t!("backend.efmiVulkan.gameTitle") } else { "XXMI Launcher".into() };
+            Err(Error::msg(t!("backend.efmiVulkan.closeGameFirst", name = name)))
+        }
+    }
 }
 
 #[cfg(test)]

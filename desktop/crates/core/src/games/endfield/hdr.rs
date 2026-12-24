@@ -111,12 +111,20 @@ struct State {
     mode: HdrMode,
     #[serde(default)]
     game_path: PathBuf,
-    /// Where the XXMI Launcher loaded RenoDX, from versions that had it do so.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(flatten)]
+    launcher: LauncherRecord,
+}
+
+/// What versions that had the XXMI Launcher load RenoDX wrote into its settings. It stays until
+/// [`leave_launcher`] could put them back.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct LauncherRecord {
+    #[serde(skip_serializing_if = "Option::is_none")]
     launcher_config: Option<PathBuf>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     previous: Option<Map<String, Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     applied: Option<Map<String, Value>>,
 }
 
@@ -178,12 +186,12 @@ struct Context {
     /// The backend of EFMI's runtime, nothing without one.
     backend: Option<RuntimeBackend>,
     efmr_version: Option<String>,
-    mode: Option<HdrMode>,
+    state: Option<State>,
 }
 
 impl Context {
     fn renodx(&self) -> bool {
-        self.mode == Some(HdrMode::Native)
+        self.state.as_ref().is_some_and(|state| state.mode == HdrMode::Native)
     }
     fn is_vulkan(&self) -> bool {
         self.backend.is_some_and(|backend| backend != RuntimeBackend::Dx11)
@@ -206,15 +214,8 @@ impl Service {
         state.filter(|state| state.protocol == 1).map(Some).ok_or_else(|| failure("invalidState"))
     }
 
-    fn save_state(&self, mode: HdrMode, game_path: &Path) -> Result<()> {
-        let state = State {
-            protocol: 1,
-            mode,
-            game_path: game_path.to_owned(),
-            launcher_config: None,
-            previous: None,
-            applied: None,
-        };
+    fn save_state(&self, mode: HdrMode, game_path: &Path, launcher: LauncherRecord) -> Result<()> {
+        let state = State { protocol: 1, mode, game_path: game_path.to_owned(), launcher };
         let text = js::stringify_pretty(&state) + "\n";
         replace_files(&self.root, &[Replacement::write("state.json", text.into_bytes())])
     }
@@ -226,7 +227,7 @@ impl Service {
             game: self.environment.game(),
             backend: runtime.as_deref().map(runtime_backend),
             efmr_version: efmr.as_deref().and_then(pe_version),
-            mode: self.state()?.map(|state| state.mode),
+            state: self.state()?,
         })
     }
 
@@ -422,7 +423,8 @@ impl Service {
                 let change = VulkanHdrChange { enabled: Some(wanted), ..Default::default() };
                 vulkan_before = set_vulkan_hdr(&self.efmr, &change, context.version())?;
             }
-            self.save_state(mode, game)
+            let launcher = context.state.as_ref().map(|state| state.launcher.clone()).unwrap_or_default();
+            self.save_state(mode, game, launcher)
         })();
         let Err(error) = result else { return Ok(()) };
         let restored = [
@@ -478,8 +480,9 @@ impl Service {
 
     fn leave_launcher(&self) -> Result<()> {
         let Some(state) = self.state()? else { return Ok(()) };
-        let (Some(previous), Some(applied)) = (&state.previous, &state.applied) else { return Ok(()) };
-        if let Some(file) = state.launcher_config.as_ref().filter(|file| file.exists()) {
+        let LauncherRecord { launcher_config, previous, applied } = &state.launcher;
+        let (Some(previous), Some(applied)) = (previous, applied) else { return Ok(()) };
+        if let Some(file) = launcher_config.as_ref().filter(|file| file.exists()) {
             let mut config: Value = json_store::read(file)?;
             if let Some(importer) = config.pointer_mut("/Importers/EFMI/Importer").and_then(Value::as_object_mut) {
                 let root = file.parent().unwrap_or(Path::new(""));
@@ -488,7 +491,7 @@ impl Service {
                 replace_files(root, &[Replacement::write(name, launcher_json(&config)?)])?;
             }
         }
-        self.save_state(state.mode, &state.game_path)
+        self.save_state(state.mode, &state.game_path, LauncherRecord::default())
     }
 }
 
@@ -511,8 +514,10 @@ fn restore_launcher_list(importer: &mut Map<String, Value>, previous: &Map<Strin
     fn lines(value: Option<&Value>) -> Vec<&str> {
         value.and_then(Value::as_str).unwrap_or_default().lines().map(str::trim).filter(|line| !line.is_empty()).collect()
     }
+    // The Launcher may spell the same paths another way.
+    let files = |value| lines(value).into_iter().map(|file| paths::comparable(root.join(file))).collect::<Vec<_>>();
     let mut restore = Vec::new();
-    if importer.get(LIST) == applied.get(LIST) {
+    if files(importer.get(LIST)) == files(applied.get(LIST)) {
         restore.extend([LIST, ENABLED, SIGNATURE]);
     } else {
         // RenoDX and the runtime it was loaded with come first in the manager's list.

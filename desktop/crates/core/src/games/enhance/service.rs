@@ -103,8 +103,7 @@ fn executable(game_id: &str) -> Result<&'static str> {
 }
 
 fn assert_stopped(program: &str) -> Result<()> {
-    let running = running_programs(&[program]).map_err(|_| failure("processUnknown"))?;
-    if running.is_empty() { Ok(()) } else { Err(failure("closeGame")) }
+    if running_programs(&[program])?.is_empty() { Ok(()) } else { Err(failure("closeGame")) }
 }
 
 /// Endfield takes OptiScaler through EFMR's loader.

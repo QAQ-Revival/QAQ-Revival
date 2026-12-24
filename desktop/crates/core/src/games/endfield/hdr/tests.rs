@@ -160,7 +160,7 @@ fn a_place_that_refuses_puts_the_others_back() {
     // The record cannot be written while a folder has its name.
     fs::create_dir_all(f.at("data/RenoDX/Endfield")).unwrap();
     let state = f.at("data/RenoDX/Endfield/state.json");
-    f.service.save_state(HdrMode::Off, Path::new("x")).unwrap();
+    f.service.save_state(HdrMode::Off, Path::new("x"), LauncherRecord::default()).unwrap();
     let mut permissions = fs::metadata(&state).unwrap().permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&state, permissions.clone()).unwrap();
@@ -256,7 +256,7 @@ fn the_launchers_library_list_goes_back_to_what_it_was() {
     let launcher = |list: &str| {
         let f = Fixture::new();
         let applied = format!("{}\n{}", f.at(r"data\dxgi.dll").display(), f.at(r"EFMI\d3d11.dll").display());
-        let list = list.replace("APPLIED", &applied);
+        let list = list.replace("RESPELLED", &applied.replace('\\', "/").replace('\n', "\r\n")).replace("APPLIED", &applied);
         let importer = json!({ "extra_libraries": list, "extra_libraries_enabled": true, "xxmi_dll_inject_mode": "DIRECT", "launch_count": 42 });
         let file = f.at("XXMI/XXMI Launcher Config.json");
         write(&file, json!({ "Launcher": { "keep": 1 }, "Importers": { "EFMI": { "Importer": importer } } }).to_string().as_bytes());
@@ -264,11 +264,16 @@ fn the_launchers_library_list_goes_back_to_what_it_was() {
             "previous": { "extra_libraries": "custom.dll", "extra_libraries_enabled": false, "xxmi_dll_inject_mode": "HOOK" },
             "applied": { "extra_libraries": applied, "extra_libraries_enabled": true, "xxmi_dll_inject_mode": "DIRECT" } });
         write(&f.service.state_file(), state.to_string().as_bytes());
+        // Choosing a mode meanwhile does not lose what there is to put back.
+        f.service.set_mode(HdrMode::Native).unwrap();
         f.service.leave_launcher().unwrap();
-        assert_eq!(f.text("data/RenoDX/Endfield/state.json"), "{\n  \"protocol\": 1,\n  \"mode\": \"native\",\n  \"gamePath\": \"x\"\n}\n");
+        let left: Map<String, Value> = json_store::read(&f.service.state_file()).unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["protocol", "mode", "gamePath"]);
         let config: Value = json_store::read(&file).unwrap();
         config["Importers"]["EFMI"]["Importer"].clone()
     };
-    assert_eq!(launcher("APPLIED"), json!({ "extra_libraries": "custom.dll", "extra_libraries_enabled": false, "xxmi_dll_inject_mode": "HOOK", "launch_count": 42 }));
+    let restored = json!({ "extra_libraries": "custom.dll", "extra_libraries_enabled": false, "xxmi_dll_inject_mode": "HOOK", "launch_count": 42 });
+    assert_eq!(launcher("APPLIED"), restored);
+    assert_eq!(launcher("RESPELLED"), restored);
     assert_eq!(launcher("APPLIED\nnew-addon.dll")["extra_libraries"], "new-addon.dll");
 }

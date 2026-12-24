@@ -53,11 +53,11 @@ pub fn with_auto_hdr(preference: Option<&str>, enabled: bool) -> String {
     text
 }
 
-fn read_value(name: &HSTRING) -> Result<Option<String>> {
+fn read_value(key: PCWSTR, name: &HSTRING) -> Result<Option<String>> {
     let mut bytes = 0;
     // SAFETY: `bytes` holds the size of the buffer given, or asks for it when there is none.
     let read = |buffer: Option<*mut std::ffi::c_void>, bytes: &mut u32| unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, KEY, name, RRF_RT_REG_SZ, None, buffer, Some(bytes))
+        RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, None, buffer, Some(bytes))
     };
     match read(None, &mut bytes) {
         ERROR_FILE_NOT_FOUND => return Ok(None),
@@ -72,22 +72,25 @@ fn read_value(name: &HSTRING) -> Result<Option<String>> {
 
 pub fn read(game: &Path) -> Result<Preferences> {
     Ok(Preferences {
-        app: read_value(&HSTRING::from(game))?,
-        global: read_value(&HSTRING::from("DirectXUserGlobalSettings"))?,
+        app: read_value(KEY, &HSTRING::from(game))?,
+        global: read_value(KEY, &HSTRING::from("DirectXUserGlobalSettings"))?,
     })
 }
 
 /// Writes the preference of a game, or removes it.
 pub fn write(game: &Path, preference: Option<&str>) -> Result<()> {
-    let name = HSTRING::from(game);
+    write_value(KEY, &HSTRING::from(game), preference)
+}
+
+fn write_value(key: PCWSTR, name: &HSTRING, preference: Option<&str>) -> Result<()> {
     // SAFETY: the text ends with a zero that its size counts.
     let status: WIN32_ERROR = unsafe {
         match preference {
             Some(text) => {
                 let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
-                RegSetKeyValueW(HKEY_CURRENT_USER, KEY, &name, REG_SZ.0, Some(text.as_ptr().cast()), text.len() as u32 * 2)
+                RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(text.as_ptr().cast()), text.len() as u32 * 2)
             }
-            None => match RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, &name) {
+            None => match RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name) {
                 ERROR_FILE_NOT_FOUND => ERROR_SUCCESS,
                 status => status,
             },
@@ -115,5 +118,22 @@ mod tests {
         );
         assert_eq!(with_auto_hdr(None, true), "AutoHDREnable=2097;");
         assert_eq!(with_auto_hdr(Some("AutoHDREnable=2147483648;"), true), "AutoHDREnable=2147483649;");
+    }
+
+    #[test]
+    fn a_preference_is_written_read_and_removed() {
+        use windows::Win32::System::Registry::RegDeleteTreeW;
+        let folder = format!(r"Software\QAQ-Revival tests {}", std::process::id());
+        let key = HSTRING::from(&folder);
+        let (key, name) = (PCWSTR(key.as_ptr()), HSTRING::from(r"D:\游戏\Endfield.exe"));
+        assert_eq!(read_value(key, &name).unwrap(), None);
+        write_value(key, &name, Some("GpuPreference=2;AutoHDREnable=2097;")).unwrap();
+        let found = read_value(key, &name);
+        write_value(key, &name, None).unwrap();
+        let removed = read_value(key, &name);
+        write_value(key, &name, None).unwrap();
+        // SAFETY: the key is this test's own.
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, key) }.ok().unwrap();
+        assert_eq!((found.unwrap().as_deref(), removed.unwrap()), (Some("GpuPreference=2;AutoHDREnable=2097;"), None));
     }
 }
