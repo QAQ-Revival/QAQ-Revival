@@ -1,7 +1,7 @@
 //! The presets of the current game, one list for all windows.
 
 use qaqr_core::{
-    api::presets::{self as api, PRESETS_CHANGED, Preset, PresetBinding, PresetList, PresetPrimary, PresetRequest},
+    api::presets::{self as api, PRESETS_CHANGED, Preset, PresetBinding, PresetList, PresetPrimary, PresetRequest, PresetUpdate},
     task,
     view::presets as view,
 };
@@ -256,6 +256,23 @@ pub fn delete(id: &str, window: &mut Window, cx: &mut App) {
             }))
         })
         .then(window, cx, |_, _| {});
+}
+
+/// Takes one Mod of the primary loader out of a preset.
+pub(super) fn remove_mod(id: &str, character: &str, mod_name: &str, cx: &mut App) {
+    let presets = shared(cx);
+    let Some(preset) = presets.read(cx).get(id).cloned() else { return };
+    let kept = preset.mods.into_iter().filter(|item| item.character_name != character || item.mod_name != mod_name);
+    let update = PresetUpdate { mods: Some(kept.collect()), ..Default::default() };
+    let id = preset.id;
+    cx.spawn(async move |cx| {
+        let result = task::attempt(move || api::preset_update(&id, update)).await;
+        presets.update(cx, |presets, cx| presets.reload(cx));
+        if let Err(error) = result {
+            cx.update(|cx| Toast::error(&error).show(cx));
+        }
+    })
+    .detach();
 }
 
 /// Reads the presets again, for a page that offers to try once more.

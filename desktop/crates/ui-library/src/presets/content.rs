@@ -8,9 +8,9 @@ use qaqr_ui::{prelude::*, session::LibraryTarget};
 
 use super::{
     Preset, create,
-    model::entries,
+    model::{entries, remove_mod},
     mod_count, name,
-    page::{Filter, PresetsPage},
+    page::{Filter, PresetsPage, Shown},
 };
 
 /// The height of the bar with the title and that of the filters below it.
@@ -201,7 +201,30 @@ impl PresetsPage {
             game_mod: (!missing).then(|| entry.mod_name.clone().into()),
             ..Default::default()
         };
-        card.on_click(move |_, _, cx| session::open(Route::Library(target.clone()), cx)).into_any_element()
+        let opened = target.clone();
+        let card = card.on_click(move |_, _, cx| session::open(Route::Library(opened.clone()), cx));
+        // Mods of other loaders are recorded with their state and only change as a whole.
+        let preset = match &self.shown {
+            Shown::Preset(id) if entry.change != Change::Off && entry.loader.is_none() => Some(id.clone()),
+            _ => None,
+        };
+        let (character, name) = (character.clone(), entry.mod_name.clone());
+        div()
+            .id("card")
+            .size_full()
+            .child(card)
+            .context_menu(move |_, _| {
+                let target = target.clone();
+                let open = MenuItem::new(t!("settings.persist.openModDetails"))
+                    .icon(Lucide::ArrowUpRight)
+                    .on_click(move |_, _, cx| session::open(Route::Library(target.clone()), cx));
+                let menu = Menu::new().item(open);
+                let Some(id) = preset.clone() else { return menu };
+                let (character, name) = (character.clone(), name.clone());
+                let remove = MenuItem::new(t!("desktop.presets.remove")).icon(Lucide::Minus);
+                menu.item(remove.on_click(move |_, _, cx| remove_mod(&id, &character, &name, cx)))
+            })
+            .into_any_element()
     }
 
     fn mods(&self, top: Pixels, cx: &mut Context<Self>) -> AnyElement {

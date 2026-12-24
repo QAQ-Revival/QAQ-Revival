@@ -182,7 +182,8 @@
     "snapshotDetail": "用现在启用的 Mod 替换这个预设里的内容。原来的内容不会保留。",
     "contents": "预设内容",
     "turnsOn": "会启用",
-    "turnsOff": "会停用"
+    "turnsOff": "会停用",
+    "remove": "从预设中移除"
   },
   "gacha": {
     "average": "平均每个 5★",
