@@ -83,7 +83,9 @@ impl LoaderFiles {
             BackupAction::Restore => ("restoreTitle", "restoreQuestion", t!("arknights.layout.restore"), "restored"),
         };
         let text = |name: &str| t!(format!("arknights.layout.{name}"));
-        let answer = confirm(text(title), text(question), button, window, cx);
+        let asked = Question::new(text(title)).detail(text(question)).action(button);
+        let asked = if action == BackupAction::Remove { asked.danger() } else { asked };
+        let answer = asked.confirm(window, cx);
         let done = text(done);
         cx.spawn(async move |this, cx| {
             if answer.await {

@@ -27,13 +27,11 @@ impl ImporterPage {
         if renderer == Renderer::Dx11 || !unknown {
             return self.set_renderer(renderer, false, cx);
         }
-        let answer = confirm(
-            t!("settings.efmiVulkan.confirmTitle"),
-            t!("settings.efmiVulkan.confirmDescription"),
-            t!("settings.efmiVulkan.confirmAction"),
-            window,
-            cx,
-        );
+        let answer = Question::new(t!("settings.efmiVulkan.confirmTitle"))
+            .detail(t!("settings.efmiVulkan.confirmDescription"))
+            .action(t!("settings.efmiVulkan.confirmAction"))
+            .danger()
+            .confirm(window, cx);
         cx.spawn(async move |this, cx| {
             if answer.await {
                 let _ = this.update(cx, |page, cx| page.set_renderer(renderer, true, cx));

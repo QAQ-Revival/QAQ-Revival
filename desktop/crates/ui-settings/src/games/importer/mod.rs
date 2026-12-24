@@ -206,13 +206,11 @@ impl ImporterPage {
             return self.switch(part, variant, target, false, cx);
         }
         let detail = t!("settings.mi.fork.confirmDescription", name = part.name, target = target);
-        let answer = confirm(
-            t!("settings.mi.fork.confirmTitle"),
-            detail,
-            t!("settings.mi.fork.confirmAction"),
-            window,
-            cx,
-        );
+        let answer = Question::new(t!("settings.mi.fork.confirmTitle"))
+            .detail(detail)
+            .action(t!("settings.mi.fork.confirmAction"))
+            .danger()
+            .confirm(window, cx);
         cx.spawn(async move |this, cx| {
             if answer.await {
                 let _ = this.update(cx, |page, cx| page.switch(part, variant, target, true, cx));
