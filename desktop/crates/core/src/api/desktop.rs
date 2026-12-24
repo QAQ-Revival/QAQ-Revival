@@ -110,7 +110,7 @@ fn zoom(value: f64) -> f64 {
 
 pub fn set_ui_zoom(value: f64) -> Result<f64> {
     let value = zoom(value);
-    set("uiZoom", value).map(|()| value)
+    operation_log::run("set-ui-zoom", value, || set("uiZoom", value).map(|()| value))
 }
 
 fn card_size(percent: f64) -> u32 {
@@ -119,16 +119,18 @@ fn card_size(percent: f64) -> u32 {
 
 pub fn set_mod_market_card_size(percent: u32) -> Result<u32> {
     let percent = card_size(percent.into());
-    set("modMarketCardSize", percent).map(|()| percent)
+    operation_log::run("set-mod-market-card-size", percent, || set("modMarketCardSize", percent).map(|()| percent))
 }
 
 pub fn set_mod_download_image_ratio(ratio: &str) -> Result<()> {
-    ensure!(IMAGE_RATIOS.contains(&ratio), t!("backend.ipc.settings.unsupportedCoverRatio"));
-    set("modDownloadImageRatio", ratio)
+    operation_log::run("set-mod-download-image-ratio", ratio, || {
+        ensure!(IMAGE_RATIOS.contains(&ratio), t!("backend.ipc.settings.unsupportedCoverRatio"));
+        set("modDownloadImageRatio", ratio)
+    })
 }
 
 pub fn set_close_behavior(behavior: CloseBehavior) -> Result<()> {
-    set("closeBehavior", behavior)
+    operation_log::run("set-close-behavior", behavior, || set("closeBehavior", behavior))
 }
 
 /// Saves how much the interface leaves out. True when the program has to start again.

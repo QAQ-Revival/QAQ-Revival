@@ -14,24 +14,24 @@ use crate::{
 };
 
 pub fn genshin_check_environment() -> Result<CheckReport> {
-    service::check_environment()
+    operation_log::run("genshin:check-environment", (), service::check_environment)
 }
 
 pub fn genshin_update_check_settings(change: CheckSettingsChange) -> Result<CheckReport> {
-    service::update_check_settings(change)
+    operation_log::run("genshin:update-check-settings", (), || service::update_check_settings(change))
 }
 
 /// Asks where to and saves the report without paths. Nothing when the user backed out.
 pub fn genshin_export_check() -> Result<Option<PathBuf>> {
-    service::export_check()
+    operation_log::run("genshin:export-check", (), service::export_check)
 }
 
 pub fn genshin_get_anti_crash() -> Result<AntiCrashReport> {
-    anticrash::get()
+    operation_log::run("genshin:get-anticrash", (), anticrash::get)
 }
 
 pub fn genshin_update_anti_crash(change: AntiCrashChange) -> Result<AntiCrashReport> {
-    service::update_anti_crash(change)
+    operation_log::run("genshin:update-anticrash", (), || service::update_anti_crash(change))
 }
 
 /// Takes the session back unless the game still runs.
@@ -41,5 +41,5 @@ pub fn genshin_anti_crash_cleanup() -> Cleanup {
 
 /// Asks for a DLL. Nothing when the user backed out.
 pub fn genshin_select_custom_dll() -> Result<Option<PathBuf>> {
-    service::select_custom_dll()
+    operation_log::run("genshin:select-custom-dll", (), service::select_custom_dll)
 }

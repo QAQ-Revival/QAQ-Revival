@@ -27,7 +27,7 @@ fn context(value: &Value) -> Value {
         Value::String(text) => text.split('?').next().unwrap_or_default().chars().take(2048).collect::<String>().into(),
         Value::Object(fields) => fields
             .iter()
-            .filter(|(name, _)| IDENTIFIERS.contains(&name.as_str()))
+            .filter(|(name, value)| IDENTIFIERS.contains(&name.as_str()) && !value.is_null())
             .map(|(name, value)| {
                 let value = match value {
                     Value::Array(items) => items.iter().take(50).map(context).collect(),
@@ -103,36 +103,80 @@ impl Counts {
     }
 }
 
-/// Runs an operation of the interface and records how it went.
+/// An operation of the interface that was started. [`observe`] and [`run`] cover the usual case;
+/// use this for one that ends with several results.
+pub struct Operation {
+    channel: &'static str,
+    started: Instant,
+}
+
+impl Operation {
+    /// `channel` is the name the operation had as an IPC channel, such as `toggle-mod` or
+    /// `batch:add-mods`. It decides the area and the title. Operations that only read or only
+    /// look something up have no area and are recorded when they fail.
+    pub fn start(channel: &'static str) -> Self {
+        Self { channel, started: Instant::now() }
+    }
+
+    /// Records one result. Of `input` and of what `outcome` makes of the result, the fields that
+    /// identify what was touched are kept.
+    pub fn note<T>(&self, input: impl Serialize, result: &Result<T>, outcome: impl FnOnce(&T) -> Value) {
+        let area = area(self.channel);
+        if area.is_none() && result.is_ok() {
+            return;
+        }
+        let value = result.as_ref().map(outcome).unwrap_or_default();
+        let input = serde_json::to_value(input).unwrap_or_default();
+        let (level, title, mut detail) = describe(self.channel, input, &value, result.as_ref().err());
+        if area.is_some() || level == Level::Error {
+            detail.insert("durationMs".into(), (self.started.elapsed().as_millis() as u64).into());
+            logger::event(area.unwrap_or_default(), level, title, detail);
+        }
+    }
+}
+
+/// Runs an operation of the interface and records how it went, with the identifying fields of
+/// its input and its result. `channel` is explained at [`Operation::start`].
 ///
-/// `channel` is the name the operation had as an IPC channel, such as `toggle-mod` or
-/// `batch:add-mods`: it decides the area and the title, and reading operations are recorded only
-/// when they fail. Of `input` and the result, the fields that identify what was touched are kept.
-/// A result with a `results` list of `{ success, needsPassword }` is counted. Work the user
-/// stopped is a warning.
+/// A result with a `results` list of `{ success, needsPassword }` is counted. One with `skipped`,
+/// `alreadyInState` or `canceled` is a warning, as is work the user stopped. Never pass a
+/// password or a key as the input itself; as fields of it they are left out.
 ///
 /// ```ignore
-/// pub fn delete_mod(request: DeleteMod) -> Result<Deleted> {
-///     operation_log::observe("delete-mod", &request.clone(), || mods::remove::delete(request))
+/// pub fn delete_mod(character_name: &str, mod_name: &str) -> Result<Deleted> {
+///     operation_log::observe("delete-mod", &json!({ "characterName": character_name, "modName": mod_name }), || {
+///         remove::delete(character_name, mod_name)
+///     })
 /// }
 /// ```
-pub fn observe<T: Serialize>(channel: &str, input: &impl Serialize, work: impl FnOnce() -> Result<T>) -> Result<T> {
-    let area = area(channel);
-    let started = Instant::now();
+pub fn observe<T: Serialize>(channel: &'static str, input: &impl Serialize, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    observe_as(channel, input, |value| serde_json::to_value(value).unwrap_or_default(), work)
+}
+
+/// Like [`observe`] for a result with nothing worth keeping.
+pub fn run<T>(channel: &'static str, input: impl Serialize, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    observe_as(channel, input, |_| Value::Null, work)
+}
+
+/// Like [`run`] for a choice the user makes in a dialog. Closing it is a warning.
+pub fn choose<T>(channel: &'static str, input: impl Serialize, work: impl FnOnce() -> Result<Option<T>>) -> Result<Option<T>> {
+    observe_as(channel, input, |chosen| json!({ "canceled": chosen.is_none() }), work)
+}
+
+/// Like [`observe`], with `outcome` telling what the result says in the log.
+pub fn observe_as<T>(
+    channel: &'static str,
+    input: impl Serialize,
+    outcome: impl FnOnce(&T) -> Value,
+    work: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    let operation = Operation::start(channel);
     let result = work();
-    if result.is_ok() && area.is_none() {
-        return result;
-    }
-    let value = result.as_ref().ok().and_then(|value| serde_json::to_value(value).ok()).unwrap_or_default();
-    let entry = describe(channel, serde_json::to_value(input).unwrap_or_default(), &value, result.as_ref().err());
-    if let Some((level, title, mut detail)) = entry.filter(|entry| area.is_some() || entry.0 == Level::Error) {
-        detail.insert("durationMs".into(), (started.elapsed().as_millis() as u64).into());
-        logger::event(area.unwrap_or_default(), level, title, detail);
-    }
+    operation.note(input, &result, outcome);
     result
 }
 
-fn describe(channel: &str, input: Value, value: &Value, error: Option<&anyhow::Error>) -> Option<(Level, String, Map<String, Value>)> {
+fn describe(channel: &str, input: Value, value: &Value, error: Option<&anyhow::Error>) -> (Level, String, Map<String, Value>) {
     let text = |fields: &Value, name: &str| fields.get(name).and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned);
     let set = |name: &str| value.get(name).is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)));
     let stopped = error.is_some_and(super::error::is_canceled);
@@ -173,7 +217,7 @@ fn describe(channel: &str, input: Value, value: &Value, error: Option<&anyhow::E
     add("paths", input.get("paths").and_then(Value::as_array).map(|paths| paths.iter().take(100).cloned().collect()).unwrap_or_default());
     add("result", if results.is_none() && value.is_object() { context(value) } else { Value::Null });
     add("error", json!(reason));
-    Some((level, title, detail))
+    (level, title, detail)
 }
 
 /// One changed setting, for the log. Containers are described by their size.
@@ -270,16 +314,37 @@ mod tests {
     }
 
     #[test]
+    fn changes_and_failures_reach_the_log_and_reading_does_not() {
+        let name = uuid::Uuid::new_v4().to_string();
+        let input = json!({ "characterName": name, "password": "geheim" });
+        run("get-mods", &input, || Ok(())).unwrap();
+        run("rename-mod", &input, || Ok(())).unwrap();
+        choose::<()>("select-game-path", &input, || Ok(None)).unwrap();
+        run("get-mod-details", &input, || anyhow::bail!("broken") as Result<()>).unwrap_err();
+        run("get-mod-details", &input, || Err(crate::error::canceled()) as Result<()>).unwrap_err();
+        let filter = logger::history().list(&super::super::history::LogFilter { query: name.clone(), ..Default::default() });
+        let rows = filter.unwrap().rows;
+        let seen: Vec<_> = rows.iter().map(|row| (row.title.as_str(), row.area, row.level)).collect();
+        let (failed, chosen, renamed) =
+            (format!("get-mod-details · {name} · broken"), format!("select-game-path · {name}"), format!("重命名 Mod · {name}"));
+        let expected = [(failed.as_str(), Area::System, Level::Error), (&chosen, Area::Game, Level::Warn), (&renamed, Area::Mod, Level::Info)];
+        assert_eq!(seen, expected);
+        assert!(rows.iter().all(|row| !row.detail.contains("geheim")));
+    }
+
+    #[test]
     fn a_batch_is_counted_and_only_identifying_fields_are_kept() {
         let input = json!({ "characterName": "女主", "modName": "a", "password": "x", "paths": ["C:\\a.zip"] });
         let value = json!({ "results": [{ "success": true }, { "needsPassword": true }, { "error": "x" }] });
-        let (level, title, detail) = describe("batch:add-mods", input, &value, None).unwrap();
+        let (level, title, detail) = describe("batch:add-mods", input, &value, None);
         assert_eq!(level, Level::Error);
         assert_eq!(title, "安装 Mod · 女主 / a · 成功 1 / 3，待补密码 1，失败 1");
         assert_eq!(detail["input"], json!({ "characterName": "女主", "modName": "a" }));
         assert_eq!(detail["paths"], json!(["C:\\a.zip"]));
         assert!(!detail.contains_key("result"));
         let stopped = crate::error::canceled();
-        assert_eq!(describe("launch-game", Value::Null, &Value::Null, Some(&stopped)).unwrap().0, Level::Warn);
+        assert_eq!(describe("launch-game", Value::Null, &Value::Null, Some(&stopped)).0, Level::Warn);
+        let (level, _, detail) = describe("toggle-mod", Value::Null, &json!({ "alreadyInState": true, "loader": null }), None);
+        assert_eq!((level, &detail["result"]), (Level::Warn, &json!({ "alreadyInState": true })));
     }
 }

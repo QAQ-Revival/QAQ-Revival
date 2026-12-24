@@ -13,42 +13,42 @@ use crate::{
 };
 
 pub fn wuwa_get_tuning() -> Result<Tuning> {
-    service::tuning()
+    operation_log::run("wuwa:get-tuning", (), service::tuning)
 }
 
 /// `revision` is the one of the state the user chose from.
 pub fn wuwa_apply_tuning(preset: Preset, revision: &str) -> Result<Tuning> {
-    service::apply_tuning(preset, revision)
+    operation_log::run("wuwa:apply-tuning", (), || service::apply_tuning(preset, revision))
 }
 
 /// Undoes the last change.
 pub fn wuwa_restore_tuning(revision: &str) -> Result<Tuning> {
-    service::restore_tuning(revision)
+    operation_log::run("wuwa:restore-tuning", (), || service::restore_tuning(revision))
 }
 
 /// Asks for a `DeviceProfiles.ini` and installs it. Nothing when the user backed out.
 pub fn wuwa_import_device_profile(revision: &str) -> Result<Option<Tuning>> {
-    service::import_device_profile(revision)
+    operation_log::run("wuwa:import-device-profile", (), || service::import_device_profile(revision))
 }
 
 pub fn wuwa_dx12_status() -> Result<Dx12Status> {
-    dx12::status()
+    operation_log::run("wuwa:dx12-status", (), || dx12::status())
 }
 
 pub fn wuwa_dx12_set_enabled(enabled: bool) -> Result<Dx12Status> {
-    dx12::set_enabled(enabled)
+    operation_log::run("wuwa:dx12-set-enabled", enabled, || dx12::set_enabled(enabled))
 }
 
 pub fn wuwa_dx12_update_component(component: Dx12Component) -> Result<Dx12Status> {
-    dx12::update_component(component)
+    operation_log::run("wuwa:dx12-update-component", component, || dx12::update_component(component))
 }
 
 pub fn wuwa_dx12_set_channel(channel: Dx12Channel) -> Result<Dx12Status> {
-    dx12::set_channel(channel)
+    operation_log::run("wuwa:dx12-set-channel", channel, || dx12::set_channel(channel))
 }
 
 pub fn wuwa_dx12_update_fork() -> Result<Dx12Status> {
-    dx12::update_fork()
+    operation_log::run("wuwa:dx12-update-fork", (), || dx12::update_fork())
 }
 
 /// Before the user agreed, or after [`wuwa_gacha_close`], only `authorized` is set.
@@ -58,7 +58,7 @@ pub fn wuwa_gacha_state() -> GachaState {
 
 /// Consent lasts until [`wuwa_gacha_close`] and is never saved. Every method below needs it.
 pub fn wuwa_gacha_authorize(accepted: bool) -> Result<GachaState> {
-    gacha_service::authorize(accepted)
+    operation_log::run("wuwa:gacha-authorize", (), || gacha_service::authorize(accepted))
 }
 
 /// Ends the consent and a running request. Call it when the window that asked is closed.
@@ -68,23 +68,23 @@ pub fn wuwa_gacha_close() {
 
 /// Reads the address from the logs of the configured game.
 pub fn wuwa_gacha_extract() -> Result<GachaState> {
-    gacha_service::extract()
+    operation_log::run("wuwa:gacha-extract", (), gacha_service::extract)
 }
 
 /// Asks for the game's folder and reads the address from its logs. Nothing when the user backed out.
 pub fn wuwa_gacha_choose_folder() -> Result<Option<GachaState>> {
-    gacha_service::choose_folder()
+    operation_log::run("wuwa:gacha-choose-folder", (), gacha_service::choose_folder)
 }
 
 /// Asks for a log and reads the address from it. Nothing when the user backed out.
 pub fn wuwa_gacha_choose_log() -> Result<Option<GachaState>> {
-    gacha_service::choose_log()
+    operation_log::run("wuwa:gacha-choose-log", (), gacha_service::choose_log)
 }
 
 /// Asks the game's server for all pools. Fails with a cancellation when stopped; earlier records
 /// stay then, and also when no pool answered with any.
 pub fn wuwa_gacha_fetch(url: &str) -> Result<GachaState> {
-    gacha_service::fetch(url)
+    operation_log::run("wuwa:gacha-fetch", (), || gacha_service::fetch(url))
 }
 
 pub fn wuwa_gacha_cancel() {
@@ -93,15 +93,15 @@ pub fn wuwa_gacha_cancel() {
 
 /// Asks for exported records and takes them over. Nothing when the user backed out.
 pub fn wuwa_gacha_import() -> Result<Option<GachaState>> {
-    gacha_service::import()
+    operation_log::run("wuwa:gacha-import", (), gacha_service::import)
 }
 
 /// The checked address for the page to put on the clipboard, from `url` or, when that is empty, the current one.
 pub fn wuwa_gacha_copy(url: &str) -> Result<String> {
-    gacha_service::address(url)
+    operation_log::run("wuwa:gacha-copy", (), || gacha_service::address(url))
 }
 
 /// Asks where to and saves an export. Nothing when the user backed out.
 pub fn wuwa_gacha_export(format: GachaExport, url: &str) -> Result<Option<PathBuf>> {
-    gacha_service::export(format, url)
+    operation_log::run("wuwa:gacha-export", (), || gacha_service::export(format, url))
 }
