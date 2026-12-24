@@ -17,8 +17,6 @@ pub struct OpenRequest {
     pub url: String,
     /// Holds the site's cookies and storage. Each site has its own.
     pub profile: PathBuf,
-    /// Loads the page without showing a window, for markup that a script completes.
-    pub hidden: bool,
 }
 
 /// What the browser shows now. Reported after every load, and when the user says he is done.
@@ -32,8 +30,6 @@ pub struct PageState {
     pub ready: bool,
     /// A verification stands before the page.
     pub challenge: bool,
-    /// Empty while there is a challenge.
-    pub html: String,
     /// The user pressed the button that ends the visit.
     pub confirmed: bool,
 }
@@ -82,20 +78,26 @@ pub struct BrowserSession {
     pub cookies: Vec<BrowserCookie>,
 }
 
-pub trait SiteBrowser: Send + Sync {
-    /// Shows the page until `visit` finishes it. Nothing when the user closed the window.
-    fn open(
-        &self,
-        request: &OpenRequest,
-        visit: Arc<dyn Visit>,
-        cancel: &task::CancelToken,
-    ) -> Result<Option<BrowserSession>>;
+/// How a visit ended.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VisitEnd {
+    /// [`Visit::page`] finished it. Otherwise the user closed the window.
+    pub finished: bool,
+    /// Nothing when the browser ended before it could tell.
+    pub session: Option<BrowserSession>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub trait SiteBrowser: Send + Sync {
+    /// Shows the page until `visit` finishes it or the user closes the window. `cancel` closes it
+    /// too, and later still stops the downloads that go on after it.
+    fn open(&self, request: &OpenRequest, visit: Arc<dyn Visit>, cancel: &task::CancelToken) -> Result<VisitEnd>;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum BrowserDownloadState {
     /// Running or paused, see [`BrowserDownload::is_paused`].
+    #[default]
     Progressing,
     /// Stopped by an error, see [`BrowserDownload::can_resume`].
     Interrupted,
@@ -122,6 +124,50 @@ pub trait BrowserDownload: Send + Sync {
     /// Called once, at the end. Set once.
     fn on_done(&self, listener: Box<dyn Fn(BrowserDownloadState) + Send + Sync>);
 }
+
+/// How far a download of the browser is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DownloadReport {
+    pub state: BrowserDownloadState,
+    pub received: u64,
+    /// 0 when the server does not tell.
+    pub total: u64,
+    pub paused: bool,
+    pub can_resume: bool,
+    /// Nothing follows.
+    pub done: bool,
+}
+
+/// What the browser program says, a line of JSON each. The first line it reads is the
+/// [`OpenRequest`], the others are [`Order`]s. It ends when nobody can give orders any more.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Event {
+    /// Waits for [`Order::Step`].
+    Page { page: PageState },
+    /// Waits for [`Order::Save`] or [`Order::Refuse`].
+    Download { id: u32, name: String, mime: String, page_url: String, report: DownloadReport },
+    Progress { id: u32, report: DownloadReport },
+    /// The window is gone. The program goes on while downloads run.
+    Closed { finished: bool, session: BrowserSession },
+    /// There is no browser to show the page with.
+    Failed { message: String },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "order", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Order {
+    Step { step: Step },
+    Save { id: u32, path: PathBuf },
+    Refuse { id: u32 },
+    Pause { id: u32 },
+    Resume { id: u32 },
+    Cancel { id: u32 },
+}
+
+/// The name of the browser program for `--helper`.
+pub const HELPER: &str = "site-browser";
 
 static BROWSER: OnceLock<Box<dyn SiteBrowser>> = OnceLock::new();
 

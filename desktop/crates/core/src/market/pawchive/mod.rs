@@ -1,12 +1,18 @@
 //! Pawchive and Kemono: authors, their posts, and the favourites that are checked for updates.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Once, time::Duration};
 
 use super::sites::{
     definitions::Source,
     post::{Creator, Post, PostRef},
 };
 use crate::prelude::*;
+
+mod records;
+mod service;
+mod site;
+
+use service::archive;
 
 /// Sent after the favourites changed and when a check starts or ends.
 #[derive(Clone, Debug)]
@@ -163,42 +169,56 @@ pub struct CheckResult {
     pub baselines: usize,
 }
 
-pub fn get_state(_source: Source) -> Result<ArchiveState> {
-    todo!()
+pub fn get_state(source: Source) -> Result<ArchiveState> {
+    archive(source)?.state()
 }
 
-pub fn list_creators(_source: Source, _request: &CreatorRequest) -> Result<ArchivePage<CreatorItem>> {
-    todo!()
+pub fn list_creators(source: Source, request: &CreatorRequest) -> Result<ArchivePage<CreatorItem>> {
+    archive(source)?.list_creators(request)
 }
 
-pub fn list_posts(_source: Source, _request: &PostRequest) -> Result<ArchivePage<Post>> {
-    todo!()
+pub fn list_posts(source: Source, request: &PostRequest) -> Result<ArchivePage<Post>> {
+    archive(source)?.list_posts(request)
 }
 
-pub fn get_post(_source: Source, _post: &PostRef) -> Result<Post> {
-    todo!()
+pub fn get_post(source: Source, post: &PostRef) -> Result<Post> {
+    archive(source)?.get_post(post)
 }
 
-/// Adds or removes a favourite. Adding reads every post of the author first.
-pub fn set_favorite(_source: Source, _creator: &Creator, _favorite: bool) -> Result<ArchiveState> {
-    todo!()
+/// Adds or removes a favourite. Adding reads every post of the author first, so that old posts
+/// never count as new.
+pub fn set_favorite(source: Source, creator: &Creator, favorite: bool) -> Result<ArchiveState> {
+    archive(source)?.set_favorite(creator, favorite)
 }
 
-pub fn mark_read(_source: Source, _what: &MarkRead) -> Result<ArchiveState> {
-    todo!()
+pub fn mark_read(source: Source, what: &MarkRead) -> Result<ArchiveState> {
+    archive(source)?.mark_read(what)
 }
 
 /// Reads all posts of all favourites. A second call while one runs waits for the same result.
-pub fn check_updates(_source: Source) -> Result<CheckResult> {
-    todo!()
+pub fn check_updates(source: Source) -> Result<CheckResult> {
+    archive(source)?.check_updates()
 }
 
 /// The new and edited posts that are not marked as read.
-pub fn get_updates(_source: Source, _request: &UpdateRequest) -> Result<ArchivePage<Post>> {
-    todo!()
+pub fn get_updates(source: Source, request: &UpdateRequest) -> Result<ArchivePage<Post>> {
+    archive(source)?.get_updates(request)
 }
 
-/// Checks the favourites of both archives once a day, now and while the program runs.
+/// Checks the favourites of both archives once a day, now and while the program runs. Looking at
+/// the date every minute covers midnight, sleep and a changed clock.
 pub fn start_daily_checks() {
-    todo!()
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        for source in [Source::Pawchive, Source::Kemono] {
+            task::detach("daily-checks", move || {
+                loop {
+                    if let Err(error) = archive(source).and_then(|archive| archive.check_daily()) {
+                        ARCHIVE_STATE_CHANGED.emit(ArchiveStateChanged { source, state: Err(error.to_string()) });
+                    }
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+            });
+        }
+    });
 }

@@ -83,5 +83,8 @@
   },
   "persist": {
     "more": "再显示 {{count}} 项"
+  },
+  "sites": {
+    "browserMissing": "无法打开站点网页，请先安装 Microsoft Edge WebView2 运行时"
   }
 }

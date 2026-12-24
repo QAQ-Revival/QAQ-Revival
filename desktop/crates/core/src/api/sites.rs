@@ -9,14 +9,14 @@ pub use crate::market::{
     pawchive::{
         ARCHIVE_PROGRESS, ARCHIVE_STATE_CHANGED, ArchivePage, ArchiveProgress, ArchiveState, ArchiveStateChanged,
         CheckFailure, CheckResult, CreatorItem, CreatorRequest, CreatorSort, Favorite, MarkRead, PostRequest,
-        ScanOperation, UpdateRequest,
+        ScanOperation, UpdateRequest, start_daily_checks,
     },
     sites::{
         content::{ListRequest, PostPage},
-        definitions::{ExtraSection, Site, Source},
+        definitions::{Site, Source},
         gamebanana::{
             AdultMode, Categories, Category, CharacterBranch, CharacterCategory, Comment, NotePage, SEARCH_ORDERS,
-            SORTS, SiteText, UpdateChange, UpdateNote,
+            SORTS, UpdateChange, UpdateNote,
         },
         images::SiteImage,
         post::{
@@ -31,6 +31,7 @@ pub use crate::market::{
 use crate::{
     market::{
         pawchive,
+        post_links::present,
         sites::{content, gamebanana, images, sessions},
     },
     prelude::*,
@@ -53,12 +54,14 @@ pub fn mod_site_visit(request: &VisitRequest, cancel: &task::CancelToken) -> Res
     sessions::visit(request, cancel)
 }
 
-pub fn mod_site_list(_request: &ListRequest) -> Result<PostPage> {
-    todo!()
+pub fn mod_site_list(request: &ListRequest) -> Result<PostPage> {
+    let page = content::list(request)?;
+    Ok(PostPage { items: page.items.into_iter().map(present).collect(), ..page })
 }
 
-pub fn mod_site_get_post(_source: Source, _post: &PostRef) -> Result<Post> {
-    todo!()
+/// The whole post. `post` is [`Post::reference`].
+pub fn mod_site_get_post(source: Source, post: &PostRef) -> Result<Post> {
+    content::get_post(source, post).map(present)
 }
 
 /// GameBanana's categories of a game.
@@ -89,12 +92,13 @@ pub fn archive_list_creators(source: Source, request: &CreatorRequest) -> Result
     pawchive::list_creators(source, request)
 }
 
-pub fn archive_list_posts(_source: Source, _request: &PostRequest) -> Result<ArchivePage<Post>> {
-    todo!()
+pub fn archive_list_posts(source: Source, request: &PostRequest) -> Result<ArchivePage<Post>> {
+    let page = pawchive::list_posts(source, request)?;
+    Ok(ArchivePage { items: page.items.into_iter().map(present).collect(), ..page })
 }
 
-pub fn archive_get_post(_source: Source, _post: &PostRef) -> Result<Post> {
-    todo!()
+pub fn archive_get_post(source: Source, post: &PostRef) -> Result<Post> {
+    pawchive::get_post(source, post).map(present)
 }
 
 pub fn archive_set_favorite(source: Source, creator: &Creator, favorite: bool) -> Result<ArchiveState> {

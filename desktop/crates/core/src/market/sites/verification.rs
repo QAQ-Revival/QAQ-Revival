@@ -44,16 +44,6 @@ pub fn can_finish(page: &PageState) -> bool {
     page.ready && !page.challenge && (200..400).contains(&page.status)
 }
 
-/// True for the same address apart from the fragment.
-pub fn same_document(left: &str, right: &str) -> bool {
-    let document = |value: &str| {
-        let mut url = url::Url::parse(value).ok()?;
-        url.set_fragment(None);
-        Some(url)
-    };
-    matches!((document(left), document(right)), (Some(left), Some(right)) if left == right)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,9 +55,6 @@ mod tests {
         assert!(!can_finish(&page(false, false, 200)));
         assert!(!can_finish(&page(true, false, 403)));
         assert!(can_finish(&page(true, false, 200)));
-        let topic = "https://www.loverslab.com/topic/231084-req-wuthering-waves";
-        assert!(same_document(&format!("{topic}#comment-1"), topic));
-        assert!(!same_document(topic, "https://www.loverslab.com/login/"));
     }
 
     #[test]
