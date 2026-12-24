@@ -14,6 +14,7 @@ const {
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const gamesEndfieldServices = require("./endfield/service.cjs");
+const gamesEnhance = require("./enhance/service.cjs");
 const gamesGenshinServices = require("./genshin/service.cjs");
 const gamesNevernessLaunch = require("./neverness/paths.cjs");
 const gamesNevernessLoader = require("./neverness/loader.cjs");
@@ -31,6 +32,10 @@ function withHdrNotice(game, result, launcher) {
   if (!result?.success || game?.id !== "endfield") return result;
   const key = gamesEndfieldServices.hdrService.skipped(launcher);
   return key ? { ...result, notice: i18n.t(`backend.endfieldHdr.${key}`) } : result;
+}
+// Several things can be worth saying about one launch.
+function withNotice(result, notice) {
+  return result?.success && notice ? { ...result, notice: [result.notice, notice].filter(Boolean).join(" ") } : result;
 }
 // Starts the game when no XXMI launcher does. The GRYPHLINK build of Endfield refuses a direct start ("open the
 // game through the official launcher"), so a loader that is on starts it under the launcher's Games.exe, as the
@@ -135,7 +140,8 @@ function registerIpc() {
           error: i18n.t("backend.games.launch.wuwaDx12Only")
         };
         await require("../persist/service.cjs").prepare(activeGame.id);
-        return await gamesWuwaServices.wuwaDx12Service.launch(systemWindows.parseLaunchArgs(customLaunchArgs));
+        const enhanced = gamesEnhance.prepareLaunch(activeGame.id);
+        return withNotice(await gamesWuwaServices.wuwaDx12Service.launch(systemWindows.parseLaunchArgs(customLaunchArgs)), enhanced.notice);
       }
       if (resolvedLaunchMode === "EFMR") {
         if (activeGame?.id !== "endfield" || getDirectLaunchMode(activeGame) !== "EFMR") return {
@@ -150,14 +156,16 @@ function registerIpc() {
         // The other loaders watch the game's executable and load from their own data folders.
         await modLoaders.prepareLaunch(activeGame.id);
         loadersPrepared = activeGame.id;
+        const enhanced = gamesEnhance.prepareLaunch(activeGame.id);
         coreLogger.logger.info("Launching Game through EFMR:", gamePath);
         const result = await efmr.launch({
           gamePath,
           launchParent: resolveEndfieldLaunchParent(activeGame, { gamePath }),
-          args: systemWindows.parseLaunchArgs(customLaunchArgs)
+          args: systemWindows.parseLaunchArgs(customLaunchArgs),
+          libraries: enhanced.libraries
         });
         loadersLaunched = true;
-        return withHdrNotice(activeGame, result, "EFMR");
+        return withNotice(withHdrNotice(activeGame, result, "EFMR"), enhanced.notice || result.skipped && i18n.t("backend.enhance.notLoaded", { code: result.skipped }));
       }
       // The XXMI launcher GUI starts the same game root, so it needs the bridges too.
       if (resolvedLaunchMode !== "DX12") await overlayKeypress.ensureKeypressBridgeForActiveGame();
@@ -218,6 +226,8 @@ function registerIpc() {
         // The other loaders watch the game's executable and load from their own data folders.
         await modLoaders.prepareLaunch(activeGame?.id);
         loadersPrepared = activeGame?.id;
+        // OptiScaler sits beside Wuthering Waves itself, whichever loader starts it.
+        const enhanced = activeGame?.id === "wuthering-waves" ? gamesEnhance.prepareLaunch(activeGame.id) : null;
         const args = resolvedLaunchMode === "XXMI" ? [] : ["--nogui", "--xxmi", resolvedLaunchMode];
         args.push(...systemWindows.parseLaunchArgs(customLaunchArgs));
         coreLogger.logger.info("Launching Mod loader:", modLoaderPath, resolvedLaunchMode);
@@ -230,7 +240,7 @@ function registerIpc() {
         return launchResult?.success && genshinLaunchNotice ? {
           ...launchResult,
           notice: genshinLaunchNotice
-        } : withHdrNotice(activeGame, launchResult, "EFMI");
+        } : withNotice(withHdrNotice(activeGame, launchResult, "EFMI"), enhanced?.notice);
       }
       if (resolvedLaunchMode === "DX12") {
         if (activeGame?.id && activeGame.id !== "neverness-to-everness") {

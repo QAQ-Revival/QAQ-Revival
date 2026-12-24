@@ -50,3 +50,7 @@
 	path = native/renodx
 	url = https://github.com/QAQ-Revival/renodx.git
 	branch = main
+[submodule "native/optiscaler"]
+	path = native/optiscaler
+	url = https://github.com/Dagherbou/OptiScaler_DLSSNR.git
+	branch = dlss-neural-rendering

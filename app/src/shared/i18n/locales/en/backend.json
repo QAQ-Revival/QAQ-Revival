@@ -499,5 +499,30 @@
     "service": {
       "disableAllDescription": "Built-in preset: switches off every Mod of every loader for this game"
     }
+  },
+  "enhance": {
+    "packageMissing": "The OptiScaler component is incomplete. Reinstall QAQR",
+    "needsEfmr": "EFMR does the injection. Switch Endfield's loader to EFMR first",
+    "gameMissing": "The Wuthering Waves executable was not found. Set the game path first",
+    "unsupported": "This game does not support the feature",
+    "busy": "Enhancement is still busy with the last action",
+    "invalidValue": "Invalid enhancement setting",
+    "closeGame": "Close the game first",
+    "processUnknown": "Could not tell whether the game is closed. Try again later",
+    "foreignFile": "The game folder already has a {{name}} from another tool. Move it away first: {{path}}",
+    "driverUnreadable": "The NVIDIA driver settings could not be read",
+    "driverRefused": "The NVIDIA driver did not accept the setting: {{reason}}",
+    "chooseModel": "Choose nvngx_dlssnr.dll",
+    "skipped": "OptiScaler was not loaded this time: {{reason}}",
+    "notLoaded": "OptiScaler was not loaded this time ({{code}})",
+    "neural": {
+      "card": "NVIDIA's original model runs on RTX 50 series cards only",
+      "driver": "DLSS 5 needs NVIDIA driver {{driver}} or newer",
+      "model": "Choose the DLSS 5 model file below first"
+    },
+    "model": {
+      "notModel": "This is not the DLSS 5 model. Choose nvngx_dlssnr.dll",
+      "notSigned": "The file has no valid NVIDIA signature and may have been modified, so it cannot be used"
+    }
   }
 }

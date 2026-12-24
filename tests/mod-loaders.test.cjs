@@ -174,9 +174,11 @@ function launcher(t, { loaders, gamePath, launch, calls, hdr = {}, official = {}
       efmiVulkanService: { prepareLaunch: async () => { calls.push('backend'); } },
       efmrService: {
         prepareLaunch: async () => { calls.push('efmr files'); },
-        launch: async options => { calls.push('efmr'); efmr.options = options; if (efmr.error) throw Error(efmr.error); return { success: true }; }
+        launch: async options => { calls.push('efmr'); efmr.options = options; if (efmr.error) throw Error(efmr.error); return { success: true, ...(efmr.skipped ? { skipped: efmr.skipped } : {}) }; }
       }
     },
+    // Only a launch through EFMR may ask for it.
+    ...(direct === 'EFMR' ? { './enhance/service.cjs': { prepareLaunch: () => { calls.push('enhance'); return { libraries: efmr.libraries || [], notice: efmr.notice || null }; } } } : {}),
     '../overlay/keypress.cjs': { ensureKeypressBridgeForActiveGame: async () => { calls.push('bridge'); } },
     '../system/windows.cjs': {
       windowsLauncher: { launch: async (...args) => { calls.push('game'); return launch(...args); } },
@@ -267,8 +269,17 @@ test('EFMR starts the game itself after its files, the bridges and the other loa
   loaders.register('endfield', 'eff', eff);
   const launch = launcher(t, { loaders, gamePath, calls, official, efmr, direct: 'EFMR', launch: () => ({ success: true }) });
   assert.deepEqual(await launch('DIRECT'), { success: true });
-  assert.deepEqual([calls, eff.calls], [['hdr EFMR', 'efmr files', 'bridge', 'efmr'], ['prepare']]);
-  assert.deepEqual(JSON.parse(JSON.stringify(efmr.options)), { gamePath, launchParent: official.parent, args: ['--xxmi-only'] });
+  assert.deepEqual([calls, eff.calls], [['hdr EFMR', 'efmr files', 'bridge', 'enhance', 'efmr'], ['prepare']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(efmr.options)), { gamePath, launchParent: official.parent, args: ['--xxmi-only'], libraries: [] });
+
+  // OptiScaler goes along where it is ready. Without it the game still starts, and says so.
+  efmr.libraries = ['OptiScaler.dll'];
+  assert.deepEqual(await launch('DIRECT'), { success: true });
+  assert.deepEqual([...efmr.options.libraries], efmr.libraries);
+  efmr.skipped = 126;
+  assert.equal((await launch('DIRECT')).notice, 'backend.enhance.notLoaded');
+  Object.assign(efmr, { libraries: [], skipped: 0, notice: 'not ready' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await launch('DIRECT'))), { success: true, notice: 'not ready' });
 
   calls.length = eff.calls.length = 0;
   efmr.error = 'loader failed';

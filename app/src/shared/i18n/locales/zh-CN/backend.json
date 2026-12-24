@@ -1559,5 +1559,30 @@
     "hdrConflict": "终末地的 Windows Auto HDR 又被开启了，请在 HDR 页重新选择 RenoDX HDR。",
     "skippedRenodx": "这次启动不经过 EFMI，RenoDX HDR 不生效",
     "skippedVulkan": "这次启动不由 EFMR 启动，Vulkan 原生 HDR 不生效"
+  },
+  "enhance": {
+    "packageMissing": "OptiScaler 组件不完整，请重新安装 QAQR",
+    "needsEfmr": "注入由 EFMR 完成，请先把终末地的加载器切换到 EFMR",
+    "gameMissing": "没有找到鸣潮的游戏程序，请先设置游戏路径",
+    "unsupported": "这个游戏不支持此功能",
+    "busy": "画质增强正在处理上一项操作",
+    "invalidValue": "画质增强的设置值无效",
+    "closeGame": "请先关闭游戏",
+    "processUnknown": "无法确认游戏是否已关闭，请稍后再试",
+    "foreignFile": "游戏目录里已有其他工具的 {{name}}，请先移走它：{{path}}",
+    "driverUnreadable": "无法读取 NVIDIA 驱动设置",
+    "driverRefused": "NVIDIA 驱动没有接受这项设置：{{reason}}",
+    "chooseModel": "选择 nvngx_dlssnr.dll",
+    "skipped": "这次启动没有载入 OptiScaler：{{reason}}",
+    "notLoaded": "这次启动没有载入 OptiScaler（{{code}}）",
+    "neural": {
+      "card": "NVIDIA 的原版模型只能在 RTX 50 系列上运行",
+      "driver": "DLSS 5 需要 {{driver}} 或更新的 NVIDIA 驱动",
+      "model": "先在下面选择 DLSS 5 模型文件"
+    },
+    "model": {
+      "notModel": "这不是 DLSS 5 模型文件，请选择 nvngx_dlssnr.dll",
+      "notSigned": "这个文件没有有效的 NVIDIA 签名，可能被修改过，不能使用"
+    }
   }
 }
