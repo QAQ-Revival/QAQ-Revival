@@ -70,7 +70,7 @@ impl ModsPage {
                 this.characters.update(cx, |list, cx| list.arrange(cx));
                 this.put_active_first(cx);
             }
-            StateEvent::ActivityChanged => {}
+            StateEvent::ActivityChanged | StateEvent::Reloaded => {}
             StateEvent::ModsSwitched => this.read_again(cx),
         })
         .detach();

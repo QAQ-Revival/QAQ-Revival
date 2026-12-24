@@ -24,12 +24,11 @@ pub struct ControlsPage {
 
 impl ControlsPage {
     pub fn new(state: Entity<OverlayState>, cx: &mut Context<Self>) -> Self {
-        cx.subscribe(&state, |this, _, event: &StateEvent, _| {
+        cx.subscribe(&state, |this, _, event: &StateEvent, cx| match event {
             // What is listed belongs to scripts that may be reloaded meanwhile.
-            if *event == StateEvent::Hidden {
-                this.controls = None;
-                this.error = None;
-            }
+            StateEvent::Hidden => (this.controls, this.error) = (None, None),
+            StateEvent::Reloaded => this.read(cx),
+            _ => {}
         })
         .detach();
         Self { state, controls: None, error: None, using: None, reading: None }

@@ -9,7 +9,10 @@ use qaqr_core::{
         QuickStatus, Reload, ReloadReport,
     },
     api::graphics,
-    overlay::window::{self as rules, Panel},
+    overlay::{
+        activity,
+        window::{self as rules, Panel},
+    },
     prefs, task,
 };
 use qaqr_ui::prelude::*;
@@ -38,6 +41,8 @@ pub enum StateEvent {
     ActivityChanged,
     /// A pause switched Mods.
     ModsSwitched,
+    /// The game has read its scripts again.
+    Reloaded,
 }
 
 pub struct OverlayState {
@@ -90,13 +95,10 @@ impl OverlayState {
             _poll: cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(POLL).await;
-                    let Ok(wanted) = this.read_with(cx, |this, _| this.detects()) else { break };
+                    let Ok((detects, visible)) = this.read_with(cx, |this, _| (this.detects(), this.visible)) else { break };
                     // A hidden window keeps asking: only two different answers tell that the game draws.
-                    if wanted
-                        && let Ok(activity) = task::attempt(|| Ok(api::get_activity())).await
-                        && this.update(cx, |this, cx| this.receive_activity(activity, cx)).is_err()
-                    {
-                        break;
+                    if detects {
+                        look(&this, visible, cx).await;
                     }
                 }
             }),
@@ -213,6 +215,7 @@ impl OverlayState {
         })
         .detach();
         self.read_dlss(cx);
+        cx.spawn(async move |this, cx| look(&this, true, cx).await).detach();
         let handle = window.map(|window| window.window_handle());
         cx.spawn(async move |this, cx| {
             let quick = task::attempt(api::get_quick_status).await;
@@ -364,12 +367,29 @@ impl OverlayState {
 
     /// Reloads the Mods of the running game.
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let done = |_: &mut Self, reload, window: &mut Window, cx: &mut Context<Self>| match &reload {
-            Reload::None => say::note(t!("desktop.overlay.reload.atStart"), window, cx),
-            Reload::Keys => say::done(t!("desktop.overlay.reload.pressed"), window, cx),
-            Reload::Channel(report) => say::done(reload_text(report), window, cx),
+        let done = |_: &mut Self, reload, window: &mut Window, cx: &mut Context<Self>| {
+            match &reload {
+                Reload::None => return say::note(t!("desktop.overlay.reload.atStart"), window, cx),
+                Reload::Keys => say::done(t!("desktop.overlay.reload.pressed"), window, cx),
+                Reload::Channel(report) => say::done(reload_text(report), window, cx),
+            }
+            cx.emit(StateEvent::Reloaded);
         };
         self.act(Action::Reload, api::trigger_reload, done, window, cx);
+    }
+}
+
+/// Asks which Mods are on screen. With `prepare` the scripts that tell it are written first, which
+/// costs nothing while the Mods are the same.
+async fn look(this: &WeakEntity<OverlayState>, prepare: bool, cx: &mut AsyncApp) {
+    let activity = task::attempt(move || {
+        if prepare {
+            activity::prepare(None);
+        }
+        Ok(api::get_activity())
+    });
+    if let Ok(activity) = activity.await {
+        let _ = this.update(cx, |this, cx| this.receive_activity(activity, cx));
     }
 }
 
