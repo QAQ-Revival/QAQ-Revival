@@ -1,7 +1,7 @@
 //! The wish history: reading its address from the game's log, the records and what they add up to.
 //!
 //! Follows <https://github.com/lyndon0na/wuwa-gacha-export> (MIT), whose exports can be imported;
-//! its license is in `licenses/wuwa-gacha-export-LICENSE.txt`.
+//! its license is in `../licenses/wuwa-gacha-export-LICENSE.txt`.
 
 pub mod address;
 mod report;
@@ -61,18 +61,27 @@ impl Record {
             Some(value) => value.to_string(),
         }
     }
-    fn quality(&self) -> u64 {
+    /// Stars, 1 to 5.
+    pub fn quality(&self) -> u64 {
         self.number("qualityLevel").unwrap_or_default() as u64
     }
     /// How many of the item came with one entry.
-    fn count(&self) -> u64 {
+    pub fn count(&self) -> u64 {
         self.number("count").unwrap_or(1.) as u64
     }
-    fn name(&self) -> String {
+    pub fn name(&self) -> String {
         self.text("name")
     }
-    fn time(&self) -> String {
+    /// `2026-10-24 12:05:00`, the time of the game's server.
+    pub fn time(&self) -> String {
         self.text("time")
+    }
+    /// Resonator or weapon, in the language of the game.
+    pub fn kind(&self) -> String {
+        self.text("resourceType")
+    }
+    pub fn banner(&self) -> String {
+        self.text("cardPoolType")
     }
 
     fn is_valid(&self) -> bool {
@@ -247,8 +256,8 @@ fn summarize_pool(id: u32, records: &[Record]) -> PoolSummary {
                 five.push(FiveStar {
                     name: record.name(),
                     time: record.time(),
-                    kind: record.text("resourceType"),
-                    banner: record.text("cardPoolType"),
+                    kind: record.kind(),
+                    banner: record.banner(),
                     pity: pity + 1,
                     lower_bound: five.is_empty(),
                 });
@@ -261,7 +270,7 @@ fn summarize_pool(id: u32, records: &[Record]) -> PoolSummary {
             }
         }
     }
-    let label = records.first().map(|record| record.text("cardPoolType")).unwrap_or_default();
+    let label = records.first().map(Record::banner).unwrap_or_default();
     PoolSummary {
         id,
         name: if label.bytes().all(|byte| byte.is_ascii_digit()) { pool_name(id) } else { label },

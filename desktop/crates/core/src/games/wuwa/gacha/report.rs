@@ -1,7 +1,7 @@
 //! The Markdown export.
 
 use super::{Region, Snapshot, pool_name, summarize};
-use crate::prelude::*;
+use crate::t;
 
 /// Text inside a table: no column ends, line breaks or tags.
 fn cell(text: &str) -> String {
@@ -87,6 +87,8 @@ pub fn markdown(snapshot: &Snapshot) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::games::wuwa::gacha::{address, tests::record};
 

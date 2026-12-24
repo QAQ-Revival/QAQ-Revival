@@ -1,8 +1,6 @@
 //! Wuthering Waves: engine tuning, the DX12 add-on and the wish history.
 
 pub mod dx12;
-pub mod dx12_components;
-pub mod dx12_launch;
 pub mod gacha;
 pub mod gacha_service;
 pub mod service;

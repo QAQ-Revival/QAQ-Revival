@@ -2,8 +2,8 @@
 
 pub use crate::games::wuwa::{
     dx12::{Dx12Channel, Dx12ChannelState, Dx12Check, Dx12Paths, Dx12Status, ForkBuild, ForkUpdate},
-    dx12_components::{Dx12Component, Dx12Source, Dx12Update, Dx12Updates, Origin},
-    gacha::{FailedPool, FiveStar, POOL_IDS, PoolSummary, Region, Snapshot, Summary, pool_name},
+    dx12::components::{Dx12Component, Dx12Source, Dx12Update, Dx12Updates, Origin},
+    gacha::{FailedPool, FiveStar, POOL_IDS, PoolSummary, Record, Region, Snapshot, Summary, pool_name},
     gacha_service::{GACHA_PROGRESS, GachaExport, GachaProgress, GachaProgressChanged, GachaState},
     tuning::{Preset, PresetInfo, Tuning, TuningPaths, TuningValues},
 };
