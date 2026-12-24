@@ -152,6 +152,52 @@ pub fn unmark(game_id: &str, character_name: &str, mod_name: &str, from_overlay:
     Ok(())
 }
 
+/// Takes over marks that older managers kept with the interface only. Those of other games wait
+/// until their game is opened.
+pub fn adopt_interface_marks(game_id: &str) -> Result<()> {
+    const KEY: &str = "qaqm-marked-mods";
+    let Some(mut kept) = prefs::json::<Map<String, Value>>(KEY) else { return Ok(()) };
+    let known = marked_mods(game_id);
+    let mut adopted = Vec::new();
+    for (path, value) in &kept {
+        let mark: MarkedMod = serde_json::from_value(value.clone()).unwrap_or_default();
+        if mark.game_id != game_id {
+            continue;
+        }
+        let is_known = known.iter().any(|entry| entry.path == Path::new(path));
+        if !is_known && !mark.character_name.is_empty() && !mark.name.is_empty() {
+            let path = PathBuf::from(path);
+            adopted.push(MarkedMod { original_path: Some(path.clone()), path, ..mark });
+        }
+    }
+    if !adopted.is_empty() {
+        config::update(|config| adopted.iter().try_for_each(|entry| add(config, entry)))?;
+    }
+    let before = kept.len();
+    kept.retain(|_, value| value["gameId"] != game_id);
+    if kept.len() != before {
+        prefs::set_json(KEY, &kept);
+    }
+    Ok(())
+}
+
+/// Removes the marks of Mods that were moved away, or of every Mod of a game.
+pub fn forget(game_id: &str, names: Option<&[(String, String)]>) -> Result<()> {
+    config::update(|config| {
+        match names {
+            Some(names) => names.iter().for_each(|(character, name)| remove(config, game_id, character, name)),
+            None => {
+                if let Some(games) = config.fields_mut().get_mut("markedMods").and_then(Value::as_object_mut) {
+                    games.shift_remove(game_id);
+                }
+            }
+        }
+        Ok(())
+    })?;
+    notify(game_id, "__all__", None);
+    Ok(())
+}
+
 /// Asks for the folder [`migrate`] moves to and remembers it.
 pub fn select_migration_folder() -> Result<Option<PathBuf>> {
     let last = config::read(|config| config.text("lastMigrateTarget"));

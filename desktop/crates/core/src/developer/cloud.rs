@@ -1,9 +1,14 @@
 //! Operations of the developer kit on many published Mods at once.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
-use super::script::{self, LogLevel, ScriptOutput, ScriptRun};
-use crate::prelude::*;
+use reqwest::blocking::multipart::{Form, Part};
+
+use super::{
+    Cover, access,
+    script::{self, LogLevel, ScriptOutput, ScriptRun},
+};
+use crate::{games::settings, net, prelude::*};
 
 /// What `batch_cloud_ops.py` is asked to do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -148,9 +153,34 @@ fn update(output: ScriptOutput) -> Option<BatchUpdate> {
 
 pub static BATCH_CLOUD: Topic<BatchUpdate> = Topic::new();
 
+fn script_run(request: &BatchRequest, script: PathBuf, mods_dir: Option<PathBuf>) -> ScriptRun {
+    let mut run = ScriptRun { python: request.python_path.clone(), script, ..Default::default() };
+    run.option("--mode", request.mode.argument());
+    run.option("--game-id", if request.game_id.is_empty() { "endfield" } else { &request.game_id });
+    run.option("--mods-dir", mods_dir.unwrap_or_default());
+    run.option("--characters", request.characters.join(","));
+    run.option("--password", &request.password);
+    if request.force {
+        run.arguments.push("--force".into());
+    }
+    run.option("--mod-ids", request.mod_ids.iter().map(u64::to_string).collect::<Vec<_>>().join(","));
+    run.option("--mod-names", request.mod_names.join(","));
+    run
+}
+
 /// Starts a batch and returns at once; [`BATCH_CLOUD`] tells how it goes.
-pub fn start_batch(_request: BatchRequest) -> Result<()> {
-    todo!()
+pub fn start_batch(request: BatchRequest) -> Result<()> {
+    let script = access::require_dev_kit_unlocked()?.batch_script_path.filter(|script| script.exists());
+    let script = script.with_context(|| t!("backend.developer.cloud.batchScriptMissing", batchScript = ""))?;
+    let mods_dir = request.mods_dir.clone().or_else(|| settings::mods_path(&settings::active_game_id()));
+    let emit = |output| {
+        if let Some(update) = update(output) {
+            BATCH_CLOUD.emit(update);
+        }
+    };
+    script::run(script_run(&request, script, mods_dir), emit)
+        .map_err(|error| Error::msg(t!("backend.developer.cloud.startupFailed", reason = error)))?;
+    Ok(())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -172,7 +202,101 @@ pub struct MissingImages {
     pub failed: Vec<ImageUpload>,
 }
 
-/// Uploads the local preview of every published Mod that has no image.
-pub fn fill_missing_images(_admin_key: &str, _server_url: Option<&str>) -> Result<MissingImages> {
-    todo!()
+/// A Mod as `/api/mods` lists it.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct PublishedMod {
+    id: u64,
+    name: String,
+    image_url: Option<String>,
+}
+
+/// The answer is the list itself or an object around it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PublishedMods {
+    List(Vec<PublishedMod>),
+    Object {
+        #[serde(default)]
+        mods: Vec<PublishedMod>,
+    },
+}
+
+/// Uploads the local preview of every published Mod that has no image. The key goes only to
+/// `server_url`, never to a replacement of that server.
+pub fn fill_missing_images(admin_key: &str, server_url: Option<&str>) -> Result<MissingImages> {
+    let server = server_url.filter(|url| !url.is_empty()).unwrap_or(net::qaqm::DEFAULT_SERVER_URL).trim_end_matches('/');
+    let local = super::local_mods()?.into_iter().filter_map(|local| Some((local.market_id?, local.path)));
+    let local: HashMap<u64, PathBuf> = local.collect();
+    let answer = net::client().get(format!("{server}/api/mods")).send()?;
+    let status = answer.status();
+    ensure!(status.is_success(), t!("backend.developer.cloud.modListRequestFailed", status = status.as_u16()));
+    let (PublishedMods::List(mods) | PublishedMods::Object { mods }) = answer.json()?;
+    let mut result = MissingImages::default();
+    for item in mods.into_iter().filter(|item| item.image_url.as_deref().unwrap_or_default().is_empty()) {
+        result.total += 1;
+        let entry = |reason| ImageUpload { id: item.id, name: item.name.clone(), reason };
+        let Some(folder) = local.get(&item.id) else {
+            result.skipped.push(entry(t!("backend.developer.cloud.localFolderMissing")));
+            continue;
+        };
+        match Cover::of(folder) {
+            Ok(None) => result.skipped.push(entry(t!("backend.developer.cloud.localPreviewMissing"))),
+            Ok(Some(cover)) => match upload(server, admin_key, item.id, cover) {
+                Ok(()) => result.filled.push(entry(String::new())),
+                Err(error) => result.failed.push(entry(error.to_string())),
+            },
+            Err(error) => result.failed.push(entry(error.to_string())),
+        }
+    }
+    Ok(result)
+}
+
+fn upload(server: &str, admin_key: &str, id: u64, cover: Cover) -> Result<()> {
+    let part = Part::bytes(cover.bytes.clone()).mime_str(cover.mime_type())?.file_name(cover.file_name);
+    let request = net::client().post(format!("{server}/api/mods/{id}/upload-image")).header("x-admin-key", admin_key);
+    let answer = request.multipart(Form::new().part("image", part)).send()?;
+    let status = answer.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let answer: Value = answer.json().unwrap_or_default();
+    match answer["error"].as_str().filter(|error| !error.is_empty()) {
+        Some(error) => bail!("{error}"),
+        None => bail!(t!("backend.developer.cloud.hTTP", status = status.as_u16())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_gets_only_the_options_that_were_filled_in() {
+        let arguments = |request: &BatchRequest| {
+            let run = script_run(request, "batch.py".into(), None);
+            run.arguments.iter().map(|argument| argument.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+        };
+        let mut request = BatchRequest { mode: BatchMode::CheckLinks, ..Default::default() };
+        assert_eq!(arguments(&request), "--mode check-links --game-id endfield");
+        request.mod_ids = vec![3, 4];
+        request.characters = vec!["A".into(), "B".into()];
+        request.force = true;
+        assert_eq!(arguments(&request), "--mode check-links --game-id endfield --characters A,B --force --mod-ids 3,4");
+    }
+
+    #[test]
+    fn a_result_is_a_list_of_mods_or_a_count() {
+        let read = |message: Value| update(ScriptOutput::Message(message.as_object().unwrap().clone())).unwrap();
+        let items = read(json!({ "type": "result", "mode": "ghosts", "items": [{ "id": "7", "name": "A", "baiduBroken": true }] }));
+        let BatchUpdate::Items { ghosts: true, items } = items else { panic!() };
+        assert_eq!((items[0].id, items[0].name.as_str(), items[0].baidu_broken), (7, "A", true));
+        let result = read(json!({ "type": "result", "success": 2, "errors": 1, "errorList": [{ "mod": "B", "error": "x" }] }));
+        let failure = BatchFailure { char: String::new(), name: "B".into(), error: "x".into() };
+        assert_eq!(result, BatchUpdate::Result { success: 2, errors: 1, failures: vec![failure] });
+        for list in ["[{\"id\":1,\"imageUrl\":null}]", "{\"mods\":[{\"id\":1}],\"total\":1}"] {
+            let (PublishedMods::List(mods) | PublishedMods::Object { mods }) = serde_json::from_str(list).unwrap();
+            assert_eq!(mods[0].id, 1);
+        }
+    }
 }

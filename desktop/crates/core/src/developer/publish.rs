@@ -8,8 +8,11 @@ use std::{
 use rand::RngExt;
 use regex::Regex;
 
-use super::script::{self, LogLevel, ScriptOutput, ScriptProcess, ScriptRun};
-use crate::{prelude::*, support::hash};
+use super::{
+    Cover, access,
+    script::{self, LogLevel, ScriptOutput, ScriptProcess, ScriptRun},
+};
+use crate::{characters::directories, games::settings, prelude::*, support::hash};
 
 /// What is done with a Mod. A plain publish has no `--mode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,9 +215,48 @@ fn script_run(request: &PublishRequest, script: PathBuf, server_root: Option<Pat
     run
 }
 
+/// The folder of the request, or the one its character and Mod name mean.
+fn source_folder(request: &PublishRequest) -> Result<PathBuf> {
+    let given = request.mod_folder.clone().filter(|folder| !folder.as_os_str().is_empty());
+    let folder = match given {
+        None if !request.character_name.is_empty() && !request.mod_name.is_empty() => {
+            let game_id = if request.game_id.is_empty() { settings::active_game_id() } else { request.game_id.clone() };
+            directories::resolve_character_mod_path(&request.character_name, &request.mod_name, &game_id)?
+        }
+        given => given,
+    }
+    .unwrap_or_default();
+    ensure!(folder.exists(), t!("backend.developer.publish.modFolderMissing", resolvedModFolder = folder.display()));
+    ensure!(folder.is_dir(), t!("backend.developer.publish.modSourceNotDirectory", resolvedModFolder = folder.display()));
+    Ok(folder)
+}
+
 /// Starts publishing and returns the task's id; [`PUBLISH`] tells how it goes.
-pub fn publish(_request: PublishRequest) -> Result<String> {
-    todo!()
+pub fn publish(request: PublishRequest) -> Result<String> {
+    let kit = access::require_dev_kit_unlocked()?;
+    let script = kit.publish_script_path.filter(|script| script.exists());
+    let script = script.with_context(|| t!("backend.developer.publish.publishScriptMissing", devKitScriptPath = ""))?;
+    let folder = source_folder(&request)?;
+    let task_id = if request.task_id.is_empty() { new_task_id() } else { request.task_id.clone() };
+    let run = script_run(&request, script, kit.server_root_path, &folder);
+    let output = {
+        let task_id = task_id.clone();
+        move |output| {
+            if matches!(output, ScriptOutput::Finished { .. }) {
+                running(|tasks| tasks.remove(&task_id));
+            }
+            if let Some(step) = step(output) {
+                PUBLISH.emit(PublishUpdate { task_id: task_id.clone(), step });
+            }
+        }
+    };
+    // Held while starting, so that a script that ends at once is not listed after its end.
+    running(|tasks| {
+        let process = script::run(run, output)
+            .map_err(|error| Error::msg(t!("backend.developer.publish.startupFailed", reason = error)))?;
+        tasks.insert(task_id.clone(), process);
+        Ok(task_id)
+    })
 }
 
 pub fn cancel(task_id: &str) -> Result<()> {
@@ -235,17 +277,32 @@ fn publish_key(folder: &Path, game_id: &str, character_name: &str, mod_name: &st
 /// The keys under which this computer published a Mod of the market. The server knows a
 /// publisher by them. Empty when the Mod is not in the library.
 pub fn market_publish_keys(
-    _mod_id: u64,
-    _game_id: Option<&str>,
-    _character_name: Option<&str>,
-    _mod_name: Option<&str>,
+    mod_id: u64,
+    game_id: Option<&str>,
+    character_name: Option<&str>,
+    mod_name: Option<&str>,
 ) -> Result<Vec<String>> {
-    todo!()
+    ensure!(mod_id > 0, t!("backend.developer.publish.invalidMarketModId"));
+    let Some(local) = super::local_mods()?.into_iter().find(|local| local.market_id == Some(mod_id)) else {
+        return Ok(Vec::new());
+    };
+    let given = |value: Option<&'_ str>| value.filter(|value| !value.is_empty()).map(str::to_owned);
+    let game_id = given(game_id).unwrap_or_else(settings::active_game_id);
+    let character_name = given(character_name).unwrap_or_else(|| local.character.clone());
+    let mod_name = given(mod_name).unwrap_or_else(|| local.name.clone());
+    // The names may have changed since it was published.
+    let mut keys = vec![
+        publish_key(&local.path, &game_id, &character_name, &mod_name),
+        publish_key(&local.path, &game_id, &local.character, &local.name),
+    ];
+    keys.dedup();
+    Ok(keys)
 }
 
 /// The cover of a Mod as a `data:` address.
-pub fn mod_preview(_mod_folder: &Path) -> Result<Option<String>> {
-    todo!()
+pub fn mod_preview(mod_folder: &Path) -> Result<Option<String>> {
+    ensure!(mod_folder.exists(), t!("backend.developer.export.modFolderMissing"));
+    Ok(Cover::of(mod_folder)?.map(|cover| cover.data_url()))
 }
 
 #[cfg(test)]

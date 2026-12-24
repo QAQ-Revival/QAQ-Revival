@@ -7,11 +7,12 @@ use std::{
     process::{Command, Stdio},
     sync::Arc,
     thread,
+    time::Duration,
 };
 
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-use crate::prelude::*;
+use crate::{prelude::*, system::launch::run_hidden};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -60,15 +61,8 @@ pub struct ScriptProcess {
 impl ScriptProcess {
     /// Ends the script and everything it started.
     pub fn stop(&self) -> Result<()> {
-        hidden("taskkill").args(["/pid", &self.pid.to_string(), "/T", "/F"]).output()?;
-        Ok(())
+        run_hidden("taskkill", &["/pid", &self.pid.to_string(), "/T", "/F"], Duration::from_secs(30)).map(drop)
     }
-}
-
-fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new(program);
-    command.creation_flags(CREATE_NO_WINDOW.0).stdin(Stdio::null());
-    command
 }
 
 /// The non-empty lines of a stream. Text that is not UTF-8 is kept as far as it can be read.
@@ -87,13 +81,13 @@ fn parse(line: String) -> ScriptOutput {
 /// Starts a script. `output` is called from other threads for each line and once at the end.
 pub fn run(run: ScriptRun, output: impl Fn(ScriptOutput) + Send + Sync + 'static) -> std::io::Result<ScriptProcess> {
     let python = if run.python.is_empty() { "python" } else { &run.python };
-    let mut command = hidden(python);
-    command.arg(&run.script).args(&run.arguments).envs(run.environment);
+    let mut command = Command::new(python);
+    command.arg(&run.script).args(&run.arguments).envs(run.environment).creation_flags(CREATE_NO_WINDOW.0);
     command.env("PYTHONIOENCODING", "utf-8").env("PYTHONUNBUFFERED", "1");
     if let Some(folder) = run.script.parent() {
         command.current_dir(folder);
     }
-    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let process = ScriptProcess { pid: child.id() };
     info!("developer script {} started as {}", run.script.display(), process.pid);
     let output = Arc::new(output);

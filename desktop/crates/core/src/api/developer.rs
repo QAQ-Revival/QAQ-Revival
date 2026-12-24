@@ -3,22 +3,49 @@
 
 pub use crate::developer::{
     LogLevel,
+    access::{DevKit, DevKitStatus, DevPublishConfig},
     ai::{ChatMessage, ChatPart, ChatRole, ModSuggestions, NameGroup, NameSuggestion, SuggestRequest, Suggestion},
     cloud::{BATCH_CLOUD, BatchFailure, BatchMode, BatchRequest, BatchUpdate, CloudItem, ImageUpload, MissingImages},
     export::ExportedMod,
     marked::{MARKED_MODS_CHANGED, MarkedMod, MarkedModsChanged, MigratedMod, Migration},
     marked_move::{MoveOutcome, MoveRecord, MovedMod, RestoreOutcome},
     metadata::{CopiedModInfo, CopyModInfo, ImportedModInfo, ModMeta, ModMetaPatch},
-    publish::{PUBLISH, PublishLinks, PublishMode, PublishRequest, PublishStep, PublishUpdate, new_task_id},
+    naming::{MissingTags, NamingAnswer, NamingTarget},
+    publish::{PUBLISH, PublishLinks, PublishMode, PublishRequest, PublishStep, PublishUpdate, UploadMetrics, new_task_id},
     tags::{SuggestedTags, SuggestedTagsOfGame},
 };
+use std::collections::BTreeMap;
+
 use crate::{
-    developer::{ai, cloud, export, marked, marked_move, metadata, publish, tags},
+    developer::{access, ai, cloud, export, marked, marked_move, metadata, naming, publish, tags},
     prelude::*,
 };
 
 fn unlocked() -> Result<()> {
-    todo!()
+    access::require_dev_kit_unlocked().map(drop)
+}
+
+pub fn dev_get_dev_kit_status() -> DevKitStatus {
+    access::dev_kit_status()
+}
+
+/// Unlocks the kit until [`dev_lock`] or the end of the program.
+pub fn dev_unlock(password: &str) -> Result<()> {
+    access::unlock(password)
+}
+
+pub fn dev_lock() {
+    access::lock();
+}
+
+pub fn dev_get_publish_config() -> Result<DevPublishConfig> {
+    unlocked()?;
+    Ok(access::publish_config())
+}
+
+pub fn dev_save_publish_config(settings: DevPublishConfig) -> Result<()> {
+    unlocked()?;
+    access::save_publish_config(settings)
 }
 
 pub fn export_marked_mods(entries: &[MarkedMod]) -> Result<PathBuf> {
@@ -32,9 +59,18 @@ pub fn mark_select_dest_folder() -> Result<Option<PathBuf>> {
     Ok(marked_move::select_destination_folder())
 }
 
+/// Moves Mods out of the library. Those that moved are not marked any more.
 pub fn mark_move_mods(entries: Vec<MarkedMod>, destination: &Path) -> Result<Vec<MoveOutcome>> {
     unlocked()?;
-    marked_move::move_mods(entries, destination)
+    let outcomes = marked_move::move_mods(entries, destination)?;
+    let mut moved: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
+    for entry in outcomes.iter().filter(|outcome| outcome.result.is_ok()).map(|outcome| &outcome.entry) {
+        moved.entry(&entry.game_id).or_default().push((entry.character_name.clone(), entry.name.clone()));
+    }
+    for (game_id, names) in moved {
+        marked::forget(game_id, Some(&names))?;
+    }
+    Ok(outcomes)
 }
 
 pub fn mark_restore_mods(moves: &[MovedMod]) -> Result<Vec<RestoreOutcome>> {
@@ -59,7 +95,14 @@ pub fn dev_unmark_mod(game_id: &str, character_name: &str, mod_name: &str) -> Re
 
 pub fn dev_get_marked_mods(game_id: &str) -> Result<Vec<MarkedMod>> {
     unlocked()?;
+    marked::adopt_interface_marks(game_id)?;
     Ok(marked::marked_mods(game_id))
+}
+
+/// Removes all marks of a game. The Mods stay.
+pub fn dev_clear_marked_mods(game_id: &str) -> Result<()> {
+    unlocked()?;
+    marked::forget(game_id, None)
 }
 
 pub fn dev_select_migrate_dest() -> Result<Option<PathBuf>> {
@@ -161,6 +204,23 @@ pub fn dev_fill_missing_images(admin_key: &str, server_url: Option<&str>) -> Res
 pub fn dev_ai_suggest(request: &SuggestRequest) -> Result<Suggestion> {
     unlocked()?;
     ai::suggest(request)
+}
+
+/// Suggests names and tags for a Mod and remembers them. `pool` has the names of the market's
+/// tags, `cover` is what [`dev_get_mod_preview`] gave.
+pub fn dev_suggest_names(target: &NamingTarget, pool: &[String], cover: Option<String>) -> Result<NamingAnswer> {
+    unlocked()?;
+    naming::suggest_names(target, pool, cover)
+}
+
+/// Suggests tags of the pool for a Mod, or says why there are none.
+pub fn dev_suggest_tags(
+    target: &NamingTarget,
+    pool: &[String],
+    cover: Option<String>,
+) -> Result<(Vec<String>, Option<MissingTags>)> {
+    unlocked()?;
+    naming::suggest_tags(target, pool, cover)
 }
 
 /// Asks where to save and packs a Mod as a video. Nothing when the dialog was closed.
