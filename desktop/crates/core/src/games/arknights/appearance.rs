@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::{content_types::ContentType, resource_groups::BundlePart};
+use super::resource_groups::BundlePart;
 use crate::{characters::skins::AppearanceSection, prelude::*};
 
 /// The section of resources several outfits use.
@@ -15,6 +15,9 @@ pub enum Form {
     Caster,
     Warrior,
     Medic,
+    /// One this version does not know.
+    #[serde(other)]
+    Other,
 }
 
 impl Form {
@@ -23,6 +26,68 @@ impl Form {
             Self::Caster => "caster",
             Self::Warrior => "warrior",
             Self::Medic => "medic",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// A kind of content, in the order kinds are listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ContentType {
+    BaseIllustration,
+    SkinIllustration,
+    Illustration,
+    Dynamic,
+    BaseChibi,
+    SkinChibi,
+    Chibi,
+    StoryPortrait,
+    Avatar,
+    Portrait,
+    Cg,
+    Background,
+    Voice,
+    Music,
+    Sound,
+    Effect,
+    Enemy,
+    Summon,
+    BattleObject,
+    Namecard,
+    Ui,
+    Map,
+    Video,
+    Other,
+}
+
+impl ContentType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BaseIllustration => "baseIllustration",
+            Self::SkinIllustration => "skinIllustration",
+            Self::Illustration => "illustration",
+            Self::Dynamic => "dynamic",
+            Self::BaseChibi => "baseChibi",
+            Self::SkinChibi => "skinChibi",
+            Self::Chibi => "chibi",
+            Self::StoryPortrait => "storyPortrait",
+            Self::Avatar => "avatar",
+            Self::Portrait => "portrait",
+            Self::Cg => "cg",
+            Self::Background => "background",
+            Self::Voice => "voice",
+            Self::Music => "music",
+            Self::Sound => "sound",
+            Self::Effect => "effect",
+            Self::Enemy => "enemy",
+            Self::Summon => "summon",
+            Self::BattleObject => "battleObject",
+            Self::Namecard => "namecard",
+            Self::Ui => "ui",
+            Self::Map => "map",
+            Self::Video => "video",
+            Self::Other => "other",
         }
     }
 }
@@ -71,6 +136,7 @@ pub enum SubjectCategory {
     Operators,
     Story,
     Cg,
+    /// Name cards are listed apart from the interface on the category pages only.
     Namecards,
     Interface,
     Audio,
