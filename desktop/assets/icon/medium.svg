@@ -4,13 +4,13 @@
 <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8db2"/><stop offset="1" stop-color="#ff4a80"/></linearGradient>
 <linearGradient id="edge" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient>
 <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
-<filter id="b60" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="105"/></filter>
+<filter id="b60" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
 <filter id="b30" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26"/></filter>
 <filter id="drop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#12060f" flood-opacity=".45"/></filter>
 <clipPath id="shape"><rect x="64" y="64" width="896" height="896" rx="214"/></clipPath>
 </defs>
 <g clip-path="url(#shape)"><rect width="1024" height="1024" fill="url(#base)"/>
-<circle cx="230" cy="210" r="330" fill="#ff5d8f" opacity=".95" filter="url(#b60)"/>
-<circle cx="860" cy="880" r="310" fill="#6f7dff" opacity=".75" filter="url(#b60)"/>
-<g fill="none" stroke="#fff" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"><circle cx="280" cy="470" r="116"/><path d="M329 523 L398 605"/><circle cx="732.4" cy="470" r="116"/><path d="M781 523 L851 605"/><path d="M430 700 L512 566 L594 700"/></g></g>
+<circle cx="250" cy="230" r="270" fill="#ff5d8f" opacity=".85" filter="url(#b60)"/>
+<circle cx="830" cy="850" r="250" fill="#6f7dff" opacity=".6" filter="url(#b60)"/>
+<path d="M477.1 485.5 Q512 466 546.9 485.5 L827.1 642.5 Q862 662 827.1 681.5 L546.9 838.5 Q512 858 477.1 838.5 L196.9 681.5 Q162 662 196.9 642.5 Z" fill="#ff5d8f" stroke="#1d1826" stroke-width="34" stroke-linejoin="round"/><path d="M477.1 335.5 Q512 316 546.9 335.5 L827.1 492.5 Q862 512 827.1 531.5 L546.9 688.5 Q512 708 477.1 688.5 L196.9 531.5 Q162 512 196.9 492.5 Z" fill="#a39bb3" stroke="#1d1826" stroke-width="34" stroke-linejoin="round"/><path d="M477.1 185.5 Q512 166 546.9 185.5 L827.1 342.5 Q862 362 827.1 381.5 L546.9 538.5 Q512 558 477.1 538.5 L196.9 381.5 Q162 362 196.9 342.5 Z" fill="#f3eff8" stroke="#1d1826" stroke-width="34" stroke-linejoin="round"/></g>
 <rect x="67" y="67" width="890" height="890" rx="211" fill="none" stroke="url(#edge)" stroke-width="6" opacity=".55"/></svg>

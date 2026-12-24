@@ -1,1 +1,3 @@
 target/
+# The repository ignores data folders of users; here they are source folders.
+!crates/**/data/
