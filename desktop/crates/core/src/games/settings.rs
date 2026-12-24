@@ -20,6 +20,7 @@ use super::{
 use crate::{
     install::mi_forks::{self, RuntimeBackend},
     json_store,
+    mods::loaders,
     persist,
     prelude::*,
     runtime::data_paths,
@@ -404,7 +405,7 @@ pub fn game_info(game: &GameConfig) -> GameInfo {
         wuwa_dx12_enabled: game.flag("wuwaDx12Enabled", false),
         genshin_preflight_enabled: game.flag("genshinPreflightEnabled", false),
         primary_loader: definitions::current_primary_loader(game).map(|loader| loader.id.to_owned()),
-        mod_loaders: declared_loaders(game),
+        mod_loaders: loaders::describe(&id),
         mod_loader_label: definition
             .map_or_else(|| t!("backend.games.settings.modLoader"), GameDefinition::mod_loader_label),
         executable_hint: definition
@@ -414,20 +415,6 @@ pub fn game_info(game: &GameConfig) -> GameInfo {
         icon_urls: icons.unwrap_or_default().into_iter().map(str::to_owned).collect(),
         id,
     }
-}
-
-/// The primary loaders of a game. The current one has the switch, the parked ones are off.
-fn declared_loaders(game: &GameConfig) -> Vec<ModLoaderInfo> {
-    let id = game.id();
-    let current = definitions::current_primary_loader(game).map(|loader| loader.id);
-    let off: Vec<String> = game.get("disabledLoaders");
-    let switchable = definitions::game_loaders(&id).len() > 1;
-    let describe = |loader: &'static LoaderDefinition| {
-        let primary = Some(loader.id) == current;
-        let enabled = primary && !(switchable && off.iter().any(|id| id == loader.id));
-        ModLoaderInfo { id: loader.id.into(), label: loader.label.into(), primary, switchable, enabled }
-    };
-    definitions::primary_loaders(&id).map(describe).collect()
 }
 
 fn path_of(fields: &impl Fields, name: &str) -> Option<PathBuf> {
