@@ -105,6 +105,15 @@ impl ToggleBatch {
             *place = Some(result);
         }
     }
+
+    /// A result in its final form, once the batch was committed.
+    pub fn finish(&mut self, mut result: Toggled) -> Result<Toggled> {
+        let ticket = result.ticket.take();
+        if let Some(settled) = ticket.and_then(|ticket| self.settled.get_mut(ticket.0)?.take()) {
+            result.reload = settled?;
+        }
+        Ok(result)
+    }
 }
 
 /// A switch that waits or runs.
