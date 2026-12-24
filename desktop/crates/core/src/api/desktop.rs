@@ -15,7 +15,10 @@ use crate::{
     net::qaqm,
     overlay,
     prelude::*,
-    support::i18n,
+    support::{
+        dialogs::{self, FileFilter, PickOptions},
+        i18n, logger,
+    },
     system::{files, windows},
 };
 
@@ -231,6 +234,42 @@ pub fn jobs_clear() -> usize {
     jobs::clear()
 }
 
+
+/// A page of the log, newest first.
+pub fn manager_logs(filter: &LogFilter) -> Result<LogPage> {
+    logger::history().list(filter)
+}
+
+/// Keeps the log for one of [`RETENTION_CHOICES`] and drops what is older.
+pub fn manager_log_retention(days: u32) -> Result<u32> {
+    let days = logger::history().set_retention(days)?;
+    logger::event(Area::Settings, Level::Info, t!("settings.logs.retention"), json!({ "days": days }));
+    Ok(days)
+}
+
+pub fn clear_manager_logs() -> Result<()> {
+    logger::history().clear()
+}
+
+/// Asks for a file and writes every matching entry to it. Returns how many there were, or
+/// nothing when the dialog was closed.
+pub fn export_manager_logs(filter: &LogFilter) -> Result<Option<usize>> {
+    let name = format!("QAQR-{}.txt", chrono::Utc::now().format("%Y-%m-%d"));
+    let file = dialogs::save_file(&PickOptions {
+        default_path: Some(windows::downloads_folder().join(name)),
+        filters: vec![FileFilter { name: "Text".into(), extensions: vec!["txt".into()] }],
+        ..Default::default()
+    });
+    file.map(|file| logger::history().export(filter, &file)).transpose()
+}
+
+/// Notes in the log which archives the user left out of an import.
+pub fn note_skipped_archives(files: &[PathBuf]) {
+    for file in files {
+        let name = file.file_name().unwrap_or(file.as_os_str()).to_string_lossy();
+        logger::event(Area::Import, Level::Warn, format!("{} · {name}", t!("settings.logs.skipped")), json!({ "file": file }));
+    }
+}
 
 #[cfg(test)]
 mod tests {

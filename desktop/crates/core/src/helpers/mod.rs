@@ -20,6 +20,7 @@ pub fn run_if_requested() -> Option<i32> {
     let arguments: Vec<String> = arguments.collect();
     Some(match name.as_str() {
         "keys" => keys::run(&arguments),
+        "tray" => crate::desktop::tray::run_helper(),
         "update" => crate::runtime::software_update::worker::run(&arguments),
         dx12_launch::HELPER => match arguments.first() {
             Some(request) => dx12_launch::run_helper(Path::new(request)).map_or(1, |()| 0),

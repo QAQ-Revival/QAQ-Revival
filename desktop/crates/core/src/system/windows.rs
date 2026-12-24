@@ -28,7 +28,7 @@ use windows::{
         },
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW},
         System::{
-            Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize},
+            Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize},
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
             },
@@ -37,6 +37,7 @@ use windows::{
                 PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
             },
         },
+        UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
     },
     core::{HSTRING, PCWSTR, PWSTR},
 };
@@ -260,6 +261,19 @@ pub fn probe_writable_directory(folder: &Path, label: &str) -> Result<()> {
     })
 }
 
+/// The user's folder for downloads, wherever they moved it.
+pub fn downloads_folder() -> PathBuf {
+    // SAFETY: Windows allocates the text, which is freed once after it was copied.
+    let known = unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|text| {
+            let folder = PathBuf::from(OsString::from_wide(text.as_wide()));
+            CoTaskMemFree(Some(text.0.cast()));
+            folder
+        })
+    };
+    known.unwrap_or_else(|_| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads"))
+}
+
 /// What a program or library says about itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileVersion {
@@ -477,6 +491,11 @@ mod tests {
         assert_eq!(signature(&std::env::current_exe().unwrap()), Signature::default());
         let powershell = signature(&system("WindowsPowerShell\\v1.0\\powershell.exe"));
         assert!(!powershell.is_from("Microsoft"), "{powershell:?}");
+    }
+
+    #[test]
+    fn the_downloads_folder_is_known() {
+        assert!(downloads_folder().is_absolute());
     }
 
     #[test]
