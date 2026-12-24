@@ -136,7 +136,7 @@ impl CharacterPicker {
                 let Some(character) = library.characters().get(*position) else { return div().into_any_element() };
                 let chosen = self.options.chosen.as_deref() == Some(character.name.as_str());
                 CharacterItem::new("entry", character.name.clone(), character.cover.as_ref())
-                    .symbol(library.symbol(&character.name))
+                    .symbol(library.symbol(character))
                     .pinned(library.preferences().is_pinned(&character.name))
                     .hinted(active)
                     .active(chosen)

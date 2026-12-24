@@ -394,14 +394,10 @@ impl<K: 'static> Virtual<K> {
             if modifiers.alt && !modifiers.control {
                 let (Some(on_move), Some(from)) = (&on_move, current) else { return };
                 let Some(to) = step(from) else { return };
-                let mut end = 0;
-                let section = sections.iter().position(|size| {
-                    end += size;
-                    from < end
-                });
-                let Some(section) = section.filter(|section| (end - sections[*section]..end).contains(&to)) else {
+                let section = section_of(&sections, from);
+                if section_of(&sections, to) != section {
                     return;
-                };
+                }
                 cx.stop_propagation();
                 let before = if to > from { to + 1 } else { to };
                 on_move(&Moved { items: vec![from], before, section }, window, cx);
@@ -452,7 +448,7 @@ impl<K: 'static> Virtual<K> {
     }
 
     fn handle_drop(&self) -> impl Fn(&ItemDrag, &mut Window, &mut App) + 'static {
-        let state = self.state.clone();
+        let (state, sections) = (self.state.clone(), self.sections.clone());
         let (on_move, on_receive, on_drop_into) =
             (self.on_move.clone(), self.on_receive.clone(), self.on_drop_into.clone());
         move |drag, window, cx| {
@@ -469,9 +465,11 @@ impl<K: 'static> Virtual<K> {
                 }
                 Some(Hover::Between { section, before }) if drag.is_from(&state) => {
                     let items = drag.items().to_vec();
-                    // Released where it was picked up.
+                    // Released where it was picked up. The end of a section and the beginning of
+                    // the next one are the same position, but not the same place.
                     let stays = items.last().is_some_and(|last| last - items[0] + 1 == items.len())
-                        && (items[0]..=items[items.len() - 1] + 1).contains(&before);
+                        && (items[0]..=items[items.len() - 1] + 1).contains(&before)
+                        && items.iter().all(|item| section_of(&sections, *item) == section);
                     if let Some(handler) = on_move.as_ref().filter(|_| !stays) {
                         handler(&Moved { items, before, section }, window, cx);
                     }
@@ -805,7 +803,8 @@ impl<K: 'static> Element for Body<K> {
                     if y + high < top || y > height {
                         continue;
                     }
-                    let mut element = self.heading(draw(heading.section, window, cx), natural < top - 0.5, cx);
+                    let content = draw(heading.section, window, cx);
+                    let mut element = self.heading(heading.section, content, natural < top - 0.5, cx);
                     let space = size(
                         AvailableSpace::Definite(bounds.size.width),
                         AvailableSpace::Definite(list.heading),
@@ -893,10 +892,12 @@ impl<K: 'static> Body<K> {
         at
     }
 
-    fn heading(&self, content: AnyElement, stuck: bool, cx: &App) -> AnyElement {
+    fn heading(&self, section: usize, content: AnyElement, stuck: bool, cx: &App) -> AnyElement {
         let tokens = cx.tokens();
         let at_top = self.list.top <= px(0.);
+        // The headings may have the same buttons, which only differ by where they are.
         div()
+            .id(("section", section))
             .size_full()
             .px(self.list.padding)
             .when(stuck, |strip| {
@@ -910,6 +911,16 @@ impl<K: 'static> Body<K> {
             .child(content)
             .into_any_element()
     }
+}
+
+/// The section an item is in.
+fn section_of(sections: &[usize], item: usize) -> usize {
+    let mut end = 0;
+    let found = sections.iter().position(|size| {
+        end += size;
+        item < end
+    });
+    found.unwrap_or_default()
 }
 
 /// The place that opens for what is being dragged.
@@ -937,11 +948,15 @@ mod tests {
         state: VirtualState,
         rows: Vec<char>,
         moves: Rc<RefCell<Vec<Moved>>>,
+        /// How many rows stand under each heading, for a list with headings.
+        sections: Vec<usize>,
     }
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            VirtualList::new("rows", &self.state, self.rows.len(), |_, _, _| div().size_full())
+            let list = VirtualList::new("rows", &self.state, self.rows.len(), |_, _, _| div().size_full());
+            let sections = self.sections.clone();
+            list.when(!sections.is_empty(), |list| list.sections(sections, px(40.), |_, _, _| div()))
                 .item_height(px(40.))
                 .gap(px(0.))
                 .padding(px(0.))
@@ -953,6 +968,24 @@ mod tests {
         }
     }
 
+    /// The middle of the row at a place in the list, headings included.
+    fn row(index: usize) -> gpui_kit::Point<Pixels> {
+        point(px(30.), px(40. * index as f32 + 20.))
+    }
+
+    fn drag(cx: &mut VisualTestContext, from: usize, to: usize) {
+        let left = MouseButton::Left;
+        cx.simulate_mouse_down(row(from), left, Modifiers::default());
+        cx.simulate_mouse_move(row(from) + point(px(9.), px(0.)), left, Modifiers::default());
+        cx.simulate_mouse_move(row(to), left, Modifiers::default());
+        // The list looks at the pointer when it is drawn.
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    fn release(cx: &mut VisualTestContext, at: usize) {
+        cx.simulate_mouse_up(row(at), MouseButton::Left, Modifiers::default());
+    }
+
     #[gpui_kit::test]
     fn a_drag_moves_a_row_and_escape_leaves_it(cx: &mut TestAppContext) {
         crate::testing::init(cx);
@@ -961,19 +994,10 @@ mod tests {
             state: VirtualState::new(cx),
             rows: "abcde".chars().collect(),
             moves: moves.clone(),
+            sections: Vec::new(),
         });
-        let row = |index: usize| point(px(30.), px(40. * index as f32 + 20.));
-        let left = MouseButton::Left;
-        let drag = |cx: &mut VisualTestContext, from: usize, to: usize| {
-            cx.simulate_mouse_down(row(from), left, Modifiers::default());
-            cx.simulate_mouse_move(row(from) + point(px(9.), px(0.)), left, Modifiers::default());
-            cx.simulate_mouse_move(row(to), left, Modifiers::default());
-            // The list looks at the pointer when it is drawn.
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-        };
-
         drag(cx, 0, 2);
-        cx.simulate_mouse_up(row(2), left, Modifiers::default());
+        release(cx, 2);
         assert_eq!(*moves.borrow(), [Moved { items: vec![0], before: 3, section: 0 }]);
         assert_eq!(page.read_with(cx, |page, _| page.rows.iter().collect::<String>()), "bcade");
 
@@ -981,7 +1005,26 @@ mod tests {
         assert!(cx.update(|_, cx| cx.has_active_drag()));
         cx.simulate_keystrokes("escape");
         assert!(!cx.update(|_, cx| cx.has_active_drag()));
-        cx.simulate_mouse_up(row(3), left, Modifiers::default());
+        release(cx, 3);
+        assert_eq!(moves.borrow().len(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_row_can_go_below_a_heading_without_rows(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        let moves = Rc::new(RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view(|_, cx| Page {
+            state: VirtualState::new(cx),
+            rows: "abc".chars().collect(),
+            moves: moves.clone(),
+            sections: vec![3, 0],
+        });
+        // Its position among the rows is the same as before, and it still is somewhere else.
+        drag(cx, 3, 6);
+        release(cx, 6);
+        assert_eq!(*moves.borrow(), [Moved { items: vec![2], before: 3, section: 1 }]);
+        drag(cx, 1, 1);
+        release(cx, 1);
         assert_eq!(moves.borrow().len(), 1);
     }
 }

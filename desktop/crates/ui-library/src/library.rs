@@ -16,11 +16,13 @@ use qaqr_core::{
         games::GameInfo,
     },
     desktop::notifications::{ChangeReason, MODS_CHANGED, ModsChanged},
+    characters::shelves::CHARACTERS,
     error::{Result, error_code},
+    support::jobs::{JOBS_CHANGED, JobStatus},
     t, task,
     view::{
-        categories::{LibraryCategories, LibraryCategory, LibraryLayout, LibraryPlace},
-        character_list::{CharacterIndex, CharacterPreferences, CharacterRow, Place, place_name},
+        categories::{LibraryLayout, Place, character_label, heading, tab_label},
+        character_list::{self, CharacterIndex, CharacterPreferences, CharacterRow, place_name},
         loaders::LoaderFilter,
     },
 };
@@ -49,7 +51,7 @@ pub enum LibraryEvent {
     Characters,
     /// The loader filter or the loaders are different.
     Loaders,
-    /// Pinned characters, the sorting or the categories are different.
+    /// Pinned characters, the sorting or the tab on view are different.
     Arrangement,
 }
 
@@ -57,13 +59,20 @@ pub enum LibraryEvent {
 struct Listed {
     characters: Rc<Vec<CharacterSummary>>,
     index: Rc<CharacterIndex>,
+    layout: Rc<LibraryLayout>,
     hidden: usize,
 }
 
 impl Listed {
     fn new(found: Characters) -> Self {
         let index = CharacterIndex::new(&found.characters);
-        Self { characters: Rc::new(found.characters), index: Rc::new(index), hidden: found.hidden_count }
+        let layout = found.library.as_ref().map(LibraryLayout::new).unwrap_or_default();
+        Self {
+            characters: Rc::new(found.characters),
+            index: Rc::new(index),
+            layout: Rc::new(layout),
+            hidden: found.hidden_count,
+        }
     }
 }
 
@@ -79,11 +88,10 @@ pub struct Library {
     listed: Listed,
     state: LoadState,
     preferences: CharacterPreferences,
-    /// Nothing for Arknights, which has categories of its own.
-    categories: Option<LibraryCategories>,
-    layout: LibraryLayout,
     /// The tab on view; nothing for all of them.
-    category: Option<LibraryCategory>,
+    tab: Option<String>,
+    /// How far the folders of an older library are sorted into tabs, while that goes on.
+    sorting: Option<Option<f32>>,
     loaders: LoaderFilter,
     /// The lists of the games shown before, so that going back to one is immediate.
     earlier: HashMap<String, Listed>,
@@ -119,38 +127,41 @@ impl LibraryExt for App {
 
 /// The tabs of the library as a menu. `chosen` follows the choice, for a list that has to go back
 /// to its beginning.
-pub fn category_menu(library: &Entity<Library>, chosen: impl Fn(&mut App) + Clone + 'static, cx: &App) -> Menu {
+pub fn tab_menu(library: &Entity<Library>, chosen: impl Fn(&mut App) + Clone + 'static, cx: &App) -> Menu {
     let state = library.read(cx);
-    let shown = state.category();
-    let entry = |label: String, category: Option<LibraryCategory>| {
-        let (library, chosen) = (library.clone(), chosen.clone());
-        MenuItem::choice(label, category == shown).on_click(move |_, _, cx| {
-            library.update(cx, |library, cx| library.select_category(category, cx));
+    let shown = state.tab();
+    let entry = |label: String, tab: Option<&str>| {
+        let (library, chosen, tab_name) = (library.clone(), chosen.clone(), tab.map(str::to_owned));
+        MenuItem::choice(label, tab == shown).on_click(move |_, _, cx| {
+            library.update(cx, |library, cx| library.select_tab(tab_name.as_deref(), cx));
             chosen(cx);
         })
     };
-    let tabs = state.layout().tabs.iter().map(|tab| entry(tab.label(), Some(*tab)));
+    let tabs = state.layout().tabs().map(|tab| entry(tab_label(tab), Some(tab)));
     Menu::new().item(entry(t!("characters.categories.all"), None)).separator().items(tabs)
 }
 
 /// What stands over a group of folders.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Heading {
     /// The group is all there is on the page.
     None,
-    Tab(LibraryCategory),
-    Kind(LibraryPlace),
+    Tab(SharedString),
+    Kind(Place),
 }
 
 impl Heading {
-    pub fn label(self) -> String {
+    pub fn label(&self) -> String {
         match self {
             Heading::None => String::new(),
-            Heading::Tab(tab) => tab.label(),
-            Heading::Kind(place) => place.kind.map_or_else(|| place.label(), |kind| kind.label()),
+            Heading::Tab(tab) => tab_label(tab),
+            Heading::Kind(place) => heading(place),
         }
     }
 }
+
+/// The job that sorts an older library into its tabs.
+const SORT_JOB: &str = "library-sort";
 
 /// What tells one library from another: the game and the folder its Mods are in.
 fn scope(game: &GameInfo) -> String {
@@ -170,6 +181,27 @@ impl Library {
             let mut changes = MODS_CHANGED.stream();
             while let Some(change) = changes.next().await {
                 if library.update(cx, |library, cx| library.mods_changed(change, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        // Sorting an older library can take a while, and the list has to wait for it.
+        cx.spawn(async |library, cx| {
+            let mut changes = JOBS_CHANGED.stream();
+            while let Some(jobs) = changes.latest().await {
+                let job = jobs.iter().find(|job| job.kind == SORT_JOB && job.status == JobStatus::Running);
+                let sorting = job.map(|job| {
+                    let progress = job.progress.as_ref().filter(|progress| progress.total > 0)?;
+                    Some(progress.done as f32 / progress.total as f32)
+                });
+                let update = library.update(cx, |library, cx| {
+                    if library.sorting != sorting {
+                        library.sorting = sorting;
+                        cx.notify();
+                    }
+                });
+                if update.is_err() {
                     break;
                 }
             }
@@ -202,9 +234,7 @@ impl Library {
         self.listed = known.unwrap_or_default();
         let id = self.game_id().to_owned();
         self.preferences = CharacterPreferences::load(&id);
-        self.categories = LibraryCategories::load(&id);
-        self.category = None;
-        self.lay_out();
+        self.tab = None;
         self.load_loaders(cx);
         self.stale = false;
         // An answer about the former game must not arrive any more.
@@ -273,11 +303,11 @@ impl Library {
             Ok(found) => {
                 let changed = self.state != LoadState::Ready
                     || *self.listed.characters != found.characters
+                    || *self.listed.layout != found.library.as_ref().map(LibraryLayout::new).unwrap_or_default()
                     || self.listed.hidden != found.hidden_count;
                 self.state = LoadState::Ready;
                 if changed {
                     self.listed = Listed::new(found);
-                    self.lay_out();
                     cx.emit(LibraryEvent::Characters);
                 }
             }
@@ -286,7 +316,6 @@ impl Library {
                 let missing = matches!(error_code(&error), Some("MODS_PATH_NOT_SET" | "MODS_PATH_NOT_FOUND"));
                 self.state = if missing { LoadState::MissingFolder } else { LoadState::Failed(error.to_string().into()) };
                 self.listed = Listed::default();
-                self.lay_out();
                 cx.emit(LibraryEvent::Characters);
             }
         }
@@ -330,94 +359,96 @@ impl Library {
         &self.preferences
     }
 
-    pub fn categories(&self) -> Option<&LibraryCategories> {
-        self.categories.as_ref()
-    }
-
-    /// The tabs, and what they are divided into.
+    /// The tabs, and what they are divided into. Arknights has none here.
     pub fn layout(&self) -> &LibraryLayout {
-        &self.layout
-    }
-
-    fn lay_out(&mut self) {
-        let folders = self.listed.characters.iter().map(|character| (character.name.as_str(), character.counts.mod_count));
-        self.layout = self.categories.as_ref().map(|categories| categories.layout(folders)).unwrap_or_default();
+        &self.listed.layout
     }
 
     /// The tab the user chose, nothing for all of them.
-    pub fn category(&self) -> Option<LibraryCategory> {
-        self.layout.tab(self.category)
+    pub fn tab(&self) -> Option<&str> {
+        self.listed.layout.tab(self.tab.as_deref())
     }
 
-    fn place(&self, name: &str) -> LibraryPlace {
-        self.categories.as_ref().map(|categories| self.layout.offered(categories.place_of(name))).unwrap_or_default()
-    }
-
-    /// Whether a folder belongs to what is on view. One that only stands for its tab does while it
-    /// holds Mods.
+    /// Whether a folder belongs to the tab on view.
     pub fn is_on_view(&self, character: &CharacterSummary) -> bool {
-        let Some(categories) = &self.categories else { return true };
-        (character.counts.mod_count > 0 || !categories.is_loose(&character.name))
-            && self.category().is_none_or(|tab| categories.of(&character.name) == tab)
+        self.tab().is_none_or(|tab| character.place.as_ref().is_some_and(|place| place.tab == tab))
     }
 
     /// The name on a folder's card and row.
-    pub fn title(&self, name: &str) -> SharedString {
-        self.categories.as_ref().map_or_else(|| name.to_owned(), |categories| categories.label_of(name)).into()
+    pub fn title(&self, character: &CharacterSummary) -> SharedString {
+        character_label(character).into()
     }
 
     /// What stands for a folder without a picture. Nothing for a character, whose initials do.
-    pub fn symbol(&self, name: &str) -> Option<Lucide> {
-        Some(match self.categories.as_ref()?.of(name) {
-            LibraryCategory::Characters => return None,
-            LibraryCategory::Npc => Lucide::UsersRound,
-            LibraryCategory::Weapons => Lucide::Sword,
-            LibraryCategory::World => Lucide::Mountain,
-            LibraryCategory::Interface => Lucide::PanelsTopLeft,
-            LibraryCategory::Shared => Lucide::Boxes,
-            LibraryCategory::Utilities => Lucide::SlidersHorizontal,
-            LibraryCategory::Other => Lucide::Folder,
+    pub fn symbol(&self, character: &CharacterSummary) -> Option<Lucide> {
+        Some(match character.place.as_ref()?.tab.as_str() {
+            CHARACTERS => return None,
+            "NPC" => Lucide::UsersRound,
+            "武器" => Lucide::Sword,
+            "场景与载具" => Lucide::Mountain,
+            "界面" => Lucide::PanelsTopLeft,
+            "公用" => Lucide::Boxes,
+            "功能" => Lucide::SlidersHorizontal,
+            _ => Lucide::Folder,
         })
+    }
+
+    /// Running while an older library is sorted into its tabs, with how much of it is done.
+    pub fn sorting(&self) -> Option<Option<f32>> {
+        self.sorting
     }
 
     /// Puts rows under their headings, in the order they come. With `by_kind` a tab that has kinds
     /// is divided by them. `keep_empty` lists the kinds of the open tab that have nothing in them.
     pub fn divide(
         &self,
-        mut rows: Vec<CharacterRow>,
+        rows: Vec<CharacterRow>,
         by_kind: bool,
         keep_empty: bool,
     ) -> (Vec<CharacterRow>, Vec<(Heading, usize)>) {
-        let open = self.category();
-        let place = |row: &CharacterRow| self.place(&self.listed.characters[row.index].name);
-        rows.sort_by_cached_key(|row| {
-            let place = place(row);
-            self.layout.places.iter().position(|other| *other == place)
-        });
-        let mut sections: Vec<(Heading, usize)> = Vec::new();
-        if let Some(tab) = open.filter(|_| by_kind && keep_empty) {
-            sections.extend(self.layout.kinds(tab).into_iter().map(|kind| (Heading::Kind(kind), 0)));
-        }
-        for row in &rows {
-            let place = place(row);
-            let heading = if by_kind && place.kind.is_some() {
-                Heading::Kind(place)
-            } else if open.is_none() && self.layout.tabs.len() > 1 {
-                Heading::Tab(place.category)
-            } else {
-                Heading::None
-            };
-            match sections.iter_mut().find(|section| section.0 == heading) {
-                Some(section) => section.1 += 1,
-                None => sections.push((heading, 1)),
+        let layout = &self.listed.layout;
+        let open = self.tab();
+        let characters = || rows.iter().map(|row| &self.listed.characters[row.index]);
+        let tabs: Vec<&str> = open.map_or_else(|| layout.tabs().collect(), |tab| vec![tab]);
+        let mut ordered = Vec::with_capacity(rows.len());
+        let mut sections = Vec::new();
+        let mut add = |heading: Heading, members: Vec<usize>| {
+            sections.push((heading, members.len()));
+            ordered.extend(members.into_iter().map(|position| rows[position]));
+        };
+        for tab in tabs {
+            let whole = if open.is_none() { Heading::Tab(tab.to_owned().into()) } else { Heading::None };
+            let groups = layout.groups(tab, characters());
+            if !by_kind {
+                let mut members: Vec<usize> = groups.into_iter().flat_map(|group| group.1).collect();
+                members.sort_unstable();
+                if !members.is_empty() {
+                    add(whole, members);
+                }
+                continue;
+            }
+            for (place, members) in groups {
+                if !members.is_empty() || (keep_empty && open.is_some() && place.is_some()) {
+                    add(place.map_or_else(|| whole.clone(), Heading::Kind), members);
+                }
             }
         }
-        (rows, sections)
+        // What lies in no tab is listed all the same.
+        let lost: Vec<usize> = (0..rows.len())
+            .filter(|position| {
+                let place = self.listed.characters[rows[*position].index].place.as_ref();
+                place.is_none_or(|place| layout.tab(Some(&place.tab)).is_none())
+            })
+            .collect();
+        if !lost.is_empty() {
+            add(Heading::None, lost);
+        }
+        (ordered, sections)
     }
 
-    pub fn select_category(&mut self, category: Option<LibraryCategory>, cx: &mut Context<Self>) {
-        if self.category != category {
-            self.category = category;
+    pub fn select_tab(&mut self, tab: Option<&str>, cx: &mut Context<Self>) {
+        if self.tab.as_deref() != tab {
+            self.tab = tab.map(str::to_owned);
             cx.emit(LibraryEvent::Arrangement);
             cx.notify();
         }
@@ -450,23 +481,41 @@ impl Library {
         cx.notify();
     }
 
-    /// Changes which tab folders are under.
-    pub fn categorize(&mut self, change: impl FnOnce(&mut LibraryCategories), cx: &mut Context<Self>) {
-        if let Some(categories) = &mut self.categories {
-            change(categories);
-            self.lay_out();
-            cx.emit(LibraryEvent::Arrangement);
-            cx.notify();
+    fn change(&mut self, name: &str, change: impl FnOnce(&mut CharacterSummary)) {
+        if let Some(character) = Rc::make_mut(&mut self.listed.characters).iter_mut().find(|entry| entry.name == name) {
+            change(character);
         }
     }
 
+    /// Moves a folder into another tab or kind, on disk too. The page shows it there at once.
+    pub fn set_place(&mut self, name: &str, place: Place, cx: &mut Context<Self>) -> Task<Result<()>> {
+        self.change(name, |character| {
+            character.place = Some(place.clone());
+            character.loose = false;
+        });
+        cx.emit(LibraryEvent::Characters);
+        cx.notify();
+        let name = name.to_owned();
+        cx.spawn(async move |library, cx| {
+            let moved = task::attempt(move || characters::set_character_place(&name, &place)).await;
+            library.update(cx, |library, cx| library.reload(cx))?;
+            moved
+        })
+    }
+
     /// Puts a character beside another one and saves the order.
-    pub fn move_character(&mut self, name: &str, place: Place, cx: &mut Context<Self>) -> Task<Result<()>> {
+    pub fn move_character(
+        &mut self,
+        name: &str,
+        beside: character_list::Place,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<()>> {
         let names: Vec<_> = self.listed.characters.iter().map(|character| character.name.clone()).collect();
-        let Some(order) = place_name(&names, name, place) else { return Task::ready(Ok(())) };
+        let Some(order) = place_name(&names, name, beside) else { return Task::ready(Ok(())) };
         let mut characters = Vec::clone(&self.listed.characters);
         characters.sort_by_key(|character| order.iter().position(|name| *name == character.name));
-        self.listed = Listed::new(Characters { characters, hidden_count: self.listed.hidden });
+        self.listed.index = Rc::new(CharacterIndex::new(&characters));
+        self.listed.characters = Rc::new(characters);
         self.preferences.custom_order = true;
         cx.emit(LibraryEvent::Characters);
         cx.notify();
@@ -506,25 +555,32 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qaqr_core::characters::shelves::{LibraryShelves, LibraryTab};
 
-    fn library(tab: Option<LibraryCategory>, folders: &[(&str, usize)]) -> Library {
-        let characters = folders.iter().map(|(name, mods)| CharacterSummary {
+    fn library(tab: Option<&str>, folders: &[(&str, &str, Option<&str>)]) -> Library {
+        let characters = folders.iter().map(|(name, tab, kind)| CharacterSummary {
             name: (*name).into(),
-            counts: ModCounts { mod_count: *mods, enabled_count: 0 },
+            counts: ModCounts::default(),
             cover: None,
             loaders: Vec::new(),
             skin_count: 0,
             search_terms: Vec::new(),
             parts: None,
+            place: Some(Place { tab: (*tab).into(), kind: kind.map(str::to_owned) }),
+            loose: false,
         });
-        let mut library = Library {
-            listed: Listed::new(Characters { characters: characters.collect(), hidden_count: 0 }),
-            categories: LibraryCategories::load("wuthering-waves"),
-            category: tab,
+        let kinds = ["大世界", "滑翔翼", "载具"].map(str::to_owned).to_vec();
+        let tabs = [(CHARACTERS, None), ("武器", None), ("场景与载具", Some(kinds)), ("我的分类", None)];
+        let tabs = tabs.map(|(name, kinds)| LibraryTab { name: name.into(), kinds }).to_vec();
+        Library {
+            listed: Listed::new(Characters {
+                characters: characters.collect(),
+                hidden_count: 0,
+                library: Some(LibraryShelves { tabs, sorted: true }),
+            }),
+            tab: tab.map(str::to_owned),
             ..Default::default()
-        };
-        library.lay_out();
-        library
+        }
     }
 
     fn divided(library: &Library, by_kind: bool, keep_empty: bool) -> (Vec<String>, Vec<(String, usize)>) {
@@ -537,25 +593,34 @@ mod tests {
 
     #[test]
     fn folders_stand_under_their_tab_and_an_open_tab_shows_every_kind() {
-        let folders = [("风之翼", 0), ("今汐", 2), ("武器", 0), ("世界", 1), ("长离", 0)];
+        let folders = [
+            ("风之翼", "场景与载具", Some("滑翔翼")),
+            ("今汐", CHARACTERS, None),
+            ("海滩", "场景与载具", Some("大世界")),
+            ("杂物", "我的分类", None),
+            ("长离", CHARACTERS, None),
+        ];
         let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
         let sections = |sections: &[(&str, usize)]| -> Vec<(String, usize)> {
             sections.iter().map(|(name, count)| (t!(*name), *count)).collect()
         };
-        // The empty catch-all folder for weapons is not shown.
+        // All tabs together keep the order the rows came in. A tab the user made has its folder's name.
         let (rows, found) = divided(&library(None, &folders), false, true);
-        assert_eq!(rows, names(&["今汐", "长离", "世界", "风之翼"]));
-        assert_eq!(found, sections(&[("characters.categories.characters", 2), ("characters.categories.world", 2)]));
+        assert_eq!(rows, names(&["今汐", "长离", "风之翼", "海滩", "杂物"]));
+        let tabs = [("characters.categories.characters", 2), ("characters.categories.world", 2), ("我的分类", 1)];
+        assert_eq!(found, sections(&tabs));
 
-        let world = library(Some(LibraryCategory::World), &folders);
+        let world = library(Some("场景与载具"), &folders);
         let (rows, found) = divided(&world, true, true);
-        assert_eq!(rows, names(&["世界", "风之翼"]));
+        assert_eq!(rows, names(&["海滩", "风之翼"]));
         let kinds = [("characters.kinds.scenes", 1), ("characters.kinds.gliders", 1), ("characters.kinds.vehicles", 0)];
         assert_eq!(found, sections(&kinds));
         // A search leaves out what has nothing in it.
         assert_eq!(divided(&world, true, false).1, sections(&kinds[..2]));
 
-        let characters = library(Some(LibraryCategory::Characters), &folders);
+        let characters = library(Some(CHARACTERS), &folders);
         assert_eq!(divided(&characters, true, true), (names(&["今汐", "长离"]), vec![(String::new(), 2)]));
+        // A tab that is gone counts as all of them.
+        assert_eq!(library(Some("旧分类"), &folders).tab(), None);
     }
 }

@@ -27,7 +27,7 @@ impl ImportSheet {
         let library = self.library.read(cx);
         let character = library.character(&outcome.character);
         let cover = character.and_then(|character| character.cover.clone());
-        let symbol = character.and_then(|character| library.symbol(&character.name));
+        let symbol = character.and_then(|character| library.symbol(character));
         let row = div()
             .id("outcome")
             .size_full()

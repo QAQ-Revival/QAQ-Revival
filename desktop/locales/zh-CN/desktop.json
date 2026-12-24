@@ -95,7 +95,8 @@
     "dropOn": "导入到 {{name}}",
     "deleteQuestion": "将「{{name}}」移入回收站？",
     "moveTo": "把「{{name}}」移动到",
-    "crop": "裁剪图片"
+    "crop": "裁剪图片",
+    "sorting": "正在按分类整理 Mod 文件夹"
   },
   "import": {
     "which": "导入哪些内容？",

@@ -122,10 +122,11 @@ impl LibraryTools {
         let library = self.library.read(cx);
         let entries = character_menu(CharacterMenuOptions {
             pinned: library.preferences().is_pinned(name),
-            filing: library.categories().map(|categories| CharacterFiling {
-                chosen: categories.chosen_place(library.layout(), name),
+            filing: Some(CharacterFiling {
+                current: library.character(name).and_then(|character| character.place.clone()),
                 places: library.layout().places.clone(),
-            }),
+            })
+            .filter(|filing| !filing.places.is_empty()),
             can_move: false,
             without_fixer: self.is_arknights(cx) || library.game().is_some_and(uses_pak),
             busy: self.is_busy(),
@@ -135,16 +136,16 @@ impl LibraryTools {
             menu = match entry {
                 CharacterMenuEntry::Separator => menu.separator(),
                 CharacterMenuEntry::Item { action, label, enabled } => {
-                    let item = MenuItem::new(label).icon(symbol(action)).disabled(!enabled);
+                    let item = MenuItem::new(label).icon(symbol(&action)).disabled(!enabled);
                     let item = if action == CharacterMenuAction::Delete { item.danger() } else { item };
-                    let menu = menu.item(self.on_click(item, name, action, cx));
+                    let menu = menu.item(self.on_click(item, name, action.clone(), cx));
                     if action == CharacterMenuAction::OpenFolder { menu.item(self.cover_item(name, cx)) } else { menu }
                 }
                 CharacterMenuEntry::Submenu { label, items } => {
                     let name = name.clone();
                     menu.item(MenuItem::new(label).icon(Lucide::Folder).submenu(view_menu(cx, move |this, _, cx| {
                         Menu::new().items(items.iter().map(|(action, label, checked)| {
-                            this.on_click(MenuItem::choice(label.clone(), *checked), &name, *action, cx)
+                            this.on_click(MenuItem::choice(label.clone(), *checked), &name, action.clone(), cx)
                         }))
                     })))
                 }
@@ -155,7 +156,7 @@ impl LibraryTools {
 
     fn on_click(&self, item: MenuItem, name: &SharedString, action: CharacterMenuAction, cx: &mut Context<Self>) -> MenuItem {
         let name = name.clone();
-        item.on_click(cx.listener(move |this, _, window, cx| this.act(&name, action, window, cx)))
+        item.on_click(cx.listener(move |this, _, window, cx| this.act(&name, action.clone(), window, cx)))
     }
 
     fn cover_item(&self, name: &SharedString, cx: &mut Context<Self>) -> MenuItem {
@@ -179,8 +180,9 @@ impl LibraryTools {
             CharacterMenuAction::OpenFolder => {
                 perform(move || desktop::open_character_folder(&name).map(|()| String::new()), window, cx);
             }
-            CharacterMenuAction::Category(place) => {
-                self.library.update(cx, |library, cx| library.categorize(|categories| categories.assign(&name, place), cx));
+            CharacterMenuAction::Place(place) => {
+                let moved = self.library.update(cx, |library, cx| library.set_place(&name, place, cx));
+                report(cx.spawn(async move |_, _| moved.await.map(|()| String::new())), window, cx);
             }
             CharacterMenuAction::MoveHere => {}
             CharacterMenuAction::Fix => self.open_fixer(window, cx),
@@ -329,7 +331,7 @@ impl LibraryTools {
     /// Asks for a new folder, on the tab that is open.
     fn add_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
-        groups::add(library.layout().place_for_new(library.category()), window, cx);
+        groups::add(library.layout().place_for_new(library.tab()).cloned(), window, cx);
     }
 
     /// Reads the characters, their Mods and hotkeys from the disk again.
@@ -432,11 +434,11 @@ impl LibraryTools {
     }
 }
 
-fn symbol(action: CharacterMenuAction) -> Lucide {
+fn symbol(action: &CharacterMenuAction) -> Lucide {
     match action {
         CharacterMenuAction::Pin => Lucide::Pin,
         CharacterMenuAction::OpenFolder => Lucide::FolderOpen,
-        CharacterMenuAction::Category(_) => Lucide::Folder,
+        CharacterMenuAction::Place(_) => Lucide::Folder,
         CharacterMenuAction::MoveHere => Lucide::ArrowRight,
         CharacterMenuAction::Fix => Lucide::Wrench,
         CharacterMenuAction::ResetModIni => Lucide::RotateCcw,

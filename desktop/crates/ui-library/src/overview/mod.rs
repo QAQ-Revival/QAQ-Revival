@@ -88,7 +88,7 @@ impl Overview {
         let rows = arrange(characters, library.index(), &options, |character| library.is_on_view(character));
         // All tabs together are only divided into tabs. An open tab shows each of its kinds, also
         // while nothing is in it; a search only shows what it found.
-        let (rows, sections) = library.divide(rows, library.category().is_some(), self.query.is_empty());
+        let (rows, sections) = library.divide(rows, library.tab().is_some(), self.query.is_empty());
         self.current = selected.and_then(|name| rows.iter().position(|row| characters[row.index].name == name));
         self.rows = rows;
         self.sections = sections;
@@ -117,7 +117,9 @@ impl Overview {
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        match self.library.read(cx).state() {
+        let library = self.library.read(cx);
+        match library.state() {
+            LoadState::Loading if library.sorting().is_some() => self.sorting(library.sorting().flatten(), cx),
             LoadState::Loading => VirtualGrid::new("placeholders", &self.grid, PLACEHOLDERS, |_, _, cx| {
                 div().size_full().rounded(radius::CARD).bg(cx.tokens().placeholder())
             })

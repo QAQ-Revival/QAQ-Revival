@@ -4,14 +4,14 @@
 use qaqr_core::{
     prefs,
     view::{
-        categories::LibraryCategory,
+        categories::tab_label,
         character_list::{CharacterRow, rail},
     },
 };
 use qaqr_ui::prelude::*;
 
 use super::CharacterItem;
-use crate::library::{Heading, Library, LibraryEvent, LibraryExt as _, category_menu};
+use crate::library::{Heading, Library, LibraryEvent, LibraryExt as _, tab_menu};
 
 const NARROW_KEY: &str = "qaqr.characterRailCollapsed";
 /// Where everything visible begins and ends: the arrow, the field, the portraits, the counts.
@@ -124,8 +124,8 @@ impl CharacterList {
         else {
             return div().into_any_element();
         };
-        CharacterItem::new("character", library.title(&character.name), character.cover.as_ref())
-            .symbol(library.symbol(&character.name))
+        CharacterItem::new("character", library.title(character), character.cover.as_ref())
+            .symbol(library.symbol(character))
             .counts(row.counts)
             .active(character.name == *self.selected)
             .narrow(self.narrow)
@@ -135,9 +135,10 @@ impl CharacterList {
 
     fn head(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
-        let has_categories = self.library.read(cx).layout().tabs.len() > 1;
-        let category = self.library.read(cx).category();
-        let back = category.map_or_else(|| t!("characters.rail.allCharacters"), LibraryCategory::label);
+        let has_categories = self.library.read(cx).layout().tabs().nth(1).is_some();
+        let tab = self.library.read(cx).tab();
+        let filtered = tab.is_some();
+        let back = tab.map_or_else(|| t!("characters.rail.allCharacters"), tab_label);
         let go_back = |_: &ClickEvent, _: &mut Window, cx: &mut App| session::open(Route::default(), cx);
         let bar = div()
             .absolute()
@@ -215,11 +216,11 @@ impl CharacterList {
                 line.child(
                     div().mr(-BUTTON_RIM).child(
                         IconButton::new("category", Lucide::ListFilter, t!("characters.categories.choose"))
-                            .active(category.is_some())
+                            .active(filtered)
                             .align_end()
                             .menu(view_menu(cx, |this, _, cx| {
                                 let list = this.list.clone();
-                                category_menu(&this.library, move |_| list.scroll_to_top(), cx)
+                                tab_menu(&this.library, move |_| list.scroll_to_top(), cx)
                             })),
                     ),
                 )
@@ -231,7 +232,7 @@ impl Render for CharacterList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
         let sections: Vec<usize> = self.sections.iter().map(|section| section.1).collect();
-        let kinds: Vec<_> = self.sections.iter().map(|section| section.0).collect();
+        let kinds: Vec<_> = self.sections.iter().map(|section| section.0.clone()).collect();
         let headings = kinds.iter().any(|kind| *kind != Heading::None) && !self.narrow;
         let body = if self.rows.is_empty() {
             div()

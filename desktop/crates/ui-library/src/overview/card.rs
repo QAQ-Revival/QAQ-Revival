@@ -263,9 +263,9 @@ impl Overview {
             modCount = counts.mod_count,
             skinCount = skins
         );
-        PortraitCard::new("character", library.title(&name))
+        PortraitCard::new("character", library.title(character))
             .cover(character.cover.as_ref())
-            .symbol(library.symbol(&name))
+            .symbol(library.symbol(character))
             .pinned(library.preferences().is_pinned(&name))
             .faded(counts.mod_count == 0)
             .current(self.current == Some(item))

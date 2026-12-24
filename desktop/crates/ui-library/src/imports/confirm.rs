@@ -261,8 +261,10 @@ impl ImportSheet {
         let unmatched = row.is_unmatched();
         let section = row.section.clone();
         let outfits = flow.sections.get(&name).cloned().unwrap_or_default();
-        let cover = self.library.read(cx).character(&name).and_then(|character| character.cover.clone());
-        let symbol = self.library.read(cx).symbol(&name);
+        let library = self.library.read(cx);
+        let character = library.character(&name);
+        let cover = character.and_then(|character| character.cover.clone());
+        let symbol = character.and_then(|character| library.symbol(character));
         let label = if unmatched { t!("characters.import.unmatchedGroup") } else { name.clone() };
         let choose = self.choose_character(index, cx);
         let id = |part: &'static str| ElementId::from((part, index.map_or(0, |index| index + 1)));

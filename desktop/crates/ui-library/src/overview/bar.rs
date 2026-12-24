@@ -1,7 +1,10 @@
 //! The bar over the pictures: the tabs of the library, which folders and in which order,
 //! searching, and everything that concerns the library as a whole.
 
-use qaqr_core::view::{categories::LibraryCategory, character_list::CharacterSort};
+use qaqr_core::{
+    characters::shelves::CHARACTERS,
+    view::{categories::tab_label, character_list::CharacterSort},
+};
 use qaqr_ui::{label::tooltip, prelude::*};
 
 use super::{Overview, groups};
@@ -19,8 +22,8 @@ impl Overview {
         let tokens = cx.tokens().clone();
         let library = self.library.read(cx);
         let total: usize = self.rows.iter().map(|row| row.counts.mod_count).sum();
-        let has_tabs = library.layout().tabs.len() > 1;
-        let summary = if library.category() == Some(LibraryCategory::Characters) || !has_tabs {
+        let has_tabs = library.layout().tabs().nth(1).is_some();
+        let summary = if library.tab() == Some(CHARACTERS) || !has_tabs {
             t!("characters.list.summary", visibleCharactersCount = self.rows.len(), totalVisibleMods = total)
         } else {
             t!("characters.categories.summary", count = self.rows.len(), mods = total)
@@ -54,7 +57,6 @@ impl Overview {
                     )
                 }
             })
-            .child(self.filters(cx))
             .child(div().min_w_0().truncate().text_size(text::SMALL).text_color(tokens.fg3).child(summary))
             .child(div().flex_1().min_w_0())
             .child(
@@ -69,6 +71,7 @@ impl Overview {
                         })),
                 ),
             )
+            .child(self.filters(cx))
             .child(
                 IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
                     .loading(self.tools.read(cx).is_busy())
@@ -84,17 +87,17 @@ impl Overview {
 
     fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let library = self.library.read(cx);
-        let mut tabs =
-            Segmented::new("tabs", library.category()).option(None::<LibraryCategory>, t!("characters.categories.all"));
-        for tab in &library.layout().tabs {
-            tabs = tabs.option(Some(*tab), tab.label());
+        let named = |tab: &str| Some(SharedString::from(tab.to_owned()));
+        let mut tabs = Segmented::new("tabs", library.tab().and_then(named)).option(None, t!("characters.categories.all"));
+        for tab in library.layout().tabs() {
+            tabs = tabs.option(named(tab), tab_label(tab));
         }
-        tabs.on_change(cx.listener(|this, tab: &Option<LibraryCategory>, _, cx| this.show_tab(*tab, cx)))
+        tabs.on_change(cx.listener(|this, tab: &Option<SharedString>, _, cx| this.show_tab(tab.as_deref(), cx)))
     }
 
-    fn show_tab(&mut self, tab: Option<LibraryCategory>, cx: &mut Context<Self>) {
+    fn show_tab(&mut self, tab: Option<&str>, cx: &mut Context<Self>) {
         self.grid.scroll_to_top();
-        self.library.update(cx, |library, cx| library.select_category(tab, cx));
+        self.library.update(cx, |library, cx| library.select_tab(tab, cx));
     }
 
     /// Everything besides the tabs that decides what is listed.
@@ -161,7 +164,7 @@ impl Overview {
     /// The name over a tab, which a click opens, or over a kind, which has a place for new folders.
     pub(super) fn heading(&mut self, section: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tokens = cx.tokens().clone();
-        let Some((heading, count)) = self.sections.get(section).copied() else { return div().into_any_element() };
+        let Some((heading, count)) = self.sections.get(section).cloned() else { return div().into_any_element() };
         let line = div()
             .id("heading")
             .group("heading")
@@ -175,20 +178,20 @@ impl Overview {
             Heading::None => div().into_any_element(),
             Heading::Tab(tab) => line
                 .cursor_pointer()
-                .tooltip(tooltip(t!("characters.categories.viewCategory", title = tab.label())))
+                .tooltip(tooltip(t!("characters.categories.viewCategory", title = tab_label(&tab))))
                 .child(
                     div()
                         .opacity(0.)
                         .group_hover("heading", |style| style.opacity(1.))
                         .child(icon(Lucide::ChevronRight, px(14.), tokens.fg3)),
                 )
-                .on_click(cx.listener(move |this, _, _, cx| this.show_tab(Some(tab), cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.show_tab(Some(&tab), cx)))
                 .into_any_element(),
             Heading::Kind(place) => line
                 .child(
                     IconButton::new("add", Lucide::Plus, t!("characters.categories.add"))
                         .small()
-                        .on_click(move |_, window, cx| groups::add(Some(place), window, cx)),
+                        .on_click(move |_, window, cx| groups::add(Some(place.clone()), window, cx)),
                 )
                 .into_any_element(),
         }

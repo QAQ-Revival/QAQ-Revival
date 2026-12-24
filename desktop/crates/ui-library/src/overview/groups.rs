@@ -1,9 +1,14 @@
-//! Adding, renaming and deleting characters and groups.
+//! Adding, renaming and deleting characters and folders of other tabs.
 
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::component::input::InputEvent;
-use qaqr_core::{api::characters, task, view::categories::LibraryPlace};
+use qaqr_core::{
+    api::characters,
+    error::Result,
+    task,
+    view::categories::{Place, label},
+};
 use qaqr_ui::prelude::*;
 
 use crate::library::LibraryExt as _;
@@ -11,14 +16,16 @@ use crate::library::LibraryExt as _;
 /// A dialog with a field for a name. It stays until the name was accepted.
 struct NameForm {
     name: Entity<InputState>,
-    category: Option<Option<LibraryPlace>>,
+    /// Where a new folder goes, and where it could. Nothing to choose from leaves it out.
+    place: Option<Place>,
+    places: Vec<Place>,
+    is_new: bool,
     error: Option<SharedString>,
     busy: bool,
 }
 
 impl NameForm {
-    /// `category` is the choice of a category, for a new group.
-    fn new(name: &str, category: Option<Option<LibraryPlace>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(name: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = cx.new(|cx| InputState::new(window, cx).default_value(name.to_owned()));
         cx.subscribe(&state, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -27,54 +34,38 @@ impl NameForm {
             }
         })
         .detach();
-        Self { name: state, category, error: None, busy: false }
+        Self { name: state, place: None, places: Vec::new(), is_new: false, error: None, busy: false }
     }
 
     fn typed(&self, cx: &App) -> String {
         self.name.read(cx).value().trim().to_owned()
     }
 
-    fn categories(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Menu {
-        let chosen = self.category.flatten();
-        let entry = |label: String, kind: Option<LibraryPlace>, cx: &mut Context<Self>| {
-            MenuItem::choice(label, kind == chosen).on_click(cx.listener(move |this, _, _, cx| {
-                this.category = Some(kind);
+    fn choices(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Menu {
+        Menu::new().items(self.places.clone().into_iter().map(|place| {
+            MenuItem::choice(label(&place), self.place.as_ref() == Some(&place)).on_click(cx.listener(move |this, _, _, cx| {
+                this.place = Some(place.clone());
                 cx.notify();
             }))
-        };
-        let places = cx.library().read(cx).layout().places.clone();
-        let mut menu = Menu::new().item(entry(t!("characters.categories.auto"), None, cx)).separator();
-        for place in places {
-            menu = menu.item(entry(place.label(), Some(place), cx));
-        }
-        menu
+        }))
     }
 }
 
 impl Render for NameForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let category = self.category.map(|kind| {
-            let label = kind.map_or_else(|| t!("characters.categories.auto"), LibraryPlace::label);
+        let hint = if self.is_new { "characters.categories.name" } else { "characters.create.namePlaceholder" };
+        let place = self.place.as_ref().filter(|_| !self.places.is_empty()).map(|place| {
             Labeled::new(
                 t!("characters.categories.choose"),
-                Button::new("category", label).menu(view_menu(cx, Self::categories)),
+                Button::new("place", label(place)).wide().menu(view_menu(cx, Self::choices)),
             )
         });
         div()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(
-                TextField::of(&self.name)
-                    .placeholder(t!(if category.is_some() {
-                        "characters.categories.name"
-                    } else {
-                        "characters.create.namePlaceholder"
-                    }))
-                    .disabled(self.busy)
-                    .error(self.error.clone()),
-            )
-            .children(category)
+            .child(TextField::of(&self.name).placeholder(t!(hint)).disabled(self.busy).error(self.error.clone()))
+            .children(place)
     }
 }
 
@@ -83,8 +74,8 @@ fn ask(
     title: String,
     action: String,
     form: Entity<NameForm>,
-    save: impl Fn(&str) -> qaqr_core::error::Result<()> + Clone + Send + 'static,
-    done: impl FnOnce(String, Option<LibraryPlace>, &mut Window, &mut App) + 'static,
+    save: impl Fn(&str, Option<Place>) -> Result<()> + Clone + Send + 'static,
+    done: impl FnOnce(String, Option<Place>, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -96,40 +87,36 @@ fn ask(
         let form = form.clone();
         move |_: &mut Window, cx: &mut App| {
             let (busy, empty) = (form.read(cx).busy, form.read(cx).typed(cx).is_empty());
-            let submit = {
+            let (form, save, done, layer) = (form.clone(), save.clone(), done.clone(), layer.clone());
+            let submit = move |window: &mut Window, cx: &mut App| {
+                let (name, place) = (form.read(cx).typed(cx), form.read(cx).place.clone());
+                form.update(cx, |form, cx| {
+                    form.busy = true;
+                    cx.notify();
+                });
                 let (form, save, done, layer) = (form.clone(), save.clone(), done.clone(), layer.clone());
-                move |window: &mut Window, cx: &mut App| {
-                    let name = form.read(cx).typed(cx);
-                    form.update(cx, |form, cx| {
-                        form.busy = true;
-                        cx.notify();
-                    });
-                    let (form, done, layer) = (form.clone(), done.clone(), layer.clone());
-                    let work = save.clone();
-                    window
-                        .spawn(cx, async move |cx| {
-                            let given = name.clone();
-                            let result = task::attempt(move || work(&given)).await;
-                            let _ = cx.update(|window, cx| match result {
-                                Err(error) => form.update(cx, |form, cx| {
-                                    form.busy = false;
-                                    form.error = Some(error.to_string().into());
-                                    cx.notify();
-                                }),
-                                Ok(()) => {
-                                    let category = form.read(cx).category.flatten();
-                                    if let Some(layer) = layer.borrow_mut().take() {
-                                        layer.close(window, cx);
-                                    }
-                                    let done = done.borrow_mut().take();
-                                    if let Some(done) = done {
-                                        done(name, category, window, cx);
-                                    }
+                window
+                    .spawn(cx, async move |cx| {
+                        let (given, there) = (name.clone(), place.clone());
+                        let result = task::attempt(move || save(&given, there)).await;
+                        let _ = cx.update(|window, cx| match result {
+                            Err(error) => form.update(cx, |form, cx| {
+                                form.busy = false;
+                                form.error = Some(error.to_string().into());
+                                cx.notify();
+                            }),
+                            Ok(()) => {
+                                if let Some(layer) = layer.borrow_mut().take() {
+                                    layer.close(window, cx);
                                 }
-                            });
-                        })
-                        .detach();
-                }
+                                let done = done.borrow_mut().take();
+                                if let Some(done) = done {
+                                    done(name, place, window, cx);
+                                }
+                            }
+                        });
+                    })
+                    .detach();
             };
             vec![
                 DialogButton::cancel().disabled(busy),
@@ -141,23 +128,30 @@ fn ask(
     *opened.borrow_mut() = Some(handle);
 }
 
-/// Adds a character, or a folder of another tab. Nothing leaves the tab to its name.
-pub(super) fn add(category: Option<LibraryPlace>, window: &mut Window, cx: &mut App) {
-    let form = cx.new(|cx| NameForm::new("", Some(category), window, cx));
+/// Adds a character, or a folder of another tab.
+pub(super) fn add(place: Option<Place>, window: &mut Window, cx: &mut App) {
+    let places = cx.library().read(cx).layout().places.clone();
+    let form = cx.new(|cx| {
+        let mut form = NameForm::new("", window, cx);
+        (form.place, form.places, form.is_new) = (place, places, true);
+        form
+    });
     ask(
         t!("characters.categories.add"),
         t!("characters.create.confirm"),
         form,
-        |name| characters::add_character(name, None),
-        |name, category, window, cx| {
-            let library = cx.library();
-            library.update(cx, |library, cx| {
-                library.categorize(|categories| categories.assign(&name, category), cx);
-                // It has no Mods yet, so only the whole list shows it.
+        |name, place| characters::add_character(name, None, place),
+        |_, place, window, cx| {
+            cx.library().update(cx, |library, cx| {
+                // It has no Mods yet, so only the unfiltered list shows it.
                 library.select_loader("", cx);
                 library.arrange(|preferences| preferences.set_show_all(true), cx);
-                let tab = library.categories().map(|categories| categories.of(&name));
-                library.select_category(tab, cx);
+                if library.tab().is_some()
+                    && let Some(place) = place
+                {
+                    library.select_tab(Some(&place.tab), cx);
+                }
+                library.reload(cx);
             });
             Toast::new(t!("characters.create.success")).success().show_in(window, cx);
         },
@@ -167,22 +161,18 @@ pub(super) fn add(category: Option<LibraryPlace>, window: &mut Window, cx: &mut 
 }
 
 pub(super) fn rename(name: SharedString, window: &mut Window, cx: &mut App) {
-    let form = cx.new(|cx| NameForm::new(&name, None, window, cx));
+    let form = cx.new(|cx| NameForm::new(&name, window, cx));
     let old = name.to_string();
     let before = old.clone();
     ask(
         t!("common.actions.rename"),
         t!("common.actions.save"),
         form,
-        move |name| if name == old { Ok(()) } else { characters::rename_character(&old, name) },
+        move |name, _| if name == old { Ok(()) } else { characters::rename_character(&old, name) },
         move |name, _, window, cx| {
-            if name == before {
-                return;
+            if name != before {
+                Toast::new(t!("common.status.renamed", newName = name)).success().show_in(window, cx);
             }
-            cx.library().update(cx, |library, cx| {
-                library.categorize(|categories| categories.rename(&before, Some(&name)), cx);
-            });
-            Toast::new(t!("common.status.renamed", newName = name)).success().show_in(window, cx);
         },
         window,
         cx,
@@ -190,8 +180,7 @@ pub(super) fn rename(name: SharedString, window: &mut Window, cx: &mut App) {
 }
 
 pub(super) fn delete(name: SharedString, window: &mut Window, cx: &mut App) {
-    let title = t!("desktop.library.deleteQuestion", name = name);
-    Question::new(title)
+    Question::new(t!("desktop.library.deleteQuestion", name = name))
         .detail(t!("characters.delete.contentsHint"))
         .danger()
         .action(t!("common.actions.recycle"))
@@ -201,9 +190,6 @@ pub(super) fn delete(name: SharedString, window: &mut Window, cx: &mut App) {
                 let deleted = name.clone();
                 task::attempt(move || characters::delete_character(&deleted)).await?;
                 let _ = cx.update(|window, cx| {
-                    cx.library().update(cx, |library, cx| {
-                        library.categorize(|categories| categories.rename(&name, None), cx);
-                    });
                     Toast::new(t!("characters.delete.recycled", charName = name)).success().show_in(window, cx);
                 });
                 Ok(())
