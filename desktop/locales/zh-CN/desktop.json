@@ -196,5 +196,37 @@
     "visiting": "在打开的网页窗口里继续，完成后会自动刷新",
     "noSection": "香蕉网没有这个游戏的分区",
     "noSectionHint": "填入分区链接后可以浏览"
+  },
+  "developer": {
+    "leave": "退出开发者模式",
+    "supplement": "补充链接",
+    "programs": "程序路径",
+    "batchBusy": "另一项批量操作还在进行",
+    "imagesOnly": "只处理有预览图的 Mod",
+    "compareHint": "对比云盘和市场，找出已上传还没有发布的 Mod",
+    "publishChosen": "发布所选（{{count}}）",
+    "repair": "修复",
+    "imagesHint": "用本地预览图补上市场里没有图片的 Mod",
+    "upload": {
+      "title": "上传",
+      "all": "上传到市场（{{count}}）",
+      "noMods": "这里还没有 Mod",
+      "known": "市场已有 {{count}} 个 Mod，开始逐个检查",
+      "marketFailed": "没有读到市场的 Mod：{{reason}}",
+      "withoutPicture": "跳过 {{count}} 个没有图片的：{{names}}",
+      "published": "跳过 {{count}} 个市场已有的：{{names}}",
+      "nothing": "没有需要上传的 Mod",
+      "starting": "开始上传 {{count}} 个 Mod"
+    },
+    "links": {
+      "broken": "失效链接",
+      "ghosts": "本地已删除",
+      "brokenHint": "检查市场上每个 Mod 的网盘链接",
+      "ghostsHint": "找出市场上还在、本地已经删除的 Mod",
+      "repairing": "开始修复 {{count}} 个 Mod",
+      "deleting": "开始删除 {{count}} 个 Mod",
+      "chosen": "已选 {{count}}/{{total}}",
+      "confirmDelete": "从市场删除 {{count}} 个 Mod？"
+    }
   }
 }

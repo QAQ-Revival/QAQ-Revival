@@ -8,8 +8,18 @@ description = "Mod sites, the catalog, downloads and publishing."
 
 [dependencies]
 anyhow = "1"
+async-channel = "2"
+base64 = "0.22"
 gpui-kit.workspace = true
 log = "0.4"
 qaqr-core = { path = "../core" }
 qaqr-ui = { path = "../ui" }
 
+
+[features]
+# Fills the developer sheets with made-up data for `examples/developer.rs`. Not part of the program.
+preview = []
+
+[[example]]
+name = "developer"
+required-features = ["preview"]

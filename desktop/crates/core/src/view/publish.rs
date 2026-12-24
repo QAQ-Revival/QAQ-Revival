@@ -3,6 +3,7 @@
 use url::Url;
 
 use crate::{
+    api::market::GameVersion,
     developer::{
         LogLevel,
         publish::{PublishLinks, PublishStep, UploadMetrics},
@@ -143,6 +144,24 @@ impl PublishPreferences {
     }
 }
 
+/// The versions of a game, the newest first. The server lists those of all games and begins with
+/// the first one a game had.
+pub fn versions_of(versions: &[GameVersion], game_id: &str) -> Vec<String> {
+    let of_game = |version: &&GameVersion| matches!(version.game_id.as_str(), "" | "all") || version.game_id == game_id;
+    let mut names: Vec<String> = Vec::new();
+    for version in versions.iter().filter(of_game) {
+        let known = names.iter().any(|name| name.eq_ignore_ascii_case(&version.version));
+        if !version.version.is_empty() && !known {
+            names.push(version.version.clone());
+        }
+    }
+    let numbers = |name: &str| -> Vec<u64> {
+        name.split(|digit: char| !digit.is_ascii_digit()).filter_map(|part| part.parse().ok()).collect()
+    };
+    names.sort_by_key(|name| std::cmp::Reverse(numbers(name)));
+    names
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PublishPhase {
     #[default]
@@ -244,6 +263,20 @@ mod tests {
         assert_eq!(urls, ["https://site.example/", "https://site.example/a", "https://site.example/b"]);
         let text = serde_json::to_string(&preferences).unwrap();
         assert!(text.starts_with(r#"{"lastGameVersion":"2.1","authors":[{"name":"ANN","sources":["#), "{text}");
+    }
+
+    #[test]
+    fn versions_are_those_of_the_game_and_begin_with_the_newest() {
+        let version = |game: &str, version: &str| GameVersion { game_id: game.into(), version: version.into() };
+        let listed = [
+            version("endfield", "v1.0"),
+            version("endfield", "v1.9"),
+            version("honkai-star-rail", "v4.4"),
+            version("endfield", "v1.10"),
+            version("endfield", "V1.9"),
+        ];
+        assert_eq!(versions_of(&listed, "endfield"), ["v1.10", "v1.9", "v1.0"]);
+        assert!(versions_of(&listed, "arknights").is_empty());
     }
 
     #[test]

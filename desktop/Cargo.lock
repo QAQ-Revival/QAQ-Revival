@@ -6101,6 +6101,8 @@ name = "qaqr-ui-downloads"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "async-channel",
+ "base64 0.22.1",
  "gpui-kit",
  "log",
  "qaqr-core",
