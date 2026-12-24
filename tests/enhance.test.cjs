@@ -15,16 +15,21 @@ const NVIDIA = { status: 'Valid', subject: 'CN=NVIDIA Corporation, OU=1, O=NVIDI
 const RTX50 = { series: 50, driver: '621.47' };
 
 // The driver as the script reports it: a game profile over the global one.
-function driver({ gpu = 'NVIDIA GeForce RTX 5080', own = {}, global = {}, refuse = [] } = {}) {
-  const run = async ({ ids, writes }) => {
+// `empty` numbers the sessions that come up without their settings, as real ones now and then do.
+function driver({ gpu = 'NVIDIA GeForce RTX 5080', own = {}, global = {}, refuse = [], empty = [] } = {}) {
+  let session = 0, saves = 0;
+  const run = async ({ ids, writes, expected }) => {
+    const blank = empty.includes(++session), seen = id => blank ? null : id in own ? [0, own[id]] : id in global ? [1, global[id]] : null;
+    if (writes.length && ids.some((id, i) => (seen(id)?.join() ?? '-') !== expected[i])) throw Error('incomplete settings');
+    if (writes.length) saves++;
     for (const item of writes) {
       const [id, value] = item.split('=');
       if (refuse.includes(Number(id))) continue;
       if (value === '-') delete own[id]; else own[id] = Number(value);
     }
-    return { vendor: 'nvidia', gpu, driver: '32.0.16.2147', values: Object.fromEntries(ids.map(id => [id, id in own ? [0, own[id]] : id in global ? [1, global[id]] : null])) };
+    return { vendor: 'nvidia', gpu, driver: '32.0.16.2147', values: Object.fromEntries(ids.map(id => [id, seen(id)])) };
   };
-  return { own, profile: createDriverProfile({ run }) };
+  return { own, saves: () => saves, profile: createDriverProfile({ run }) };
 }
 
 test('every driver choice reads back as itself, and following the global profile leaves nothing behind', async () => {
@@ -46,6 +51,18 @@ test('a multiplier the card cannot do is refused, and so is a value the driver d
   await assert.rejects(older.profile.write('Endfield.exe', { frames: '4' }), /Unsupported/);
   assert.deepEqual(older.own, {});
   await assert.rejects(driver({ refuse: [SETTINGS.srPreset] }).profile.write('Endfield.exe', { model: 'latest' }), /kept model=/);
+});
+
+test('a driver session that comes up empty is read again and never saved', async () => {
+  const global = { [SETTINGS.srOverride]: 1, [SETTINGS.srPreset]: 12 };
+  assert.equal((await driver({ global, empty: [1] }).profile.read('Endfield.exe')).profile.global.model, 'L');
+  // The second session is the one that would save.
+  const f = driver({ global, empty: [2] });
+  assert.equal((await f.profile.write('Endfield.exe', { model: 'k' })).profile.model, 'k');
+  assert.equal(f.saves(), 1);
+  const never = driver({ global, empty: [2, 4] });
+  await assert.rejects(never.profile.write('Endfield.exe', { model: 'k' }), /incomplete settings/);
+  assert.deepEqual([never.saves(), never.own], [0, {}]);
 });
 
 test('OptiScaler settings change only their own lines', () => {
