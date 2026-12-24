@@ -13,6 +13,7 @@ import { renderLayout } from "./overlay-layout.js";
 import { escapeHtml, encodeHotkeyPayload } from "./html.js";
 import { icon } from "./icons.js";
 import { createModControls } from "./mod-controls.js";
+import { createDlss5Panel } from "./dlss5-panel.js";
 import {
   cleanCollectionText,
   normalizeCollectionKey,
@@ -866,6 +867,10 @@ document.addEventListener("keydown", (e) => {
     }
     if (modControls.isOpen()) {
       modControls.close();
+      return;
+    }
+    if (dlss5Panel.isOpen()) {
+      dlss5Panel.close();
       return;
     }
     // Hide side window if open
@@ -2138,6 +2143,7 @@ async function loadQuickStatus() {
     if (result?.success) quickStatus = result;
   } catch {}
   syncQuickUI();
+  dlss5Panel.refreshButton();
 }
 async function runQuickAction(action, describe) {
   if (quickBusy) return;
@@ -2189,6 +2195,16 @@ const modControls = createModControls({
 document.getElementById("modControlsBtn").addEventListener("click", () => modControls.open());
 document.getElementById("modControlsRefresh").addEventListener("click", () => modControls.refresh());
 document.getElementById("modControlsClose").addEventListener("click", () => modControls.close());
+
+// ===== DLSS 5 through OptiScaler =====
+const dlss5Panel = createDlss5Panel({
+  panel: document.getElementById("dlss5Panel"),
+  body: document.getElementById("dlss5Body"),
+  button: document.getElementById("dlss5Btn"),
+  showToast,
+});
+document.getElementById("dlss5Btn").addEventListener("click", () => dlss5Panel.open());
+document.getElementById("dlss5Close").addEventListener("click", () => dlss5Panel.close());
 
 // ===== Presets =====
 async function loadPresets() {
@@ -2267,6 +2283,7 @@ async function refreshOverlayForGameChange() {
     bubbleSideOpen = false;
     window.overlayApi.hideSide();
     modControls.close();
+    dlss5Panel.close();
     clearOverlaySelectionState();
     await loadCharacters();
     await loadPresets();
@@ -2369,6 +2386,7 @@ window.overlayApi.onOverlayScaleChanged((data) => {
 window.overlayApi.onWindowHidden(() => {
   overlayIsOpen = false;
   modControls.close();
+  dlss5Panel.close();
   detailSideOpen = false;
   detailSideKey = null;
   activityOpenRequest++;

@@ -283,6 +283,14 @@
   max-width: 100%;
 }
 
+.enhance-parameter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .system-row.stacked {
   flex-wrap: wrap;
 }

@@ -27,6 +27,7 @@ export function renderLayout() {
             <div class="overlay-title">${t("overlay.title")}</div>
             <div class="overlay-actions">
                 <button type="button" class="icon-btn" id="modControlsBtn" title="${t("overlay.controls.title")}" hidden>${icon("sliders")}</button>
+                <button type="button" class="icon-btn" id="dlss5Btn" title="DLSS 5" hidden>${icon("sparkles")}</button>
                 <button type="button" class="icon-btn" id="pauseAllBtn" title="${t("overlay.quick.pauseAll")}">${icon("eye-off")}</button>
                 <button type="button" class="icon-btn" id="settingsBtn" title="${t("overlay.settings.title")}">${icon("gear")}</button>
                 <button type="button" class="icon-btn" id="pinBtn" title="${t("overlay.pin.window")}">${icon("pin")}</button>
@@ -142,6 +143,14 @@ export function renderLayout() {
                 </div>
             </div>
             <div class="panel-body" id="modControlsBody"></div>
+        </div>
+
+        <div class="internal-panel" id="dlss5Panel">
+            <div class="panel-header">
+                <div class="panel-header-title">DLSS 5</div>
+                <button type="button" class="icon-btn" id="dlss5Close" aria-label="${t("overlay.actions.close")}" title="${t("overlay.actions.close")}">${icon("x")}</button>
+            </div>
+            <div class="panel-body" id="dlss5Body"></div>
         </div>
 
         <div class="overlay-toast" id="toast"></div>

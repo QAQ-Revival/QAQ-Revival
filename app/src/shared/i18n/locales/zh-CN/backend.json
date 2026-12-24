@@ -1583,6 +1583,14 @@
     "model": {
       "notModel": "这不是 DLSS 5 模型文件，请选择 nvngx_dlssnr.dll",
       "notSigned": "这个文件没有有效的 NVIDIA 签名，可能被修改过，不能使用"
-    }
+    },
+    "download": {
+      "name": "DLSS 5 模型",
+      "unavailable": "无法下载模型文件（HTTP {{status}}）",
+      "mismatch": "下载的文件与预期不符，已丢弃",
+      "canceled": "已取消下载",
+      "stalled": "下载长时间没有进展，请检查网络后重试"
+    },
+    "notRunning": "游戏没有在运行 DLSS 5"
   }
 }

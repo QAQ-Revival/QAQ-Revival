@@ -7,6 +7,9 @@ const crypto = require('node:crypto');
 const { createDriverProfile, gpuGeneration, driverVersion, SETTINGS } = require('../app/src/main/games/enhance/driver-profile.cjs');
 const { findDlss } = require('../app/src/main/games/enhance/dlss-files.cjs');
 const { createOptiScalerService, readIni, writeIni } = require('../app/src/main/games/enhance/optiscaler.cjs');
+const { downloadModel } = require('../app/src/main/games/enhance/model-download.cjs');
+const { createZip } = require('../tools/publish-component.cjs');
+const { DLSS5_PARAMETERS, dlss5Defaults, dlss5HotkeyFromEvent, dlss5HotkeyLabel, validDlss5Hotkey } = require('../app/src/shared/dlss5.mjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const NVIDIA = { status: 'Valid', subject: 'CN=NVIDIA Corporation, OU=1, O=NVIDIA Corporation, L=Santa Clara, S=California, C=US', version: '310.8.0.0' };
 const RTX50 = { series: 50, driver: '621.47' };
@@ -124,9 +127,9 @@ test('DLSS 5 needs an RTX 50 card, a recent driver and a model NVIDIA signed', a
   await f.service.importModel(f.model);
   assert.equal(f.service.status('endfield', RTX50).model.version, '310.8.0.0');
   await f.service.setOptions('endfield', { neural: true, scale: 0.75 }, RTX50);
-  assert.deepEqual(f.service.status('endfield', RTX50).settings, { upscaler: 'dlss', neural: true, strength: 1, colour: 1, scale: 0.75 });
+  assert.deepEqual(f.service.status('endfield', RTX50).settings, { upscaler: 'dlss', neural: true, ...dlss5Defaults, scale: 0.75 });
   assert.ok(fs.existsSync(path.join(f.data, 'games/endfield/nvngx_dlssnr.dll')));
-  for (const change of [{ scale: 2 }, { strength: '1' }, { upscaler: 'fsr' }, { other: 1 }]) await assert.rejects(f.service.setOptions('endfield', change, RTX50));
+  for (const change of [{ scale: 2 }, { strength: '1' }, { strength: 9 }, { skin: -0.5 }, { style: 3 }, { autoMask: 1 }, { upscaler: 'fsr' }, { other: 1 }]) await assert.rejects(f.service.setOptions('endfield', change, RTX50));
 });
 
 test('files beside the game are placed once, never over another tool, and taken back whole', async t => {
@@ -175,4 +178,83 @@ test('DLSS is found in an engine plug-in folder, not in game content', t => {
   f.write(path.join(f.game, 'Client/Content/nvngx_dlssg.dll'), 'fg');
   assert.deepEqual(Object.keys(findDlss(f.game)), ['upscaling']);
   assert.deepEqual(findDlss(''), {});
+});
+
+test('a running game takes the switch, the values and the key at once, and a switch made in the game survives them', async t => {
+  const f = fixture(t), home = path.join(f.data, 'games/endfield'), id = 'endfield';
+  const sent = () => Object.fromEntries(fs.readFileSync(path.join(home, 'dlss5-live.ini'), 'utf8').trim().split('\n').map(line => line.split('=')).map(([name, value]) => [name, Number(value)]));
+  const answer = (enabled, age = 0) => {
+    const file = f.write(path.join(home, 'dlss5-status.json'), JSON.stringify({ pid: 1, enabled, running: enabled, cost: 2.5, reason: '' }));
+    const time = new Date(Date.now() - age);
+    fs.utimesSync(file, time, time);
+  };
+  await f.service.importModel(f.model);
+  await f.service.setOptions(id, { neural: true }, RTX50);
+  f.service.prepareLaunch(id);
+  const first = sent();
+  assert.deepEqual([first.enabled, first.key, first.modifiers, first.end], [1, 0x75, 1, 1]);
+  for (const [name, item] of Object.entries(DLSS5_PARAMETERS)) assert.equal(first[item.ini], Number(dlss5Defaults[name]), name);
+  assert.equal(readIni(fs.readFileSync(path.join(home, 'OptiScaler.ini'), 'utf8'))['DlssNr.LiveFile'], path.join(home, 'dlss5-live.ini'));
+  await assert.rejects(f.service.setLive(id, false), undefined, 'nothing to switch without a game');
+  // From here the game runs, and its files cannot be replaced.
+  f.state.running = true;
+  answer(true);
+  await f.service.setOptions(id, { strength: 0.6, autoMask: false, skin: 0.5 });
+  let now = sent();
+  assert.deepEqual([now.revision, now.TransferStrength, now.AutoMask, now.SkinStructure], [first.revision, 0.6, 0, 0.5], 'a value alone leaves the switch');
+  await f.service.setLive(id, false);
+  now = sent();
+  assert.deepEqual([now.revision, now.enabled], [first.revision + 1, 0]);
+  assert.equal(f.service.status(id, RTX50).settings.neural, true, 'the switch in the game is for this run only');
+  answer(false);
+  await f.service.setHotkey({ key: 0x47, modifiers: 2 });
+  assert.deepEqual([sent().key, sent().modifiers, sent().revision, sent().enabled], [0x47, 2, now.revision, 0]);
+  await assert.rejects(f.service.setHotkey({ key: 0x47, modifiers: 0 }), undefined, 'a bare letter would fire while typing');
+  // Off for good: the game obeys now, and the next launch goes without the DLL.
+  await f.service.setOptions(id, { neural: false });
+  assert.equal(sent().enabled, 0);
+  assert.ok(f.service.panel(id).available);
+  // Another upscaler waits for the next launch and leaves the running game as it is.
+  now = sent();
+  await f.service.setOptions(id, { upscaler: 'xess' });
+  assert.deepEqual([sent().revision, f.service.status(id, RTX50).settings.upscaler], [now.revision, 'xess']);
+  // Without either, OptiScaler has to come out, which a running game does not allow.
+  await assert.rejects(f.service.setOptions(id, { upscaler: 'dlss' }), /running/);
+  await assert.rejects(f.service.importModel(f.model));
+  answer(false, 60000);
+  assert.equal(f.service.panel(id).live, null, 'a status nobody renews belongs to a game that ended');
+  f.state.running = false;
+  await f.service.setOptions(id, { upscaler: 'dlss' });
+  assert.deepEqual(f.service.prepareLaunch(id), []);
+  await f.service.setOptions(id, { neural: true }, RTX50);
+  assert.equal(f.service.status(id, RTX50).settings.strength, 0.6, 'values outlive the switch');
+  assert.ok(sent().revision > now.revision && sent().enabled === 1);
+});
+
+test('shortcuts for the game name a real key', () => {
+  const press = (code, held = {}) => dlss5HotkeyFromEvent({ code, ...held });
+  assert.equal(dlss5HotkeyLabel(press('F6', { ctrlKey: true })), 'Ctrl + F6');
+  assert.equal(dlss5HotkeyLabel(press('KeyG', { altKey: true, shiftKey: true })), 'Alt + Shift + G');
+  assert.equal(dlss5HotkeyLabel(press('Numpad5')), 'Num 5');
+  for (const code of ['KeyG', 'Escape', 'ControlLeft', 'Enter']) assert.equal(press(code), null, code);
+  assert.ok(validDlss5Hotkey({ key: 0, modifiers: 0 }) && !validDlss5Hotkey({ key: 0x1b, modifiers: 1 }) && !validDlss5Hotkey(null));
+});
+
+test('the model download takes only the pinned archive with the pinned library, and can be stopped', async t => {
+  const f = fixture(t), library = Buffer.from('DLSSNR weights'), zip = createZip([{ name: 'nvngx_dlssnr.dll', bytes: library }]);
+  const model = { url: 'https://example.test/model.zip', archive: sha(zip), library: sha(library), libraryBytes: library.length };
+  const directory = path.join(f.root, 'incoming'), seen = [];
+  const get = (extra = {}, fetch = async () => new Response(zip, { headers: { 'content-length': String(zip.length) } })) => downloadModel({ fetch, directory, model: { ...model, ...extra }, onBytes: (...at) => seen.push(at) });
+  assert.deepEqual(fs.readFileSync(await get()), library);
+  assert.deepEqual(seen.at(-1), [zip.length, zip.length]);
+  fs.rmSync(directory, { recursive: true });
+  for (const extra of [{ archive: sha('other') }, { library: sha('other') }, { libraryBytes: 1 }]) await assert.rejects(get(extra));
+  await assert.rejects(get({}, async () => new Response('gone', { status: 404 })), /404/);
+  assert.ok(!fs.existsSync(directory), 'nothing unchecked reaches the disk');
+  const standing = async (_, { signal }) => new Response(new ReadableStream({ start(stream) { stream.enqueue(new Uint8Array(4)); signal.addEventListener('abort', () => stream.error(Error('aborted'))); } }));
+  const controller = new AbortController();
+  const stopped = downloadModel({ fetch: standing, directory, model, signal: controller.signal });
+  setTimeout(() => controller.abort(), 20);
+  await assert.rejects(stopped, error => error.canceled === true);
+  await assert.rejects(downloadModel({ fetch: standing, directory, model, stall: 30 }), error => !error.canceled);
 });

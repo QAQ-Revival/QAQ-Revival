@@ -1,6 +1,7 @@
 import React from "react";
 import { usePageResult, PageShown } from "../../hooks/usePageResult.js";
 import { t } from "../../../shared/i18n/index.mjs";
+import { DLSS5_PARAMETERS, dlss5Defaults, dlss5HotkeyFromEvent, dlss5HotkeyLabel } from "../../../shared/dlss5.mjs";
 import {
   check,
   Button,
@@ -18,7 +19,8 @@ const text = (key, values) => t("settings.enhance." + key, values);
 const MODELS = ["inherit", "latest", "k", "l", "m", "game"];
 const QUALITIES = ["inherit", "game", "dlaa", "quality", "balanced", "performance", "ultra"];
 const UPSCALERS = [{ value: "dlss", label: "DLSS" }, { value: "xess", label: "XeSS" }];
-const SCALES = [0.5, 0.75, 1];
+// How often a running game is asked whether its own key changed the switch.
+const LIVE_EVERY = 1500;
 const modelName = (id) => (/^[a-z]$/i.test(id) ? text("preset", { name: id.toUpperCase() }) : text("models." + id));
 // Chinese sentences follow each other without a space, English ones do not.
 const sentences = (...parts) => parts.filter(Boolean).reduce((first, next) => text("joined", { first, next }));
@@ -89,41 +91,128 @@ function FrameGeneration({ data, disabled, save }) {
   );
 }
 
-function NeuralRendering({ data, disabled, save, importModel }) {
-  const { available, enabled, blocked, settings, neuralBlocked, model, lastRun } = data.injection;
+// One value of DLSS 5, as the shared table describes it.
+function Parameter({ name, item, settings, disabled, save }) {
+  const title = text(`parameters.${name}.title`), value = settings[name], hint = text(`parameters.${name}.hint`);
+  const range = (current) => (
+    <Range label={title} value={item.percent ? Math.round(current * 100) : current} min={item.percent ? item.min * 100 : item.min} max={item.percent ? item.max * 100 : item.max}
+      step={item.percent ? item.step * 100 : item.step} suffix={item.percent ? "%" : "×"} disabled={disabled}
+      onChange={(next) => save({ [name]: item.percent ? next / 100 : next })} />
+  );
+  return (
+    <Row title={title} description={hint}>
+      <span data-enhance={name} className="enhance-parameter">
+        {item.toggle ? (
+          <Switch label={title} checked={value} disabled={disabled} onChange={(next) => save({ [name]: next })} />
+        ) : item.choices ? (
+          <Choices label={title} value={value} disabled={disabled}
+            options={item.choices.map((option) => ({ value: option, label: !item.named ? `${Math.round(option * 100)}%` : item.named[option] ? text(`parameters.${name}.options.${item.named[option]}`) : String(option) }))}
+            onChange={(next) => next !== value && save({ [name]: next })} />
+        ) : item.follow !== undefined ? (
+          <React.Fragment>
+            <Choices label={title} value={value === item.follow ? "follow" : "own"} disabled={disabled}
+              options={[{ value: "follow", label: text("follows") }, { value: "own", label: text("own") }]}
+              onChange={(next) => (next === "follow") !== (value === item.follow) && save({ [name]: next === "follow" ? item.follow : settings.structure })} />
+            {value !== item.follow && range(value)}
+          </React.Fragment>
+        ) : range(value)}
+      </span>
+    </Row>
+  );
+}
+
+function Hotkey({ hotkey, disabled, save }) {
+  const [recording, setRecording] = React.useState(false);
+  const shown = React.useContext(PageShown);
+  React.useEffect(() => {
+    if (!shown) setRecording(false);
+  }, [shown]);
+  const record = (event) => {
+    if (event.code === "Tab") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.code === "Escape") return setRecording(false);
+    const next = !event.repeat && dlss5HotkeyFromEvent(event);
+    if (!next) return;
+    setRecording(false);
+    save(next);
+  };
+  return (
+    <Row title={text("hotkeyTitle")} description={text(recording ? "hotkeyRecord" : "hotkeyHint")}>
+      {recording ? (
+        <React.Fragment>
+          <input autoFocus readOnly className="input settings-mono-input" aria-label={text("hotkeyTitle")} placeholder={text("hotkeyPress")} onKeyDown={record} onBlur={() => setRecording(false)} />
+          {/* Pressed before the field loses the focus and ends the recording. */}
+          <Button small onMouseDown={(event) => { event.preventDefault(); setRecording(false); save({ key: 0, modifiers: 0 }); }}>{text("hotkeyNone")}</Button>
+        </React.Fragment>
+      ) : (
+        <React.Fragment>
+          <kbd className="kbd-key">{dlss5HotkeyLabel(hotkey) || text("hotkeyUnset")}</kbd>
+          <Button small disabled={disabled} onClick={() => setRecording(true)}>{text("hotkeyChange")}</Button>
+        </React.Fragment>
+      )}
+    </Row>
+  );
+}
+
+function ModelFile({ data, disabled, progress, importModel, download, cancel }) {
+  const { model } = data.injection;
+  const offer = data.download;
+  const current = model?.version?.startsWith(offer.version);
+  return (
+    <Row
+      title={text("modelFileTitle")}
+      description={progress ? text("modelDownloading", { progress }) : model ? text("modelFileReady", { version: model.version || "—" }) : text("modelFileHint")}
+      details={!progress && !current && (
+        <p className="settings-footnote">
+          {text("modelSource")}{" "}
+          <button type="button" className="link-btn" onClick={() => window.api.openExternalUrl(offer.page)}>{text("modelSourceLink")}</button>
+        </p>
+      )}
+    >
+      {progress ? (
+        <Button onClick={cancel}>{t("common.actions.cancel")}</Button>
+      ) : (
+        <React.Fragment>
+          <Button disabled={disabled} onClick={importModel}>{text(model ? "replaceModel" : "chooseModel")}</Button>
+          {!current && <Button primary={!model} disabled={disabled} data-action="download-model" onClick={download}>{text("downloadModel", { version: offer.version })}</Button>}
+        </React.Fragment>
+      )}
+    </Row>
+  );
+}
+
+function NeuralRendering({ data, live, disabled, save, setLive, setHotkey, progress, importModel, download, cancel }) {
+  const { available, enabled, blocked, settings, neuralBlocked, lastRun, hotkey } = data.injection;
+  const [all, setAll] = React.useState(false);
   if (!available) return null;
   const locked = disabled || !!blocked;
   const reason = blocked ? t("backend.enhance." + blocked) : neuralBlocked && t("backend.enhance.neural." + neuralBlocked, { driver: 616.56 });
-  const percent = (field, max) => (
-    <Row title={text(field + "Title")} description={text(field + "Hint")}>
-      <Range label={text(field + "Title")} value={Math.round(settings[field] * 100)} min={0} max={max} step={5} disabled={locked}
-        onChange={(value) => save({ [field]: value / 100 })} />
-    </Row>
-  );
+  const list = Object.entries(DLSS5_PARAMETERS).filter(([, item]) => all || item.basic);
+  const changed = Object.entries(dlss5Defaults).some(([name, value]) => settings[name] !== value);
   return (
     <Section id="enhance-neural" title="DLSS 5" description={text("neuralSummary")}>
       <Row title={text("neuralTitle")} description={text("neuralHint")}
-        details={reason ? footnote(reason) : enabled && settings.neural && lastRun &&
+        details={reason ? footnote(reason) : !live && enabled && settings.neural && lastRun &&
           footnote(lastRun.upscaler ? text("lastRun.neural." + lastRun.neural, { detail: lastRun.detail }) : lastUpscaler(data.injection))}>
         <span data-enhance="neural">
           <Switch label={text("neuralTitle")} checked={settings.neural} disabled={disabled || (!settings.neural && !!reason)} onChange={(neural) => save({ neural })} />
         </span>
       </Row>
-      <Row title={text("modelFileTitle")} description={model ? text("modelFileReady", { version: model.version || "—" }) : text("modelFileHint")}>
-        <Button disabled={disabled} onClick={importModel}>{text(model ? "replaceModel" : "chooseModel")}</Button>
-      </Row>
-      {settings.neural && (
+      {live && (
+        <Row title={text("live.title")} description={text("live.hint")}
+          details={footnote(live.reason ? text("live.failed", { detail: live.reason }) : !live.enabled ? text("live.off") : !live.running ? text("live.starting") : live.cost ? text("live.cost", { cost: live.cost.toFixed(1) }) : text("live.on"))}>
+          <span data-enhance="live"><Switch label={text("live.title")} checked={live.enabled} disabled={disabled} onChange={setLive} /></span>
+        </Row>
+      )}
+      <ModelFile data={data} disabled={disabled || !!live} progress={progress} importModel={importModel} download={download} cancel={cancel} />
+      {(settings.neural || live) && (
         <React.Fragment>
-          {percent("strength", 150)}
-          {percent("colour", 100)}
-          <Row title={text("scaleTitle")} description={text("scaleHint")}>
-            <Choices
-              label={text("scaleTitle")}
-              value={settings.scale}
-              disabled={locked}
-              options={SCALES.map((value) => ({ value, label: `${value * 100}%` }))}
-              onChange={(value) => value !== settings.scale && save({ scale: value })}
-            />
+          <Hotkey hotkey={hotkey} disabled={locked} save={setHotkey} />
+          {list.map(([name, item]) => <Parameter key={name} name={name} item={item} settings={settings} disabled={locked} save={save} />)}
+          <Row title={text("moreTitle")} description={text("moreHint")}>
+            {changed && <Button ghost disabled={locked} onClick={() => save({ ...dlss5Defaults })}>{text("resetParameters")}</Button>}
+            <Button aria-expanded={all} onClick={() => setAll(!all)}>{text(all ? "less" : "more")}</Button>
           </Row>
         </React.Fragment>
       )}
@@ -139,6 +228,8 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
   const [busy, setBusy] = React.useState(true);
   // The change that would bring OptiScaler into the game for the first time.
   const [confirming, setConfirming] = React.useState(null);
+  const [live, setLiveState] = React.useState(null);
+  const [progress, setProgress] = React.useState("");
   const run = React.useCallback(async (action, message) => {
     setBusy(true);
     setError("");
@@ -158,11 +249,34 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
   React.useEffect(() => {
     if (shown) run(() => window.api.enhanceStatus(gameId));
   }, [shown, gameId, primaryLoader, run]);
-  const saved = text("saved");
+  React.useEffect(() => {
+    if (!shown || !data?.injection.available) return undefined;
+    let current = true;
+    const read = () => window.api.enhanceLive(gameId).then((result) => { if (current) setLiveState(result?.live || null); }, () => {});
+    read();
+    const timer = setInterval(read, LIVE_EVERY);
+    return () => { current = false; clearInterval(timer); };
+  }, [shown, gameId, data]);
+  const saved = text(live ? "savedLive" : "saved");
+  async function download() {
+    setProgress("…");
+    // The job list carries the bytes; the call itself ends when the file is in place.
+    const off = window.api.onJobsChanged?.(({ jobs = [] } = {}) => {
+      const step = jobs.find((job) => job.kind === "component-update" && job.status === "running" && job.progress?.total)?.progress;
+      if (step) setProgress(`${Math.floor((100 * step.done) / step.total)}%`);
+    });
+    try {
+      await run(() => window.api.enhanceDownloadModel(gameId), text("modelImported"));
+    } finally {
+      off?.();
+      setProgress("");
+    }
+  }
   const supported = data?.driver.supported;
   const plain = data && supported && !data.files.upscaling;
-  const saveDriver = (change) => run(() => window.api.enhanceSetDriver(gameId, change), saved);
-  const applyOptions = (change) => run(() => window.api.enhanceSetOptions(gameId, change), saved);
+  const saveDriver = (change) => run(() => window.api.enhanceSetDriver(gameId, change), text("saved"));
+  // Another upscaler is taken by the next launch, the rest by a running game at once.
+  const applyOptions = (change) => run(() => window.api.enhanceSetOptions(gameId, change), Object.hasOwn(change, "upscaler") ? text("saved") : saved);
   const saveOptions = (change) =>
     !data.injection.enabled && (change.upscaler === "xess" || change.neural) ? setConfirming(change) : applyOptions(change);
   return (
@@ -198,7 +312,12 @@ function EnhanceSettings({ gameId, gameName, primaryLoader }) {
         <React.Fragment>
           <Upscaling data={data} disabled={busy} saveDriver={saveDriver} saveOptions={saveOptions} />
           <FrameGeneration data={data} disabled={busy} save={saveDriver} />
-          <NeuralRendering data={data} disabled={busy} save={saveOptions}
+          <NeuralRendering data={data} live={live} disabled={busy} save={saveOptions} progress={progress} download={download}
+            cancel={() => window.api.enhanceCancelDownload()}
+            setHotkey={(hotkey) => run(() => window.api.enhanceSetHotkey(gameId, hotkey), saved)}
+            setLive={async (enabled) => {
+              try { setLiveState(check(await window.api.enhanceSetLive(gameId, enabled)).injection.live); } catch (e) { setError(e.message); }
+            }}
             importModel={() => run(() => window.api.enhanceImportModel(gameId), text("modelImported"))} />
         </React.Fragment>
       )}

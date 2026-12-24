@@ -1520,7 +1520,7 @@
   },
   "enhance": {
     "title": "画质增强",
-    "summary": "超分辨率、帧生成和 DLSS 5。改动在下次启动游戏时生效",
+    "summary": "超分辨率和帧生成的改动在下次启动游戏时生效，DLSS 5 可以在游戏里实时调节",
     "recommend": "一键推荐",
     "recommendHint": "使用最新的 DLSS 模型。RTX 50 系列另外设为 4 倍帧生成",
     "recommended": "已应用推荐设置，下次启动游戏生效",
@@ -1570,14 +1570,8 @@
     "upscalerHint": "DLSS 是游戏自带的，NVIDIA 显卡推荐用它。XeSS 要往游戏里载入第三方 DLL，选择时会说明风险",
     "upscalerXess": "由 XeSS 输出画面，渲染精度按游戏里选的 DLSS 档位。游戏里要保持打开 DLSS",
     "neuralHint": "画面风格会改变，界面文字不受影响，显卡开销很大。要往游戏里载入第三方 DLL，开启时会说明风险",
-    "strengthTitle": "细节强度",
-    "strengthHint": "0% 保持原画面，100% 完全采用模型的结果",
-    "colourTitle": "色彩强度",
-    "colourHint": "调低后保留游戏原来的色调，只取模型的明暗",
-    "scaleTitle": "模型精度",
-    "scaleHint": "模型的工作分辨率。50% 最省显卡，100% 最细致",
     "modelFileTitle": "DLSS 5 模型文件",
-    "modelFileHint": "NVIDIA 没有公开提供 nvngx_dlssnr.dll，QAQR 也不附带。请选择你已有的原版文件",
+    "modelFileHint": "需要 NVIDIA 的 nvngx_dlssnr.dll，QAQR 不附带。可以选择已有的原版文件，或从 GitHub 下载",
     "modelFileReady": "已导入 {{version}}，已核对 NVIDIA 签名",
     "chooseModel": "选择文件",
     "replaceModel": "更换",
@@ -1594,6 +1588,95 @@
         "on": "DLSS 5 已生效。",
         "off": "DLSS 5 没有运行。",
         "failed": "DLSS 5 没有启动：{{detail}}"
+      }
+    },
+    "live": {
+      "title": "游戏内开关",
+      "hint": "只影响正在运行的这一局，方便对比画面",
+      "on": "正在运行",
+      "off": "已在游戏里关闭",
+      "starting": "正在启动",
+      "cost": "正在运行，每帧 {{cost}} 毫秒",
+      "failed": "没有启动：{{detail}}",
+      "absent": "游戏没有在运行，改动下次启动生效",
+      "key": "快捷键 {{key}}",
+      "unavailable": "还没有启用 DLSS 5，请先在管理器的画质增强页打开"
+    },
+    "follows": "跟随结构",
+    "own": "自定",
+    "resetParameters": "恢复默认参数",
+    "moreTitle": "更多参数",
+    "moreHint": "模型预设、皮肤、高光和曝光",
+    "more": "展开",
+    "less": "收起",
+    "hotkeyTitle": "游戏内快捷键",
+    "hotkeyHint": "在游戏里随时开关 DLSS 5，两个游戏共用",
+    "hotkeyRecord": "按下新的按键。字母和数字要配合 Ctrl 或 Alt，Esc 取消",
+    "hotkeyPress": "请按键",
+    "hotkeyNone": "不使用",
+    "hotkeyUnset": "未设置",
+    "hotkeyChange": "更改",
+    "savedLive": "已保存，游戏里立即生效",
+    "downloadModel": "从 GitHub 下载 {{version}}",
+    "modelDownloading": "正在下载 {{progress}}",
+    "modelSource": "下载来源是第三方仓库 RankFTW/rhi-repo，不是 NVIDIA 官方渠道。下载后会核对哈希和 NVIDIA 签名。",
+    "modelSourceLink": "查看来源",
+    "parameters": {
+      "strength": {
+        "title": "细节强度",
+        "hint": "0% 保持原画面，100% 完全采用模型的结果"
+      },
+      "colour": {
+        "title": "色彩强度",
+        "hint": "调低后保留游戏原来的色调，只取模型的明暗"
+      },
+      "scale": {
+        "title": "模型精度",
+        "hint": "模型的工作分辨率，越高越细致也越吃显卡"
+      },
+      "style": {
+        "title": "风格",
+        "hint": "标准最强烈，自然更接近原画，电影会压低高光",
+        "options": {
+          "standard": "标准",
+          "natural": "自然",
+          "cinematic": "电影"
+        }
+      },
+      "preset": {
+        "title": "模型预设",
+        "hint": "默认由模型自己选择",
+        "options": {
+          "automatic": "默认"
+        }
+      },
+      "intensity": {
+        "title": "模型强度",
+        "hint": "模型内部的处理力度，和细节强度是两回事"
+      },
+      "structure": {
+        "title": "结构强度",
+        "hint": "轮廓和材质纹理的增强程度"
+      },
+      "tone": {
+        "title": "明暗强度",
+        "hint": "局部对比和光影的增强程度"
+      },
+      "skin": {
+        "title": "皮肤强度",
+        "hint": "单独控制皮肤的结构增强"
+      },
+      "autoMask": {
+        "title": "自动识别皮肤",
+        "hint": "让模型自己找出皮肤区域"
+      },
+      "guard": {
+        "title": "高光保护",
+        "hint": "限制模型对单个像素亮度的改动倍数，灯光闪烁或过亮时调低"
+      },
+      "exposure": {
+        "title": "曝光校正",
+        "hint": "画面整体偏暗或偏亮时，微调模型看到的亮度"
       }
     }
   }
