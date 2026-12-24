@@ -14,6 +14,8 @@ blocking = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 encoding_rs = "0.8"
 fancy-regex = "0.19"
+icu_collator = "2.4"
+icu_locale_core = "2.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico", "avif", "tga", "dds"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rusty-leveldb = "4"
@@ -29,7 +31,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 rfd = "0.17"
 scraper = "0.26"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sha1 = "0.11"
 sha2 = "0.11"
 aes = "0.9"

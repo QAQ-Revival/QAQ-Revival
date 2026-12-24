@@ -10,6 +10,7 @@ pub mod error;
 pub mod events;
 pub mod history;
 pub mod jobs;
+pub mod js;
 pub mod json_store;
 pub mod logger;
 pub mod operation_log;
