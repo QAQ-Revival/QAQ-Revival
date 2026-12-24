@@ -385,6 +385,36 @@ test('the runtime summary reads EFMR\'s own log and compares it with the install
   assert.ok(!JSON.stringify(result).includes('private test data'));
 });
 
+test('squad weather turns looks into channels and back, and several options are written together or not at all', async t => {
+  const { waterState, waterValues, snowState, snowValues } = await import('../app/src/shared/efmr-weather.mjs');
+  const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
+  const version = '1.1.0.281', start = { squad_rain: 'off', squad_wet: 'off', squad_wet_global: 'off', squad_snow: 'off' };
+  for (const [mode, strength] of [['game', 1], ['dry', 1], ['still', 0.375], ['running', 0.5]])
+    assert.deepEqual(waterState({ ...start, ...waterValues(start, mode, strength) }), { mode, strength });
+  for (const [mode, strength] of [['game', 1], ['none', 1], ['snow', 0.25]])
+    assert.deepEqual(snowState({ ...start, ...snowValues(mode, strength) }), { mode, strength });
+  // Files written channel by channel show what is seen on screen: any rain makes the drops run.
+  assert.deepEqual(waterState({ ...start, squad_rain: '1', squad_wet_global: '1' }), { mode: 'running', strength: 1 });
+  assert.deepEqual(waterState({ ...start, squad_wet: '0.5', squad_wet_global: '0.25' }), { mode: 'still', strength: 0.5 });
+  // Before 1.1.0.263 there is only one wetness channel.
+  const { squad_wet_global: _, ...older } = start;
+  assert.deepEqual(waterValues(older, 'still', 0.5), { squad_rain: '0', squad_wet: '0.5' });
+
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-squad-look-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'efmr-options.ini');
+  fs.writeFileSync(file, '[native]\r\n; keep\r\nsquad_rain = 1\r\noutline_key=f9\r\n');
+  setNativeOption(root, { values: waterValues(start, 'still', 0.5) }, version);
+  const text = '[native]\r\n; keep\r\nsquad_rain = 0\r\noutline_key=f9\r\nsquad_wet=off\r\nsquad_wet_global=0.5\r\n';
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+  assert.equal(waterState(nativeOptions(root, version)).mode, 'still');
+  for (const change of [{ values: {} }, { values: { squad_rain: '1', squad_snow: '2' } }, { values: { squad_rain: '1', nothing: 'on' } },
+    { values: { outline_key: 'f8' } }, { values: { squad_rain: '1' }, field: 'glow' }])
+    assert.throws(() => setNativeOption(root, change, version));
+  assert.throws(() => setNativeOption(root, { values: { squad_rain: '1', squad_wet_global: '1' } }, '1.1.0.262'));
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+});
+
 test('EFMR .262 squad slots inherit colour and width separately and earlier versions preserve existing overrides', t => {
   const { nativeOptions, setNativeOption } = require('../app/src/main/games/endfield/native-settings.cjs');
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'qaqr-efmr-slots-'));

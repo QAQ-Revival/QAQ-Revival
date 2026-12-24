@@ -110,16 +110,24 @@ function checked(change) {
   return change && Object.hasOwn(change, 'field') && Object.hasOwn(change, 'value') && Object.keys(change).length === 2;
 }
 
+// One option, or `values` for several that only make sense together, in a single replacement of the file.
 function setNativeOption(root, change, version) {
   const group = options;
   const extended = supports(version, 'reload_key');
+  if (change?.values) {
+    const entries = Object.entries(change.values);
+    if (Object.keys(change).length !== 1 || !entries.length || entries.some(([field, value]) => !group.fields.includes(field) ||
+        Object.hasOwn(shortcutDefaults, field) || typeof value !== 'string' || !accepts(group, field, value, extended) || !supports(version, field)))
+      throw fail('invalidValue');
+    return write(root, group, change.values, extended);
+  }
   if (!checked(change) || !group.fields.includes(change.field) || typeof change.value !== 'string' ||
       !accepts(group, change.field, change.value, extended) || !supports(version, change.field)) {
     throw fail('invalidValue');
   }
   if (Object.hasOwn(shortcutDefaults, change.field) && shortcutTaken(nativeOptions(root, version), change.field, change.value))
     throw fail('optionsKeyTaken');
-  write(root, group, change.field, change.value, extended);
+  write(root, group, { [change.field]: change.value }, extended);
 }
 
 function setUidSetting(root, change) {
@@ -130,19 +138,19 @@ function setUidSetting(root, change) {
   const { fields } = group;
   const field = isName ? nicknameFields.get(change.field) : change.field;
   if (field === 'all' ? value !== 'inherit' : !fields.includes(field) || !modes.includes(value)) throw fail('invalidValue');
-  write(root, group, field, value);
+  write(root, group, Object.fromEntries((field === 'all' ? fields : [field]).map(key => [key, value])));
 }
 
-function write(root, group, field, value, extended) {
+function write(root, group, changes, extended) {
   const { fields } = group;
   const file = path.join(root, group.file);
   let current;
   try { current = read(file, group, extended); } catch { throw fail(group.error + 'Protected'); }
   if (!current) throw fail(group.error + 'Protected');
   const { values, lines, positions } = current;
-  const targets = field === 'all' ? fields : [field];
-  if (targets.every(key => values[key] === value)) return;
-  for (const key of targets) {
+  const targets = Object.keys(changes);
+  if (targets.every(key => values[key] === changes[key])) return;
+  for (const [key, value] of Object.entries(changes)) {
     if (lines) {
       const index = positions[key];
       if (index === undefined) {

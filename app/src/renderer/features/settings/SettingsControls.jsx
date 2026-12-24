@@ -565,7 +565,7 @@ function Range({
             }
           }}
         />
-        <span className="settings-range-unit">{suffix.trim()}</span>
+        {suffix.trim() && <span className="settings-range-unit">{suffix.trim()}</span>}
       </div>
       {!isValid && (
         <small id={hintId} className="settings-error" role="alert">

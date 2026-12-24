@@ -1,6 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { shortcutDefaults } from "../../../shared/efmr-shortcuts.mjs";
+import { snowState, snowValues, waterState, waterValues } from "../../../shared/efmr-weather.mjs";
 import { EfmrShortcut, shortcutLabel } from "./EfmrShortcut.jsx";
 import { Choices, Notice, Range, Row, Section, Switch } from "./SettingsControls.jsx";
 
@@ -12,12 +13,7 @@ const groups = {
   screen: ["radial_blur", "hud_key", "mods_key"],
   shortcuts: ["reload_key", "capture_key", "skip_key"],
   outline: ["outline", "outline_key", "outline_color", "outline_width"],
-  weather: ["squad_rain", "squad_wet", "squad_wet_global", "squad_snow"],
 };
-// Groups with a note under their title.
-const summaries = { weather: "weatherSummary" };
-// The strength offered when one is first set.
-const STRENGTH = "1";
 // Rows shown only while the option they belong to is on.
 const under = { outline_key: "outline", outline_color: "outline", outline_width: "outline" };
 // Options picked from a list rather than switched on and off.
@@ -94,14 +90,39 @@ function OutlineSlots({ settings, disabled, save }) {
   );
 }
 
-// The character shader draws rain and both wetness channels as one layer of water, the strongest of them, and snow on top.
-function weatherOverlaps(settings) {
-  const set = field => Number(settings[field]) > 0;
-  const wet = set("squad_wet"), soaked = set("squad_wet_global"), rain = set("squad_rain");
-  return [
-    rain && (wet || soaked) ? "weatherRainWet" : wet && soaked && "weatherWetBoth",
-    set("squad_snow") && (rain || wet || soaked) && "weatherSnowWet",
-  ].filter(Boolean);
+// Water and snow, the two layers seen on a character, over the four channels the runtime sets.
+function SquadWeather({ settings, disabled, save }) {
+  const layers = [
+    { id: "water", state: waterState(settings), modes: ["game", "dry", "still", "running"], shown: ["still", "running"],
+      values: (mode, strength) => waterValues(settings, mode, strength) },
+    { id: "snow", state: snowState(settings), modes: ["game", "none", "snow"], shown: ["snow"], values: snowValues },
+  ];
+  return (
+    <Section id="efmr-native-weather" title={text("groups.weather")} description={text("weatherSummary")}>
+      {layers.map(({ id, state, modes, shown, values }) => {
+        const name = "weather." + id;
+        return (
+          <React.Fragment key={id}>
+            <Row title={text(name + ".title")} description={text(name + ".hint")}>
+              <span data-squad-weather={id}>
+                <Choices label={text(name + ".title")} value={state.mode} disabled={disabled}
+                  options={modes.map(value => ({ value, label: text(name + "." + value) }))}
+                  onChange={mode => mode !== state.mode && save(values(mode, state.strength))} />
+              </span>
+            </Row>
+            {shown.includes(state.mode) && (
+              <Row title={text(name + ".strength")} description={text(name + ".strengthHint")}>
+                <span data-squad-weather={id + "-strength"}>
+                  <Range label={text(name + ".strength")} value={state.strength} min={0.001} max={1} step={0.001} suffix=""
+                    disabled={disabled} onChange={strength => save(values(state.mode, strength))} />
+                </span>
+              </Row>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </Section>
+  );
 }
 
 // The camera's switch and hold keys yield to these shortcuts, including the outline only while enabled.
@@ -118,6 +139,7 @@ export function NativeOptions({ settings, camera, disabled, run }) {
       run(() => window.api.efmrSetOption({ field, value }), text("saved"));
     }
   }
+  const saveAll = values => run(() => window.api.efmrSetOption({ values }), text("saved"));
   function cameraWarning(field) {
     if (!["hud_key", "mods_key", "outline_key", "reload_key"].includes(field) || settings[field] === "off" ||
         !camera?.exists || camera.enabled !== "on") return null;
@@ -142,16 +164,6 @@ export function NativeOptions({ settings, camera, disabled, run }) {
         }))}
         onChange={value => save(field, value)} />
     </span>
-  ) : groups.weather.includes(field) ? (
-    <span data-native-option={field}>
-      <Choices label={text(field)} value={settings[field] === "off" ? "off" : "custom"} disabled={disabled}
-        options={[{ value: "off", label: text("strengthGame") }, { value: "custom", label: text("strengthCustom") }]}
-        onChange={value => value !== (settings[field] === "off" ? "off" : "custom") && save(field, value === "off" ? "off" : STRENGTH)} />
-      {settings[field] !== "off" && (
-        <Range label={text(field)} value={Number(settings[field])} min={0} max={1} step={0.001} suffix="" disabled={disabled}
-          onChange={value => save(field, String(value))} />
-      )}
-    </span>
   ) : field === "outline_color" ? (
     <span data-native-option={field}>
       <ColorControl label={text(field)} value={settings[field]} disabled={disabled} onChange={value => save(field, value)} />
@@ -165,12 +177,11 @@ export function NativeOptions({ settings, camera, disabled, run }) {
     <Switch data-native-option={field} label={text(field)} checked={settings[field] === "on"}
       disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
   );
-  return Object.entries(groups).map(([group, fields]) => {
+  const sections = Object.entries(groups).map(([group, fields]) => {
     const shown = fields.filter(field => settings[field] !== undefined &&
       (!under[field] || settings[under[field]] === "on" || (field === "outline_key" && settings.outline_saved)));
     return shown.length > 0 && (
-      <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}
-        description={summaries[group] && text(summaries[group])}>
+      <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}>
         {shown.map(field => (
           <React.Fragment key={field}>
             <Row title={text(field)} description={text("hints." + field + (field === "outline_key" && settings.outline_saved ? "_saved" : ""))}>
@@ -179,13 +190,16 @@ export function NativeOptions({ settings, camera, disabled, run }) {
             {cameraWarning(field)}
           </React.Fragment>
         ))}
-        {group === "weather" && weatherOverlaps(settings).map(key => (
-          <Notice key={key} kind="info" role="status">{text(key)}</Notice>
-        ))}
         {group === "outline" && settings.outline === "on" && settings.outline_color_1 !== undefined && (
           <OutlineSlots settings={settings} disabled={disabled} save={save} />
         )}
       </Section>
     );
   });
+  return (
+    <>
+      {sections}
+      {settings.squad_snow !== undefined && <SquadWeather settings={settings} disabled={disabled} save={saveAll} />}
+    </>
+  );
 }
