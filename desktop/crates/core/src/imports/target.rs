@@ -73,6 +73,15 @@ impl ImportTarget {
         Ok((name, Some(folder)))
     }
 
+    /// Where a character's Mods are or would be in this library. Creates nothing.
+    pub fn preview_folder(&self, name: &str) -> Result<Option<PathBuf>> {
+        let target = directories::preview_install_target(name, &self.game_id)?;
+        if !self.other {
+            return Ok(target.character_path);
+        }
+        loaders::item_folder(&self.game_id, &self.root, &target.character_name).map(Some)
+    }
+
     /// Fails unless the companion loader can load every one of these packages. Changes nothing,
     /// so a group is refused before its first member is installed.
     pub fn check_members<'a>(&self, members: impl IntoIterator<Item = &'a Path>) -> Result<()> {

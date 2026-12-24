@@ -117,6 +117,11 @@ pub fn batch_discard(prepared: &[PathBuf]) {
     imports::batch::discard(prepared);
 }
 
+/// For each Mod whose name its character has already, the free name it can have instead.
+pub fn batch_taken_names(requests: &[ImportRequest]) -> Vec<Option<String>> {
+    imports::batch::taken_names(requests)
+}
+
 /// Installs everything in one go. Use [`Installation`] to be able to stop it.
 pub fn batch_add_mods(requests: Vec<ImportRequest>) -> Vec<ImportResult> {
     Installation::new(requests).run()

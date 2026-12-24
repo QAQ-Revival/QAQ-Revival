@@ -52,6 +52,8 @@ impl Overlay {
         let overlays = &mut cx.global_mut::<Overlays>().0;
         overlays.retain(|(other, overlay)| *other != id && overlay.upgrade().is_some());
         overlays.push((id, this));
+        // A step of a dialog can take the focused control with it. The dialog still gets the keys.
+        cx.on_focus_lost(window, |overlay, window, cx| overlay.take_focus(window, cx)).detach();
         Self {
             popups: Vec::new(),
             layers: Vec::new(),
@@ -132,7 +134,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        dialog::{Question, Sheet},
+        dialog::{DialogButton, Question, Sheet},
         menu::{Menu, MenuItem, open_menu_at},
     };
 
@@ -221,6 +223,40 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(hints.get(), expected, "case {index}");
         }
+    }
+
+    #[gpui_kit::test]
+    fn enter_confirms_after_the_focused_control_has_gone(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        cx.update(init);
+        cx.update(crate::viewer::init);
+        let cx = window(&Rc::default(), |_, _| {}, cx);
+        let field = cx.update(|_, cx| cx.focus_handle());
+        let (confirmed, gone) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(false)));
+        cx.update(|window, cx| {
+            let (field, confirmed, gone) = (field.clone(), confirmed.clone(), gone.clone());
+            Sheet::new("")
+                .body_with(move |_, _| {
+                    let field = div().id("field").size(px(20.)).track_focus(&field);
+                    div().children((!gone.get()).then_some(field))
+                })
+                .buttons(move |_, _| {
+                    let confirmed = confirmed.clone();
+                    let count = move |_: &mut Window, _: &mut App| confirmed.set(confirmed.get() + 1);
+                    vec![DialogButton::new("").primary().keep_open().on_click(count)]
+                })
+                .open(window, cx);
+        });
+        frames(cx);
+        cx.update(|window, cx| window.focus(&field, cx));
+        frames(cx);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(confirmed.get(), 1);
+        gone.set(true);
+        cx.update(|window, _| window.refresh());
+        frames(cx);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(confirmed.get(), 2);
     }
 
     #[gpui_kit::test]

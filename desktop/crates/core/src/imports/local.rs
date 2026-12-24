@@ -294,12 +294,21 @@ pub struct AvailableName {
 
 /// The wanted name, or that name with the first free number behind it.
 pub fn available_name(character_folder: &Path, preferred: &str) -> Result<AvailableName> {
+    available_name_beside(character_folder, preferred, |_| false)
+}
+
+/// [`available_name`] that leaves out paths other Mods are about to get.
+pub fn available_name_beside(
+    character_folder: &Path,
+    preferred: &str,
+    is_promised: impl Fn(&Path) -> bool,
+) -> Result<AvailableName> {
     let preferred = Some(preferred.trim()).filter(|name| !name.is_empty()).unwrap_or("Mod");
     let base = skins::assert_safe_path_segment(preferred, &t!("backend.validation.modName"))?;
     let names = std::iter::once(base.clone()).chain((1..1000).map(|number| format!("{base} ({number})")));
     for name in names {
-        if !stage::exists(character_folder, &name) {
-            let path = character_folder.join(&name);
+        let path = character_folder.join(&name);
+        if !is_promised(&path) && !stage::exists(character_folder, &name) {
             let duplicate_of = (name != base).then_some(base);
             return Ok(AvailableName { name, path, duplicate_of });
         }

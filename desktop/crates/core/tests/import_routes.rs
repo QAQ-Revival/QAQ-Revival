@@ -9,7 +9,7 @@ use std::{
 use qaqr_core::{
     api::imports::{
         ImportMode, ImportRequest, ImportResult, Installation, Preparation, ReviewItem, batch_add_mods, batch_scan_paths,
-        expand,
+        batch_taken_names, expand,
     },
     archives,
     config::{self, Fields},
@@ -198,6 +198,25 @@ fn a_chosen_loader_ignores_names_taken_elsewhere_and_eff_mods_find_their_loader(
     // In the library on screen a taken name is refused.
     let taken = install(vec![fixture.request("One", "")]);
     assert!(!taken[0].success);
+}
+
+#[test]
+fn taken_names_are_known_before_anything_is_installed() {
+    let fixture = Fixture::new("efmr");
+    fixture.write("data/EFMR/Mods/Operator/One/old.ini", "");
+    fixture.source("One/test.ini", "");
+    fixture.source("Two/test.ini", "");
+    let stranger = ImportRequest { character_name: "Nobody".into(), ..fixture.request("One", "") };
+    let mut requests = vec![fixture.request("One", ""), fixture.request("One", ""), fixture.request("Two", ""), stranger];
+    let names = batch_taken_names(&requests);
+    assert_eq!(names, [Some("One (1)".to_owned()), Some("One (2)".to_owned()), None, None]);
+    // Asking makes no folders.
+    assert_eq!(fixture.names("efmr", ""), [CHARACTER]);
+    for (request, name) in requests.iter_mut().zip(names) {
+        request.mod_name = name.unwrap_or_else(|| request.mod_name.clone());
+    }
+    assert_all_succeeded(&install(requests));
+    assert_eq!(fixture.names("efmr", CHARACTER), ["One", "One (1)", "One (2)", "Two"]);
 }
 
 #[test]

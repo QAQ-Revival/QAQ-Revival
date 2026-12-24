@@ -109,7 +109,8 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
             .id(self.id.clone())
             .role(Role::TabList)
             .relative()
-            .control(&focus)
+            // Not a `control`: it has no use for Enter, which a dialog around it takes.
+            .track_focus(&focus)
             .on_key_down(move |event, window, cx| {
                 let step = match event.keystroke.key.as_str() {
                     "left" => values.len().saturating_sub(1),

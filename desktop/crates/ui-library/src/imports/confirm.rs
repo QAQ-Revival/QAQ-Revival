@@ -123,6 +123,7 @@ impl ImportSheet {
         let row = &flow.rows[index];
         let name = SharedString::from(row.item.mod_name.clone());
         let source = row.item.display_path.clone();
+        let taken = row.free_name.clone();
         let fixed = row.is_managed() || row.item.mode != ImportMode::Single;
         let faded = !row.item.selected;
         let field = self.naming.as_ref().filter(|naming| naming.row == index && !fixed).map(|naming| naming.text.clone());
@@ -157,8 +158,17 @@ impl ImportSheet {
                     })
                     .into_any_element()
             })
-            .when(!editing && !source.is_empty() && source != name.as_ref(), |label| {
-                label.child(div().truncate().text_size(text::TINY).text_color(tokens.fg3).child(source))
+            .map(|label| {
+                let line = div().truncate().text_size(text::TINY);
+                match taken {
+                    Some(free) => {
+                        label.child(line.text_color(tokens.warning).child(t!("desktop.import.nameTaken", name = free)))
+                    }
+                    None if !editing && !source.is_empty() && source != name.as_ref() => {
+                        label.child(line.text_color(tokens.fg3).child(source))
+                    }
+                    None => label,
+                }
             })
     }
 

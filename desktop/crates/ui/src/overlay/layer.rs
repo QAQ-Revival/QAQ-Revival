@@ -112,6 +112,12 @@ impl Overlay {
         })
     }
 
+    pub(super) fn take_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(layer) = self.layers.iter().rfind(|layer| layer.leaving.is_none()) {
+            window.focus(&layer.focus, cx);
+        }
+    }
+
     pub(crate) fn top_layer(&self) -> Option<u64> {
         self.layers.iter().rfind(|layer| layer.leaving.is_none()).map(|layer| layer.id)
     }

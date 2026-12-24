@@ -1,7 +1,7 @@
 //! Unpacking and installing what the review of an import lists.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
@@ -436,6 +436,26 @@ impl Drop for Preparation {
         let folders: Vec<_> = self.results.iter_mut().filter_map(|result| result.prepared.take()).collect();
         discard(&folders);
     }
+}
+
+/// For each Mod whose name its character has already, the free name it can have instead. Two of the
+/// requests never get the same one. Creates nothing.
+pub fn taken_names(requests: &[ImportRequest]) -> Vec<Option<String>> {
+    let game_id = settings::active_game_id();
+    let mut promised = HashSet::new();
+    let mut free_name = |request: &ImportRequest| -> Result<Option<String>> {
+        let route = target::resolve(&game_id, &request.loader)?;
+        let Some(folder) = route.preview_folder(&request.character_name)? else { return Ok(None) };
+        let wanted = if request.mod_name.is_empty() { "Mod" } else { &request.mod_name };
+        let wanted = local::clean_name(wanted, &game_id)?;
+        let key = |path: &Path| path.to_string_lossy().to_lowercase();
+        let found = local::available_name_beside(&folder, &wanted, |path| promised.contains(&key(path)))?;
+        promised.insert(key(&found.path));
+        Ok(found.duplicate_of.map(|_| found.name))
+    };
+    // Packs and folders with several Mods name theirs themselves, and so does Arknights.
+    let has_name = |request: &ImportRequest| request.mode == ImportMode::Single && game_id != ARKNIGHTS;
+    requests.iter().map(|request| has_name(request).then(|| free_name(request).ok().flatten()).flatten()).collect()
 }
 
 /// Removes unpacked archives of a review that was closed without installing.

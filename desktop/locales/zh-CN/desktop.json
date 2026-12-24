@@ -136,7 +136,8 @@
     "packReplaces": "按整合包安装会覆盖当前 Mods",
     "samePassword": "用于全部",
     "renamed": "已有同名的「{{name}}」，另存为新 Mod",
-    "show": "查看{{name}}"
+    "show": "查看{{name}}",
+    "nameTaken": "已有同名 Mod，会存为「{{name}}」"
   },
   "logs": {
     "outsideLogFolder": "请选择日志文件夹以外的位置",

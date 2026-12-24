@@ -10,8 +10,8 @@ use std::{
 use gpui_kit::{Context, EventEmitter, SharedString, Task};
 use qaqr_core::{
     api::imports::{
-        self, CharacterTerms, INSTALL_PROGRESS, ImportItem, ImportMode, ImportResult, Installation, ManagedInstallRequest,
-        OTHER_CHARACTER, PREPARE_PROGRESS, PasswordQuestion, Preparation, PrepareProgress, PrepareStatus,
+        self, ALL_CHARACTERS, CharacterTerms, INSTALL_PROGRESS, ImportItem, ImportMode, ImportRequest, ImportResult, Installation,
+        ManagedInstallRequest, OTHER_CHARACTER, PREPARE_PROGRESS, PasswordQuestion, Preparation, PrepareProgress, PrepareStatus,
         PreparedStatus, ReviewItem, SelectFilesOptions,
     },
     characters::skins::{AppearanceSection, BASE_APPEARANCE_SECTION_ID, section_definitions},
@@ -61,6 +61,8 @@ pub struct Row {
     pub item: ReviewItem,
     /// The outfit the user picked. Without one the Mod's name decides.
     pub section: Option<Section>,
+    /// The name it gets because its character has a Mod of that name already.
+    pub(super) free_name: Option<SharedString>,
     /// What the row needed when it appeared: 0 a character, 1 nothing, 2 it cannot be imported.
     pub(super) group: usize,
 }
@@ -85,6 +87,14 @@ impl Row {
     }
     pub fn is_managed(&self) -> bool {
         self.item.prepared.managed.is_some()
+    }
+    /// What the core is asked to install.
+    fn request(&self) -> ImportRequest {
+        let mut request = self.item.request();
+        if self.has_character() {
+            request.appearance_section_id = self.section.as_ref().map(|section| section.id.clone());
+        }
+        request
     }
     /// Has a character of its own, unlike a pack or a component.
     pub fn has_character(&self) -> bool {
@@ -128,6 +138,7 @@ pub struct ImportFlow {
     pub(super) error: Option<SharedString>,
     /// All rows go to one character. Otherwise each has its own.
     pub(super) together: bool,
+    checking: Option<Task<()>>,
     /// The outfits of the characters in the rows. A character with only one look has an empty list.
     pub(super) sections: HashMap<String, Rc<Vec<Section>>>,
     game_id: String,
@@ -145,6 +156,7 @@ impl ImportFlow {
         let game_id = cx.library().read(cx).game_id().to_owned();
         Self {
             together: target.character.is_some(),
+            checking: None,
             target,
             phase: Phase::Source,
             items: Vec::new(),
@@ -390,7 +402,7 @@ impl ImportFlow {
                     Some(character) => character.to_string(),
                     None => imports::match_character(name, &characters),
                 });
-                let mut row = Row { item, section: section.clone(), group: 1 };
+                let mut row = Row { item, section: section.clone(), free_name: None, group: 1 };
                 if !row.is_ready() {
                     row.group = 2;
                 } else if row.is_unmatched() {
@@ -404,6 +416,7 @@ impl ImportFlow {
         self.rows.sort_by_key(|row| row.group);
         self.enter(Phase::Confirm, cx);
         self.load_sections(cx);
+        self.check_names(cx);
     }
 
     /// Reads the outfits of characters that are new in the rows.
@@ -446,9 +459,36 @@ impl ImportFlow {
         .detach();
     }
 
+    /// Finds out which Mods have a name their character has already. Called after every change of
+    /// a name, a character or the selection.
+    fn check_names(&mut self, cx: &mut Context<Self>) {
+        let asked: Vec<usize> = (0..self.rows.len())
+            .filter(|index| {
+                let row = &self.rows[*index];
+                row.is_ready() && row.item.selected && !row.is_managed()
+            })
+            .collect();
+        let requests: Vec<_> = asked.iter().map(|index| self.rows[*index].request()).collect();
+        self.checking = Some(cx.spawn(async move |flow, cx| {
+            let Ok(found) = task::attempt(move || Ok(imports::batch_taken_names(&requests))).await else { return };
+            let _ = flow.update(cx, |flow, cx| {
+                for row in &mut flow.rows {
+                    row.free_name = None;
+                }
+                for (index, name) in asked.into_iter().zip(found) {
+                    if let Some(row) = flow.rows.get_mut(index) {
+                        row.free_name = name.map(Into::into);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
     pub fn change_row(&mut self, index: usize, change: impl FnOnce(&mut Row), cx: &mut Context<Self>) {
         if let Some(row) = self.rows.get_mut(index) {
             change(row);
+            self.check_names(cx);
             cx.notify();
         }
     }
@@ -463,6 +503,7 @@ impl ImportFlow {
             }
         }
         self.load_sections(cx);
+        self.check_names(cx);
         cx.notify();
     }
 
@@ -479,6 +520,7 @@ impl ImportFlow {
         for row in self.rows.iter_mut().filter(|row| row.is_ready()) {
             row.item.selected = selected;
         }
+        self.check_names(cx);
         cx.notify();
     }
 
@@ -518,9 +560,9 @@ impl ImportFlow {
         self.enter(Phase::Installing, cx);
         let game_id = self.game_id.clone();
         let requests = mods.iter().map(|row| {
-            let mut request = row.item.request();
-            if row.has_character() {
-                request.appearance_section_id = row.section.as_ref().map(|section| section.id.clone());
+            let mut request = row.request();
+            if let Some(name) = &row.free_name {
+                request.mod_name = name.to_string();
             }
             request
         });
@@ -620,6 +662,9 @@ impl From<Finished> for Outcome {
                         characterCount = result.character_count,
                         modCount = result.mod_count
                     )
+                } else if result.character_name == ALL_CHARACTERS {
+                    // A pack that failed has nobody to show.
+                    String::new()
                 } else {
                     result.character_name.clone()
                 };
