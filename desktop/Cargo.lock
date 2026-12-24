@@ -6011,6 +6011,7 @@ dependencies = [
  "blocking",
  "cbc",
  "chrono",
+ "crc32fast",
  "ctr",
  "encoding_rs",
  "fancy-regex",
@@ -6096,7 +6097,6 @@ name = "qaqr-ui-extras"
 version = "2.0.0"
 dependencies = [
  "anyhow",
- "async-channel",
  "gpui-kit",
  "log",
  "qaqr-core",

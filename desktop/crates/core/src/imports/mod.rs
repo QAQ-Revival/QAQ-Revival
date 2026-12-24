@@ -8,6 +8,7 @@
 pub mod arknights_labels;
 pub mod batch;
 pub mod batch_scan;
+mod folder;
 pub mod integrated;
 pub mod local;
 pub mod plan;
@@ -15,12 +16,14 @@ pub mod shared_namespaces;
 pub mod stage;
 pub mod target;
 
-use crate::prelude::*;
+use crate::{mods::appearance::AppearanceTarget, prelude::*};
 
-pub use crate::install::managed::ManagedTarget;
+pub use crate::{
+    desktop::notifications::ALL_CHARACTERS,
+    games::arknights::{layout::ModName, service::SkippedVersion},
+    install::managed::ManagedTarget,
+};
 
-/// The character name of results that touch more than one character.
-pub const ALL_CHARACTERS: &str = "__all__";
 /// The character of Mods nothing else is known about. It is a folder name, not a text.
 pub const OTHER_CHARACTER: &str = "其他";
 /// The name of an integrated pack in results. It is stored in logs and histories, not a text.
@@ -174,28 +177,12 @@ pub struct ImportRequest {
     pub loader: String,
     pub mode: ImportMode,
     pub plan_root: Option<PathBuf>,
+    /// The outfit the user chose. Without one the Mod's name decides.
     pub appearance_section_id: Option<String>,
     pub character_skin_id: Option<String>,
     pub disguised: Option<bool>,
     /// Steps the install will take, for the progress before it is known better.
     pub steps: usize,
-}
-
-/// Which character folder and Mod name a Mod is addressed by.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ModAddress {
-    pub character_name: String,
-    pub mod_name: String,
-}
-
-/// An Arknights version left out because the library or the game already has it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SkippedVersion {
-    pub status: String,
-    pub mod_name: String,
-    pub existing: String,
 }
 
 /// One Mod of a source that was installed as several.
@@ -238,7 +225,8 @@ pub struct ImportResult {
     pub installed_mods: Vec<InstalledMod>,
     /// Everything was already there and nothing was added.
     pub skipped: bool,
-    pub versions: Vec<ModAddress>,
+    /// The Arknights versions the source became.
+    pub versions: Vec<ModName>,
     pub skipped_versions: Vec<SkippedVersion>,
 }
 
@@ -266,4 +254,18 @@ impl Default for ImportItem {
             integrated_option: None,
         }
     }
+}
+
+/// The chosen outfit as Mods are assigned to it.
+fn appearance_target(section_id: &Option<String>, skin_id: &Option<String>) -> AppearanceTarget {
+    let text = |value: &Option<String>| value.as_deref().unwrap_or_default().trim().to_owned();
+    AppearanceTarget { section_id: text(section_id), skin_id: text(skin_id) }
+}
+
+/// The text without the first of the prefixes it starts with, in any case.
+fn strip_prefix<'a>(text: &'a str, prefixes: &[&str]) -> &'a str {
+    let rest = |prefix: &&str| {
+        text.get(..prefix.len()).filter(|start| start.eq_ignore_ascii_case(prefix)).map(|_| &text[prefix.len()..])
+    };
+    prefixes.iter().find_map(rest).unwrap_or(text)
 }
