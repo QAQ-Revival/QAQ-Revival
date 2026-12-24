@@ -116,7 +116,8 @@ impl LibraryPage {
         let Some(open) = &self.open else { return };
         let tight = self.tight;
         open.list.update(cx, |list, cx| list.set_tight(tight, cx));
-        cx.notify();
+        let (list, narrow) = (open.list.clone(), open.list.read(cx).is_narrow());
+        open.mods.update(cx, |mods, cx| mods.set_list(list.into(), narrow, cx));
     }
 
     fn mods_event(&mut self, _: &Entity<ModsView>, event: &ModsEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -151,7 +152,7 @@ impl LibraryPage {
         };
         let taken = open.mods.update(cx, |mods, cx| mods.accept_files(paths.clone(), window, cx));
         if !taken {
-            let section = open.mods.read(cx).section();
+            let section = open.mods.read(cx).section(cx);
             let base = qaqr_core::characters::skins::BASE_APPEARANCE_SECTION_ID;
             let target = ImportTarget {
                 character: Some(open.name.clone()),
@@ -196,18 +197,8 @@ impl Render for LibraryPage {
             self.tight = tight;
             self.place_list(cx);
         }
-        let tokens = cx.tokens().clone();
         let page = match &self.open {
-            Some(open) => {
-                let width = if open.list.read(cx).is_narrow() { px(64.) } else { px(236.) };
-                div()
-                    .size_full()
-                    .flex()
-                    .gap(px(8.))
-                    .child(div().w(width).h_full().flex_none().overflow_hidden().island(&tokens).child(open.list.clone()))
-                    .child(div().flex_1().min_w_0().h_full().child(open.mods.clone()))
-                    .into_any_element()
-            }
+            Some(open) => open.mods.clone().into_any_element(),
             None => self.overview.clone().into_any_element(),
         };
         let name = self.open.as_ref().map(|open| open.name.clone());

@@ -120,7 +120,7 @@ impl ModsView {
             IconButton::new("sort", Lucide::ArrowUpDown, t!("mods.library.sortLabel"))
                 .menu(view_menu(cx, |this, _, cx| this.sort_menu(cx))),
             IconButton::new("add", Lucide::Plus, t!("desktop.mods.add"))
-                .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx))),
+                .on_click(cx.listener(|this, _, _, cx| this.import(cx))),
             IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
                 .menu(view_menu(cx, |this, _, cx| this.more_menu(cx))),
         ]

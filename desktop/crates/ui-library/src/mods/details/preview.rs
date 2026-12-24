@@ -8,7 +8,7 @@ use qaqr_ui::{
 use qaqr_ui_extras::preview3d;
 
 use super::ModDetails;
-use crate::mods::dialogs;
+use crate::{mods::dialogs, overview::cover};
 
 impl ModDetails {
     /// The pictures of the Mod and which one is shown. Before they were read it is the card's.
@@ -61,7 +61,18 @@ impl ModDetails {
         .detach();
     }
 
+    /// Cuts the shown picture and keeps the result as a new one.
+    fn crop_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(name), Some(read)) = (self.name.clone(), &self.read) else { return };
+        let Some(source) = read.gallery.selected_image().or(read.preview.as_ref()).cloned() else { return };
+        let mods = self.mods.clone();
+        cover::crop(source, None, window, cx, move |bytes, _, cx| {
+            mods.update(cx, |mods, cx| mods.set_preview_bytes(&name, bytes, cx));
+        });
+    }
+
     fn preview_menu(&mut self, cx: &mut Context<Self>) -> Menu {
+        let has_picture = !self.pictures(cx).0.is_empty();
         Menu::new()
             .item(
                 MenuItem::new(t!("desktop.mods.choosePreview"))
@@ -77,6 +88,12 @@ impl ModDetails {
                             this.mods.update(cx, |mods, cx| mods.paste_preview(&name, cx));
                         }
                     })),
+            )
+            .item(
+                MenuItem::new(t!("desktop.mods.cropPreview"))
+                    .icon(Lucide::Crop)
+                    .disabled(!has_picture)
+                    .on_click(cx.listener(|this, _, window, cx| this.crop_picture(window, cx))),
             )
     }
 

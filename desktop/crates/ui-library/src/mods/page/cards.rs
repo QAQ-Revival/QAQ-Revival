@@ -300,7 +300,7 @@ impl ModsView {
                     "mods.library.supportedTypesHint",
                     activeAppearanceImportTargetName = target
                 )))
-                .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx)))
+                .on_click(cx.listener(|this, _, _, cx| this.import(cx)))
                 .child(icon(Lucide::Plus, px(15.), tokens.fg3))
                 .child(t!("desktop.mods.importArea")),
         )
@@ -334,7 +334,7 @@ impl ModsView {
                 Button::new("add-first", t!("desktop.mods.add"))
                     .primary()
                     .icon(Lucide::Plus)
-                    .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.import(cx))),
             )
             .into_any_element()
     }

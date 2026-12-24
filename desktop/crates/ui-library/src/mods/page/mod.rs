@@ -13,8 +13,7 @@ use qaqr_core::{
         directories::{LoaderCounts, ModCounts},
         skins::BASE_APPEARANCE_SECTION_ID,
     },
-    dialogs::{FileFilter, PickOptions, pick_files},
-    prefs, task,
+    prefs,
     view::loaders::LoaderFilter,
 };
 use qaqr_ui::{collection::Reveal, prelude::*};
@@ -32,8 +31,8 @@ pub enum ModsEvent {
     LoadersChanged(LoaderFilter),
     /// What the character has now, after every read and every switch.
     Counts(ModCounts, Vec<LoaderCounts>),
-    /// Files to install for this character. `section` is the open outfit; without one the Mod's
-    /// name decides.
+    /// The user wants to install something for this character. Without `paths` the import asks for
+    /// files. `section` is the open outfit; without one the Mod's name decides.
     Import { paths: Vec<PathBuf>, section: Option<SharedString> },
     /// The user wants to give a Mod to another character.
     Move { game_mod: SharedString, name: SharedString, path: PathBuf },
@@ -200,24 +199,10 @@ impl ModsView {
         cx.notify();
     }
 
-    /// Asks for files and hands them to the import.
-    fn pick_files(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let extensions = ["zip", "rar", "7z", "mp4"].map(str::to_owned).to_vec();
-            let options = PickOptions {
-                title: t!("desktop.mods.add"),
-                filters: vec![FileFilter { name: "Mod".into(), extensions }],
-                ..Default::default()
-            };
-            let paths = task::run(move || pick_files(&options)).await;
-            let _ = this.update(cx, |this, cx| {
-                if !paths.is_empty() {
-                    let section = Some(this.section(cx)).filter(|section| **section != *BASE_APPEARANCE_SECTION_ID);
-                    cx.emit(ModsEvent::Import { paths, section });
-                }
-            });
-        })
-        .detach();
+    /// Opens the import, which asks for files itself.
+    fn import(&mut self, cx: &mut Context<Self>) {
+        let section = Some(self.section(cx)).filter(|section| **section != *BASE_APPEARANCE_SECTION_ID);
+        cx.emit(ModsEvent::Import { paths: Vec::new(), section });
     }
 
     /// The Mods an action is meant for: the chosen ones, or the selected one.
