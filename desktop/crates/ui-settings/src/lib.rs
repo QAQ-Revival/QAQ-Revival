@@ -9,13 +9,16 @@ mod games;
 mod general;
 pub mod nav;
 mod outbox;
+mod paths;
 pub mod registry;
 pub mod status;
+mod textures;
 pub mod versions;
+mod work;
 
 use std::collections::HashMap;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::InputEvent;
 use qaqr_core::{api::games::GameInfo, prefs};
 use qaqr_ui::prelude::*;
 
@@ -23,13 +26,14 @@ use nav::{
     Hit,
     modules::{self, LoaderState, Module},
 };
-use registry::{Head, OpenPage, PageDef};
+use registry::{Head, Layout, OpenPage, PageDef};
 
-actions!(qaqr_settings, [Search, NextHit, PreviousHit]);
+actions!(qaqr_settings, [NextHit, PreviousHit]);
 
 const CONTEXT: &str = "Settings";
 const COLUMN: Pixels = px(860.);
-const BAR: Pixels = px(60.);
+/// The title bar. A page that fills the island begins beneath it.
+pub(crate) const BAR: Pixels = px(60.);
 
 /// The settings the current game has, or those of the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,6 +58,17 @@ impl Scope {
     }
 }
 
+/// Pages of every game that need no loader of their own.
+fn own_pages() -> Vec<PageDef> {
+    vec![
+        PageDef::game("game-paths", |game, window, cx| cx.new(|cx| paths::PathsPage::new(game, window, cx)).into())
+            .finds("", paths::PathsPage::FINDS),
+        PageDef::game("texture-memory", |game, _, cx| cx.new(|cx| textures::TexturesPage::new(game, cx)).into())
+            .fill()
+            .finds("", textures::TexturesPage::FINDS),
+    ]
+}
+
 /// The page. The window keeps it alive while another page is shown.
 pub struct SettingsPage {
     defs: Vec<PageDef>,
@@ -73,14 +88,15 @@ pub struct SettingsPage {
     query: SharedString,
     hits: Vec<Hit>,
     selected_hit: usize,
+    /// The navigation was clicked, so what was clicked is in view.
+    clicked: bool,
+    /// The list of pages has it after a click there; the arrow keys then open the next page.
     focus: FocusHandle,
 }
 
 impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let context = Some(CONTEXT);
         cx.bind_keys([
-            KeyBinding::new("ctrl-f", Search, context),
             KeyBinding::new("down", NextHit, Some("Settings > Input")),
             KeyBinding::new("up", PreviousHit, Some("Settings > Input")),
         ]);
@@ -106,7 +122,7 @@ impl SettingsPage {
         .detach();
         let remembered = |scope: Scope, fallback: &str| prefs::get(scope.key()).unwrap_or_else(|| fallback.into()).into();
         let mut this = Self {
-            defs: [general::pages(), games::pages(), endfield::pages(), enhance::pages()].concat(),
+            defs: [general::pages(), own_pages(), games::pages(), endfield::pages(), enhance::pages()].concat(),
             scope: Scope::General,
             chosen: HashMap::from([
                 (Scope::Game, remembered(Scope::Game, "game-paths")),
@@ -124,7 +140,8 @@ impl SettingsPage {
             query: SharedString::default(),
             hits: Vec::new(),
             selected_hit: 0,
-            focus: cx.focus_handle(),
+            clicked: false,
+            focus: cx.focus_handle().tab_stop(true),
         };
         this.read_game(window, cx);
         this
@@ -169,6 +186,11 @@ impl SettingsPage {
             Route::Settings(section) => (Scope::General, section),
             _ => return self.leave(window, cx),
         };
+        if self.modules(scope).is_empty() {
+            // The games were not read yet. The route keeps what it names until they are.
+            self.scope = scope;
+            return cx.notify();
+        }
         let mut part = None;
         if let Some(section) = section {
             let (id, rest) = section.split_once(':').map_or((&*section, None), |(id, part)| (id, Some(part)));
@@ -187,6 +209,20 @@ impl SettingsPage {
         }
     }
 
+    /// Scrolls the navigation to the group with the open page.
+    fn reveal_in_navigation(&self) {
+        let page = self.page(self.scope);
+        let holds = |module: &Module| module.pages.iter().any(|item| item.id == page);
+        let Some(index) = self.modules(self.scope).iter().position(holds) else { return };
+        // The game's name stands above its groups, a line below them.
+        let before = match self.scope {
+            Scope::Game => 1,
+            Scope::General if self.game_modules.is_empty() => 0,
+            Scope::General => self.game_modules.len() + 2,
+        };
+        self.nav_scroll.scroll_to_item(before + index);
+    }
+
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(page) = self.shown.take().and_then(|key| self.pages.get(&key)).cloned() {
             (page.shown)(false, None, window, cx);
@@ -200,6 +236,9 @@ impl SettingsPage {
         }
         if self.shown != Some(key) {
             self.leave(window, cx);
+            if !std::mem::take(&mut self.clicked) {
+                self.reveal_in_navigation();
+            }
             self.scroll.set_offset(point(px(0.), px(0.)));
         }
         if !self.pages.contains_key(&key)
@@ -220,6 +259,27 @@ impl SettingsPage {
         cx.defer(move |cx| session::open(scope.route(section), cx));
     }
 
+    /// Opens the page above or below the open one, over both scopes and past folded groups.
+    pub(crate) fn turn(&mut self, down: bool, cx: &mut Context<Self>) {
+        let session = cx.session();
+        let game = session.read(cx).game();
+        let open = (self.scope, self.page(self.scope));
+        let mut pages = Vec::new();
+        for scope in [Scope::Game, Scope::General] {
+            for module in self.modules(scope) {
+                let holds_open = scope == open.0 && module.pages.iter().any(|page| page.id == open.1);
+                if holds_open || self.is_open(module, LoaderState::of(game, module)) {
+                    pages.extend(module.pages.iter().map(|page| (scope, page.id)));
+                }
+            }
+        }
+        let Some(index) = pages.iter().position(|page| *page == open) else { return };
+        let next = if down { index + 1 } else { index.wrapping_sub(1) };
+        if let Some((scope, id)) = pages.get(next) {
+            self.choose(*scope, id, "", cx);
+        }
+    }
+
     fn is_open(&self, module: &Module, state: Option<LoaderState>) -> bool {
         let Some(state) = state else { return true };
         match self.folds.get(module.id) {
@@ -238,6 +298,9 @@ impl SettingsPage {
     pub(crate) fn take(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hit) = self.hits.get(index).cloned() else { return };
         self.end_search(window, cx);
+        if hit.row {
+            qaqr_ui::settings::seek(hit.title, &self.scroll, cx);
+        }
         self.choose(hit.scope, hit.page, hit.part, cx);
     }
 
@@ -255,60 +318,52 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn search_field(&self, tokens: &Tokens, _: &mut Context<Self>) -> impl IntoElement + use<> {
-        div()
-            .h(height::CONTROL)
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .rounded(radius::CONTROL)
-            .bg(tokens.field)
-            .border_1()
-            .border_color(tokens.line)
-            .child(icon(Lucide::Search, px(15.), tokens.fg3))
-            .child(Input::new(&self.search).appearance(false).cleanable(true))
-    }
-
     fn content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let id = self.page(self.scope);
         let mut pages = self.modules(self.scope).iter().flat_map(|module| &module.pages);
         let label = pages.find(|page| page.id == id).map(|page| page.title.clone()).unwrap_or_default();
-        let wide = self.defs.iter().any(|def| def.id == id && def.wide);
+        let layout = self.defs.iter().find(|def| def.id == id).map(|def| def.layout).unwrap_or_default();
         let page = self.pages.get(&(self.scope, id)).cloned();
         let mut head = Head::new(label);
         if let Some(page) = &page {
             head = (page.head)(head, window, cx);
         }
         let Head { title, description, actions } = head;
-        let lifted = self.scroll.offset().y < px(-1.);
-        let column = || div().w_full().when(!wide, |column| column.max_w(COLUMN)).mx_auto().px(px(24.));
+        let lifted = layout == Layout::Fill || self.scroll.offset().y < px(-1.);
+        let column = || div().w_full().when(layout == Layout::Column, |column| column.max_w(COLUMN)).mx_auto().px(px(24.));
+        let missing = self.modules(self.scope).is_empty() && cx.session().read(cx).is_loaded();
+        let view = match page {
+            Some(page) => Some(page.view.into_any_element()),
+            None if missing => {
+                Some(EmptyState::new(Lucide::Gamepad2, t!("settings.game.chooseFirst")).into_any_element())
+            }
+            None => None,
+        };
+        let content = match layout {
+            Layout::Fill => div().size_full().children(view).into_any_element(),
+            Layout::Column | Layout::Wide => div()
+                .id("settings-content")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .pt(BAR)
+                .pb(px(32.))
+                .child(
+                    column()
+                        .flex()
+                        .flex_col()
+                        .when_some(description, |column, text| {
+                            column.child(div().pb(px(20.)).text_color(tokens.fg2).child(text))
+                        })
+                        .children(view),
+                )
+                .into_any_element(),
+        };
         div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .relative()
-            .overflow_hidden()
-            .island(&tokens)
-            .child(
-                div()
-                    .id("settings-content")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .pt(BAR)
-                    .pb(px(32.))
-                    .child(
-                        column()
-                            .flex()
-                            .flex_col()
-                            .when_some(description, |column, text| {
-                                column.child(div().pb(px(20.)).text_color(tokens.fg2).child(text))
-                            })
-                            .children(page.map(|page| page.view)),
-                    ),
-            )
+            .child(content)
             .child(
                 div()
                     .absolute()
@@ -352,16 +407,13 @@ impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .flex()
-            .gap(px(8.))
             .key_context(CONTEXT)
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &Search, window, cx| {
-                this.search.update(cx, |search, cx| search.focus(window, cx));
-            }))
             .on_action(cx.listener(|this, _: &NextHit, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousHit, _, cx| this.step(-1, cx)))
-            .child(self.navigation(window, cx))
-            .child(self.content(window, cx))
+            .child(
+                Panes::new("settings", "qaqr.panes.settings")
+                    .list(self.navigation(cx))
+                    .content(self.content(window, cx)),
+            )
     }
 }

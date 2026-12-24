@@ -251,12 +251,27 @@ mod tests {
         assert_eq!(
             ids(&of_game("endfield")),
             [
-                "game-paths", "steam-bridge", "enhance", "endfield-hdr", "texture-memory", "efmr", "efmr-native",
-                "efmr-view", "efmr-camera", "efmr-hotkeys", "loader-overview", "loader-components", "loader-hotkeys",
-                "eff", "eff-hotkeys",
+                "game-paths",
+                "steam-bridge",
+                "enhance",
+                "endfield-hdr",
+                "texture-memory",
+                "efmr",
+                "efmr-native",
+                "efmr-view",
+                "efmr-camera",
+                "efmr-hotkeys",
+                "loader-overview",
+                "loader-components",
+                "loader-hotkeys",
+                "eff",
+                "eff-hotkeys",
             ]
         );
-        assert_eq!(ids(&of_game("arknights")), ["game-paths", "arknights-quality", "loader-overview", "arknights-input"]);
+        assert_eq!(
+            ids(&of_game("arknights")),
+            ["game-paths", "arknights-quality", "loader-overview", "arknights-input"]
+        );
         assert_eq!(ids(&of_game("silver-palace")), ["game-paths", "enhance", "pak"]);
         assert_eq!(ids(&of_game("azur-promilia")), ["game-paths", "texture-memory", "apmi", "loader-hotkeys"]);
         for old in ["efmi-vulkan", "efmi-native", "eff-components", "game-updates"] {

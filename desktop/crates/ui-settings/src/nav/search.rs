@@ -18,8 +18,10 @@ pub(crate) struct Hit {
     pub part: &'static str,
     pub icon: Lucide,
     pub title: String,
-    /// Where it is, when the title is not the page itself.
-    pub place: Option<String>,
+    /// Its group, and for a row also its page.
+    pub place: String,
+    /// It is a row of the page and not the page itself.
+    pub row: bool,
 }
 
 /// Pages first, then rows, each in the order of the navigation. Chinese is also found by its pinyin.
@@ -37,17 +39,18 @@ pub(crate) fn find(query: &str, scopes: [(Scope, &[Module]); 2], defs: &[PageDef
     for (scope, modules) in scopes {
         for module in modules {
             for page in &module.pages {
-                let hit = |part, title, place| Hit { scope, page: page.id, part, icon: page.icon, title, place };
+                let hit =
+                    |part, title, place, row| Hit { scope, page: page.id, part, icon: page.icon, title, place, row };
                 let name = format!("{} {}", module.label, page.label);
                 if matches(&name) {
-                    pages.push(hit("", page.label.clone(), Some(module.label.clone())));
+                    pages.push(hit("", page.label.clone(), module.label.clone(), false));
                 }
                 let Some(def) = defs.iter().find(|def| def.id == page.id) else { continue };
                 for (part, keys) in &def.finds {
                     for key in *keys {
                         let title = t!(key);
                         if title != page.label && matches(&title) {
-                            rows.push(hit(*part, title, Some(format!("{} · {}", module.label, page.label))));
+                            rows.push(hit(*part, title, format!("{} · {}", module.label, page.label), true));
                         }
                     }
                 }

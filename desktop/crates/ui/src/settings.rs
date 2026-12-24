@@ -8,12 +8,17 @@
 //! )
 //! ```
 
-use std::{path::Path, rc::Rc};
+use std::{
+    cell::Cell,
+    path::Path,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, Global, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
+    base::TestSupportExt, canvas, div, point, prelude::FluentBuilder, px,
 };
 use qaqr_core::t;
 
@@ -146,6 +151,72 @@ impl RenderOnce for TitleMenu {
     }
 }
 
+/// How long a sought row is marked, and how long the page may take to draw it.
+const MARKED: Duration = Duration::from_millis(1800);
+const PATIENCE: Duration = Duration::from_secs(6);
+
+struct Sought {
+    title: SharedString,
+    scroll: ScrollHandle,
+    asked: Instant,
+    /// When it was drawn for the first time.
+    found: Rc<Cell<Option<Instant>>>,
+}
+
+impl Global for Sought {}
+
+/// Brings the row or group with this title into view and marks it for a moment. The page may still
+/// be reading what it shows.
+pub fn seek(title: impl Into<SharedString>, scroll: &ScrollHandle, cx: &mut App) {
+    let (title, scroll) = (title.into(), scroll.clone());
+    cx.set_global(Sought { title, scroll, asked: Instant::now(), found: Rc::default() });
+    cx.refresh_windows();
+}
+
+/// The mark behind a sought row, whose element is `relative`.
+fn mark(title: &SharedString, window: &mut Window, cx: &App) -> Option<impl IntoElement + use<>> {
+    let sought = cx.try_global::<Sought>().filter(|sought| sought.title == *title)?;
+    let found = sought.found.clone();
+    let age = match found.get() {
+        Some(since) => since.elapsed(),
+        None if sought.asked.elapsed() > PATIENCE => return None,
+        None => Duration::ZERO,
+    };
+    if age >= MARKED {
+        return None;
+    }
+    window.request_animation_frame();
+    let left = (MARKED - age).as_secs_f32();
+    let scroll = sought.scroll.clone();
+    let place = canvas(
+        move |bounds, window, _| {
+            if found.replace(found.get().or_else(|| Some(Instant::now()))).is_some() {
+                return;
+            }
+            let (view, offset) = (scroll.bounds(), scroll.offset());
+            let room = px(90.);
+            if view.size.height > px(0.) && (bounds.top() < view.top() + room || bounds.bottom() > view.bottom() - room) {
+                let down = offset.y - (bounds.top() - view.top()) + room + px(30.);
+                scroll.set_offset(point(offset.x, down.min(px(0.))));
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| (),
+    );
+    Some(
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-12.))
+            .right(px(-12.))
+            .rounded(radius::CONTROL)
+            .bg(cx.tokens().accent_soft)
+            .opacity((left / 0.5).min(1.))
+            .child(place.absolute().inset_0()),
+    )
+}
+
 fn explanation(line: SharedString, tokens: &Tokens) -> Div {
     div().line_height(px(18.)).text_size(text::SMALL).text_color(tokens.fg3).child(line)
 }
@@ -188,8 +259,9 @@ impl ParentElement for SettingGroup {
 }
 
 impl RenderOnce for SettingGroup {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
+        let mark = self.title.as_ref().and_then(|title| mark(title, window, cx));
         let headed = self.title.is_some() || !self.actions.is_empty() || self.description.is_some();
         let first = !headed;
         div()
@@ -199,6 +271,8 @@ impl RenderOnce for SettingGroup {
             .when(headed, |group| {
                 group.child(
                     div()
+                        .relative()
+                        .children(mark)
                         .min_h(px(28.))
                         .pb(px(6.))
                         .flex()
@@ -304,8 +378,9 @@ impl ParentElement for SettingRow {
 }
 
 impl RenderOnce for SettingRow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
+        let mark = mark(&self.title, window, cx);
         let stacked = self.stacked;
         let words = div()
             .flex_1()
@@ -354,6 +429,8 @@ impl RenderOnce for SettingRow {
             .children(self.control);
         div()
             .id(self.id)
+            .relative()
+            .children(mark)
             .w_full()
             .min_h(px(52.))
             .py(px(10.))

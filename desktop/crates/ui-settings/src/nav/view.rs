@@ -7,45 +7,48 @@ use super::{
 use crate::{Scope, SettingsPage};
 
 impl SettingsPage {
-    pub(crate) fn navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(crate) fn navigation(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let searching = !self.query.is_empty();
         let game_name = cx.session().read(cx).game().map(|game| SharedString::from(&game.name));
-        let content = if searching {
-            self.hits(&tokens, cx).into_any_element()
-        } else {
-            let (game, general) = (self.game_modules.clone(), self.general_modules.clone());
-            div()
-                .flex()
-                .flex_col()
-                .when_some(game_name.filter(|_| !game.is_empty()), |list, name| {
-                    list.child(heading(&tokens, name))
-                        .children(game.iter().map(|module| self.module(Scope::Game, module, &tokens, window, cx)))
-                        .child(div().h(px(1.)).mx(px(10.)).mt(px(12.)).mb(px(6.)).flex_none().bg(tokens.line))
-                })
-                .children(general.iter().map(|module| self.module(Scope::General, module, &tokens, window, cx)))
-                .into_any_element()
-        };
-        div()
-            .w(px(236.))
-            .h_full()
-            .flex_none()
+        let list = div()
+            .id("settings-nav")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
+                let down = match event.keystroke.key.as_str() {
+                    "up" => false,
+                    "down" => true,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                page.turn(down, cx);
+            }))
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .overflow_hidden()
-            .island(&tokens)
-            .child(div().flex_none().p(px(12.)).pb(px(6.)).child(self.search_field(&tokens, cx)))
-            .child(
-                div()
-                    .id("settings-nav")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.nav_scroll)
-                    .px(px(8.))
-                    .pb(px(10.))
-                    .child(content),
-            )
+            .overflow_y_scroll()
+            .track_scroll(&self.nav_scroll)
+            .px(px(8.))
+            .pb(px(10.));
+        let list = if searching {
+            list.child(self.hits(&tokens, cx))
+        } else {
+            // The groups are direct children, so that the page can scroll to one of them.
+            let (game, general) = (self.game_modules.clone(), self.general_modules.clone());
+            list.when_some(game_name.filter(|_| !game.is_empty()), |list, name| {
+                list.child(heading(&tokens, name))
+                    .children(game.iter().map(|module| self.module(Scope::Game, module, &tokens, cx)))
+                    .child(div().h(px(1.)).mx(px(10.)).mt(px(12.)).mb(px(6.)).flex_none().bg(tokens.line))
+            })
+            .children(general.iter().map(|module| self.module(Scope::General, module, &tokens, cx)))
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_none().p(px(12.)).pb(px(6.)).child(SearchField::of(&self.search)))
+            .child(list)
     }
 
     /// One group of pages under a quiet label. A loader's label says whether it is in use and folds
@@ -55,7 +58,6 @@ impl SettingsPage {
         scope: Scope,
         module: &Module,
         tokens: &Tokens,
-        _: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let current = (scope == self.scope).then(|| self.page(scope));
@@ -94,15 +96,15 @@ impl SettingsPage {
                         tokens.fg3.opacity(if folds { 1. } else { 0.4 }),
                     ))
                     .when(folds, |head| {
-                        head.cursor_pointer()
-                            .hover(|style| style.bg(tokens.hover).text_color(tokens.fg2))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                        head.cursor_pointer().hover(|style| style.bg(tokens.hover).text_color(tokens.fg2)).on_click(
+                            cx.listener(move |this, _, _, cx| {
                                 this.folds.insert(id, (state, !open));
                                 cx.notify();
-                            }))
+                            }),
+                        )
                     })
             });
-        div().flex().flex_col().child(head).when(open, |group| {
+        div().flex_none().flex().flex_col().child(head).when(open, |group| {
             group.child(div().flex().flex_col().gap(px(1.)).children(
                 module.pages.iter().map(|page| self.entry(scope, page, Some(page.id) == current, tokens, cx)),
             ))
@@ -140,10 +142,12 @@ impl SettingsPage {
             .child(icon(page.icon, px(16.), color))
             .child(div().flex_1().min_w_0().truncate().child(page.label.clone()))
             .when(count > 0 && scope == Scope::Game, |row| {
-                row.child(counter(tokens, count))
-                    .tooltip(tooltip(t!("games.updates.availableCount", count = count)))
+                row.child(counter(tokens, count)).tooltip(tooltip(t!("games.updates.availableCount", count = count)))
             })
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(scope, id, "", cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.clicked = true;
+                this.choose(scope, id, "", cx);
+            }))
     }
 
     fn hits(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -186,9 +190,7 @@ impl SettingsPage {
                             .flex_col()
                             .gap(px(1.))
                             .child(div().truncate().text_color(tokens.fg).child(title))
-                            .children(place.map(|place| {
-                                div().truncate().text_size(text::TINY).text_color(tokens.fg3).child(place)
-                            })),
+                            .child(div().truncate().text_size(text::TINY).text_color(tokens.fg3).child(place)),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| this.take(index, window, cx)))
             }))
@@ -197,6 +199,7 @@ impl SettingsPage {
 
 fn heading(tokens: &Tokens, name: SharedString) -> impl IntoElement {
     div()
+        .flex_none()
         .px(px(10.))
         .pt(px(6.))
         .text_size(text::LARGE)

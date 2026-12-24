@@ -6150,9 +6150,12 @@ dependencies = [
  "anyhow",
  "chrono",
  "gpui-kit",
+ "image",
  "log",
  "qaqr-core",
  "qaqr-ui",
+ "qaqr-ui-extras",
+ "serde_json",
 ]
 
 [[package]]

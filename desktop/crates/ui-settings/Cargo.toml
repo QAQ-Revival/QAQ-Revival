@@ -10,9 +10,12 @@ description = "Settings of the program and of each game."
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 gpui-kit.workspace = true
+image = { version = "0.25", default-features = false, features = ["avif", "bmp", "gif", "jpeg", "png", "webp"] }
 log = "0.4"
 qaqr-core = { path = "../core" }
 qaqr-ui = { path = "../ui" }
+qaqr-ui-extras = { path = "../ui-extras" }
+serde_json = "1"
 
 
 [dev-dependencies]

@@ -79,12 +79,20 @@ impl<T: SettingsPart> From<Entity<T>> for OpenPage {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Layout {
+    #[default]
+    Column,
+    Wide,
+    Fill,
+}
+
 /// How the frame gets a page. The navigation tables name it and say where it belongs.
 #[derive(Clone)]
 pub struct PageDef {
     pub(crate) id: &'static str,
     pub(crate) build: Build,
-    pub(crate) wide: bool,
+    pub(crate) layout: Layout,
     /// Keys of the texts the search finds, with the part of the page they are in.
     pub(crate) finds: Vec<(&'static str, &'static [&'static str])>,
 }
@@ -93,7 +101,7 @@ impl PageDef {
     /// A page about a game. It is built on its first visit and dropped when another game becomes
     /// current.
     pub fn game(id: &'static str, build: impl Fn(&GameInfo, &mut Window, &mut App) -> OpenPage + 'static) -> Self {
-        Self { id, build: Rc::new(build), wide: false, finds: Vec::new() }
+        Self { id, build: Rc::new(build), layout: Layout::Column, finds: Vec::new() }
     }
 
     /// A page about the program. It is built on its first visit and kept.
@@ -103,7 +111,13 @@ impl PageDef {
 
     /// Fills the island instead of keeping to one narrow column.
     pub fn wide(mut self) -> Self {
-        self.wide = true;
+        self.layout = Layout::Wide;
+        self
+    }
+
+    /// Gives the page the whole island below the title bar. It scrolls by itself.
+    pub fn fill(mut self) -> Self {
+        self.layout = Layout::Fill;
         self
     }
 

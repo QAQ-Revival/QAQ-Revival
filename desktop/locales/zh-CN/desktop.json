@@ -80,7 +80,20 @@
   },
   "settings": {
     "search": "搜索设置",
-    "nothingFound": "没有这个名称的设置"
+    "nothingFound": "没有这个名称的设置",
+    "language": "界面语言",
+    "downloads": "下载与网络",
+    "server": "服务器地址",
+    "serverHint": "公开 Mod、角色资料和翻译从这里读取",
+    "overlayWindow": "窗口",
+    "overlayActions": "在游戏中",
+    "exchange": "导入与导出",
+    "presetsFile": "预设文件",
+    "presetsFileHint": "把当前游戏的预设存成文件，或从文件添加",
+    "presetsExported": "预设已导出",
+    "notes": "更新内容",
+    "installation": "安装",
+    "daysBetween": "天一次"
   },
   "wuwaDx12": {
     "startInProgress": "上一次 DX12 启动还没有结束，请稍候",
