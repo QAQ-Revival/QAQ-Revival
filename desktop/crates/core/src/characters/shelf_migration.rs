@@ -8,6 +8,10 @@
 //! journal: an interrupted run goes on where it stopped, and one that fails puts everything back,
 //! so the flat library goes on working until the next start. The Electron manager writes the same
 //! journal, and either manager finishes what the other began.
+//!
+//! What is kept by path must follow exactly once: `武器` moves to `武器/武器`, and a second time would
+//! lead one level further. The database keeps the journal's id with what it changed, and the staging
+//! folder keeps the files as they were ([`Repeatable`]).
 
 use std::{fs, io};
 
@@ -15,7 +19,7 @@ use indexmap::IndexMap;
 
 use super::{
     inventory::{Entry, EntryKind},
-    item_moves::{self, Move},
+    item_moves::{self, Move, Repeatable},
     script_paths::{self, Found},
     shelves::{self, Arrangement, Place},
 };
@@ -24,6 +28,7 @@ use crate::{install::mi_forks::write_atomic, prelude::*};
 pub(super) const STAGING: &str = ".qaqr-sorting";
 const JOURNAL: &str = "journal.json";
 const REMOVED: &str = ".removed";
+const ORIGINALS: &str = ".originals";
 
 /// An item and the folder it goes to, relative to the library with forward slashes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +40,9 @@ struct PlannedItem {
 /// The plan, then how far it was carried out.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Journal {
+    /// Names this run. Journals of older managers have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     items: Vec<PlannedItem>,
     /// Folders that only stood for what is a tab now.
     removed: Vec<String>,
@@ -106,6 +114,7 @@ fn plan(mods_path: &Path, sorting: &Sorting, found: Found) -> Result<Journal> {
     let planned =
         |(name, place): (String, Place)| PlannedItem { to: format!("{}/{name}", arrangement.folder_of(&place)), name };
     Ok(Journal {
+        id: Some(uuid::Uuid::new_v4().to_string()),
         items: items.into_iter().map(planned).collect(),
         removed,
         folders: arrangement.folders().map(str::to_owned).collect(),
@@ -114,10 +123,12 @@ fn plan(mods_path: &Path, sorting: &Sorting, found: Found) -> Result<Journal> {
     })
 }
 
+type CarryAlong<'a> = dyn Fn(&str, &Path, &[Move], &Found, Option<&Repeatable>) -> Result<()> + 'a;
+
 /// How folders are renamed and what is kept by their path follows; tests cut both off.
 struct Steps<'a> {
     rename: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
-    carry_along: &'a dyn Fn(&str, &Path, &[Move], &Found) -> Result<()>,
+    carry_along: &'a CarryAlong<'a>,
 }
 
 struct Run<'a> {
@@ -177,7 +188,8 @@ impl Run<'_> {
             let step =
                 |item: &PlannedItem| Move { from: self.mods_path.join(&item.name), to: join(self.mods_path, &item.to) };
             let moves: Vec<Move> = self.journal.items.iter().map(step).collect();
-            (self.steps.carry_along)(game_id, self.mods_path, &moves, &self.journal.found)?;
+            let run = Repeatable { id: self.journal.id.as_deref(), originals: &self.staging.join(ORIGINALS) };
+            (self.steps.carry_along)(game_id, self.mods_path, &moves, &self.journal.found, Some(&run))?;
             self.journal.carried = true;
             self.save()?;
         }
@@ -218,7 +230,8 @@ fn sort_with(mods_path: &Path, mut sorting: Sorting, steps: Steps) -> Result<Opt
     let file = staging.join(JOURNAL);
     if shelves::is_sorted(mods_path) {
         // The library was done, only its staging folder was not cleared away.
-        if file.exists() {
+        if staging.exists() {
+            item_moves::forget(sorting.game_id, mods_path)?;
             fs::remove_dir_all(&staging)?;
         }
         return Ok(None);
@@ -253,6 +266,7 @@ fn sort_with(mods_path: &Path, mut sorting: Sorting, steps: Steps) -> Result<Opt
         }
         return Err(error);
     }
+    item_moves::forget(sorting.game_id, mods_path)?;
     fs::remove_dir_all(&run.staging)?;
     Ok(Some(Sorted { items: run.journal.items.len(), removed: run.journal.removed }))
 }
@@ -426,7 +440,9 @@ mod tests {
 
         // A second start has nothing to do, also after the player rearranged it.
         fs::rename(mods.join("武器"), mods.join("兵器")).unwrap();
+        fs::create_dir(mods.join(STAGING)).unwrap();
         assert_eq!(library.sort().unwrap(), None);
+        assert!(!mods.join(STAGING).exists());
         assert!(!mods.join("武器").exists());
         // Later moves of one folder take the same things along.
         let to = mods.join("兵器").join("今汐");
@@ -443,7 +459,8 @@ mod tests {
         let library = Library::new(&files);
         let before = library.tree();
         let rename = |from: &Path, to: &Path| fs::rename(from, to);
-        let locked = |_: &str, _: &Path, _: &[Move], _: &Found| -> Result<()> { bail!("locked") };
+        let locked =
+            |_: &str, _: &Path, _: &[Move], _: &Found, _: Option<&Repeatable>| -> Result<()> { bail!("locked") };
         let error = library.sort_with(Some(Steps { rename: &rename, carry_along: &locked })).unwrap_err();
         assert_eq!((error.to_string().as_str(), library.tree()), ("locked", before));
 
@@ -474,6 +491,107 @@ mod tests {
             assert_eq!(library.mods.join(STAGING).exists(), (1..7).contains(&stop));
             assert_eq!(library.sort().unwrap().is_some(), stop < 7);
             assert_eq!(library.tree(), after, "after {stop} renames");
+        }
+    }
+
+    /// Everything of a sorted library that could be moved twice: the files and the rows of the database.
+    fn state(library: &Library) -> Vec<String> {
+        let mods = &library.mods;
+        let mut found: Vec<String> = library
+            .tree()
+            .into_iter()
+            .map(|file| format!("{file} {}", fs::read_to_string(join(mods, &file)).unwrap_or_default()))
+            .collect();
+        found.push(fs::read_to_string(library.user_file()).unwrap());
+        let (scope, place) = (scope_of(GAME, mods), store::location(mods));
+        for sql in [
+            "SELECT id,ns FROM states WHERE scope=?1",
+            "SELECT owner,source FROM bindings WHERE scope=?1",
+            "SELECT owner,field FROM preferences WHERE owner>=substr(?1,instr(?1,'|')+1) AND owner<substr(?1,instr(?1,'|')+1)||'0'",
+            "SELECT owner,field FROM preferences WHERE owner=?1",
+        ] {
+            let rows = store::with(|db| {
+                let mut statement = db.prepare(sql)?;
+                let rows = statement.query_map([&scope], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<(String, String)>>>()?)
+            });
+            found.extend(
+                rows.unwrap().into_iter().map(|(first, second)| format!("{first} {second}").replace(&place, "")),
+            );
+        }
+        found.retain(|line| !line.starts_with(shelves::MARKER));
+        found
+    }
+
+    #[test]
+    fn what_is_kept_by_path_follows_once_wherever_it_was_cut_off() {
+        let make = || {
+            let library = Library::new(&["武器/剑/a.ini", "Shared/Lib/s.dds"]);
+            let lines = [r"filename = ..\..\Shared\Lib\s.dds", r"run = CommandList\Mods\武器\剑\a.ini\Draw"];
+            library.write("武器/剑/b.ini", &lines.join("\r\n"));
+            fs::write(library.user_file(), "$\\mods\\武器\\剑\\a.ini\\x = 1\n").unwrap();
+            let (scope, owner) = (scope_of(GAME, &library.mods), store::owner(&library.mods.join("武器").join("剑")));
+            store::set(&owner, "selection", "one.png").unwrap();
+            store::with(|db| {
+                let (id, namespace) = (r"local:mods\武器\剑\a.ini", r"mods\武器\剑\a.ini");
+                let row = [scope.as_str(), id, namespace];
+                db.execute("INSERT INTO states(scope,id,kind,name,ns,defaults,modified,removed) VALUES(?,?,'local','',?,'{}',1,0)", row)?;
+                db.execute("INSERT INTO bindings VALUES(?,?,?,'武器/剑/a.ini')", [scope.as_str(), &owner, id])?;
+                Ok(())
+            })
+            .unwrap();
+            library
+        };
+        let whole = make();
+        whole.sort().unwrap();
+        let expected = state(&whole);
+        assert!(expected.iter().any(|line| line.contains(r"..\..\..\公用\Shared\Lib\s.dds")), "{expected:?}");
+        assert!(expected.contains(&"/武器/武器/剑 selection".to_owned()), "{expected:?}");
+
+        type Carried<'a> = (&'a str, &'a dyn Fn(&dyn Fn() -> Result<()>) -> Result<()>);
+        let cut_offs: [Carried; 2] = [
+            // The files were changed, but the database was not.
+            ("before the commit", &|carry| store::transaction(|| carry().and_then(|()| bail!("cut off")))),
+            // All of it followed, but the journal does not say so.
+            ("before the journal", &|carry| carry().and_then(|()| bail!("cut off"))),
+        ];
+        for (name, cut_off) in cut_offs {
+            let library = make();
+            let is_cut = Cell::new(false);
+            let rename = |from: &Path, to: &Path| {
+                if is_cut.get() { Err(io::Error::other("cut off")) } else { fs::rename(from, to) }
+            };
+            let carry_along = |game_id: &str, mods: &Path, moves: &[Move], found: &Found, run: Option<&Repeatable>| {
+                is_cut.set(true);
+                cut_off(&|| item_moves::carry_along(game_id, mods, moves, found, run))
+            };
+            assert!(library.sort_with(Some(Steps { rename: &rename, carry_along: &carry_along })).is_err());
+            assert!(library.mods.join(STAGING).exists());
+            if name == "before the commit" {
+                // The next start fails as well: the flat library is as it was, its scripts included.
+                let script = join(&library.mods, "武器/武器/剑/b.ini");
+                fs::write(script.with_extension("ini.qaqr-update-1"), "half").unwrap();
+                let rename = |from: &Path, to: &Path| fs::rename(from, to);
+                let fails = |game_id: &str, mods: &Path, moves: &[Move], found: &Found, run: Option<&Repeatable>| {
+                    // Both files wait to be changed, and the second one cannot be.
+                    let file = library.user_file();
+                    let content = fs::read(&file).unwrap();
+                    fs::remove_file(&file).unwrap();
+                    fs::create_dir(&file).unwrap();
+                    let result = item_moves::carry_along(game_id, mods, moves, found, run);
+                    fs::remove_dir(&file).unwrap();
+                    fs::write(&file, content).unwrap();
+                    result
+                };
+                assert!(library.sort_with(Some(Steps { rename: &rename, carry_along: &fails })).is_err());
+                let flat = make();
+                assert_eq!(library.tree(), flat.tree());
+                let read = |library: &Library| fs::read_to_string(join(&library.mods, "武器/剑/b.ini")).unwrap();
+                assert_eq!(read(&library), read(&flat));
+                fs::write(library.user_file(), fs::read(flat.user_file()).unwrap()).unwrap();
+            }
+            library.sort().unwrap();
+            assert_eq!(state(&library), expected, "{name}");
         }
     }
 
@@ -535,7 +653,7 @@ mod tests {
     fn a_journal_reads_the_same_in_both_managers() {
         let text = r#"{"items":[{"name":"今汐","to":"角色/今汐"}],"removed":["NPC"],"folders":["角色","NPC"],"found":{"owned":[],"scripts":["今汐\\A\\mod.ini"]},"staged":true}"#;
         let journal: Journal = serde_json::from_str(text).unwrap();
-        assert!(journal.staged && !journal.carried && journal.items[0].to == "角色/今汐");
+        assert!(journal.id.is_none() && journal.staged && !journal.carried && journal.items[0].to == "角色/今汐");
         assert_eq!(serde_json::to_string(&journal).unwrap(), text);
     }
 }

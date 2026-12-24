@@ -78,7 +78,7 @@ pub struct Inventory {
 
 /// A row of the character list.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct CharacterSummary {
     pub name: String,
     #[serde(flatten)]

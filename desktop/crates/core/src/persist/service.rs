@@ -7,7 +7,7 @@ use super::{
     tracking::is_persist_bridge_enabled,
 };
 use crate::{
-    characters::{catalog, directories, shelves},
+    characters::{catalog, directories, libraries, shelves},
     games::settings,
     prelude::*,
 };
@@ -33,6 +33,8 @@ pub fn prepare(game_id: &str, options: PrepareOptions) -> Result<()> {
 
 /// The remembered values of the games in the configuration.
 pub(crate) fn manager() -> &'static PersistManager<Games> {
+    // It reads scripts by their place in the library.
+    libraries::settled();
     static MANAGER: OnceLock<PersistManager<Games>> = OnceLock::new();
     MANAGER.get_or_init(|| PersistManager::new(Games))
 }

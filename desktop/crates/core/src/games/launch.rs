@@ -11,6 +11,7 @@ use super::{
     official_launcher, pak, promilia, settings, wuwa,
 };
 use crate::{
+    characters::libraries,
     install::xxmi,
     mods::loaders::{self, StartGame},
     overlay::keypress,
@@ -55,6 +56,8 @@ fn notices(all: impl IntoIterator<Item = Option<String>>) -> Option<String> {
 pub fn launch(request: LaunchRequest, game_id: Option<&str>) -> Result<LaunchResult> {
     static LAUNCHING: Solo = Solo::new();
     let _launching = LAUNCHING.begin().ok_or_else(|| failure("launchInProgress"))?;
+    // The game must not read a library whose folders are moving.
+    libraries::settled();
     let result = launch_active(request, game_id);
     if let Err(error) = &result {
         error!("Launch error: {error:#}");

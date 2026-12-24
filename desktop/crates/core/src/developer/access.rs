@@ -108,6 +108,11 @@ fn open_kit(root: &Path) -> Option<DevKit> {
 }
 
 impl DevKit {
+    #[cfg(test)]
+    pub(super) fn with_layout(library_layout: Value) -> Self {
+        Self { config: KitConfig { library_layout, ..Default::default() }, ..Default::default() }
+    }
+
     /// Whether the kit says that its scripts find the Mods of a library with this layout.
     pub fn knows_layout(&self, layout: u32) -> bool {
         self.config.library_layout.as_f64().is_some_and(|known| known >= f64::from(layout))

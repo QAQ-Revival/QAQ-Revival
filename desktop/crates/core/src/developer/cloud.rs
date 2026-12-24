@@ -166,10 +166,10 @@ impl BatchRequest {
 
     /// The scripts are not part of the manager. One that only knows `<character>/<Mod>` finds nothing
     /// in a library sorted into tabs, takes every published Mod for deleted here and has all of them
-    /// offered for deletion from the market.
+    /// offered for deletion from the market. While a sorting is unfinished no script finds them all.
     fn assert_library_is_known(&self, library: Option<&Path>, kit: &DevKit) -> Result<()> {
         let is_known = |library: &Path| {
-            kit.knows_layout(shelves::LAYOUT) || !(shelves::is_sorted(library) || libraries::is_interrupted(library))
+            !libraries::is_interrupted(library) && (kit.knows_layout(shelves::LAYOUT) || !shelves::is_sorted(library))
         };
         ensure!(
             self.mode != BatchMode::DetectGhosts || library.is_none_or(is_known),
@@ -325,6 +325,23 @@ mod tests {
         request.characters = vec!["A".into(), "B".into()];
         request.force = true;
         assert_eq!(arguments(&request), "--mode check-links --game-id endfield --characters A,B --force --mod-ids 3,4");
+    }
+
+    #[test]
+    fn no_script_judges_a_library_it_does_not_know() {
+        let folder = tempfile::tempdir().unwrap();
+        let library = folder.path();
+        let runs = |mode, layout| {
+            BatchRequest { mode, ..Default::default() }.assert_library_is_known(Some(library), &DevKit::with_layout(layout)).is_ok()
+        };
+        assert!(runs(BatchMode::DetectGhosts, json!(null)));
+        fs::write(library.join(shelves::MARKER), "{\"version\":3}").unwrap();
+        for (layout, expected) in [(json!(null), false), (json!(2), false), (json!("x"), false), (json!(3), true)] {
+            assert_eq!(runs(BatchMode::DetectGhosts, layout), expected);
+        }
+        assert!(runs(BatchMode::CheckLinks, json!(null)));
+        fs::create_dir(library.join(".qaqr-sorting")).unwrap();
+        assert!(!runs(BatchMode::DetectGhosts, json!(3)));
     }
 
     #[test]
