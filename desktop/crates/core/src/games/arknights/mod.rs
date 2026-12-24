@@ -40,4 +40,5 @@ pub mod story_index;
 pub mod subjects;
 pub mod thumbnails;
 pub mod upkeep;
+mod worker;
 pub mod view;

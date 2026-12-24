@@ -226,19 +226,3 @@ mod tests {
         assert_eq!(crate::support::js::number(milliseconds(1711956244090008600)), "1711956244090.0085");
     }
 }
-#[cfg(test)]
-mod scratch {
-    #[test]
-    fn scratch_stat() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/js/stat.json");
-        let rows: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-        for row in rows {
-            let path = std::path::Path::new(row["path"].as_str().unwrap());
-            for stat in [super::read(path).unwrap().unwrap(), super::from_handle(path).unwrap()] {
-                println!("{} {:?} {} {} {} {} {}", path.display(), stat.kind, stat.identity() == format!("{}:{}", row["dev"].as_str().unwrap(), row["ino"].as_str().unwrap()),
-                    stat.modified_ns.to_string() == row["m"], stat.changed_ns.to_string() == row["c"], serde_json::json!(stat.modified_ms()) == row["mm"], stat.size.to_string() == row["size"]);
-            }
-            println!("   quick {}", super::quick(path).is_some());
-        }
-    }
-}
