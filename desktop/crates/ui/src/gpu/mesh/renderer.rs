@@ -1,23 +1,21 @@
 //! The Direct3D side: what a device needs to draw models, and the models it holds.
 
-use std::{collections::BTreeMap, slice, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context as _, Result};
 use qaqr_core::api::graphics::{Mesh, Part, Scene, Texture};
 use windows::{
     Win32::Graphics::{
-        Direct3D::{
-            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Fxc::D3DCompile, ID3DBlob,
-        },
+        Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
         Direct3D11::*,
         Dxgi::Common::*,
     },
-    core::{PCSTR, s},
+    core::s,
 };
 
 use super::{Camera, HiddenParts, MeshOptions};
+use crate::gpu::shader;
 
-const SHADERS: &str = include_str!("mesh.hlsl");
 const SAMPLES: u32 = 4;
 const COLOR: DXGI_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
 const DEPTH: DXGI_FORMAT = DXGI_FORMAT_D32_FLOAT;
@@ -67,23 +65,6 @@ mod flag {
     pub const LINES: u32 = 32;
 }
 
-fn compile(entry: PCSTR, target: PCSTR) -> Result<ID3DBlob> {
-    let (mut code, mut errors) = (None, None);
-    let result = unsafe {
-        let source = SHADERS.as_ptr().cast();
-        D3DCompile(source, SHADERS.len(), None, None, None, entry, target, 0, 0, &mut code, Some(&mut errors))
-    };
-    if let Err(error) = result {
-        let text = errors.map(|errors| String::from_utf8_lossy(bytes(&errors)).into_owned()).unwrap_or_default();
-        anyhow::bail!("{error}: {text}");
-    }
-    code.context("the shader is empty")
-}
-
-fn bytes(blob: &ID3DBlob) -> &[u8] {
-    unsafe { slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()) }
-}
-
 /// Calls a method that hands out an interface through its last argument.
 fn made<T>(make: impl FnOnce(Option<*mut Option<T>>) -> windows::core::Result<()>) -> Result<T> {
     let mut result = None;
@@ -126,16 +107,12 @@ pub(super) struct Pipeline {
 
 impl Pipeline {
     pub fn new(device: &ID3D11Device) -> Result<Self> {
-        let vertex = |entry| -> Result<(ID3DBlob, ID3D11VertexShader)> {
-            let code = compile(entry, s!("vs_4_1"))?;
-            let shader = made(|result| unsafe { device.CreateVertexShader(bytes(&code), None, result) })?;
-            Ok((code, shader))
+        let vertex = |code: &[u8]| -> Result<ID3D11VertexShader> {
+            made(|result| unsafe { device.CreateVertexShader(code, None, result) })
         };
-        let pixel = |entry| -> Result<ID3D11PixelShader> {
-            let code = compile(entry, s!("ps_4_1"))?;
-            made(|result| unsafe { device.CreatePixelShader(bytes(&code), None, result) })
+        let pixel = |code: &[u8]| -> Result<ID3D11PixelShader> {
+            made(|result| unsafe { device.CreatePixelShader(code, None, result) })
         };
-        let (code, mesh_vertex) = vertex(s!("mesh_vertex"))?;
         let element = |name, slot, format| D3D11_INPUT_ELEMENT_DESC {
             SemanticName: name,
             Format: format,
@@ -148,7 +125,7 @@ impl Pipeline {
             element(s!("NORMAL"), 1, DXGI_FORMAT_R32G32B32_FLOAT),
             element(s!("TEXCOORD"), 2, DXGI_FORMAT_R32G32_FLOAT),
         ];
-        let layout = made(|result| unsafe { device.CreateInputLayout(&elements, bytes(&code), result) })?;
+        let layout = made(|result| unsafe { device.CreateInputLayout(&elements, shader!("mesh_vs"), result) })?;
 
         let mut blend = D3D11_BLEND_DESC::default();
         let target = &mut blend.RenderTarget[0];
@@ -188,9 +165,9 @@ impl Pipeline {
         };
         Ok(Self {
             layout,
-            mesh: (mesh_vertex, pixel(s!("mesh_pixel"))?),
-            grid: (vertex(s!("grid_vertex"))?.1, pixel(s!("grid_pixel"))?),
-            place: (vertex(s!("place_vertex"))?.1, pixel(s!("place_pixel"))?),
+            mesh: (vertex(shader!("mesh_vs"))?, pixel(shader!("mesh_ps"))?),
+            grid: (vertex(shader!("grid_vs"))?, pixel(shader!("grid_ps"))?),
+            place: (vertex(shader!("place_vs"))?, pixel(shader!("place_ps"))?),
             frame: buffer(device, &[Frame::default()], D3D11_BIND_CONSTANT_BUFFER)?,
             draw: buffer(device, &[Draw::default()], D3D11_BIND_CONSTANT_BUFFER)?,
             placed: buffer(device, &[Placed::default()], D3D11_BIND_CONSTANT_BUFFER)?,

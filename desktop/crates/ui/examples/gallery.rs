@@ -25,6 +25,8 @@ mod feedback;
 mod fields;
 #[path = "gallery/menus.rs"]
 mod menus;
+#[path = "gallery/models.rs"]
+mod models;
 #[path = "gallery/navigation.rs"]
 mod navigation;
 #[path = "gallery/numbers.rs"]
@@ -60,6 +62,7 @@ const SECTIONS: &[(&str, &str, Build)] = &[
     ("viewers", "查看与裁剪", viewers::view),
     ("charts", "图表", charts::view),
     ("post", "文字", post::view),
+    ("models", "模型", models::view),
 ];
 
 /// One group of examples in a section.
