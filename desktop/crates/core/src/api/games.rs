@@ -427,7 +427,8 @@ pub fn game_set_hotkey(
     id: &str,
     chord: Option<&Chord>,
 ) -> Result<LoaderHotkeys> {
-    operation_log::run("game:set-hotkey", json!({ "gameId": game_id, "loader": loader, "id": id, "key": chord.map(|chord| &chord.key) }), || {
+    let input = json!({ "gameId": game_id, "loader": loader, "id": id, "key": chord.map(|chord| &chord.key) });
+    operation_log::run("game:set-hotkey", input, || {
         loader_hotkeys::set(&settings::settings_game(game_id)?.id(), loader, id, chord)
     })
 }

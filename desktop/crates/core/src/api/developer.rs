@@ -115,7 +115,8 @@ pub fn dev_set_mod_tags(mod_path: &Path, tags: Vec<String>) -> Result<()> {
 }
 
 pub fn dev_copy_mod_info(source: &CopyModInfo) -> Result<CopiedModInfo> {
-    unlocked("dev:copy-mod-info", json!({ "modPath": source.mod_path, "modName": source.mod_name, "characterName": source.character_name }), || {
+    let input = json!({ "modPath": source.mod_path, "modName": source.mod_name, "characterName": source.character_name });
+    unlocked("dev:copy-mod-info", input, || {
         metadata::copy_mod_info(source)
     })
 }
@@ -135,7 +136,8 @@ pub fn dev_get_mod_preview(mod_folder: &Path) -> Result<Option<String>> {
 
 /// Starts publishing and returns the task's id. Listen to [`PUBLISH`] before calling it.
 pub fn dev_publish_mod(request: PublishRequest) -> Result<String> {
-    unlocked("dev:publish-mod", json!({ "characterName": request.character_name, "modName": request.mod_name, "version": request.version }), || {
+    let input = json!({ "characterName": request.character_name, "modName": request.mod_name, "version": request.version });
+    unlocked("dev:publish-mod", input, || {
         publish::publish(request)
     })
 }
