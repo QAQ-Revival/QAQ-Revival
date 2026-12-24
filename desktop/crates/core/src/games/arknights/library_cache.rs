@@ -4,7 +4,10 @@
 
 use serde::de::DeserializeOwned;
 
-use super::files::Listing;
+use super::{
+    appearance::{ScanOptions, ScanStats},
+    files::Listing,
+};
 use crate::prelude::*;
 
 /// One file for each kind of request, so that opening a character never waits for the whole
@@ -13,23 +16,6 @@ use crate::prelude::*;
 pub enum Lane {
     Library,
     Detail,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CacheStats {
-    pub reused: usize,
-    pub scanned: usize,
-    /// Some answers were taken over without looking at the folders.
-    pub provisional: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BatchOptions<'a> {
-    /// Takes saved answers over without looking at the folders.
-    pub fast: bool,
-    /// The library when the request covers all of it: entries of folders that are gone are dropped.
-    pub library: Option<&'a Path>,
 }
 
 /// One folder to describe. `variant` stands for whatever else the answer depends on.
@@ -42,7 +28,7 @@ pub struct Request {
 pub struct Batch<T> {
     /// In the order of the requests.
     pub results: Vec<Result<T>>,
-    pub stats: CacheStats,
+    pub stats: ScanStats,
 }
 
 /// Answers from the cache where the folder is as it was, and with `scan` where it is not.
@@ -50,7 +36,7 @@ pub struct Batch<T> {
 /// a saved answer down.
 pub fn batch<T: Serialize + DeserializeOwned + Send>(
     _lane: Lane,
-    _options: BatchOptions<'_>,
+    _options: ScanOptions<'_>,
     _requests: &[Request],
     _scan: impl Fn(usize) -> Result<(T, Listing)> + Sync,
     _is_usable: impl Fn(&T) -> bool + Sync,

@@ -1,9 +1,10 @@
 //! Names and order of the game's pictures, `shared/arknights-art.mjs`.
 
-use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
+use std::{cmp::Ordering, sync::LazyLock};
 
 use regex::Regex;
 
+use super::story_index::Album;
 use crate::support::collate;
 
 macro_rules! pattern {
@@ -71,7 +72,7 @@ pub fn picture_title_in(name: &str, background: &str, episode: &str) -> String {
 }
 
 /// The stories an album's picture appears in. A mask appears where its picture does.
-pub fn image_stories<'a>(images: &'a HashMap<String, Vec<String>>, value: &str) -> &'a [String] {
+pub fn image_stories<'a>(images: &'a Album, value: &str) -> &'a [String] {
     let key = texture_name(value);
     images.get(&key).or_else(|| images.get(without_mask(&key))).map(Vec::as_slice).unwrap_or_default()
 }
@@ -183,7 +184,7 @@ mod tests {
             assert_eq!(picture_title(name), title, "{name}");
         }
         assert_eq!(texture_name("avg_img_40_0__texture_40_I01[alpha].png"), "40_i01[alpha]");
-        let images = HashMap::from([("40_i01".to_owned(), vec!["act1".to_owned()])]);
+        let images = Album::from([("40_i01".to_owned(), vec!["act1".to_owned()])]);
         assert_eq!(image_stories(&images, "avg_img_40_0__texture_40_i01[alpha].png"), ["act1"]);
         assert_eq!(home_theme_id("arts/ui/hometheme/[uc]tm_Rhodes.ab").as_deref(), Some("tm_rhodes"));
     }

@@ -1,5 +1,6 @@
 //! Which Mods are built with enhanced pictures, chosen for everything, by operator or by part.
 
+use super::resource_groups::selection_key;
 use crate::prelude::*;
 
 /// Saved as `arknightsQuality` of the game. The worker reads the same names.
@@ -45,6 +46,7 @@ pub struct QualityState {
 
 /// The choice as saved, without entries that name nothing.
 pub fn normalize(_saved: &Value) -> Quality {
+    let _ = selection_key;
     todo!()
 }
 

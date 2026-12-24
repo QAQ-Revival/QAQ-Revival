@@ -1,12 +1,13 @@
 //! What the manager does with the Arknights library: switching, deploying, building, launching.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
     component::ComponentState,
     deployment::{ModEntry, Reports},
     files::Collision,
     layout::ModName,
+    names::Names,
 };
 use crate::{prelude::*, support::task::CancelToken};
 
@@ -63,6 +64,11 @@ pub fn is_busy() -> bool {
 
 /// Runs one operation on the library or the loader. Fails at once while another is going on.
 pub fn exclusive<T>(_work: impl FnOnce() -> Result<T>) -> Result<T> {
+    todo!()
+}
+
+/// The names filing and labels use. Reads the game's tables once for each game version.
+pub fn names() -> Arc<Names> {
     todo!()
 }
 
