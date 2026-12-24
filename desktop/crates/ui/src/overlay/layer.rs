@@ -25,6 +25,7 @@ use crate::{
     scroll::ScrollPage,
     surface::{Surface, hairline},
     theme::{FONT_DISPLAY, ThemeExt, Tokens, radius, text},
+    viewer::tell_pointer,
 };
 
 actions!(qaqr_layer, [Accept, Dismiss]);
@@ -92,6 +93,7 @@ impl Overlay {
             checked: Rc::default(),
         });
         cx.notify();
+        tell_pointer(window);
         id
     }
 

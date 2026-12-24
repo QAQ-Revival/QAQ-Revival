@@ -23,6 +23,7 @@ use crate::{
     menu::{Menu, MenuItem},
     motion,
     theme::ThemeExt,
+    viewer::tell_pointer,
 };
 
 actions!(qaqr_popup, [Up, Down, Left, Right, First, Last, Accept, Dismiss]);
@@ -148,7 +149,7 @@ pub(crate) struct Popup {
     focus: FocusHandle,
     /// Has the focus again once the popup is closed.
     previous: Option<FocusHandle>,
-    selected: Option<usize>,
+    pub(super) selected: Option<usize>,
     /// The entry of this menu whose submenu is open.
     expanded: Option<usize>,
     opened: Instant,
@@ -156,6 +157,9 @@ pub(crate) struct Popup {
     entry: Rc<Cell<Bounds<Pixels>>>,
     scroll: ScrollHandle,
     typed: (String, Instant),
+    /// Where the pointer was when the menu opened. An entry that appears beneath it is not chosen
+    /// before the pointer moves.
+    rest: Point<Pixels>,
 }
 
 impl Popup {
@@ -222,8 +226,10 @@ impl Overlay {
             entry: Rc::default(),
             scroll: ScrollHandle::new(),
             typed: (String::new(), Instant::now()),
+            rest: window.mouse_position(),
         });
         cx.notify();
+        tell_pointer(window);
     }
 
     fn open_submenu(&mut self, level: usize, index: usize, build: MenuBuilder, selected: Option<usize>, cx: &mut Context<Self>) {
@@ -249,6 +255,8 @@ impl Overlay {
             entry: Rc::default(),
             scroll: ScrollHandle::new(),
             typed: (String::new(), Instant::now()),
+            // It opens beside the pointer, which is moving.
+            rest: Point::default(),
         };
         self.popups.push(popup);
         cx.notify();
@@ -289,9 +297,16 @@ impl Overlay {
         }
     }
 
-    fn hovered(&mut self, level: usize, index: usize, submenu: Option<MenuBuilder>, cx: &mut Context<Self>) {
+    fn hovered(
+        &mut self,
+        level: usize,
+        index: usize,
+        submenu: Option<MenuBuilder>,
+        pointer: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(popup) = self.popups.get_mut(level) else { return };
-        if popup.selected == Some(index) {
+        if popup.selected == Some(index) || popup.rest == pointer {
             return;
         }
         popup.selected = Some(index);
@@ -585,7 +600,8 @@ pub(crate) fn hover(
     level: usize,
     index: usize,
     submenu: Option<MenuBuilder>,
+    pointer: Point<Pixels>,
     cx: &mut App,
 ) {
-    overlay.update(cx, |overlay, cx| overlay.hovered(level, index, submenu, cx));
+    overlay.update(cx, |overlay, cx| overlay.hovered(level, index, submenu, pointer, cx));
 }

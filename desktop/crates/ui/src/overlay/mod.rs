@@ -121,3 +121,125 @@ impl Render for Overlay {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, rc::Rc, time::Duration};
+
+    use gpui_kit::{
+        AppContext, Modifiers, StatefulInteractiveElement, TestAppContext, VisualTestContext, point, px,
+    };
+
+    use super::*;
+    use crate::{
+        dialog::{Question, Sheet},
+        menu::{Menu, MenuItem, open_menu_at},
+    };
+
+    type Open = fn(&mut Window, &mut App);
+
+    /// Does something when clicked, and counts how often its hint was made.
+    struct Page {
+        hints: Rc<Cell<usize>>,
+        open: Open,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (hints, open) = (self.hints.clone(), self.open);
+            div().size_full().child(
+                div()
+                    .id("open")
+                    .size(px(100.))
+                    .tooltip(move |_, cx| {
+                        hints.set(hints.get() + 1);
+                        cx.new(|_| Nothing).into()
+                    })
+                    .on_click(move |_, window, cx| open(window, cx)),
+            )
+        }
+    }
+
+    struct Nothing;
+
+    impl Render for Nothing {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    fn window<'a>(hints: &Rc<Cell<usize>>, open: Open, cx: &'a mut TestAppContext) -> &'a mut VisualTestContext {
+        let hints = hints.clone();
+        let (_, cx) = cx.add_window_view(move |window, cx| {
+            let page = cx.new(|_| Page { hints, open });
+            base::Root::new(page, window, cx)
+        });
+        cx
+    }
+
+    fn frames(cx: &mut VisualTestContext) {
+        for _ in 0..4 {
+            cx.update(|window, cx| {
+                window.simulate_next_frame(cx);
+                window.draw(cx).clear(cx);
+            });
+        }
+    }
+
+    fn entries() -> Menu {
+        Menu::new().items((0..8).map(|index| MenuItem::new(format!("{index}"))))
+    }
+
+    #[gpui_kit::test]
+    fn the_hint_of_what_opened_a_layer_stays_away(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        cx.update(init);
+        cx.update(crate::viewer::init);
+        let opens: [(Open, usize); 4] = [
+            (|_, _| {}, 1),
+            (|window, cx| open_menu_at(point(px(300.), px(300.)), |_, _| entries(), window, cx), 0),
+            (
+                |window, cx| {
+                    Sheet::new("").open(window, cx);
+                },
+                0,
+            ),
+            (|window, cx| Question::new("").then(window, cx, |_, _| {}), 0),
+        ];
+        for (index, (open, expected)) in opens.into_iter().enumerate() {
+            let hints = Rc::new(Cell::new(0));
+            let cx = window(&hints, open, cx);
+            let place = point(px(50.), px(50.));
+            cx.simulate_mouse_move(place, None, Modifiers::default());
+            cx.simulate_click(place, Modifiers::default());
+            frames(cx);
+            if index == 0 {
+                // A click alone takes the hint away; the next move asks for it again.
+                cx.simulate_mouse_move(place + point(px(1.), px(0.)), None, Modifiers::default());
+            }
+            cx.executor().advance_clock(Duration::from_secs(2));
+            cx.run_until_parked();
+            assert_eq!(hints.get(), expected, "case {index}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn an_entry_beneath_a_resting_pointer_is_not_chosen(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        cx.update(init);
+        cx.update(crate::viewer::init);
+        let cx = window(&Rc::default(), |_, _| {}, cx);
+        // At the lower edge the menu moves up until it fits, so that it covers the pointer.
+        let height = cx.update(|window, _| window.viewport_size().height);
+        let place = point(px(200.), height - px(60.));
+        cx.simulate_mouse_move(place, None, Modifiers::default());
+        cx.update(|window, cx| open_menu_at(place - point(px(20.), px(0.)), |_, _| entries(), window, cx));
+        frames(cx);
+        let selected = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| Overlay::of(window, cx).and_then(|overlay| overlay.read(cx).popups[0].selected))
+        };
+        assert_eq!(selected(cx), None);
+        cx.simulate_mouse_move(place + point(px(1.), px(0.)), None, Modifiers::default());
+        assert!(selected(cx).is_some());
+    }
+}

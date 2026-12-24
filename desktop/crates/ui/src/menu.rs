@@ -464,9 +464,9 @@ fn row(
     let overlay = shown.overlay.clone();
     let hovering = overlay.clone();
     let item = Rc::new(Cell::new(Some(item)));
-    line.on_mouse_move(move |_, _, cx| {
+    line.on_mouse_move(move |event, _, cx| {
         if !disabled {
-            popup::hover(&hovering, level, index, submenu.clone(), cx);
+            popup::hover(&hovering, level, index, submenu.clone(), event.position, cx);
         }
     })
     .on_click(move |event, window, cx| {

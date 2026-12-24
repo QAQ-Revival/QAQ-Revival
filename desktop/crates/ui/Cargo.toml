@@ -40,3 +40,7 @@ features = [
 
 [build-dependencies]
 find-msvc-tools = "0.1.11"
+
+[dev-dependencies]
+# Windows for tests, without a screen.
+gpui-kit = { workspace = true, features = ["test-support"] }
