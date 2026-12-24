@@ -186,6 +186,19 @@ impl ArknightsPage {
     fn build(compact: Option<CompactOptions>, links: Links, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let library = ArknightsLibrary::global(cx);
         let overview = cx.new(|cx| Overview::new(compact.clone(), links.clone(), window, cx));
+        // Heard wherever the focus is; right after a page was opened nothing has it.
+        let (own, narrow) = (window.window_handle(), compact.is_some());
+        cx.observe_keystrokes(move |this: &mut Self, event, window, cx| {
+            if event.keystroke.key != "f5" || window.window_handle() != own {
+                return;
+            }
+            let session = cx.session();
+            let session = session.read(cx);
+            if narrow || (session.is_game(GAME) && matches!(session.route(), Route::Library(_))) {
+                this.overview.update(cx, |overview, cx| overview.refresh(window, cx));
+            }
+        })
+        .detach();
         Self { library, overview, detail: None, shown: Target::Tab(Tab::All), history: Vec::new(), compact, links }
     }
 
@@ -295,12 +308,6 @@ impl Render for ArknightsPage {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "f5" {
-                    cx.stop_propagation();
-                    this.overview.update(cx, |overview, cx| overview.refresh(window, cx));
-                }
-            }))
             .children(failed.map(|error| {
                 Notice::new(Tone::Danger, error).action(
                     Button::new("again", t!("common.actions.retry")).small().on_click({
