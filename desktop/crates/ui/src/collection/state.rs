@@ -258,6 +258,7 @@ mod tests {
             sides: 0.,
             bottom: 0.,
             min_width: None,
+            max_width: f32::INFINITY,
             max_columns: 1,
             gap: 0.,
             heading: 0.,

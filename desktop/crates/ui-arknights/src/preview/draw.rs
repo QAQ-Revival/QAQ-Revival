@@ -179,7 +179,7 @@ impl Previewer {
         let state = kept.viewer.clone();
         let viewer = match &mut kept.stage {
             Stage::Text { text, note } => return text_view(text.clone(), note.clone(), cx),
-            Stage::Picture { file } => Viewer::new("stage", &state, Picture::file(file.clone())).checkered(),
+            Stage::Picture { file, .. } => Viewer::new("stage", &state, Picture::file(file.clone())).checkered(),
             Stage::Portrait(portrait) => {
                 let size = portrait.size();
                 let element = portrait.drawing();

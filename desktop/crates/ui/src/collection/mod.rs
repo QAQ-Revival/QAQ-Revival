@@ -84,6 +84,7 @@ pub struct Virtual<K: 'static> {
     footer: Option<AnyElement>,
     height: Height,
     min_width: Option<Pixels>,
+    max_width: Option<Pixels>,
     max_columns: usize,
     gap: Pixels,
     padding: Pixels,
@@ -126,6 +127,12 @@ impl VirtualGrid {
     /// Cards are at least this wide and share what is left of the row.
     pub fn min_width(mut self, width: Pixels) -> Self {
         self.min_width = Some(width);
+        self
+    }
+
+    /// Cards are at most this wide. What is left of the row stays free.
+    pub fn max_width(mut self, width: Pixels) -> Self {
+        self.max_width = Some(width);
         self
     }
 
@@ -184,6 +191,7 @@ impl<K: 'static> Virtual<K> {
             footer: None,
             height: Height::Same(px(44.)),
             min_width: None,
+            max_width: None,
             max_columns: usize::MAX,
             gap: px(2.),
             padding: px(8.),
@@ -528,6 +536,7 @@ impl<K: 'static> Body<K> {
             sides: list.padding.into(),
             bottom: f32::from(list.bottom.unwrap_or(list.padding)) + self.around.1,
             min_width: list.min_width.map(Into::into),
+            max_width: list.max_width.map_or(f32::INFINITY, Into::into),
             max_columns: list.max_columns,
             gap: list.gap.into(),
             heading: list.heading.into(),

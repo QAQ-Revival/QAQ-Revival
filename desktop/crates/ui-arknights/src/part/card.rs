@@ -4,9 +4,11 @@ use qaqr_core::games::arknights::view::parts::Version;
 use qaqr_ui::{label::tooltip, prelude::*};
 
 use super::{Card, Hd, PartView};
-use crate::{actions::Operations, compare, preview::set_preview_height};
+use crate::{actions::Operations, compare};
 
 const PADDING: Pixels = px(10.);
+/// What a card is wider than its preview: the padding and the border.
+pub(super) const SIDES: Pixels = px(22.);
 const HEAD: Pixels = px(40.);
 const GAP: Pixels = px(8.);
 /// Everything of a card but its preview: the edge, the padding, the head and the gap below it.
@@ -63,7 +65,7 @@ impl PartView {
         REMARK * lines as f32
     }
 
-    pub(super) fn card(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn card(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(card) = self.cards.get(index).cloned() else { return div().into_any_element() };
         let previewer = self.previewer(&card, cx);
         let tokens = cx.tokens().clone();
@@ -74,7 +76,6 @@ impl PartView {
             Card::Version(_) => version.is_some_and(|version| version.enabled),
         };
         let (remark, group) = (self.remark(&card), self.group_line(&card, cx));
-        let picture = self.picture_height(window);
         div()
             .id("card")
             .size_full()
@@ -88,29 +89,7 @@ impl PartView {
             .border_color(if used { tokens.accent.opacity(0.7) } else { tokens.line })
             .child(self.head(&card, used, cx))
             .child(
-                div().relative().flex_1().min_h_0().child(AnyView::from(previewer).cached(filled())).child(
-                    // The lower edge of the picture is dragged for all cards alike.
-                    div()
-                        .id("height")
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(picture - px(3.))
-                        .h(px(8.))
-                        .cursor(CursorStyle::ResizeUpDown)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                                cx.stop_propagation();
-                                if event.click_count == 2 {
-                                    set_preview_height(None, window);
-                                } else {
-                                    this.resizing = Some((event.position.y, picture));
-                                }
-                                cx.notify();
-                            }),
-                        ),
-                ),
+                div().relative().flex_1().min_h_0().child(AnyView::from(previewer).cached(filled())),
             )
             .children(remark.map(|remark| {
                 div()

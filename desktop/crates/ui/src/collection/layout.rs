@@ -11,6 +11,8 @@ pub(super) struct Shape {
     pub bottom: f32,
     /// Cards are at least this wide; `None` gives one column.
     pub min_width: Option<f32>,
+    /// And at most this wide, also when the row has room left.
+    pub max_width: f32,
     pub max_columns: usize,
     pub gap: f32,
     pub heading: f32,
@@ -28,7 +30,7 @@ impl Shape {
 
     pub fn column_width(&self) -> f32 {
         let columns = self.columns() as f32;
-        ((self.width - self.sides * 2. - self.gap * (columns - 1.)) / columns).max(1.)
+        ((self.width - self.sides * 2. - self.gap * (columns - 1.)) / columns).min(self.max_width).max(1.)
     }
 }
 
@@ -150,6 +152,13 @@ impl Layout {
             if let Some(gap) = gap.filter(|gap| gap.before >= first + count) {
                 place(&mut layout, None, gap.height);
             }
+            if !layout.waterfall {
+                // The cards of a row end at the same height.
+                for row in layout.slots[start..].chunks_mut(columns) {
+                    let height = row.iter().map(|slot| slot.height).fold(0., f32::max);
+                    row.iter_mut().for_each(|slot| slot.height = height);
+                }
+            }
             if layout.slots.len() > start {
                 y = if layout.waterfall {
                     filled.iter().copied().fold(y, f32::max) - shape.gap
@@ -250,6 +259,7 @@ mod tests {
             sides: 10.,
             bottom: 20.,
             min_width,
+            max_width: f32::INFINITY,
             max_columns: usize::MAX,
             gap: 10.,
             heading: 0.,
@@ -270,6 +280,17 @@ mod tests {
         assert_eq!(layout.beside(7, true), Some(8));
         assert_eq!(layout.beside(8, false), Some(4));
         assert_eq!(layout.visible(0., 155.), 0..4);
+    }
+
+    #[test]
+    fn few_cards_share_the_row_up_to_their_greatest_width_and_end_together() {
+        let shape = Shape { max_width: 300., max_columns: 2, ..shape(1020., Some(200.)) };
+        assert_eq!((shape.columns(), shape.column_width()), (2, 300.));
+        let narrow = Shape { width: 530., ..shape };
+        assert_eq!((narrow.columns(), narrow.column_width()), (2, 250.));
+        let layout = Layout::new(&narrow, &[3], &Arrangement::default(), |item| [80., 120., 50.][item]);
+        let places: Vec<_> = layout.slots.iter().map(|slot| (slot.y, slot.height)).collect();
+        assert_eq!(places, [(100., 120.), (100., 120.), (230., 50.)]);
     }
 
     #[test]

@@ -17,7 +17,6 @@ use qaqr_core::{
         parts::Kind,
         tree::{self, Node, Shown},
     },
-    prefs,
 };
 use qaqr_ui::{prelude::*, viewer::ViewerState};
 
@@ -30,22 +29,12 @@ pub(crate) use model::Model;
 /// Models and pictures one previewer keeps ready, the last ones it showed.
 const KEPT: usize = 4;
 
-const HEIGHT_KEY: &str = "qaqr.arknights.previewHeight";
-const DEFAULT_HEIGHT: f32 = 360.;
+/// No card shows less than this, however flat its content is.
+const LEAST_HEIGHT: Pixels = px(200.);
 
-/// How high the picture of a card is. The user drags it, for all cards alike.
-pub fn preview_height(window: &Window) -> Pixels {
-    let stored = prefs::get(HEIGHT_KEY).and_then(|text| text.parse().ok()).filter(|height| *height > 0.);
-    clamp_height(px(stored.unwrap_or(DEFAULT_HEIGHT)), window)
-}
-
-pub fn set_preview_height(height: Option<Pixels>, window: &Window) {
-    let height = clamp_height(height.unwrap_or(px(DEFAULT_HEIGHT)), window);
-    prefs::set(HEIGHT_KEY, f32::from(height).round().to_string());
-}
-
-fn clamp_height(height: Pixels, window: &Window) -> Pixels {
-    height.clamp(px(220.), (window.viewport_size().height * 0.75).max(px(320.)))
+/// How high content of this shape is in a card of this width. A tall one ends with the page and has room at its sides.
+pub(crate) fn fitted_height(content: Size<Pixels>, width: Pixels, limit: Pixels) -> Pixels {
+    (width * (content.height / content.width.max(px(1.)))).round().min(limit).max(LEAST_HEIGHT)
 }
 
 /// Where a previewer is drawn.
@@ -93,6 +82,8 @@ pub struct Previewer {
     tree: Node,
     path: Vec<String>,
     kept: Vec<Kept>,
+    /// The size of what was ready last, for while the next thing is being read.
+    measured: Option<Size<Pixels>>,
     /// Items that are being unpacked, and those that could not be.
     loading: HashMap<usize, Task<()>>,
     failed: HashMap<usize, SharedString>,
@@ -132,6 +123,7 @@ impl Previewer {
             tree: tree::build(&[], false, |_| true),
             path: Vec::new(),
             kept: Vec::new(),
+            measured: None,
             loading: HashMap::new(),
             failed: HashMap::new(),
             opening: None,
@@ -218,13 +210,22 @@ impl Previewer {
         }
     }
 
-    /// How high a card has to be for a picture of this height.
-    pub fn card_height(&self, picture: Pixels) -> Pixels {
-        let picture = match self.options.kind {
-            Some(kind) if kind.is_sound() => self.sounds.height(),
-            _ => picture,
+    /// The size of the picture, figure or model on show, in units of its own.
+    pub fn content_size(&self) -> Option<Size<Pixels>> {
+        let kept = match self.shown() {
+            Shown::Item(item) => self.kept.iter().find(|kept| kept.item == item),
+            _ => None,
         };
-        picture + self.below().height()
+        kept.and_then(|kept| kept.stage.size()).or(self.measured)
+    }
+
+    /// How high this is in a card of this width. `other` is the shape to expect before anything was read.
+    pub fn card_height(&self, width: Pixels, limit: Pixels, other: Size<Pixels>) -> Pixels {
+        let content = match self.options.kind {
+            Some(kind) if kind.is_sound() => self.sounds.height(),
+            _ => fitted_height(self.content_size().unwrap_or(other), width, limit),
+        };
+        content + self.below().height()
     }
 }
 

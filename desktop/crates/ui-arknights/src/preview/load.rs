@@ -26,7 +26,7 @@ use crate::library::ArknightsLibrary;
 
 /// What one item is shown with.
 pub(super) enum Stage {
-    Picture { file: std::path::PathBuf },
+    Picture { file: std::path::PathBuf, size: Option<Size<Pixels>> },
     Portrait(Portrait),
     Model(Box<Model>),
     Text { text: SharedString, note: Option<SharedString> },
@@ -34,7 +34,7 @@ pub(super) enum Stage {
 
 /// What a worker makes ready of an item.
 enum Made {
-    Picture(std::path::PathBuf),
+    Picture(std::path::PathBuf, Option<Size<Pixels>>),
     Portrait(Arc<ItemFiles>),
     Model { player: Box<SpinePlayer>, pages: Vec<SpriteTexture>, borrowed: bool },
     Text { text: String, note: Option<String> },
@@ -111,14 +111,33 @@ fn make(source: &PreviewSource, key: &str, item: &PreviewItem, priority: Priorit
             let text = String::from_utf8_lossy(&std::fs::read(file)?).into_owned();
             Made::Text { text, note: files.truncated.then(|| t!("arknights.preview.truncated")) }
         }
-        ItemKind::Image | ItemKind::Audio => Made::Picture(files.image_path().ok_or_else(unreadable)?),
+        ItemKind::Image | ItemKind::Audio => {
+            let file = files.image_path().ok_or_else(unreadable)?;
+            let size = picture_size(&file);
+            Made::Picture(file, size)
+        }
     })
 }
 
+fn picture_size(file: &std::path::Path) -> Option<Size<Pixels>> {
+    let reader = image::ImageReader::open(file).ok()?.with_guessed_format().ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    Some(size(px(width as f32), px(height as f32)))
+}
+
 impl Stage {
+    pub fn size(&self) -> Option<Size<Pixels>> {
+        match self {
+            Self::Picture { size, .. } => *size,
+            Self::Portrait(portrait) => Some(portrait.size()),
+            Self::Model(model) => Some(model.size(None)),
+            Self::Text { .. } => None,
+        }
+    }
+
     fn new(made: Made) -> Self {
         match made {
-            Made::Picture(file) => Self::Picture { file },
+            Made::Picture(file, size) => Self::Picture { file, size },
             Made::Portrait(files) => Self::Portrait(Portrait::new(files)),
             Made::Model { player, pages, borrowed } => {
                 Self::Model(Box::new(Model::new(*player, Sprites::new(pages), borrowed)))
@@ -218,6 +237,7 @@ impl Previewer {
                 self.kept.remove(old);
             }
         }
+        self.measured = stage.size().or(self.measured);
         self.kept.push(Kept { item, stage, viewer: ViewerState::new(cx) });
         // The other side of a figure or the other picture of an outfit is one click away. A page
         // may hold a hundred figures, so only the nearest are made ready.
