@@ -18,8 +18,8 @@ use super::{
     importers,
 };
 use crate::{
+    desktop::window_state,
     install::mi_forks::{self, RuntimeBackend},
-    json_store,
     mods::loaders,
     persist,
     prelude::*,
@@ -100,9 +100,7 @@ pub fn initialize() -> Result<()> {
     // the last window's game stands in for it. A hidden game is never opened again.
     let chosen = config::read(|config| config.active_game().is_some_and(|game| !game.flag("hidden", false)));
     if !chosen {
-        let window: Map<String, Value> =
-            json_store::read(&paths::profile_dir().join("window-state.json")).unwrap_or_default();
-        if let Some(last) = window.get("gameId").and_then(Value::as_str) {
+        if let Some(last) = window_state::last_game() {
             config::update(|config| {
                 config.set("activeGameId", last);
                 Ok(())
