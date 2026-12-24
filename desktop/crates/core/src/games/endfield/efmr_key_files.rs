@@ -14,16 +14,22 @@ use regex::{Regex, RegexBuilder};
 
 use crate::prelude::*;
 
-/// A section with the lines that have a value. Everything is in lower case, as the runtime reads it.
+/// A section in lower case, as the runtime reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Section {
     pub name: String,
+    /// The lines with a value, of the sections [`Section::is_read`] names.
     pub lines: Vec<(String, String)>,
     /// The part that declares it, when that is not the script itself.
     pub file: Option<String>,
 }
 
 impl Section {
+    /// Most of a script draws its Mod, and only its keys, menus and includes matter here.
+    fn is_read(name: &str) -> bool {
+        name.starts_with("key") || name.starts_with("nativemenu") || name.starts_with("include") || name == "hunting"
+    }
+
     pub fn values(&self, name: &str) -> impl Iterator<Item = &str> {
         self.lines.iter().filter(move |line| line.0 == name).map(|line| line.1.as_str())
     }
@@ -59,17 +65,22 @@ pub(super) fn read_script(text: &str, parts: &[(String, String)]) -> Script {
         Regex::new(r"^(?:0+(?:\.0+)?|false|dx12|sli|stereo_active|stereo_available)$").expect("a valid pattern")
     });
     let mut script = Script::default();
+    let mut is_read = true;
     let chunks = std::iter::once((None, text)).chain(parts.iter().map(|(file, text)| (Some(file), text.as_str())));
     for (file, text) in chunks {
         for line in text.lines() {
+            if !is_read && !line.as_bytes().trim_ascii_start().starts_with(b"[") {
+                continue;
+            }
             let line = without_comment(line).to_lowercase();
             let header = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')).filter(|name| !name.is_empty());
             if let Some(name) = header {
                 let name = name.trim().to_owned();
+                is_read = Section::is_read(&name);
                 script.sections.push(Section { name, lines: Vec::new(), file: file.cloned() });
                 continue;
             }
-            let Some((key, value)) = line.split_once('=').filter(|(key, _)| !key.is_empty()) else { continue };
+            let Some((key, value)) = line.split_once('=').filter(|(key, _)| is_read && !key.is_empty()) else { continue };
             let (key, value) = (key.trim(), value.trim());
             if let Some(section) = script.sections.last_mut() {
                 section.lines.push((key.to_owned(), value.to_owned()));
@@ -85,7 +96,8 @@ pub(super) fn read_script(text: &str, parts: &[(String, String)]) -> Script {
 }
 
 fn read(file: &Path) -> String {
-    let text = fs::read(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+    let bytes = fs::read(file).unwrap_or_default();
+    let text = String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     // A joined file can have a mark at the start of any of its parts.
     if text.contains('\u{feff}') {
         text.split('\n').map(|line| line.strip_prefix('\u{feff}').unwrap_or(line)).collect::<Vec<_>>().join("\n")
@@ -314,7 +326,13 @@ struct Loader {
     /// The folders searched so far.
     visited: Vec<String>,
     loaded: HashSet<String>,
+    /// Scripts read ahead of their turn.
+    ahead: HashMap<PathBuf, Script>,
     output: Vec<KeyFile>,
+}
+
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(4, usize::from).min(8)
 }
 
 impl Loader {
@@ -372,8 +390,10 @@ impl Loader {
         for key in overrides {
             files.remove(&sibling(&key, "ini"));
         }
-        for manifest in manifests {
-            for (logical, script) in package_scripts(&self.root, &manifest, &files).unwrap_or_default() {
+        // A package only takes files that are its own, so none depends on what another one replaces.
+        let packages = manifests.iter().map(|manifest| || package_scripts(&self.root, manifest, &files));
+        for scripts in task::parallel(packages.collect(), threads()).into_iter().flatten() {
+            for (logical, script) in scripts {
                 // One whose condition never holds still stands for the file of its name.
                 files.remove(&sibling(&logical, "vkini"));
                 files.insert(logical, script);
@@ -393,13 +413,20 @@ impl Loader {
         is_below(actual.strip_prefix(r"\\?\").unwrap_or(&actual), &id(&self.root)).then_some(file)
     }
 
+    fn read_ahead(&mut self) {
+        let files = self.scripts.entries.iter().flatten().map(|(_, found)| found).filter(|found| found.script.is_none());
+        let reads = files.map(|found| || (found.file.clone(), read_script(&read(&found.file), &[])));
+        self.ahead = task::parallel(reads.collect(), threads()).into_iter().collect();
+    }
+
     /// Loads a script after what it includes. An include can name a file that a search would skip.
     fn visit(&mut self, found: Found, depth: i32) {
         if depth > 48 || !self.loaded.insert(id(&found.file)) {
             return;
         }
         let native = found.script.is_some();
-        let script = found.script.unwrap_or_else(|| read_script(&read(&found.file), &[]));
+        let script = found.script.or_else(|| self.ahead.remove(&found.file));
+        let script = script.unwrap_or_else(|| read_script(&read(&found.file), &[]));
         if script.disabled {
             return;
         }
@@ -461,6 +488,7 @@ pub(super) fn key_files(root: &Path) -> Vec<KeyFile> {
         scripts: Ordered::new(),
         visited: Vec::new(),
         loaded: HashSet::new(),
+        ahead: HashMap::new(),
         output: Vec::new(),
     };
     for name in folders {
@@ -469,6 +497,7 @@ pub(super) fn key_files(root: &Path) -> Vec<KeyFile> {
     }
     let library = loader.existing(Some(loader.root.join(r"Core\EFMI")));
     loader.scan(library, false);
+    loader.read_ahead();
     loader.visit(Found { file: configuration, owner: None, script: Some(main) }, -1);
     // Loading a script can add more behind it.
     let mut index = 0;
