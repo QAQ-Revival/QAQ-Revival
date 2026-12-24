@@ -95,7 +95,7 @@
     "interrupted": "{{count}} Mods from the last pause are still disabled. Click the pause button to retry",
     "errors": {
       "notRunning": "The game is not running",
-      "keyOff": "The \"hide all Mods\" shortcut is off. Turn it on under Native features in the EFMR settings",
+      "keyOff": "The \"hide all Mods\" shortcut is off. Turn it on under Keys in the EFMR settings",
       "keyUnknown": "The EFMR shortcut settings cannot be read. Check them in the EFMR settings",
       "needsPersist": "Turn on \"Save this game's Mod states\" in the overlay settings and restart the manager and the game first, or pausing would lose the choices made in the Mods",
       "nothing": "No Mods are enabled",

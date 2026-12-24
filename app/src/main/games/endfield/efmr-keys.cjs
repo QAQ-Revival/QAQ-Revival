@@ -195,7 +195,9 @@ function summarizeKeys({ options = {}, camera = {}, hunting = false, scripts = [
       id, source: "framework", action, key, chords: bound ? [plain ? key + " no_modifiers" : key] : [],
       ...(legacyFixed ? { fixed: "runtime" } : { edit: { kind: "option", field, extended, value: options[field] ?? key } }),
       reported: !!actual || !!(snapshot && FRAMEWORK_ACTIONS[field]), disabledBy: !inactive && bound ? claimed(id, key) : null,
-      active: !inactive, inactive
+      active: !inactive, inactive,
+      // Newer runtimes keep the outline as the key left it.
+      ...(field === "outline_key" && options.outline_saved ? { persists: true } : {})
     });
     if (field === "hud_key" && bound && !item.disabledBy)
       add({ id: "framework:hud_escape", source: "framework", action: "hud_escape", chords: ["escape"], fixed: "runtime" });

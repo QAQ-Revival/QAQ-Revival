@@ -115,10 +115,10 @@ function ComponentCard({
   );
 }
 
-function UpdateCheckButton() {
+function UpdateCheckButton({ small }) {
   const { state, busy, check } = useGameUpdates();
   return (
-    <Button data-action="check-updates" disabled={!state || busy} onClick={() => check(true)}>
+    <Button small={small} data-action="check-updates" disabled={!state || busy} onClick={() => check(true)}>
       {t(state?.checking ? "games.updates.checking" : "settings.mi.check")}
     </Button>
   );
@@ -128,6 +128,17 @@ function lastChecked(state) {
   return state?.lastCheckedAt
     ? t("games.updates.lastChecked", { time: new Date(state.lastCheckedAt).toLocaleString() })
     : t("games.updates.states.unchecked");
+}
+
+// The same check at the head of a section, for pages that hold more than versions.
+function UpdateCheckActions() {
+  const { state } = useGameUpdates();
+  return (
+    <React.Fragment>
+      <span className="settings-save-status">{lastChecked(state)}</span>
+      <UpdateCheckButton small={true} />
+    </React.Fragment>
+  );
 }
 
 // Keep the row in place and animate only the fields still waiting for a value.
@@ -601,6 +612,7 @@ export {
   ComponentCard,
   VersionRow,
   UpdateCheckButton,
+  UpdateCheckActions,
   lastChecked,
   forkRelease,
   ForkUpdateButton,

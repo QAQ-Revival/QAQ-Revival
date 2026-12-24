@@ -136,9 +136,8 @@
     "general": "General",
     "persist": "Mod state",
     "appearance": "Appearance",
-    "downloads": "Downloads and network",
-    "shortcuts": "Shortcuts",
-    "maintenance": "Maintenance",
+    "overlay": "Overlay",
+    "maintenance": "Diagnostics and cleanup",
     "about": "About and updates"
   },
   "gameVisibility": {
@@ -234,11 +233,8 @@
   "downloadStorage": {
     "title": "Download storage"
   },
-  "overlay": {
-    "title": "In-game panel"
-  },
   "maintenance": {
-    "loaderUpdates": "Loader updates",
+    "loaderUpdates": "Update from a local file",
     "troubleshooting": "Troubleshooting",
     "diagnostics": "Diagnostics",
     "exportDiagnostics": "Export diagnostic package",
@@ -291,13 +287,16 @@
     "fixer": "Standalone fixer",
     "fixerExecutable": "Fixer executable",
     "gameModule": "Game",
+    "pictureModule": "Picture",
     "loaderModule": "Mod loader",
     "overview": "Overview",
     "components": "Components",
-    "nativeVulkan": "Native features",
     "componentsTitle": "{{name}} components",
     "hotkeys": "Keys",
-    "loaderSummary": "Where the Mod loader is and the Mods folder it reads"
+    "loaderSummary": "Where the Mod loader is and the Mods folder it reads",
+    "pathAndUpdate": "Paths and updates",
+    "paths": "Paths",
+    "clientVersion": "Game version"
   },
   "hotkeys": {
     "title": "{{name}} keys",
@@ -465,20 +464,18 @@
     "modsFolder": "Mods folder",
     "modsFolderHint": "One folder per character: data\\EFMR\\Mods\\<character>\\<Mod>. The Mods page and imports use it",
     "native": {
-      "title": "Native features",
-      "summary": "Reload Mods or restart the game to apply changes",
       "unsupported": "This EFMR build has no adjustable settings. Update it first.",
       "notInstalled": "EFMR is not installed. Install it from the EFMR overview first."
     },
+    "openKeys": "Change keys",
     "options": {
-      "title": "Native features",
       "groups": {
-        "mod": "Mods",
         "material": "Materials",
-        "screen": "Screen",
+        "screen": "Camera effects",
         "outline": "Squad outline",
-        "weather": "Squad weather effects",
-        "shortcuts": "Reload and frame capture"
+        "weather": "Squad weather",
+        "model": "Models and menu",
+        "diagnostics": "Runtime and logs"
       },
       "menu": "Outfit menu",
       "menu_only": "Operate Mods only from menus",
@@ -490,11 +487,8 @@
       "rain": "Rain maps",
       "translucency": "Translucency",
       "radial_blur": "Skill radial blur",
-      "hud_key": "Hide game UI",
-      "mods_key": "Hide all Mods",
       "texture_max_size": "Mod texture size limit",
-      "outline": "Squad outline",
-      "outline_key": "Outline show/hide key",
+      "outline": "Show the outline",
       "outline_color": "Outline colour",
       "outline_width": "Outline width",
       "hints": {
@@ -505,24 +499,16 @@
         "no_fade": "Stops Mod parts dissolving into dots when the camera is close or a character fades",
         "block_log_upload": "Blocks in-game CrashSight exception and crash log uploads so Mod diagnostics are not sent to game servers",
         "glow": "Emissive effects in Mod materials",
-        "rain": "Mods use their own rain maps in wet weather. This only decides whether a Mod's rain map takes part; how much rain shows on the characters is the game's, or set under Squad weather effects",
+        "rain": "Mods use their own rain maps in wet weather. This only decides whether a Mod's rain map takes part; how much rain shows on the characters is the game's, or set under Squad weather on the Screen effects page",
         "translucency": "Turn off to draw translucent parts as opaque. Cutouts are unaffected",
         "radial_blur": "The blur around the screen edges during skills and dashes",
-        "hud_key": "Press the key once to hide the UI. Press it again or press Esc to bring it back",
-        "mods_key": "Press the key once to show the original game without Mods, their menu or their shortcuts. Press it again, or reload Mods, to bring them back. A key a Mod already uses alone does not work here",
-        "texture_max_size": "Saves video memory by loading Mod material textures at most this large. Applies only to DDS textures with mipmaps, not to menu icons or effect textures. Smaller sizes look blurrier. Applies after reloading Mods or restarting the game",
-        "outline": "Outlines the four characters of the squad with the white outline effect of the game's own photo mode. No shader is changed. Off by default. Applies after reloading Mods or restarting the game",
-        "outline_key": "Press once to hide the outline and again to show it. Reloading Mods also restores it. A key a Mod uses alone, the hide UI key and the hide all Mods key take precedence",
-        "outline_key_saved": "Press once to switch the outline off and again to switch it on. The choice is saved and stays after reloading Mods or restarting the game. A key a Mod uses alone, the hide UI key and the hide all Mods key take precedence",
+        "texture_max_size": "Saves video memory by loading Mod material textures at most this large. Applies only to DDS textures with mipmaps, not to menu icons or effect textures. Smaller sizes look blurrier",
+        "outline": "Outlines the four characters of the squad with the white outline effect of the game's own photo mode. No shader is changed. Off by default",
         "outline_color": "Default colour for the squad. The game controls the opacity",
-        "outline_width": "0.06 is the game's own width. Larger values draw a thicker outline. 0.02 is about one pixel at a 1440p render resolution",
-        "reload_key": "F10 by default. After changing this key, use the current binding once to load the new one",
-        "capture_key": "Available when capture is enabled in efmr-hunting.ini. Use one key alone or with Ctrl",
-        "skip_key": "With capture enabled and an exact filter set, hold to skip matching draws"
+        "outline_width": "0.06 is the game's own width. Larger values draw a thicker outline. 0.02 is about one pixel at a 1440p render resolution"
       },
-      "off": "Off",
       "unlimited": "No limit",
-      "weatherSummary": "Only the four squad members are affected. Map weather stays unchanged. Applies after reloading Mods or restarting the game. An effect left to the game returns when the game next updates its weather",
+      "weatherSummary": "Only the four squad members are affected. Map weather stays unchanged. An effect left to the game returns when the game next updates its weather",
       "weather": {
         "water": {
           "title": "Water",
@@ -552,19 +538,10 @@
       "slotHint": "Colour and width can follow the squad defaults independently. A dot marks a custom setting. Each style stays with the slot when characters change",
       "inherit": "Use default",
       "slotCustom": "Custom",
-      "cameraKey": "The free camera gives up {{key}} for {{name}}. Choose another key for one of these actions to use both",
-      "saved": "Saved. Reload Mods or restart the game to apply",
-      "reload_key": "Reload Mods",
-      "capture_key": "Capture frames",
-      "skip_key": "Skip matching draws"
+      "saved": "Saved. Reload Mods or restart the game to apply"
     },
     "camera": {
-      "title": "Free camera",
-      "summary": "Changes apply when you reload Mods or at the next launch. While the free camera is on, the game's usual movement, mouse, wheel and gamepad controls fly the camera",
-      "enabled": "Free camera",
-      "toggle": "Switch key",
-      "pad_toggle": "Gamepad switch",
-      "hold": "Hold key",
+      "enabled": "Use the free camera",
       "follow": "Follow the character",
       "fov": "Global field of view",
       "move_speed": "Movement speed",
@@ -582,18 +559,15 @@
       "path_segment": "Time between keyframes",
       "path_loop": "Loop playback",
       "hints": {
-        "enabled": "Turning it off also returns the field of view to the game",
-        "toggle": "Press it in game to switch the free camera on or off",
-        "pad_toggle": "Press both sticks together to switch the free camera on or off",
-        "hold": "Leaves the camera where it is and gives the controls back to the character. Press again to fly",
+        "enabled": "When on, the switch key starts it in game. Turning it off also returns the global field of view to the game",
         "follow": "The camera moves with the character you control. Turning stays free",
         "fov": "The vertical view angle of the game camera, also without the free camera. Cutscenes, videos and photo mode keep the game's own",
         "move_speed": "Metres per second. Hold the keyboard or gamepad speed button to move four times faster",
         "mouse_turn": "Degrees per step of mouse movement. Windows pointer speed and the game's sensitivity do not apply",
-        "dof": "Only in the free camera. Blurs the view in front of and behind the focus. While flying, hold Page Up / Page Down to move the focus closer or farther, and Num - / Num + to blur less or more",
+        "dof": "Only in the free camera. Blurs the view in front of and behind the focus. Keys adjust the focus and blur while flying",
         "dof_focus": "Automatic always focuses on the character you control. Fixed focuses at the given distance from the camera",
         "dof_far": "How much the background behind the focus blurs, from 0 (none) to 10, the most the game allows",
-        "path": "Record up to 64 keyframes in the free camera. By default, Insert records, End plays or stops, and Delete clears. Change the bindings on the keys page. Quitting the game clears all frames",
+        "path": "Record up to 64 keyframes in the free camera. Keys record, play and clear them. Quitting the game clears all frames",
         "normal": "Record at least two keyframes, then play back their positions, orientations and fields of view in sequence",
         "dollyZoom": "Centre the subject, clear old keyframes, then record one frame and press play. The camera moves automatically to keep the subject the same size as the background perspective changes. With multiple frames, it follows the recorded path and adjusts the field of view",
         "path_subject_distance": "Distance straight ahead from the first camera position to the subject. The reference point stays fixed in the scene even if the character moves",
@@ -602,7 +576,6 @@
         "path_segment": "Seconds of flight from one keyframe to the next",
         "path_loop": "Starts again from the first keyframe after the last"
       },
-      "off": "Off",
       "fovGame": "Game default",
       "fovCustom": "Custom",
       "metresPerSecond": "m/s",
@@ -610,8 +583,13 @@
       "seconds": "s",
       "focusAuto": "Follow the character",
       "focusFixed": "Fixed distance",
-      "noSwitch": "With no switch key and the gamepad switch off, the free camera cannot be switched on.",
-      "saved": "Saved. Reload Mods or restart the game to apply"
+      "noSwitch": "With no switch key and the gamepad switch off, the free camera cannot be switched on. Set a switch key first",
+      "saved": "Saved. Reload Mods or restart the game to apply",
+      "groups": {
+        "flight": "Flight",
+        "lens": "View and depth of field",
+        "path": "Camera moves"
+      }
     },
     "runtime": {
       "title": "Runtime status",
@@ -680,6 +658,14 @@
       "privacy": "Before taking screenshots or streaming, open each screen in game to check it is hidden",
       "saved": "UID settings saved",
       "namesSaved": "Nickname settings saved"
+    },
+    "pages": {
+      "mods": "Mod effects",
+      "modsSummary": "How Mods are drawn, and their outfit menu. Changes apply after reloading Mods or restarting the game",
+      "view": "Screen effects",
+      "viewSummary": "The squad and what the screen shows, with or without Mods. Changes apply after reloading Mods or restarting the game",
+      "camera": "Free camera",
+      "cameraSummary": "The game's usual movement, mouse, wheel and gamepad controls fly the camera. Changes apply after reloading Mods or restarting the game"
     }
   },
   "efmiVulkan": {
@@ -842,7 +828,12 @@
     "disabled": "{{loader}} disabled. Restart the game to apply.",
     "detectAgain": "Check again",
     "ready": "{{loader}} is ready",
-    "needsCheck": "{{loader}} needs a check"
+    "needsCheck": "{{loader}} needs a check",
+    "states": {
+      "enabled": "In use",
+      "disabled": "Not in use",
+      "missing": "Not installed"
+    }
   },
   "pak": {
     "summary": "Puts enabled Pak Mods into the game folder at launch and takes them out when the game exits",
@@ -1017,24 +1008,25 @@
   },
   "efmrKeys": {
     "title": "EFMR keys",
-    "description": "View runtime, free camera and Mod keys. Editable controls show saved settings. Reload Mods or restart the game to apply changes",
+    "description": "Every in-game key of EFMR, the free camera and Mods, to view and change. Changes apply after reloading Mods or restarting the game",
     "search": "Search keys, names, Mods or files",
     "filter": "Filter by source",
     "filters": {
       "all": "All",
-      "framework": "Runtime",
+      "framework": "EFMR",
       "camera": "Free camera",
       "mod": "Mods",
       "conflict": "Conflicts only"
     },
     "sources": {
-      "framework": "Runtime shortcuts",
-      "camera": "Free camera",
+      "framework": "EFMR shortcuts",
+      "camera": "Free camera · Keyboard",
+      "cameraPad": "Free camera · Gamepad",
       "mod": "Mod keys"
     },
     "fromGame": "Mod keys, native menus, source files and shortcut overrides come from the game. Refresh after reloading Mods to see changes",
     "fromDisk": "The game’s key list is unavailable. Keys, files and shortcut overrides are estimated from disk and may differ from what the game loads",
-    "readOnly": "efmr-options.ini or efmr-camera.ini cannot be read, so their keys can only be viewed. See the Native features page",
+    "readOnly": "These keys can only be viewed.",
     "fromList": "Script keys and their states come from the game. File ownership, native menu bindings and shortcut overrides are estimated from disk",
     "tooLarge": "The runtime’s reply exceeded 1 MiB, so the full list could not be read",
     "partialControls": "The EFMR list is too large to show all controls. Only some are listed",
@@ -1069,9 +1061,7 @@
     "frameworkHint": "The reload key stays available. F10 is reserved for reload and works with modifiers held. Press custom single keys alone. A Ctrl combination can share the same main key",
     "cameraHint": "Free camera switch, hold, depth of field and keyframe bindings give way to Mods, native menus and runtime shortcuts that use the same key alone. Movement, roll, speed and reset may respond together with Mod keys",
     "pad": {
-      "title": "Gamepad buttons and sticks",
       "hint": "Choose buttons by Xbox position. Selecting a button or stick already in use swaps the two bindings. For rise and sink, squeeze the trigger further to move faster",
-      "toggle": "Press {{key}} together to switch the free camera. Turning this off keeps the combination",
       "chord": "Choose two different buttons. Each can also have a single action. After using the combination, release the buttons to use those actions again",
       "part": "Switch combination button {{index}}",
       "left": "Left stick",
@@ -1080,8 +1070,10 @@
       "legacy": "The running version uses the fixed binding {{key}}",
       "reset": "Restore gamepad defaults"
     },
-    "cameraMissing": "The free camera is not turned on, so it has no keys. Turn it on under Native features to change them here",
-    "modHint": "Keys that Mod authors define in their files, by Mod. Gamepad buttons are given for the PlayStation controller; Xbox and Switch controllers follow by place unless the Mod names them",
+    "cameraMissing": "The free camera is off",
+    "cameraMissingHint": "Turn it on to change its keys here",
+    "openCamera": "Turn it on",
+    "modHint": "Keys that Mod authors define in their files, grouped by Mod. They can only be viewed here. Gamepad keys follow the PlayStation layout; Xbox and Switch controllers map by position unless written separately",
     "noModKeys": "No Mod keys found",
     "off": "Off",
     "change": "Change",
@@ -1106,8 +1098,12 @@
       "hud_escape": "Esc also brings back a hidden UI",
       "mods_key": "Press once to see the original game. Press again or reload to restore Mods",
       "outline_key": "Press once to hide the squad outline and again to show it",
+      "outline_key_saved": "Press once to switch the squad outline off and again to switch it on. The choice is kept after a reload or restart",
       "capture": "Records the draws of the next one to four frames",
-      "skip": "With an exact filter set, hold to skip matching draws"
+      "skip": "With an exact filter set, hold to skip matching draws",
+      "toggle": "Switches the free camera on or off in game",
+      "hold": "Leaves the camera where it is and gives the controls back to the character. Press again to fly",
+      "pad_pad_toggle": "Switches the free camera with the combination below. Turning this off keeps the combination"
     },
     "camera": {
       "toggle": "Switch key",
@@ -1183,8 +1179,7 @@
     },
     "fixed": {
       "runtime": "Fixed by the runtime",
-      "game": "Read by the game, cannot be changed",
-      "mod": "Defined by the Mod author in the Mod's files, cannot be changed here"
+      "game": "Read by the game, cannot be changed"
     },
     "mouse": {
       "lbutton": "Left mouse button",
@@ -1364,5 +1359,8 @@
         "hint": "Adjusts the brightness the model sees when the picture turns out too dark or too bright"
       }
     }
+  },
+  "scope": {
+    "upkeep": "Data and upkeep"
   }
 }

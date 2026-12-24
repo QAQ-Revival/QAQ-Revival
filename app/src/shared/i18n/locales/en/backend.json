@@ -61,7 +61,7 @@
     "games": {
       "invalidVisibility": "Invalid game visibility setting",
       "keepVisibleGame": "Keep at least one game visible",
-      "gameHidden": "This game is hidden. Restore it in System settings → General first.",
+      "gameHidden": "This game is hidden. Restore it in Settings → General first.",
       "selectModsFolder": "Select Mods Folder",
       "selectGameExecutable": "Select Game Executable ({{executableHint}})",
       "selectOfficialLauncher": "Select the official launcher",
@@ -134,7 +134,7 @@
   },
   "games": {
     "launch": {
-      "officialLauncherMissing": "Official launcher not found. Select it under Game settings → Paths.",
+      "officialLauncherMissing": "Official launcher not found. Select it under Game settings → Paths and updates.",
       "officialLauncherInvalid": "Select the official launcher.exe, HoYoPlay.exe or NTELauncher.exe, rather than the game client or a Mod loader.",
       "gamePathNotSetOrInvalid": "Game path not set or invalid.",
       "unknownLaunchMode": "Unknown launch mode",
@@ -370,7 +370,7 @@
         "inactive": "This menu is not available right now",
         "unavailable": "This control is not available right now, or using it changed nothing",
         "range": "The value is out of range",
-        "menu_disabled": "The EFMR outfit menu is off. Turn it on under Native features in the EFMR settings",
+        "menu_disabled": "The EFMR outfit menu is off. Turn it on under Mod effects in the EFMR settings",
         "mods_hidden": "All Mods are hidden. Show them first",
         "failed": "A Mod script failed, so nothing changed",
         "too_large": "There are too many controls for the game to list at once",

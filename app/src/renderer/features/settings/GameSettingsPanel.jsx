@@ -14,9 +14,10 @@ import { GenshinCompatibilitySettings } from "./GenshinCompatibilitySettings.jsx
 import { GenshinAntiErrorSettings } from "./GenshinAntiErrorSettings.jsx";
 import {
   ArknightsInputSettings,
-  ArknightsSettings,
+  ArknightsLoaderSettings,
+  ArknightsQualitySettings,
 } from "../arknights/ArknightsTools.jsx";
-import { GameVersionSettings } from "./GameVersionSettings.jsx";
+import { GameClientSettings, LoaderComponents } from "./GameVersionSettings.jsx";
 import { LoaderHotkeysSettings } from "./LoaderHotkeysSettings.jsx";
 import { TextureMemorySettings } from "./TextureMemorySettings.jsx";
 import { loaderName, moduleLoader } from "./gamePages.js";
@@ -32,7 +33,7 @@ import {
   Section,
 } from "./SettingsControls.jsx";
 
-function GameSettings({ gameId, initialGame, page, active = true, updates, notify }) {
+function GameSettings({ gameId, initialGame, page, focus, active = true, updates, notify }) {
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -94,7 +95,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       </div>
     );
   // Version cards already know their rows and do not depend on the paths form.
-  if (!data && !["game-updates", "loader-components", "efmr", "efmr-native", "efmr-hotkeys", "pak", "apmi", "eff-components", "endfield-hdr", "enhance", "texture-memory"].includes(page))
+  if (!data && !["loader-components", "efmr", "efmr-native", "efmr-view", "efmr-camera", "efmr-hotkeys", "pak", "apmi", "eff", "endfield-hdr", "enhance", "texture-memory"].includes(page))
     return (
       <div className="settings-state" role="status">
         <span className="spinner" />
@@ -134,18 +135,20 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
     <div className="system-game-detail" data-game-id={game.id} aria-busy={busy}>
       {pageOf("game-paths", () => (
         <React.Fragment>
-          <PageHead
-            title={t("settings.game.pathAndLaunch")}
+          <PageHead title={t("settings.game.pathAndUpdate")} />
+          <Section
+            id="game-paths"
+            title={t("settings.game.paths")}
             actions={
               <Button
+                small={true}
                 disabled={busy}
                 onClick={() => act(() => window.api.autoDetectPaths(game.id))}
               >
                 {t("settings.game.detectPaths")}
               </Button>
             }
-          />
-          <Section id="game-paths">
+          >
             {pathRow(
               t("settings.game.executable"),
               game.id === "neverness-to-everness"
@@ -164,6 +167,12 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
               () => window.api.selectOfficialLauncherPath(game.id),
             )}
           </Section>
+          <GameClientSettings
+            gameId={game.id}
+            gameName={game.name}
+            updates={updates}
+            notify={notify}
+          />
         </React.Fragment>
       ))}
       {pageOf("loader-overview", () => (
@@ -253,31 +262,22 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
               )}
             </Section>
           )}
+          {game.id === "arknights" && <ArknightsLoaderSettings notify={notify} gamePath={game.gamePath} />}
         </React.Fragment>
       ))}
-      {pageOf("game-updates", () => (
-        <GameVersionSettings
-          part="game"
-          gameId={game.id}
-          gameName={game.name}
-          updates={updates}
-          notify={notify}
-          onPathsChanged={reload}
-        />
-      ))}
       {pageOf("loader-components", () => (
-        <GameVersionSettings
-          part="loader"
+        <LoaderComponents
           gameId={game.id}
-          gameName={loaderName(game.id)}
           updates={updates}
           notify={notify}
           onPathsChanged={reload}
         />
       ))}
       {pageOf("efmr", () => <EfmrSettings part="overview" game={game} notify={notify} />)}
-      {pageOf("efmr-native", () => <EfmrSettings part="native" game={game} notify={notify} />)}
-      {pageOf("efmr-hotkeys", () => <EfmrHotkeysSettings />)}
+      {pageOf("efmr-native", () => <EfmrSettings part="mods" notify={notify} />)}
+      {pageOf("efmr-view", () => <EfmrSettings part="view" notify={notify} />)}
+      {pageOf("efmr-camera", () => <EfmrSettings part="camera" notify={notify} />)}
+      {pageOf("efmr-hotkeys", () => <EfmrHotkeysSettings focus={focus} />)}
       {pageOf("pak", () => <PakSettings game={game} onPathsChanged={reload} />)}
       {pageOf("apmi", () => <ApmiSettings game={game} onPathsChanged={reload} />)}
       {pageOf("loader-hotkeys", () => (
@@ -286,8 +286,8 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
       {pageOf("arknights-input", () => (
         <ArknightsInputSettings notify={notify} gamePath={game.gamePath} />
       ))}
-      {pageOf("arknights-tools", () => (
-        <ArknightsSettings notify={notify} gamePath={game.gamePath} />
+      {pageOf("arknights-quality", () => (
+        <ArknightsQualitySettings notify={notify} gamePath={game.gamePath} />
       ))}
       {pageOf("genshin-anticrash", () => (
         <GenshinAntiErrorSettings />
@@ -299,8 +299,7 @@ function GameSettings({ gameId, initialGame, page, active = true, updates, notif
         <EnhanceSettings gameId={game.id} gameName={game.shortName || game.name} primaryLoader={game.primaryLoader} />
       ))}
       {pageOf("endfield-hdr", () => <EndfieldHdrSettings primaryLoader={game.primaryLoader} />)}
-      {pageOf("eff", () => <EffSettings part="overview" />)}
-      {pageOf("eff-components", () => <EffSettings part="components" />)}
+      {pageOf("eff", () => <EffSettings />)}
       {pageOf("eff-hotkeys", () => (
         <LoaderHotkeysSettings gameId={game.id} loader="eff" name="EFF" />
       ))}

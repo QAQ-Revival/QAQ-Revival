@@ -12,7 +12,7 @@ export function gameUpdateItems(gameId, state, views) {
   if (state?.client?.updateAvailable) {
     const { installed, latest } = state.client;
     add("client", "client", t("games.updates.client"), null, installed, latest,
-      () => window.api.launchGame({ gameId, launchMode: "OFFICIAL" }), null, "game-updates");
+      () => window.api.launchGame({ gameId, launchMode: "OFFICIAL" }), null, "game-paths");
   }
   const mi = views.mi;
   const dx11 = ["endfield", "wuthering-waves"].includes(gameId) ? "dx11" : null;
@@ -69,10 +69,10 @@ export function gameUpdateItems(gameId, state, views) {
       dx12.channel.forkUpdates.latest, () => window.api.wuwaDx12UpdateFork(), "dx12");
   if (eff?.updates.updateAvailable)
     add("eff-official", "eff", "EFF", "official", eff.sources.official.version,
-      eff.updates.available, () => window.api.effUpdate(), null, "eff-components");
+      eff.updates.available, () => window.api.effUpdate(), null, "eff");
   if (eff?.forkUpdates?.updateAvailable)
     add("eff-fork", "eff", "EFF", "fork", eff.sources.fork?.version,
-      eff.forkUpdates.latest, () => window.api.effUpdateFork(), null, "eff-components");
+      eff.forkUpdates.latest, () => window.api.effUpdateFork(), null, "eff");
   if (hdr?.forkUpdates?.updateAvailable)
     add("hdr", "hdr", "RenoDX + ReShade", null, hdr.available?.version,
       hdr.forkUpdates.latest, () => window.api.endfieldHdrUpdateFork(), null, "endfield-hdr");

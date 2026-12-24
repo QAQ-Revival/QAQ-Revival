@@ -1,7 +1,7 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
 import { isStick, padButtons, padChange, padDefaults, padSticks } from "../../../shared/efmr-camera-pad.mjs";
-import { Button, Choices, Row } from "./SettingsControls.jsx";
+import { Button, Choices } from "./SettingsControls.jsx";
 
 const text = (name, values) => t("settings.efmrKeys.pad." + name, values);
 const title = field => t("settings.efmrKeys.camera." + field);
@@ -60,20 +60,5 @@ export function CameraPadControl({ field, settings, disabled, save }) {
           onClick={() => change(padDefaults[field])}>{t("common.actions.restoreDefault")}</Button>
       )}
     </span>
-  );
-}
-
-export function CameraPadSettings({ settings, disabled, save }) {
-  return (
-    <details className="settings-disclosure" data-camera-pad-settings="">
-      <summary>{text("title")}</summary>
-      <p className="settings-footnote">{text("hint")}</p>
-      <CameraPadReset settings={settings} disabled={disabled} save={save} />
-      {Object.keys(padDefaults).map(field => (
-        <Row key={field} title={title(field)} description={field === "pad_chord" ? text("chord") : undefined}>
-          <CameraPadControl field={field} settings={settings} disabled={disabled} save={save} />
-        </Row>
-      ))}
-    </details>
   );
 }

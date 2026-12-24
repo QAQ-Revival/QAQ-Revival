@@ -21,7 +21,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   for (const window of electron.BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send('xxmi:changed', { gameId: 'endfield' });
   const coreButton = '[aria-label="更新 EFMI-Package 本地原版"]';
   const coreVariant = channel => `document.querySelector('#settings-mi-forks [data-component="core"] [data-channel="${channel}"]')`;
-  await evaluate(`document.querySelector('[data-section="game-updates"]').click()`);
+  await evaluate(`document.querySelector('[data-section="game-paths"]').click()`);
   await waitFor(`${coreVariant('fork')}?.classList.contains('is-active') && ${coreVariant('official')}.querySelector('.version-local').textContent === '${oldVersion}' && !!document.querySelector('${coreButton}') && !document.querySelector('${coreButton}').disabled`, 'old Core shows its actual version and an enabled official updater');
   await evaluate(`document.querySelector('#settings-mi-forks').scrollIntoView({ block: 'start' })`);
   await captureUI('mi-official-update-before.png');
