@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use image::{DynamicImage, Frame, GenericImageView, RgbaImage, imageops::FilterType};
 use parking_lot::{Condvar, Mutex};
+use qaqr_core::characters::images::ImageSource;
 
 use crate::theme::ThemeExt;
 
@@ -251,6 +252,12 @@ impl Picture {
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
         Self::new(Some(Origin::Loader(Arc::new(load))), hasher.finish())
+    }
+
+    /// A cover or preview as core names it. A remote one is downloaded once.
+    pub fn source(source: &ImageSource) -> Self {
+        let kept = source.clone();
+        Self::loaded(source, move || kept.load())
     }
 
     /// Shows the whole picture instead of filling the element.

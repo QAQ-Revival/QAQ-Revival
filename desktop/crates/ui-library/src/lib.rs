@@ -1,5 +1,11 @@
 //! Characters, their Mods, imports and presets.
+//!
+//! What other crates use: [`library::LibraryExt::library`] with the characters and the loader
+//! filter of the current game, [`imports::start`] to import files, [`characters::pick`] to let the
+//! user choose a character.
 
+pub mod imports;
+pub mod library;
 pub mod mods;
 
 use qaqr_ui::prelude::*;
