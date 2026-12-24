@@ -13,6 +13,7 @@ const charactersHidden = require("../characters/hidden.cjs");
 const charactersImages = require("../characters/images.cjs");
 const charactersOrganization = require("../characters/organization.cjs");
 const charactersSkins = require("../characters/skins.cjs");
+const { libraryOf } = require("../characters/library.cjs");
 const shelves = require("../characters/shelves.cjs");
 const { moveItem } = require("../characters/item-moves.cjs");
 const configStore = require("../config/store.cjs");
@@ -132,7 +133,7 @@ async function readCurrentCharacters(options) {
       }
       return { success: true, ...await readArknightsSubjects(status.modsPath, options.characterName, options.storyRefs === true, options.overview === true && !options.characterName) };
     }
-    if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
+    await libraryOf(gameId2).ready?.();
     try {
       await require("../characters/libraries.cjs").open(status.modsPath, gameId2);
     } catch (error) {
@@ -151,7 +152,7 @@ async function readCurrentCharacters(options) {
 }
 function buildCharacterDisablePlan(characterName, gameId) {
   const canonical = charactersCatalog.getCharacterMappingEntry(characterName, gameId)?.displayName || characterName;
-  if (gameId === "arknights") {
+  if (!libraryOf(gameId).modsBelowItem) {
     const root = charactersDirectories.resolveCharacterPath(canonical, gameId);
     return root ? charactersDirectories.modFolders(root, gameId).filter(version => version.enabled)
       .map(({ path: from }) => ({ from, to: path.join(path.dirname(from), "DISABLED_" + path.basename(from)), pak: false })) : [];
@@ -491,7 +492,7 @@ function registerIpc() {
       const gameId = gamesSettings.getActiveGameScopeId(), status = gamesSettings.getModsPathStatus({ gameId });
       if (!status.ok) throw new Error(status.error);
       const target = placeFrom(place), root = charactersDirectories.resolveCharacterPath(characterName, gameId);
-      if (!target || !root || gameId === "arknights" || !shelves.isShelved(status.modsPath)) throw new Error(i18n.t("backend.ipc.characters.characterNotFound"));
+      if (!target || !root || !libraryOf(gameId).foldersDecide || !shelves.isShelved(status.modsPath)) throw new Error(i18n.t("backend.ipc.characters.characterNotFound"));
       const to = path.join(shelves.directoryOf(status.modsPath, target), path.basename(root));
       if (path.resolve(to).toLowerCase() !== path.resolve(root).toLowerCase()) moveItem(gameId, status.modsPath, root, to);
       modsConflicts.clearConflictCache("__all__", gameId);
@@ -606,12 +607,12 @@ function registerIpc() {
       const oldPath = charactersDirectories.resolveCharacterPath(oldName, gameId2);
       const renamePairs = [{
         oldPath,
-        newPath: path.join(gameId2 === "arknights" ? require("../games/arknights/layout.cjs").operatorBase(modsPath) : path.dirname(oldPath || path.join(modsPath, oldName)), trimmed)
+        newPath: libraryOf(gameId2).renamedRoot(modsPath, oldPath || path.join(modsPath, oldName), trimmed)
       }].filter(pair => pair.oldPath && fs.existsSync(pair.oldPath));
       if (renamePairs.length === 0) return {
         error: i18n.t("backend.ipc.characters.characterMissing")
       };
-      const conflictingPair = renamePairs.find(pair => fs.existsSync(pair.newPath) || gameId2 !== "arknights" && shelves.rootOf(modsPath, trimmed));
+      const conflictingPair = renamePairs.find(pair => fs.existsSync(pair.newPath) || libraryOf(gameId2).foldersDecide && shelves.rootOf(modsPath, trimmed));
       if (conflictingPair) return {
         error: i18n.t("backend.ipc.characters.namedCharacterAlreadyExists", {
           trimmed

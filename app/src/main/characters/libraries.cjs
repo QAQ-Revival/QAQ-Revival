@@ -11,6 +11,7 @@ const config = require("../config/store.cjs");
 const catalog = require("./catalog.cjs");
 const directories = require("./directories.cjs");
 const hidden = require("./hidden.cjs");
+const { libraryOf } = require("./library.cjs");
 const shelves = require("./shelves.cjs");
 const migration = require("./shelf-migration.cjs");
 const settings = require("../games/settings.cjs");
@@ -19,8 +20,6 @@ const { hasLegacyNative } = require("../games/endfield/efmr-migration.cjs");
 const { runningPrograms } = require("../games/running-programs.cjs");
 const loaders = require("../mods/loaders.cjs");
 
-// Arknights files its library itself (games/arknights/migration.cjs).
-const own = gameId => gameId === "arknights";
 const tried = new Set();
 // The executables that mean a game is open. Unreal games run as <Project>-Win64-Shipping.exe.
 const EXTRA = {
@@ -54,7 +53,7 @@ const scan = root => new Promise((resolve, reject) => {
 // EFMI still has the native runtime of before EFMR: its Mods and options move to EFMR first (games/endfield).
 const isMoving = gameId => gameId === "endfield" && hasLegacyNative(path.dirname(settings.getResolvedGamePaths(gameId).folderModsPath || ""));
 // The libraries of a game that still have to be sorted, unless that has to wait for the next start.
-const toSort = gameId => own(gameId) || isMoving(gameId) ? [] : rootsOf(gameId).filter(root => !tried.has(root) && (isFlat(root) || isInterrupted(root)));
+const toSort = gameId => !libraryOf(gameId).foldersDecide || isMoving(gameId) ? [] : rootsOf(gameId).filter(root => !tried.has(root) && (isFlat(root) || isInterrupted(root)));
 async function sort(gameId) {
   const roster = catalog.getDefaultCharactersForGame(gameId);
   for (const root of toSort(gameId)) {
@@ -103,15 +102,28 @@ function forgetGroups(gameId) {
 }
 // Called whenever the library of a game is about to be shown.
 async function open(modsPath, gameId) {
-  if (own(gameId) || shelves.isShelved(modsPath)) return;
+  if (!libraryOf(gameId).foldersDecide || shelves.isShelved(modsPath)) return;
   sortAll([gameId]);
   await working;
+  prepareEmpty(modsPath, gameId);
+}
+function prepareEmpty(modsPath, gameId) {
   if (shelves.isShelved(modsPath) || shelves.folders(shelves.read(modsPath)).length || isInterrupted(modsPath)) return;
   shelves.createTabs(modsPath, catalog.getDefaultCharactersForGame(gameId));
   shelves.writeMarker(modsPath);
   directories.ensureDefaultCharacterFolders(modsPath, gameId);
 }
 function initialize() {
+  // A game nothing was kept for yet has its tabs from the start as well.
+  for (const { id } of config.currentConfig.games || []) {
+    const root = libraryOf(id).foldersDecide ? settings.getModsPath(id) : "";
+    if (!root || !fs.existsSync(root)) continue;
+    try {
+      prepareEmpty(root, id);
+    } catch (error) {
+      logger.warn(`[Library] ${id}: the tabs could not be made:`, error.message);
+    }
+  }
   const active = settings.getActiveGameScopeId(), games = (config.currentConfig.games || []).map(game => game.id);
   sortAll([...games].sort((a, b) => (b === active) - (a === active)));
 }

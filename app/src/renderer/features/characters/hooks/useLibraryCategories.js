@@ -1,6 +1,8 @@
 import React from "react";
 import { ALL, formerPlaces } from "../model/libraryCategories.js";
 
+// Arknights is the exception to tabs that are folders: its categories come from what a Mod replaces in the game
+// (useArknightsCategories.js), the same way as in AMR. main/characters/library.cjs says why.
 // Keep the chosen tab while drilling into a Mod. A new game opens on All.
 export function useLibraryCategories(gameId) {
   const [current, setCurrent] = React.useState(null);
