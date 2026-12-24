@@ -48,18 +48,6 @@ function LinkCheckerPanel({ gameId, onClose }) {
         }));
     } catch (_) {}
   }
-  async function resolveCurrentModsDir() {
-    try {
-      const r = await window.api.getConfig();
-      const cfg = r?.config || {};
-      const targetGameId = gameId || cfg.activeGame?.id || cfg.activeGameId;
-      const game =
-        (cfg.games || []).find((g) => g.id === targetGameId) || cfg.activeGame;
-      return game?.modFolderPath || cfg.modsPath || "";
-    } catch (_) {
-      return "";
-    }
-  }
   async function runOperation(mode, extraParams = {}) {
     setRunning(true);
     setResult(null);
@@ -137,11 +125,9 @@ function LinkCheckerPanel({ gameId, onClose }) {
       }
     });
     cleanupRef.current = [cleanupProgress, cleanupDone];
-    const modsDir = extraParams.modsDir || (await resolveCurrentModsDir());
     const r = await window.api.devBatchCloudOp({
       mode,
       gameId: gameId || "endfield",
-      modsDir,
       characters: "",
       password: "qsl",
       pythonPath: devConfig.pythonPath,

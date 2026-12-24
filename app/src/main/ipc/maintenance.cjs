@@ -225,7 +225,7 @@ function componentItems() {
   const effPackages = path.join(getLoaderDataRoot("EFF"), "packages");
   const legacyEff = path.join(userData(), "eff", "packages");
   return [
-    ...buckets.componentStoreItems({ root: getLoaderDataRoot("Components"), known: Object.keys(PACKAGES), active }),
+    ...buckets.componentStoreItems({ root: getLoaderDataRoot("Components"), known: Object.keys(PACKAGES), active, stores: ["Official"] }),
     ...buckets.versionStoreItems({ dir: path.join(userData(), "efmi-vulkan", "packages"), pinned: require("../games/endfield/vulkan-packages.cjs").PINNED.version }),
     ...buckets.versionStoreItems({ dir: effPackages, pinned: require("../games/endfield/eff-packages.cjs").PINNED.version }),
     // EFF kept its packages under the profile before it moved to the data folder; nothing reads them now.

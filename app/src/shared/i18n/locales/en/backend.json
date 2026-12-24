@@ -103,6 +103,7 @@
       "anthropicMessagesReturnedEmptyContent": "Anthropic Messages returned empty content"
     },
     "cloud": {
+      "libraryLayoutUnknown": "The dev kit script does not know a library sorted into tabs yet and would take every Mod for deleted here, so it was not run. Once it does, add \"libraryLayout\": {{layout}} to devkit.json",
       "hTTP": "HTTP {{status}}"
     },
     "export": {

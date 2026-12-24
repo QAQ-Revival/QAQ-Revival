@@ -165,7 +165,8 @@ test('component stores offer only releases nothing reads and keep any package wh
   write(path.join(store, 'efmr', commit('c'), 'component.json'));
   write(path.join(store, 'xxmi-runtime', commit('d'), 'component.json'));
   write(path.join(store, 'ef-vulkan-libs', commit('e'), 'efmr.dll'));
-  const items = buckets.componentStoreItems({ root: store, known: ['eff', 'efmr', 'xxmi-runtime'], active: { eff: commit('a'), efmr: null } });
+  write(path.join(store, 'Official', 'WWMI', '1.5.0', 'files', 'd3dx.ini'));
+  const items = buckets.componentStoreItems({ root: store, known: ['eff', 'efmr', 'xxmi-runtime'], active: { eff: commit('a'), efmr: null }, stores: ['Official'] });
   assert.deepEqual(items.map(item => path.relative(store, item.path)).sort(), [
     'ef-vulkan-libs', path.join('eff', '.incoming-x'), path.join('eff', commit('b')), path.join('efmr', commit('c'))
   ].sort());

@@ -359,6 +359,7 @@
       "connectionFailed": "无法连接 AI 服务，请检查网络或稍后重试。"
     },
     "cloud": {
+      "libraryLayoutUnknown": "开发套件的脚本还不认识按分类存放的 Mod 目录，会把所有 Mod 都当成本地已删除，所以没有运行。脚本支持后，在 devkit.json 里写上 \"libraryLayout\": {{layout}} 即可",
       "batchScriptMissing": "开发者包内批量操作脚本不存在: {{batchScript}}",
       "startupFailed": "启动失败: {{reason}}",
       "modListRequestFailed": "获取 mod 列表失败: HTTP {{status}}",
