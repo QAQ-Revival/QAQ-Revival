@@ -37,8 +37,8 @@ function getGameModules(gameId) {
       pages: [
         ["game-paths", "folder", t("settings.game.pathAndLaunch")],
         ["game-updates", "refresh", t("settings.game.gameUpdate")],
-        // Arknights is 2D: there is nothing for DLSS to work on. The two newest games are not known to the service yet.
-        ...when(!["arknights", "silver-palace", "azur-promilia"].includes(gameId), ["enhance", "sparkles", t("settings.enhance.title")]),
+        // Arknights is 2D: there is nothing for DLSS to work on. NVIDIA has no profile of Azur Promilia to set.
+        ...when(!["arknights", "azur-promilia"].includes(gameId), ["enhance", "sparkles", t("settings.enhance.title")]),
         ...when(gameId === "endfield", ["endfield-hdr", "monitor", "HDR"]),
         ...when(gameId === "wuthering-waves", ["wuwa-tuning", "monitor", t("settings.game.rendering")]),
         ...when(["endfield", "wuthering-waves"].includes(gameId), ["steam-bridge", "link", t("settings.game.steamBridge")]),

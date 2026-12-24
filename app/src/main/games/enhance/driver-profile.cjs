@@ -95,6 +95,7 @@ function changes(change, { maxFrames }) {
 
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
+trap { @{ failed = $_.Exception.GetBaseException().Message } | ConvertTo-Json -Compress; exit 0 }
 $cards = @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' })
 if (-not $cards.Count) { '{"vendor":"other"}'; exit 0 }
 Add-Type -TypeDefinition @'
@@ -145,7 +146,8 @@ public static class QaqrDriverProfile {
     // A setting NVIDIA predefines for the game cannot be deleted, only put back.
     if (Get<Remove>(0xe4a26362)(session, profile, id) != 0) Check(Get<Remove>(0x53f0381e)(session, profile, id), "restore " + id.ToString("x8"));
   }
-  public static string Run(string executable, string[] ids, string[] writes) {
+  static string Text(int[] value) { return value == null ? "-" : value[0] + "," + unchecked((uint)value[1]); }
+  public static string Run(string executable, string[] ids, string[] writes, string[] expected) {
     Check(Get<Plain>(0x0150e828)(), "nvapi");
     IntPtr session;
     Check(Get<Create>(0x0694d52e)(out session), "session");
@@ -155,6 +157,8 @@ public static class QaqrDriverProfile {
       IntPtr profile;
       if (Get<Find>(0xeee566b2)(session, executable, out profile, application) != 0) return "null";
       if (writes.Length > 0) {
+        // Saving stores the whole session, so one that came up without its settings must never be saved.
+        for (int i = 0; i < expected.Length; i++) if (Text(Value(session, profile, uint.Parse(ids[i]))) != expected[i]) throw new Exception("incomplete settings");
         foreach (string item in writes) {
           string[] pair = item.Split('=');
           if (pair[1] == "-") Clear(session, profile, uint.Parse(pair[0])); else Put(session, profile, uint.Parse(pair[0]), uint.Parse(pair[1]));
@@ -176,7 +180,7 @@ public static class QaqrDriverProfile {
 }
 '@
 $request = $env:QAQR_DRIVER_REQUEST | ConvertFrom-Json
-$values = [QaqrDriverProfile]::Run($request.executable, [string[]]@($request.ids), [string[]]@($request.writes))
+$values = [QaqrDriverProfile]::Run($request.executable, [string[]]@($request.ids), [string[]]@($request.writes), [string[]]@($request.expected))
 $card = $cards[0]
 "{""vendor"":""nvidia"",""gpu"":$($card.Name | ConvertTo-Json -Compress),""driver"":$($card.DriverVersion | ConvertTo-Json -Compress),""values"":$values}"
 `;
@@ -185,10 +189,12 @@ function runScript(request) {
   const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe");
   return new Promise((resolve, reject) => childProcess.execFile(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(SCRIPT, "utf16le").toString("base64")], {
     windowsHide: true, timeout: 20000, maxBuffer: 1024 * 1024, env: { ...process.env, QAQR_DRIVER_REQUEST: JSON.stringify(request) }
-  }, (error, stdout, stderr) => {
+  }, (error, stdout) => {
     try {
-      if (error) throw Error(/"([^"]*)"/.exec(String(stderr))?.[1] || error.message);
-      resolve(JSON.parse(String(stdout).trim().split(/\r?\n/).at(-1)));
+      if (error) throw Error(error.killed ? "PowerShell timed out" : `PowerShell ${error.code}`);
+      const result = JSON.parse(String(stdout).trim().split(/\r?\n/).at(-1));
+      if (result.failed) throw Error(result.failed);
+      resolve(result);
     } catch (failure) { reject(failure); }
   }));
 }
@@ -199,11 +205,14 @@ function driverVersion(text) {
 }
 
 function createDriverProfile({ run = runScript } = {}) {
-  async function request(executable, writes = {}) {
-    const result = await run({
-      executable, ids: Object.values(SETTINGS).map(String),
-      writes: Object.entries(writes).map(([name, value]) => `${SETTINGS[name]}=${value === null ? "-" : value}`)
-    });
+  const ids = Object.values(SETTINGS).map(String);
+  // One session in several hundred reports success and holds no setting at all, not even the global ones.
+  async function load(executable) {
+    const read = () => run({ executable, ids, writes: [], expected: [] });
+    const result = await read();
+    return result.values && ids.every(id => !result.values[id]) ? read() : result;
+  }
+  function present(result) {
     if (result.vendor !== "nvidia") return { supported: false, gpu: null, driver: null, profile: null, maxFrames: 1, series: 0 };
     const values = result.values && Object.fromEntries(Object.entries(SETTINGS).map(([name, id]) => {
       const found = result.values[id];
@@ -212,11 +221,20 @@ function createDriverProfile({ run = runScript } = {}) {
     return { supported: true, gpu: result.gpu, driver: driverVersion(result.driver), ...gpuGeneration(result.gpu), profile: values ? describe(values) : null };
   }
   return {
-    read: executable => request(executable),
+    read: async executable => present(await load(executable)),
     async write(executable, change) {
-      const before = await request(executable);
-      if (!before.profile) throw Error("No driver profile");
-      const next = await request(executable, changes(change, before));
+      const attempt = async () => {
+        const loaded = await load(executable), before = present(loaded);
+        if (!before.profile) throw Error("No driver profile");
+        return present(await run({
+          executable, ids, expected: ids.map(id => loaded.values[id]?.join() ?? "-"),
+          writes: Object.entries(changes(change, before)).map(([name, value]) => `${SETTINGS[name]}=${value === null ? "-" : value}`)
+        }));
+      };
+      const next = await attempt().catch(error => {
+        if (!/incomplete settings/.test(error.message)) throw error;
+        return attempt();
+      });
       // Read back from the driver: a value it did not keep must not be reported as set.
       for (const [name, value] of Object.entries(change)) if (value !== "inherit" && next.profile?.[name] !== value) throw Error(`The driver kept ${name}=${next.profile?.[name]}`);
       return next;
