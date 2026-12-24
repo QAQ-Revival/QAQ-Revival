@@ -1,18 +1,54 @@
 //! A character's installed Mods: the list, the details of one, and what can be done to it.
 
-use std::collections::BTreeMap;
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap},
+};
 
 use super::{
-    conflicts::Conflict,
-    hotkeys::HotkeyGroup,
-    loaders::{EffMod, LoaderInfo, Route},
-    preview_gallery::{Gallery, PreviewOptions},
-    selection::{Confirmed, QueueState, ToggleBatch, Toggled},
+    appearance::{self, SectionQuery, resolve_section_id},
+    conflicts::{self, Conflict},
+    hotkeys::{self, HotkeyGroup},
+    ini_files,
+    loaders::{self, CompanionMod, EffMod, LoaderInfo, PrimaryFields, Route},
+    metadata::{self, Metadata},
+    preview_gallery::{self, Gallery, PreviewOptions},
+    selection::{
+        self, Confirmed, QueueState, ReloadState, SwitchedMod, ToggleBatch, ToggleContext, ToggleRequest, ToggleState,
+        Toggled,
+    },
+    source_links, store,
 };
 use crate::{
-    characters::{images::ImageSource, skins::AppearanceSection},
-    games::arknights::appearance::AppearanceScope,
+    characters::{
+        catalog, directories, hidden,
+        images::{self, ImageSource},
+        inventory::ModFolder,
+        skins::{self, AppearanceSection, BASE_APPEARANCE_SECTION_ID},
+    },
+    desktop::notifications::{
+        ALL_CHARACTERS, ChangeReason, ModsChanged, PreviewChange, notify_character_list_changed, notify_mods_changed,
+    },
+    developer::marked,
+    games::{
+        arknights::{
+            self,
+            appearance::{AppearanceScope, ContentType},
+        },
+        definitions::{self, ARKNIGHTS, DISABLED_PREFIX},
+        settings::{self, AddedTimes},
+    },
+    overlay::helper,
+    persist::{
+        service::{self as persist, PrepareOptions},
+        tracking::is_persist_bridge_enabled,
+    },
     prelude::*,
+    support::{
+        collate,
+        logger::{self, Area, Level},
+    },
+    system::files,
 };
 
 /// The archive a Mod came from, kept when it needed a password.
@@ -111,41 +147,321 @@ pub struct PreviewMod {
     pub options: PreviewOptions,
 }
 
+/// The store field with the archive a Mod came from.
+const ARCHIVE_INFO: &str = "archive-info";
+/// The store field with the reason an Arknights import could not be converted.
+const IMPORT_ISSUE: &str = "arknights-import-issue";
+
 /// A character's Mods over all loaders of the current game.
-pub fn list_mods(_character_name: &str) -> Result<ModList> {
-    todo!()
+pub fn list_mods(character_name: &str) -> Result<ModList> {
+    let game_id = settings::active_game_id();
+    let is_arknights = game_id == ARKNIGHTS;
+    if is_arknights {
+        arknights::service::ready()?;
+    }
+    let character_dir = directories::resolve_character_path(character_name, &game_id)
+        .filter(|folder| folder.exists())
+        .ok_or_else(|| Error::msg(t!("backend.ipc.characters.characterNotFound")))?;
+    let folders = directories::mod_folders(&character_dir, &game_id);
+    let definitions = skins::section_definitions(character_name, &game_id);
+    let mut scopes = if is_arknights {
+        let paths: Vec<PathBuf> = folders.iter().map(|folder| folder.path.clone()).collect();
+        arknights::appearance::inspect_appearances(&paths, &definitions)?.into_iter().map(Some).collect()
+    } else {
+        vec![None; folders.len()]
+    };
+    scopes.resize_with(folders.len(), || None);
+
+    let page = Page {
+        game_id: &game_id,
+        character_name,
+        definitions: &definitions,
+        fields: loaders::primary_fields(&game_id),
+        // Pictures of a long list are only looked for once their rows come into view.
+        covers_deferred: is_arknights && folders.len() > arknights::thumbnails::EAGER_LIMIT,
+    };
+    let rows = folders.iter().zip(scopes).map(|(folder, scope)| || page.own_mod(folder, scope)).collect();
+    let mut mods = task::parallel(rows, 8);
+    // The character's Mods of the other loaders sit in the same list, from their own folders.
+    let taken: Vec<String> = mods.iter().map(|item| item.name.clone()).collect();
+    let companions = loaders::companion_mods(&game_id, character_name, Some(&character_dir), taken);
+    mods.extend(task::parallel(companions.into_iter().map(|item| || companion_mod(item)).collect(), 8));
+
+    let mut added = AddedTimes::open(&game_id);
+    for item in &mut mods {
+        item.added_at = added.get(character_name, &item.name, &item.path).ms;
+    }
+    let mods = arrange(mods, character_name, &game_id);
+    let context = ToggleContext { game_id: game_id.clone(), character_name: character_name.to_owned(), auto_reload: false };
+    let mut mods = selection::snapshot(&context, mods);
+    for item in &mut mods {
+        item.marked = marked::is_mod_marked(&game_id, character_name, &item.name);
+    }
+    if let Err(error) = added.save() {
+        warn!("times Mods were added: {error:#}");
+    }
+
+    let covers_deferred = page.covers_deferred;
+    let sections = skins::count_sections(
+        definitions,
+        mods.iter().map(|item| (item.appearance_section_id.as_str(), item.enabled)),
+    );
+    Ok(ModList {
+        enabled_section_ids: sections
+            .iter()
+            .filter(|section| section.enabled_count > 0)
+            .map(|section| section.section_id.clone())
+            .collect(),
+        sections,
+        toggle_queue: selection::queue_state(&context),
+        loaders: loaders::describe(&game_id),
+        character_aliases: catalog::alias_candidates(character_name, &game_id, None),
+        covers_deferred,
+        mods,
+    })
+}
+
+/// What every row of one list has in common.
+struct Page<'a> {
+    game_id: &'a str,
+    character_name: &'a str,
+    definitions: &'a [AppearanceSection],
+    fields: PrimaryFields,
+    covers_deferred: bool,
+}
+
+impl Page<'_> {
+    /// A Mod of the current loader.
+    fn own_mod(&self, folder: &ModFolder, scope: Option<AppearanceScope>) -> Mod {
+        let owner = store::owner(&folder.path);
+        let is_arknights = self.game_id == ARKNIGHTS;
+        let metadata = metadata::read_mod_metadata(&folder.path);
+        let split: Value = if is_arknights { store::json(&owner, arknights::filing::ORIGIN).unwrap_or_default() } else { Value::Null };
+        let appearance_section_id = resolve_section_id(&SectionQuery {
+            game_id: self.game_id,
+            character_name: self.character_name,
+            mod_name: &folder.mod_name,
+            mod_dir: &folder.path,
+            metadata: Some(&metadata),
+            requested: None,
+            ignore_stored: false,
+            definitions: Some(self.definitions),
+            resource_section: scope.as_ref().map(|scope| scope.scope.section_id.as_str()),
+        });
+        let mut item = described(&folder.mod_name, &folder.path, &metadata);
+        if !item.custom_display_name && is_arknights {
+            item.display_name = arknights::layout::version_label(&folder.mod_name).to_owned();
+        }
+        Mod {
+            original_name: folder.name.clone(),
+            enabled: folder.enabled,
+            preview: if self.covers_deferred { None } else { cover(&folder.path, scope.as_ref()) },
+            archive_info: store::json(&owner, ARCHIVE_INFO),
+            loader: self.fields.loader.as_ref().map(|(id, _)| id.clone()),
+            loader_label: self.fields.loader.as_ref().map(|(_, label)| label.clone()),
+            pak: self.fields.pak,
+            appearance_section_id,
+            import_issue: scope.as_ref().and_then(|_| store::text(&owner, IMPORT_ISSUE).ok().flatten()),
+            package_name: split["source"].as_str().filter(|name| !name.is_empty()).map(str::to_owned),
+            scope,
+            ..item
+        }
+    }
+}
+
+/// The fields that come from a Mod's metadata.
+fn described(name: &str, dir: &Path, metadata: &Metadata) -> Mod {
+    let title = metadata.display_name();
+    Mod {
+        name: name.to_owned(),
+        display_name: if title.is_empty() { name } else { title }.to_owned(),
+        custom_display_name: !title.is_empty(),
+        path: dir.to_owned(),
+        tags: metadata.tags(),
+        notes: metadata.notes().to_owned(),
+        hotkey_aliases: metadata.hotkey_aliases(),
+        source_url: source_links::read_source_url(metadata),
+        ..Default::default()
+    }
+}
+
+fn companion_mod(companion: CompanionMod) -> Mod {
+    let CompanionMod { name, loader_id, loader_label, item, .. } = companion;
+    let options = loaders::preview_options(&loader_id, &item.path);
+    Mod {
+        original_name: name.clone(),
+        enabled: item.enabled,
+        preview: preview_gallery::find_preview_image(&item.path, &options),
+        pak: loader_id == "pak",
+        loader: Some(loader_id),
+        loader_label: Some(loader_label),
+        companion: true,
+        eff: item.eff,
+        appearance_section_id: BASE_APPEARANCE_SECTION_ID.to_owned(),
+        ..described(&name, &item.path, &metadata::read_mod_metadata(&item.path))
+    }
+}
+
+/// The picture of a card. A name card shows its own art unless the user chose something else.
+fn cover(dir: &Path, scope: Option<&AppearanceScope>) -> Option<ImageSource> {
+    let card = scope.filter(|scope| scope.content_types.contains(&ContentType::Namecard) && scope.bundles.len() == 1);
+    card.and_then(|scope| {
+        let part = &scope.bundles[0];
+        let bundle = if part.bundle.is_empty() { &part.key } else { &part.bundle };
+        ImageSource::file(arknights::art_cover::cover_file(dir, bundle, None).ok()??)
+    })
+    .or_else(|| preview_gallery::find_preview_image(dir, &PreviewOptions::default()))
+}
+
+/// Pinned Mods first, then the user's own order, then the order of the names.
+fn arrange(mut mods: Vec<Mod>, character_name: &str, game_id: &str) -> Vec<Mod> {
+    let order = match directories::config_value("modOrders", character_name, game_id) {
+        Ok((_, value)) => value.and_then(|value| Vec::<String>::deserialize(value).ok()).unwrap_or_default(),
+        Err(error) => {
+            warn!("order of Mods: {error:#}");
+            Vec::new()
+        }
+    };
+    if !order.is_empty() {
+        let places: HashMap<&str, usize> = order.iter().enumerate().map(|(place, name)| (name.as_str(), place)).collect();
+        mods.sort_by(|a, b| match (places.get(a.name.as_str()), places.get(b.name.as_str())) {
+            (Some(a), Some(b)) => a.cmp(b),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => collate::compare(&a.name, &b.name),
+        });
+    }
+    let names: Vec<&str> = mods.iter().map(|item| item.name.as_str()).collect();
+    let pinned = metadata::pinned_mods_among(character_name, game_id, &names);
+    for item in &mut mods {
+        item.pinned_index = pinned.iter().position(|name| *name == item.name);
+        item.pinned = item.pinned_index.is_some();
+    }
+    // A stable sort, so the others keep their order.
+    mods.sort_by_key(|item| item.pinned_index.unwrap_or(usize::MAX));
+    mods
 }
 
 /// The picture of one Mod of the current game.
-pub fn mod_cover(_character_name: &str, _mod_name: &str) -> Result<Option<ImageSource>> {
-    todo!()
+pub fn mod_cover(character_name: &str, mod_name: &str) -> Result<Option<ImageSource>> {
+    let found = resolve_preview_mod(character_name, mod_name, &settings::active_game_id())?;
+    Ok(preview_gallery::find_preview_image(&found.path, &found.options))
+}
+
+/// The other loader's Mod a name means, if that is what it names.
+pub(crate) fn loader_route(game_id: &str, character_name: &str, mod_name: &str) -> Option<Route> {
+    let folder = directories::resolve_character_path(character_name, game_id);
+    loaders::route(game_id, character_name, mod_name, folder.as_deref())
+}
+
+pub(crate) fn safe_character_name(name: &str) -> Result<String> {
+    skins::assert_safe_path_segment(name, &t!("backend.validation.characterName"))
+}
+
+pub(crate) fn safe_mod_name(name: &str) -> Result<String> {
+    skins::assert_safe_path_segment(name, &t!("backend.validation.modName"))
+}
+
+pub(crate) fn mod_not_found() -> Error {
+    Error::msg(t!("backend.ipc.mods.modFolderNotFound"))
 }
 
 /// The Mod a page addresses, in whichever loader it is.
-pub fn resolve_preview_mod(_character_name: &str, _mod_name: &str, _game_id: &str) -> Result<PreviewMod> {
-    todo!()
+pub fn resolve_preview_mod(character_name: &str, mod_name: &str, game_id: &str) -> Result<PreviewMod> {
+    let (character_name, mod_name) = (safe_character_name(character_name)?, safe_mod_name(mod_name)?);
+    if let Some(route) = loader_route(game_id, &character_name, &mod_name) {
+        let options = loaders::preview_options(&route.loader_id, &route.item.path);
+        return Ok(PreviewMod { path: route.item.path.clone(), companion: Some(route), options });
+    }
+    let found = appearance::resolve_existing_mod_directory(&character_name, &mod_name, game_id)?.ok_or_else(mod_not_found)?;
+    Ok(PreviewMod { path: found.mod_path, companion: None, options: PreviewOptions::default() })
 }
 
 /// Tells the windows that a Mod shows another picture. `gallery_changed` when it has one more.
 pub fn notify_preview_changed(
-    _character_name: &str,
-    _mod_name: &str,
-    _game_id: &str,
-    _image: &ImageSource,
-    _image_id: &str,
-    _gallery_changed: bool,
+    character_name: &str,
+    mod_name: &str,
+    game_id: &str,
+    image: &ImageSource,
+    image_id: &str,
+    gallery_changed: bool,
 ) {
-    todo!()
+    notify_mods_changed(ModsChanged {
+        mod_name: Some(mod_name.to_owned()),
+        reason: ChangeReason::Preview,
+        resources_unchanged: true,
+        preview: Some(PreviewChange { image: Some(image.clone()), image_id: Some(image_id.to_owned()), gallery_changed }),
+        ..ModsChanged::of(game_id, character_name)
+    });
 }
 
 /// The pictures and keys of a Mod. With `refresh` other windows read its keys again too.
-pub fn mod_details(
-    _character_name: &str,
-    _mod_name: &str,
-    _refresh: bool,
-    _game_id: Option<&str>,
-) -> Result<ModDetails> {
-    todo!()
+pub fn mod_details(character_name: &str, mod_name: &str, refresh: bool, game_id: Option<&str>) -> Result<ModDetails> {
+    let game_id = game_id.map_or_else(settings::active_game_id, str::to_owned);
+    let found = resolve_preview_mod(character_name, mod_name, &game_id)?;
+    let gallery = preview_gallery::list_images(&found.path, &found.options);
+    let preview = gallery.selected_image().cloned();
+    // Another loader binds its own keys; the page shows them from the Mod. Packages have none.
+    if found.companion.is_some() || definitions::is_pak_game(&game_id) {
+        return Ok(ModDetails { gallery, preview, hotkey_groups: Vec::new() });
+    }
+    let preview = preview.or_else(|| old_preview(character_name, mod_name, &game_id));
+    // The scripts are read again whenever the details open.
+    let hotkey_groups = hotkey_groups(&found.path, mod_name)?;
+    if refresh {
+        hotkeys::notify_hotkeys_changed(&game_id, character_name, mod_name);
+    }
+    Ok(ModDetails { gallery, preview, hotkey_groups })
+}
+
+/// A picture the first managers kept in the profile, by the Mod's name.
+fn old_preview(character_name: &str, mod_name: &str, game_id: &str) -> Option<ImageSource> {
+    let folder = images::images_dir().join(directories::canonical_character_key(character_name, game_id));
+    let name: String = mod_name.chars().map(|letter| if r#"<>:"/\|?*"#.contains(letter) { '_' } else { letter }).collect();
+    let start = format!("{name}_preview");
+    let file = std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|file| {
+        let extension = file.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        file.file_name().is_some_and(|name| name.to_string_lossy().starts_with(&start))
+            && ["png", "jpg", "jpeg", "webp", "gif"].contains(&extension.as_str())
+    });
+    ImageSource::file(file?)
+}
+
+/// The keys of a Mod by the folder of the script that binds them, the Mod's own menu first.
+fn hotkey_groups(mod_dir: &Path, mod_name: &str) -> Result<Vec<HotkeyGroup>> {
+    let mut groups: Vec<HotkeyGroup> = Vec::new();
+    for script in ini_files::mod_scripts(mod_dir)? {
+        let found = hotkeys::parse_hotkeys(&ini_files::read_script(&script)?);
+        if found.is_empty() {
+            continue;
+        }
+        let folder = script.file.parent().unwrap_or(mod_dir);
+        let relative_path = folder.strip_prefix(mod_dir).unwrap_or(folder).to_string_lossy().replace('\\', "/");
+        if let Some(group) = groups.iter_mut().find(|group| group.relative_path == relative_path) {
+            group.hotkeys.extend(found);
+            continue;
+        }
+        let name = if relative_path.is_empty() {
+            mod_name.to_owned()
+        } else {
+            folder.file_name().unwrap_or_default().to_string_lossy().into_owned()
+        };
+        groups.push(HotkeyGroup { name, relative_path, hotkeys: found });
+    }
+    groups.sort_by(|a, b| collate::compare(&a.relative_path, &b.relative_path));
+    let names: Vec<String> = groups.iter().map(|group| group.name.clone()).collect();
+    for group in &mut groups {
+        group.hotkeys = hotkeys::dedupe_hotkeys(std::mem::take(&mut group.hotkeys));
+        group.hotkeys.sort_by_key(|hotkey| !hotkey.is_menu);
+        if names.iter().filter(|name| **name == group.name).count() > 1 {
+            group.name = if group.relative_path.is_empty() {
+                t!("backend.ipc.mods.rootDirectoryLabel", name = group.name)
+            } else {
+                group.relative_path.clone()
+            };
+        }
+    }
+    Ok(groups)
 }
 
 /// One switch of a folder.
@@ -160,27 +476,172 @@ pub struct ModToggle {
 
 /// Switches a Mod of the current loader. In a batch, refreshes and game reloads wait for
 /// [`commit_toggle_batch`], which runs them once.
-pub fn apply_mod_toggle(_toggle: &ModToggle, _batch: Option<&mut ToggleBatch>) -> Result<Toggled> {
-    todo!()
+pub fn apply_mod_toggle(toggle: &ModToggle, batch: Option<&mut ToggleBatch>) -> Result<Toggled> {
+    let ModToggle { game_id, enable, auto_reload, .. } = toggle;
+    let character_name = safe_character_name(&toggle.character_name)?;
+    let mod_name = safe_mod_name(&toggle.mod_name)?;
+    if *enable {
+        hidden::assert_character_visible(&character_name, game_id)?;
+    }
+    if game_id == ARKNIGHTS {
+        let request = arknights::service::ToggleRequest {
+            character_name,
+            mod_name,
+            enable: *enable,
+            auto_reload: *auto_reload,
+        };
+        return match batch {
+            Some(batch) => Ok(Toggled { ticket: Some(batch.stage_arknights(request)), ..Default::default() }),
+            None => arknights::service::toggle_mod(&request).map(Toggled::from),
+        };
+    }
+    let character_dir = directories::resolve_character_path(&character_name, game_id)
+        .ok_or_else(|| Error::msg(t!("backend.imports.local.characterFolderNotFound")))?;
+    let (on, off) = (character_dir.join(&mod_name), character_dir.join(format!("{DISABLED_PREFIX}{mod_name}")));
+    let (current, target) = if *enable { (off, on) } else { (on, off) };
+    if !current.exists() {
+        ensure!(target.exists(), mod_not_found());
+        return Ok(Toggled { state: ToggleState::AlreadyInState, ..Default::default() });
+    }
+    // What the game saved for this Mod has to be read before its folder has another name.
+    let record = is_persist_bridge_enabled(game_id);
+    if record && !enable {
+        persist::prepare(game_id, PrepareOptions { publish: false, ..Default::default() })?;
+    }
+    let renamed = files::rename_mod_directory_with_retry(&current, &target);
+    logger::event(
+        Area::Mod,
+        if renamed.is_ok() { Level::Info } else { Level::Error },
+        format!("{} · {character_name} / {mod_name}", if *enable { "ON" } else { "OFF" }),
+        json!({ "game": game_id, "from": current, "to": target, "error": renamed.as_ref().err().map(Error::to_string) }),
+    );
+    renamed?;
+    conflicts::clear_conflict_cache(Some(&character_name), game_id);
+    if record && *enable {
+        persist::prepare(game_id, PrepareOptions::default())?;
+    }
+    let switched = SwitchedMod { game_id: game_id.clone(), character_name, mod_name };
+    if let Some(batch) = batch {
+        batch.changed.push(switched);
+        let ticket = (*enable && *auto_reload).then(|| batch.defer_reload());
+        return Ok(Toggled { ticket, ..Default::default() });
+    }
+    notify_switched(&[switched]);
+    let reload = if *enable && *auto_reload { reload_game(game_id) } else { ReloadState::default() };
+    Ok(Toggled { reload, ..Default::default() })
 }
 
-pub fn commit_toggle_batch(_batch: &mut ToggleBatch) -> Result<()> {
-    todo!()
+fn reload_game(game_id: &str) -> ReloadState {
+    match helper::trigger_reload(Some(game_id)) {
+        Ok(reload) => ReloadState { reloaded: true, error: None, report: reload.report().cloned() },
+        Err(error) => ReloadState { reloaded: false, error: Some(error.to_string()), report: None },
+    }
+}
+
+fn notify_switched(changed: &[SwitchedMod]) {
+    let Some(first) = changed.first() else { return };
+    let one_character = changed.iter().all(|item| item.character_name == first.character_name);
+    let character = if one_character { &first.character_name } else { ALL_CHARACTERS };
+    notify_character_list_changed(ModsChanged {
+        mod_name: (changed.len() == 1).then(|| first.mod_name.clone()),
+        // An Arknights library was deployed by its own batch.
+        resources_unchanged: true,
+        ..ModsChanged::of(&first.game_id, character)
+    });
+}
+
+/// Deploys and reloads once for everything that was switched in the batch.
+pub fn commit_toggle_batch(batch: &mut ToggleBatch) -> Result<()> {
+    batch.commit_arknights();
+    let game_id = batch.changed.first().map(|item| item.game_id.clone());
+    if let Some(game_id) = &game_id
+        && batch.wants_reload()
+    {
+        let reload = reload_game(game_id);
+        batch.settle_reloads(&reload);
+    }
+    notify_switched(&batch.changed);
+    Ok(())
+}
+
+/// One of several switches of a character's Mods.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModSwitch {
+    pub mod_name: String,
+    pub enable: bool,
+    /// The enabled Mods it overlaps give way.
+    pub displace: bool,
+}
+
+/// How a page, or the in-game window with `overlay`, switches the Mods of a character.
+fn toggle_context(character_name: &str, overlay: bool) -> Result<ToggleContext> {
+    let game_id = settings::active_game_id();
+    let name = safe_character_name(character_name)?;
+    let character_name = directories::resolve_character_folder(&name, &game_id).map_or(name, |entry| entry.display_name);
+    let auto_reload = if overlay {
+        config::read(|config| config.flag("overlayAutoReloadEnabled", false)) && !definitions::is_pak_game(&game_id)
+    } else {
+        game_id == ARKNIGHTS
+    };
+    Ok(ToggleContext { game_id, character_name, auto_reload })
 }
 
 /// Switches a Mod as a page or the in-game window (`overlay`) asks. With `displace` the enabled
 /// Mods it overlaps give way.
-pub fn toggle_mod(
-    _character_name: &str,
-    _mod_name: &str,
-    _enable: bool,
-    _overlay: bool,
-    _displace: bool,
-) -> Result<Toggled> {
-    todo!()
+pub fn toggle_mod(character_name: &str, mod_name: &str, enable: bool, overlay: bool, displace: bool) -> Result<Toggled> {
+    let switch = ModSwitch { mod_name: mod_name.to_owned(), enable, displace };
+    toggle_mods(character_name, vec![switch], overlay).pop().unwrap_or_else(|| Err(mod_not_found()))
+}
+
+/// Queues all switches at once, in this order, and waits for their batches. One result per switch.
+pub fn toggle_mods(character_name: &str, switches: Vec<ModSwitch>, overlay: bool) -> Vec<Result<Toggled>> {
+    let context = match toggle_context(character_name, overlay) {
+        Ok(context) => context,
+        Err(error) => return switches.iter().map(|_| Err(Error::msg(error.to_string()))).collect(),
+    };
+    let mut requests = Vec::new();
+    // `None` stands for the next result of the queue.
+    let direct: Vec<Option<Result<Toggled>>> = switches
+        .into_iter()
+        .map(|switch| match switch_companion(&context, &switch) {
+            Ok(None) => {
+                requests.push(ToggleRequest {
+                    context: context.clone(),
+                    mod_name: switch.mod_name.trim().to_owned(),
+                    enable: switch.enable,
+                    displace: switch.enable && switch.displace,
+                });
+                None
+            }
+            Ok(Some(toggled)) => Some(Ok(toggled)),
+            Err(error) => Some(Err(error)),
+        })
+        .collect();
+    let mut queued = selection::request_all(requests).into_iter();
+    direct
+        .into_iter()
+        .map(|result| result.or_else(|| queued.next()).unwrap_or_else(|| Err(mod_not_found())))
+        .collect()
+}
+
+/// Switches another loader's Mod. That loader reads its Mods when the game starts, so there is
+/// nothing to queue, to compare or to reload. `None` for a Mod of the current loader.
+fn switch_companion(context: &ToggleContext, switch: &ModSwitch) -> Result<Option<Toggled>> {
+    let mod_name = safe_mod_name(&switch.mod_name)?;
+    if switch.enable {
+        hidden::assert_character_visible(&context.character_name, &context.game_id)?;
+    }
+    let Some(route) = loader_route(&context.game_id, &context.character_name, &mod_name) else { return Ok(None) };
+    route.service.set_character_mod_enabled(&route.item, switch.enable)?;
+    notify_mods_changed(ModsChanged {
+        mod_name: Some(mod_name),
+        reason: ChangeReason::Toggle,
+        ..ModsChanged::of(&context.game_id, &context.character_name)
+    });
+    Ok(Some(Toggled { loader: Some(route.loader_id), ..Default::default() }))
 }
 
 /// Enables the pending Mods of a character in spite of their conflicts.
-pub fn confirm_mod_conflicts(_character_name: &str, _overlay: bool) -> Result<Confirmed> {
-    todo!()
+pub fn confirm_mod_conflicts(character_name: &str, overlay: bool) -> Result<Confirmed> {
+    selection::confirm(&toggle_context(character_name, overlay)?)
 }

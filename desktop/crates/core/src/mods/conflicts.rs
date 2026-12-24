@@ -22,9 +22,6 @@ pub struct Conflict {
     /// How many Unreal assets the same packages share.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assets: Option<usize>,
-    /// Names the conflict for a confirmation, where a loader asks for one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
 }
 
 /// The conflicts of one character.

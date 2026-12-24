@@ -11,6 +11,7 @@ use std::{
 use regex::Regex;
 use url::Url;
 
+use super::metadata::{self, Metadata};
 use crate::{games::arknights::stat, prelude::*};
 
 type Resolver = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
@@ -143,12 +144,27 @@ pub fn source_url_for(file: &Path) -> Option<String> {
 }
 
 /// Stores the page of `file` in the Mods installed from it that have none yet.
-pub fn record_source_url(_file: &Path, _mod_dirs: &[PathBuf]) -> Option<String> {
-    todo!()
+pub fn record_source_url(file: &Path, mod_dirs: &[PathBuf]) -> Option<String> {
+    if mod_dirs.is_empty() {
+        return None;
+    }
+    let page = source_url_for(file)?;
+    let mut dirs: Vec<&PathBuf> = mod_dirs.iter().collect();
+    dirs.sort();
+    dirs.dedup();
+    for dir in dirs {
+        // A page the user entered stays.
+        if metadata::read_mod_metadata(dir).text("sourceUrl").is_empty()
+            && let Err(error) = metadata::update_metadata(dir, json!({ "sourceUrl": page }))
+        {
+            warn!("source of {}: {error:#}", dir.display());
+        }
+    }
+    Some(page)
 }
 
 /// The page to show for a Mod.
-pub fn read_source_url(metadata: &super::metadata::Metadata) -> Option<String> {
+pub fn read_source_url(metadata: &Metadata) -> Option<String> {
     public_page(metadata.text("sourceUrl"), None)
 }
 
@@ -215,5 +231,24 @@ mod tests {
         assert_eq!(source_url_for(&file), None);
         drop(second);
         assert_eq!(source_url_for(&file), Some(page(1)));
+    }
+
+    #[test]
+    fn installs_store_the_page_unless_the_user_entered_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let (archive, page) = (folder.path().join("pack.zip"), "https://arca.live/b/thingzyoa/1");
+        let known = archive.clone();
+        let _registration = register_source_resolver(move |file| (file == known).then(|| page.to_owned()));
+        let mods = ["A", "DISABLED_B"].map(|name| folder.path().join("Mods").join(name));
+        metadata::update_metadata(&mods[0], json!({ "notes": "kept" })).unwrap();
+        assert_eq!(record_source_url(&archive, &mods).as_deref(), Some(page));
+        let read = |name: &str| metadata::read_mod_metadata(&folder.path().join("Mods").join(name));
+        assert_eq!((read_source_url(&read("A")).as_deref(), read("A").notes()), (Some(page), "kept"));
+        assert_eq!(read_source_url(&read("B")).as_deref(), Some(page), "switching a Mod keeps its page");
+        let own = "https://gamebanana.com/mods/567";
+        metadata::update_metadata(&mods[0], json!({ "sourceUrl": own })).unwrap();
+        record_source_url(&archive, &mods);
+        assert_eq!(read_source_url(&read("A")).as_deref(), Some(own));
+        assert_eq!(record_source_url(&folder.path().join("local.zip"), &mods), None);
     }
 }

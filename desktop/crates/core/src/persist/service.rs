@@ -1,6 +1,16 @@
 //! Remembering the values of Mod variables for the games of this manager.
 
-use crate::prelude::*;
+use std::sync::OnceLock;
+
+use super::{
+    manager::{Host, PersistManager, SourceMod},
+    tracking::is_persist_bridge_enabled,
+};
+use crate::{
+    characters::{catalog, directories, organization},
+    games::settings,
+    prelude::*,
+};
 
 #[derive(Clone, Debug)]
 pub struct PrepareOptions {
@@ -17,6 +27,55 @@ impl Default for PrepareOptions {
 }
 
 /// Saves what the game wrote since and gets the loader's files ready.
-pub fn prepare(_game_id: &str, _options: PrepareOptions) -> Result<()> {
-    todo!()
+pub fn prepare(game_id: &str, options: PrepareOptions) -> Result<()> {
+    manager().prepare(game_id, &options)
+}
+
+/// The remembered values of the games in the configuration.
+pub(crate) fn manager() -> &'static PersistManager<Games> {
+    static MANAGER: OnceLock<PersistManager<Games>> = OnceLock::new();
+    MANAGER.get_or_init(|| PersistManager::new(Games))
+}
+
+/// The games and Mods of this manager.
+pub(crate) struct Games;
+
+impl Host for Games {
+    fn games(&self) -> Vec<GameConfig> {
+        config::read(Config::games)
+    }
+    fn game(&self, game_id: &str) -> Result<GameConfig> {
+        settings::settings_game(Some(game_id))
+    }
+    fn mods_path(&self, game_id: &str) -> Option<PathBuf> {
+        settings::mods_path(game_id)
+    }
+    fn profile(&self) -> PathBuf {
+        paths::profile_dir().to_owned()
+    }
+    fn is_enabled(&self, game_id: &str) -> bool {
+        is_persist_bridge_enabled(game_id)
+    }
+    fn set_enabled(&self, game_id: &str, enabled: bool) -> Result<()> {
+        config::update(|config| {
+            let mut games: Map<String, Value> = config.get(super::settings::BY_GAME);
+            games.insert(game_id.to_owned(), json!({ "enabled": enabled }));
+            config.set(super::settings::BY_GAME, games);
+            Ok(())
+        })
+    }
+    fn mod_dir(&self, game_id: &str, character_name: &str, mod_name: &str) -> Option<PathBuf> {
+        Some(directories::resolve_existing_mod(character_name, mod_name, game_id).ok()??.mod_path)
+    }
+    fn character_name(&self, game_id: &str, name: &str) -> String {
+        catalog::display_name(name, game_id)
+    }
+    fn describe_source(&self, game_id: &str, parts: &[&str]) -> SourceMod {
+        let parts = if organization::is_legacy_container(parts[0]) { &parts[1..] } else { parts };
+        let [character, folder, _, ..] = parts else { return SourceMod::default() };
+        SourceMod {
+            character_name: Some(self.character_name(game_id, character)),
+            mod_name: Some(super::migration::without_prefixes(folder)),
+        }
+    }
 }

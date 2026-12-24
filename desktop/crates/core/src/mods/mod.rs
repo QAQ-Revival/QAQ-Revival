@@ -1,5 +1,6 @@
 //! Installed Mods.
 
+pub mod actions;
 pub mod appearance;
 pub mod arknights_import_labels;
 pub mod backups;

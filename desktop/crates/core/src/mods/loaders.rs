@@ -749,3 +749,243 @@ pub fn apply_preset_loaders(
     }
     Ok(results)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::testing;
+    use std::sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// A companion whose Mods are names in memory. It stays registered, so tests share it.
+    #[derive(Default)]
+    struct Fake {
+        gone: AtomicBool,
+        off: AtomicBool,
+        fails: AtomicBool,
+        running: AtomicBool,
+        calls: Mutex<Vec<String>>,
+        /// `character/Mod` and whether it is enabled.
+        mods: Mutex<BTreeMap<String, bool>>,
+        restored: Mutex<Vec<String>>,
+    }
+
+    struct Shared(Arc<Fake>);
+
+    impl LoaderService for Shared {
+        fn installed(&self) -> bool {
+            !self.0.gone.load(Ordering::SeqCst)
+        }
+        fn is_enabled(&self) -> bool {
+            !self.0.off.load(Ordering::SeqCst)
+        }
+        fn set_enabled(&self, enabled: bool) -> Result<()> {
+            self.0.off.store(!enabled, Ordering::SeqCst);
+            Ok(())
+        }
+        fn character_mods(&self, character_name: &str) -> Result<Vec<LoaderMod>> {
+            let mods = self.0.mods.lock().unwrap();
+            let own = mods.iter().filter_map(|(key, enabled)| Some((key.split_once('/')?, *enabled)));
+            Ok(own
+                .filter(|((character, _), _)| *character == character_name)
+                .map(|((_, name), enabled)| LoaderMod { folder: name.into(), path: name.into(), enabled, eff: None })
+                .collect())
+        }
+        fn resolve_character_mod(&self, character_name: &str, name: &str, suffix: &str) -> Result<Option<LoaderMod>> {
+            let name = name.strip_suffix(suffix).unwrap_or(name);
+            Ok(self.character_mods(character_name)?.into_iter().find(|item| item.folder == name))
+        }
+        fn set_character_mod_enabled(&self, item: &LoaderMod, enabled: bool) -> Result<()> {
+            let mut mods = self.0.mods.lock().unwrap();
+            let key = mods.keys().find(|key| key.ends_with(&format!("/{}", item.folder))).cloned().context("missing")?;
+            mods.insert(key, enabled);
+            Ok(())
+        }
+        fn read_mod_state(&self, item: &LoaderMod) -> ModState {
+            let state = ("state.ini".to_owned(), "skirt=1".to_owned());
+            if item.folder == "泳装" { ModState::from([state]) } else { ModState::new() }
+        }
+        fn restore_mod_states(&self, states: &[(LoaderMod, ModState)]) -> Result<RestoredStates> {
+            if self.0.running.load(Ordering::SeqCst) {
+                return Ok(RestoredStates { restored: 0, skipped: states.len() });
+            }
+            self.0.restored.lock().unwrap().extend(states.iter().map(|(item, _)| item.folder.clone()));
+            Ok(RestoredStates { restored: states.len(), skipped: 0 })
+        }
+        fn prepare_launch(&self, start_game: Option<&StartGame>) -> Result<bool> {
+            if !self.is_enabled() {
+                return Ok(false);
+            }
+            ensure!(!self.0.fails.load(Ordering::SeqCst), "game running");
+            self.0.calls.lock().unwrap().push(if start_game.is_some() { "start" } else { "prepare" }.into());
+            Ok(start_game.is_some())
+        }
+        fn cancel_launch(&self) {
+            self.0.calls.lock().unwrap().push("cancel".into());
+        }
+    }
+
+    struct Fixture {
+        eff: Arc<Fake>,
+        folder: tempfile::TempDir,
+        _exclusive: MutexGuard<'static, ()>,
+    }
+
+    /// Endfield runs EFMI from a folder of the test, beside a companion.
+    fn fixture() -> Fixture {
+        let exclusive = testing::exclusive();
+        let folder = tempfile::tempdir().unwrap();
+        for loader in ["EFMR", "EFF"] {
+            let _ = fs::remove_dir_all(paths::data_root().join(loader).join("Mods"));
+        }
+        config::update(|config| {
+            let mods = folder.path().join("efmi");
+            config.set("games", json!([{ "id": "endfield", "name": "Endfield", "modFolderPath": mods, "primaryLoader": "efmi" }]));
+            Ok(())
+        })
+        .unwrap();
+        let eff = Arc::new(Fake::default());
+        register("endfield", "eff", Shared(eff.clone())).unwrap();
+        Fixture { eff, folder, _exclusive: exclusive }
+    }
+
+    fn write(file: PathBuf) -> PathBuf {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "").unwrap();
+        file
+    }
+
+    fn states() -> Vec<(String, bool, bool)> {
+        describe("endfield").into_iter().map(|loader| (loader.id, loader.primary, loader.enabled)).collect()
+    }
+
+    fn state(id: &str, primary: bool, enabled: bool) -> (String, bool, bool) {
+        (id.to_owned(), primary, enabled)
+    }
+
+    #[test]
+    fn switches_belong_to_games_with_several_loaders() {
+        let f = fixture();
+        assert_eq!(states(), [state("efmr", false, false), state("efmi", true, true), state("eff", false, true)]);
+        set_enabled("endfield", "efmi", false).unwrap();
+        set_enabled("endfield", "efmi", false).unwrap();
+        assert!(!primary_enabled("endfield"));
+        set_enabled("endfield", "eff", false).unwrap();
+        assert_eq!(states(), [state("efmr", false, false), state("efmi", true, false), state("eff", false, false)]);
+        set_enabled("endfield", "efmi", true).unwrap();
+        assert!(primary_enabled("endfield"));
+        f.eff.gone.store(true, Ordering::SeqCst);
+        assert_eq!(describe("endfield").len(), 2, "a companion is listed once it is installed");
+        assert!(set_enabled("endfield", "eff", true).is_err());
+        assert!(set_enabled("endfield", "other", true).is_err());
+        assert!(set_enabled("wuthering-waves", "wwmi", false).is_err());
+        assert!(primary_enabled("wuthering-waves") && !describe("wuthering-waves")[0].switchable);
+        assert_eq!(primary_fields("wuthering-waves").loader, None);
+        assert!(register("genshin-impact", "eff", Shared(f.eff.clone())).is_err());
+    }
+
+    #[test]
+    fn counts_follow_what_is_on_disk() {
+        let f = fixture();
+        let eff = paths::data_root().join("EFF/Mods/小刻");
+        write(eff.join("泳装/mod.ini"));
+        write(eff.join("礼服/mod.ini.effmm-disabled"));
+        write(eff.join("睡衣/mod.ini.disable"));
+        write(eff.join("说明/readme.txt"));
+        write(eff.join(".staging/mod.ini"));
+        let own = ModCounts { mod_count: 4, enabled_count: 1 };
+        let (total, loaders) = CountPlan::new("endfield").counts("小刻", own);
+        assert_eq!((total.mod_count, total.enabled_count), (7, 2));
+        let by_loader: Vec<_> = loaders.iter().map(|item| (item.loader.as_str(), item.counts.mod_count)).collect();
+        assert_eq!(by_loader, [("efmr", 0), ("efmi", 4), ("eff", 3)]);
+        assert_eq!(CountPlan::new("endfield").counts("../小刻", own).0, own);
+        f.eff.gone.store(true, Ordering::SeqCst);
+        assert_eq!(CountPlan::new("wuthering-waves").counts("安可", own), (own, Vec::new()));
+    }
+
+    #[test]
+    fn a_parked_loader_lists_its_mods_and_takes_over_when_switched_on() {
+        let f = fixture();
+        let (efmi, efmr) = (f.folder.path().join("efmi/小刻"), paths::data_root().join("EFMR/Mods/小刻"));
+        write(efmi.join("泳装/mod.ini"));
+        write(efmi.join("DISABLED_礼服/mod.ini"));
+        write(efmr.join("原生/mod.ini"));
+        write(efmr.join("泳装/mod.ini"));
+        let names = |dir: &Path, taken: &[&str]| -> Vec<String> {
+            let taken = taken.iter().map(|name| (*name).to_owned());
+            companion_mods("endfield", "小刻", Some(dir), taken).into_iter().map(|item| item.name).collect()
+        };
+        assert_eq!(names(&efmi, &["泳装", "礼服"]), ["原生", "泳装 (EFMR)"]);
+        assert!(route("endfield", "小刻", "礼服", Some(&efmi)).is_none(), "the current loader's Mod wins");
+        let found = route("endfield", "小刻", "原生", Some(&efmi)).unwrap();
+        found.service.set_character_mod_enabled(&found.item, false).unwrap();
+        assert!(efmr.join("DISABLED_原生").exists());
+        assert!(!prepare_launch("endfield", None).unwrap());
+
+        set_enabled("endfield", "efmr", false).unwrap();
+        assert_eq!(states()[1], state("efmi", true, true), "switching a parked loader off changes nothing");
+        set_enabled("endfield", "efmr", true).unwrap();
+        assert_eq!(states()[..2], [state("efmr", true, true), state("efmi", false, false)]);
+        assert_eq!(primary_fields("endfield").loader, Some(("efmr".into(), "EFMR".into())));
+        let found = route("endfield", "小刻", "礼服", Some(&efmr)).unwrap();
+        assert_eq!((found.loader_id.as_str(), found.item.enabled), ("efmi", false));
+
+        let package = write(f.folder.path().join("import/x.ini")).parent().unwrap().to_owned();
+        let adopted = adopt_imported("endfield", "小刻", &package, "DISABLED_泳装", Some("efmi")).unwrap().unwrap();
+        assert_eq!((adopted.name.as_str(), adopted.loader_label.as_str()), ("泳装 (2)", "EFMI"));
+        assert!(efmi.join("泳装 (2)/x.ini").exists());
+        assert_eq!(adopt_imported("endfield", "小刻", &package, "x", Some("efmr")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_launch_that_cannot_be_prepared_leaves_no_loader_waiting() {
+        let f = fixture();
+        let start = StartGame { launch_parent: "Games.exe".into() };
+        assert!(prepare_launch("endfield", Some(&start)).unwrap());
+        cancel_launch("endfield");
+        assert_eq!(*f.eff.calls.lock().unwrap(), ["start", "cancel"]);
+        f.eff.fails.store(true, Ordering::SeqCst);
+        assert_eq!(prepare_launch("endfield", None).unwrap_err().to_string(), "game running");
+        f.eff.off.store(true, Ordering::SeqCst);
+        assert!(!prepare_launch("endfield", Some(&start)).unwrap());
+    }
+
+    #[test]
+    fn presets_put_back_only_the_loaders_they_recorded() {
+        let f = fixture();
+        for character in ["小刻", "佩丽卡"] {
+            write(paths::data_root().join(format!("EFF/Mods/{character}/.keep")));
+        }
+        // A Mod at the top of the folder belongs to no character.
+        write(paths::data_root().join("EFF/Mods/Loose/mod.ini"));
+        let set = |mods: &[(&str, bool)]| {
+            *f.eff.mods.lock().unwrap() = mods.iter().map(|(key, enabled)| ((*key).to_owned(), *enabled)).collect();
+        };
+        let enabled = || -> Vec<String> {
+            f.eff.mods.lock().unwrap().iter().filter(|(_, enabled)| **enabled).map(|(key, _)| key.clone()).collect()
+        };
+        set(&[("小刻/泳装", true), ("小刻/礼服", false), ("佩丽卡/默认", true)]);
+        let mut recorded = snapshot_preset_loaders("endfield");
+        assert_eq!(recorded.keys().collect::<Vec<_>>(), ["eff"], "a parked loader does not run");
+        assert_eq!(recorded["eff"].mods.len(), 2);
+
+        set(&[("小刻/泳装", false), ("小刻/礼服", true), ("佩丽卡/默认", true)]);
+        let everyone = |_: &str| false;
+        assert_eq!(apply_preset_loaders("endfield", None, &everyone, false).unwrap(), PresetLoaderResults::default());
+        let gone = PresetLoaderMod { character_name: "小刻".into(), mod_name: "已删除".into(), ..Default::default() };
+        recorded.get_mut("eff").unwrap().mods.push(gone);
+        let results = apply_preset_loaders("endfield", Some(&recorded), &|name| name == "佩丽卡", false).unwrap();
+        assert_eq!(enabled(), ["小刻/泳装"]);
+        assert_eq!((results.enabled, results.disabled, results.missing, results.states_restored), (1, 2, 1, 1));
+        assert_eq!(results.disabled_by_loader, [("EFF".to_owned(), 2)]);
+        assert_eq!(*f.eff.restored.lock().unwrap(), ["泳装"]);
+
+        f.eff.running.store(true, Ordering::SeqCst);
+        let results = apply_preset_loaders("endfield", Some(&recorded), &everyone, false).unwrap();
+        assert_eq!((results.states_skipped, results.skipped_loaders), (1, vec!["EFF".to_owned()]));
+        let results = apply_preset_loaders("endfield", None, &everyone, true).unwrap();
+        assert_eq!((enabled().len(), results.disabled, results.states_skipped), (0, 2, 0));
+    }
+}
