@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const shelves = require('../app/src/main/characters/shelves.cjs');
 const { summarizeKeys, followPadLayout, layout, chordsOverlap, diskKeys, liveScripts, efmrHotkeys } = require('../app/src/main/games/endfield/efmr-keys.cjs');
 const { ControlError } = require('../app/src/main/games/endfield/efmr-control.cjs');
 
@@ -126,7 +127,7 @@ test('keys on disk are read as the runtime loads them and placed by Mod; the run
     { event: 'toggle', chords: ['f7', 'ps_options'] }, { event: 'shortcut', chords: ['ctrl 1'], page: '2' },
     { event: 'move', chords: ['ps_dpad_left'], dx: -20, dy: 0 }, { event: 'primary', chords: ['lbutton'] },
     { event: 'secondary', chords: ['rbutton'] }, { event: 'close', chords: ['escape'] }]]]);
-  const live = liveScripts({ keys: [
+  const live = liveScripts(root, { keys: [
     { index: 0, scope: 'coat\\main', section: 'keyswap', type: 'cycle', keys: ['vk_f5'], back: ['f4'], steps: 2, current: 1, on: false },
     { index: 1, scope: 'mods\\佩丽卡\\other\\x.ini', section: 'keyx', type: 'toggle', keys: ['f6'], back: [], steps: 2, current: null, on: true }
   ] }, disk.namespaces);
@@ -134,6 +135,12 @@ test('keys on disk are read as the runtime loads them and placed by Mod; the run
     ['佩丽卡 / Coat', 'keyswap', { current: 1, steps: 2, on: false }],
     ['佩丽卡 / other', 'keyx', { current: null, steps: 2, on: true }]
   ]);
+  // In a library sorted into tabs a Mod keeps its name, without the tab.
+  fs.renameSync(path.join(root, 'Mods/佩丽卡'), path.join(root, 'Mods/moved'));
+  fs.mkdirSync(path.join(root, 'Mods/角色'));
+  fs.renameSync(path.join(root, 'Mods/moved'), path.join(root, 'Mods/角色/佩丽卡'));
+  shelves.writeMarker(path.join(root, 'Mods'));
+  assert.deepEqual(diskKeys(root).scripts.map(item => [item.group.title, item.group.id]), [['佩丽卡 / Coat', '角色\\佩丽卡\\coat'], ['Core\\EFMI', 'core']]);
 });
 
 test('one bad member rejects a whole native package, while orphan entries, disabled files and unlisted parts never load', t => {

@@ -56,7 +56,8 @@
       "officialUpdate": "Update official {{name}} components",
       "textureConvert": "Texture conversion",
       "textureRestore": "Restore textures from before conversion",
-      "arknightsLayout": "Filing Arknights Mods by part"
+      "arknightsLayout": "Filing Arknights Mods by part",
+      "librarySort": "Sorting Mod folders into tabs"
     },
     "phases": {
       "scan": "Checking original bundles",

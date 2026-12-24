@@ -40,6 +40,8 @@ function registerServices() {
   require("./games/endfield/service.cjs").initialize();
   require("./games/enhance/service.cjs").initialize();
   require("./games/pak/index.cjs").initialize();
+  // Before anything reads a library. Every loader is known by now.
+  require("./characters/libraries.cjs").initialize();
   require("./fixes/service.cjs").initialize();
   require("./overlay/window.cjs").initialize();
 

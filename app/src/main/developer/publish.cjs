@@ -83,10 +83,8 @@ function registerIpc() {
       const {
         modsPath
       } = modsPathStatus;
-      for (const charDir of fs.readdirSync(modsPath, {
-        withFileTypes: true
-      }).filter(d => d.isDirectory())) {
-        const charPath = path.join(modsPath, charDir.name);
+      for (const charDir of require("../characters/shelves.cjs").items(modsPath)) {
+        const charPath = charDir.root;
         for (const modDir of fs.readdirSync(charPath, {
           withFileTypes: true
         }).filter(d => d.isDirectory())) {

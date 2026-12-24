@@ -90,8 +90,8 @@ function analyzeImportSourceDirectory(sourceRootPath, modsPath, gameId2 = gamesS
   };
 }
 function scanImportCandidates(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  // Arknights files its library by itself, see games/arknights/upkeep.cjs.
-  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) {
+  // Arknights files its library by itself, see games/arknights/upkeep.cjs. In a sorted one nothing is left to file.
+  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath) || require("./shelves.cjs").isShelved(modsPath)) {
     return {
       modsPath,
       gameId: gameId2,

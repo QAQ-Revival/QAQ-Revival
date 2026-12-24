@@ -166,6 +166,8 @@ function createEffService({
   startLoader,
   trash,
   extract,
+  // (library, item) => the folder of an item in EFF's own library.
+  itemFolder = (root, name) => path.join(root, name),
   notifyChanged = () => {}
 }) {
   storageRoot = path.resolve(storageRoot);
@@ -462,12 +464,12 @@ function createEffService({
     notifyChanged();
     return { success: true };
   }
-  // The Mods page keeps EFF Mods per character as data/EFF/Mods/<character>/<Mod>, as EFMI keeps Mods/<character>/<Mod>;
+  // The Mods page keeps EFF Mods in data/EFF/Mods the way every library is kept (characters/shelves.cjs);
   // EFF finds them there on its own.
   const SEGMENT = /^(?!\.)[^<>:"/\\|?*\u0000-\u001f]+(?<![. ])$/;
   function characterDir(characterName) {
     if (!SEGMENT.test(String(characterName || ""))) throw fail("modMissing");
-    return path.join(modsDir(), characterName);
+    return itemFolder(modsDir(), characterName);
   }
   function installed() {
     return isFile(at("eff.dll"));

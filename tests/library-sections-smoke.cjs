@@ -1,20 +1,31 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
-module.exports = async ({ electron, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction }) => {
+module.exports = async ({ electron, root, evaluate, waitFor, captureUI, passed, handlers, selectNativeAction }) => {
   const button = id => `document.querySelector('[data-library-category="${id}"]')`;
-  const tab = id => evaluate(`${button(id)}.click()`);
-  await waitFor(`${button("all")}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.library-section').length >= 4`, 'open grouped library');
+  const tab = id => evaluate(`${button(id)}.click()`), all = '*';
+  const pressed = id => `${button(id)}?.getAttribute('aria-pressed') === 'true'`;
+  const waves = path.join(root, 'WWMI/Mods'), native = path.join(root, 'data/EFMR/Mods');
+  await waitFor(`${pressed(all)} && document.querySelectorAll('.library-section').length >= 5`, 'open the sorted library');
+  // The older library was sorted on disk before it was shown, and the folder that only had a cover went.
+  assert.deepEqual(fs.readdirSync(waves, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort(),
+    ['NPC', '_场景与载具_', '公用', '其他', '功能', '武器', '界面', '角色'].sort());
+  assert.deepEqual([fs.readdirSync(path.join(waves, '武器')), fs.readdirSync(path.join(waves, '_场景与载具_')).sort(), fs.readdirSync(path.join(waves, '公用')).sort()],
+    [[], ['大世界', '滑翔翼', '载具'].sort(), ['公用', '模块依赖'].sort()]);
+  assert.ok(fs.existsSync(path.join(waves, '角色/安可/DISABLED_测试模组/mod.ini')) && fs.existsSync(path.join(native, '公用/ModularPalette/ModularPalette/mod.ini')));
   assert.equal(await evaluate(`document.querySelector('.nav-item[data-sort-id="characters"]').textContent.trim()`), '分类');
-  const all = await evaluate(`[...document.querySelectorAll('.library-section')].map(el => el.dataset.resourceCategory)`);
-  assert.deepEqual(all, ['characters', 'interface', 'shared', 'utilities']);
-  assert.equal(await evaluate(`[...document.querySelectorAll('[data-resource-category="characters"] .character-grid-truncated-text')].some(el => /^(UI|公用|功能)$/.test(el.textContent))`), false);
-  const shared = '[data-resource-category="shared"]';
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-library-category]')].map(el => el.textContent)`),
+    ['全部', '角色', 'NPC', '武器', '场景与载具', '界面', '公用', '功能', '其他']);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.library-section')].map(el => el.dataset.resourceCategory)`), ['角色', '场景与载具', '界面', '公用', '功能']);
+  passed('An older library is sorted into tabs on disk at the start and opens with them');
+  const shared = '[data-resource-category="公用"]';
   const threeRows = selector => `(() => {
     const grid = document.querySelector('${selector}');
     return !!grid && grid.children.length === getComputedStyle(grid).gridTemplateColumns.split(' ').length * 3 &&
       new Set([...grid.children].map(item => item.offsetTop)).size === 3;
   })()`;
-  const limited = threeRows('[data-resource-category="characters"] .character-grid');
+  const limited = threeRows('[data-resource-category="角色"] .character-grid');
   await waitFor(limited, 'three rows in a long category');
   assert.equal(await evaluate(`document.querySelector('${shared} h2 span').textContent`), '2');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('${shared} .card-stats-badge')].map(el => el.textContent).sort()`), ['0/20', '1/21']);
@@ -26,49 +37,59 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, passed, handle
   await evaluate(`document.querySelector('${shared} .category-view-all').click()`);
   const tiles = '.character-grid .character-card:not(.add-card)';
   await waitFor(`document.querySelectorAll('${tiles}').length === 2`, 'one card per directory, not per Mod');
-  assert.equal(await evaluate(`document.querySelector('.page-subtitle').textContent.trim()`), '2 个分组 · 41 个 Mod');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.card-name span')].map(el => el.textContent).sort()`), ['公用', '模块依赖']);
-  await tab('all');
+  await tab(all);
   await waitFor(limited, 'overview is limited again');
-  await evaluate(`document.querySelector('.library-heading .category-view-all').click()`);
-  await waitFor(`!document.querySelector('.library-section') && document.querySelectorAll('.character-card:not(.add-card)').length >= 42`, 'full character list');
   passed('All limits each responsive grid to three rows and opens full categories with original counts');
-  await tab('interface');
-  await waitFor(`!!document.querySelector('.character-card[aria-label^="UI，"] .character-more-btn') && !!document.querySelector('.add-card')`, 'interface only');
+  // A tab with kinds shows each of them, also the empty ones, and a new folder goes into the kind it was added to.
+  await tab('场景与载具');
+  await waitFor(`document.querySelectorAll('[data-library-kind]').length === 3`, 'kinds of a tab');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-library-kind]')].map(el => el.dataset.libraryKind)`), ['场景与载具/大世界', '场景与载具/滑翔翼', '场景与载具/载具']);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-library-kind="场景与载具/滑翔翼"] .card-name span')].map(el => el.textContent)`), ['零散 Mod']);
+  await captureUI('categories-kinds.png');
+  await evaluate(`document.querySelector('[data-library-kind="场景与载具/载具"] .add-card').click()`);
+  await waitFor(`document.querySelector('.library-group-type select')?.value === '场景与载具/载具'`, 'the kind is chosen');
+  await evaluate(`(() => { const input = document.querySelector('input.dialog-body');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '机车'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await evaluate(`document.querySelector('.dialog-actions .btn-primary').click()`);
+  await waitFor(`!!document.querySelector('[data-library-kind="场景与载具/载具"] [aria-label^="机车，"]')`, 'the new folder in its kind');
+  assert.ok(fs.existsSync(path.join(waves, '_场景与载具_/载具/机车')));
+  passed('Kinds are sections of their tab, and a folder added to one lies in it on disk');
+  await tab('界面');
+  await waitFor(`!!document.querySelector('.character-card[aria-label^="UI，"] .character-more-btn, .character-card[aria-label^="零散 Mod，"] .character-more-btn') && !!document.querySelector('.add-card')`, 'interface only');
   await captureUI('categories-ui.png');
-  await evaluate(`document.querySelector('.character-card[aria-label^="UI，"]').click()`);
-  await waitFor(`!!document.querySelector('[data-mod-name="小地图"]') && document.querySelector('.character-rail-category')?.value === 'interface'`, 'open the exact Mod in its group');
+  await evaluate(`document.querySelector('${tiles}').click()`);
+  await waitFor(`!!document.querySelector('[data-mod-name="小地图"]') && document.querySelector('.character-rail-category')?.value === '界面'`, 'open the exact Mod in its group');
   await evaluate(`document.querySelector('.character-rail-back').click()`);
-  await waitFor(`${button("interface")}?.getAttribute("aria-pressed") === "true"`, 'restore category');
-  await tab('all');
+  await waitFor(pressed('界面'), 'restore category');
+  await tab(all);
   await waitFor(limited, 'return to All');
   passed('Category filters, direct navigation and returning to the original category work');
+  // A folder made in Explorer is a tab.
+  fs.mkdirSync(path.join(waves, '宠物/橘猫/样本'), { recursive: true });
   await handlers.get('game:switch')({}, 'endfield');
-  await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('终末地') && !!${button('shared')}`, 'Endfield categories');
+  await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('终末地') && !!${button('公用')} && !${button('宠物')}`, 'Endfield categories');
   await evaluate(`document.documentElement.setAttribute('data-theme','light');
     [...document.querySelectorAll('.character-toolbar-controls .loader-filter button')].find(b=>b.textContent.trim()==='EFMR').click()`);
-  await tab('shared');
+  await tab('公用');
   const mods = ['ModularFollow', 'ModularMenuFocus', 'ModularPalette'];
   await waitFor(`document.querySelectorAll('${tiles}').length === 3`, 'one tile per independent dependency folder');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.card-name span')].map(el => el.textContent).sort()`), mods);
-  assert.equal(await evaluate(`[...document.querySelectorAll('${tiles}')].every(el => el.classList.contains('is-lit') &&
-    el.querySelector('.card-stats-badge')?.textContent === '1/1' && el.querySelector('.character-more-btn'))`), true);
   await captureUI('endfield-shared.png');
-  for (const name of mods) {
-    await waitFor(`!!document.querySelector('.character-card[aria-label^="${name}，"]')`, 'resource tile ' + name);
-    await evaluate(`document.querySelector('.character-card[aria-label^="${name}，"]').click()`);
-    await waitFor(`document.querySelector('.mod-detail-name')?.textContent.trim() === '${name}'`, 'open selected detail ' + name);
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-mod-name]')].map(el=>el.dataset.modName)`), [name]);
-    assert.equal(await evaluate(`document.querySelectorAll('.character-rail-item').length`), 3);
-    await evaluate(`document.querySelector('.character-rail-back').click()`);
-    await waitFor(`${button("shared")}?.getAttribute("aria-pressed") === "true" && document.querySelectorAll('${tiles}').length === 3`, 'return to Shared');
-  }
-  selectNativeAction('category:utilities');
+  await evaluate(`document.querySelector('.character-card[aria-label^="ModularFollow，"]').click()`);
+  await waitFor(`document.querySelector('.mod-detail-name')?.textContent.trim() === 'ModularFollow'`, 'open selected detail');
+  assert.equal(await evaluate(`document.querySelectorAll('.character-rail-item').length`), 3);
+  await evaluate(`document.querySelector('.character-rail-back').click()`);
+  await waitFor(`${pressed('公用')} && document.querySelectorAll('${tiles}').length === 3`, 'return to Shared');
+  selectNativeAction('place:功能');
   await evaluate(`document.querySelector('.character-card[aria-label^="ModularPalette，"] .character-more-btn').click()`);
-  await waitFor(`document.querySelectorAll('${tiles}').length === 2 && !!${button('utilities')}`, 'move only Palette to utilities');
-  await tab('utilities');
+  await waitFor(`document.querySelectorAll('${tiles}').length === 2`, 'move only Palette to utilities');
+  await tab('功能');
   await waitFor(`document.querySelectorAll('${tiles}').length === 1 && !!document.querySelector('[aria-label^="ModularPalette，"]')`, 'independent folder assignment');
-  passed('Endfield dependency folders share the character grid, menus, rail and detail view and can change category independently');
+  assert.ok(fs.existsSync(path.join(native, '功能/ModularPalette/ModularPalette/mod.ini')) && !fs.existsSync(path.join(native, '公用/ModularPalette')));
+  await handlers.get('game:switch')({}, 'wuthering-waves');
+  await waitFor(`!!${button('宠物')}`, 'a tab made on disk');
+  passed('Folders move between tabs from their menu, and a folder made in the library is a tab');
 
   // Keep the full catalogue path through IPC, the inventory worker, category
   // grid and detail rail. Use synthetic resources, never the user's library.

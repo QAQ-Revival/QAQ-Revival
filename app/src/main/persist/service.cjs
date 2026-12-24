@@ -7,7 +7,7 @@ const config = require("../config/store.cjs");
 const settings = require("../games/settings.cjs");
 const catalog = require("../characters/catalog.cjs");
 const directories = require("../characters/directories.cjs");
-const organization = require("../characters/organization.cjs");
+const shelves = require("../characters/shelves.cjs");
 const skins = require("../characters/skins.cjs");
 const { createPersistManager } = require("./manager.cjs");
 const store = require("../mods/store.cjs");
@@ -23,9 +23,10 @@ function initialize() {
     resolveMod: (gameId, character, mod) => directories.resolveExistingStandardModDirectory(character, mod, gameId),
     characterName: (gameId, name) => catalog.getCharacterMappingEntry(name, gameId)?.displayName || name,
     describeSource(gameId, mods, file) {
-      const parts = path.relative(mods, file).split(path.sep);
-      if (organization.isLegacyCharacterContainerName(parts[0])) parts.shift();
-      if (parts.length < 3) return {};
+      const parts = path.relative(mods, file).split(path.sep), depth = shelves.modDepth(mods, parts);
+      const item = shelves.isShelved(mods) ? shelves.identify(mods, file)?.name : parts[depth - 2];
+      if (!item || parts.length <= depth) return {};
+      parts.splice(0, depth - 1, item);
       return {
         characterName: catalog.getCharacterMappingEntry(parts[0], gameId)?.displayName || parts[0],
         modName: parts[1].replace(/^DISABLED_/i, ""),

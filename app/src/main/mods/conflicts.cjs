@@ -41,13 +41,7 @@ function clearConflictCache(characterName = null, gameId2 = gamesSettings.getAct
     return;
   }
   const resolvedPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
-  if (resolvedPath) {
-    conflictCache.delete(resolvedPath);
-    return;
-  }
-  const modsPath = gamesSettings.getModsPath();
-  if (!modsPath) return;
-  conflictCache.delete(path.join(modsPath, characterName));
+  if (resolvedPath) conflictCache.delete(resolvedPath);
 }
 function getConflictCacheSignature(charPath) {
   try {

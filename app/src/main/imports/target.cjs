@@ -31,7 +31,7 @@ function character(target, name) {
   if (!target.other) return directories.resolveCanonicalCharacterInstallTarget(name, target.gameId);
   const { characterName } = directories.resolveCanonicalCharacterInstallTarget(name, target.gameId, { ensure: false });
   hidden.assertCharacterVisible(characterName, target.gameId);
-  return { characterName, characterPath: path.join(target.root, characterName) };
+  return { characterName, characterPath: loaders.itemFolder(target.gameId, target.root, characterName) };
 }
 
 function reject(target, file) {
