@@ -7,5 +7,6 @@ pub mod driver_profile;
 pub mod model_download;
 pub mod nvapi;
 pub mod optiscaler;
+mod optiscaler_ini;
 pub mod service;
 pub mod signature;
