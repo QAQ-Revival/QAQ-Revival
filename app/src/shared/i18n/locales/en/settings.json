@@ -444,7 +444,7 @@
     "dataFolder": "Data folder",
     "dataFolderHint": "The runtime, settings and logs of EFMR",
     "modsFolder": "Mods folder",
-    "modsFolderHint": "One folder per character: data\\EFMR\\Mods\\<character>\\<Mod>. The Mods page and imports use it",
+    "modsFolderHint": "By tab and character: data\\EFMR\\Mods\\<tab>\\<character>\\<Mod>. The Mods page and imports use it",
     "native": {
       "unsupported": "This EFMR build has no adjustable settings. Update it first.",
       "notInstalled": "EFMR is not installed. Install it from the EFMR overview first."
@@ -736,7 +736,7 @@
     "uninstallOthers": "plugin also holds {{names}}, which start through the same loader and will stop loading too.",
     "pathsTitle": "Folders",
     "modsFolder": "Mods folder",
-    "modsFolderHint": "Organize by character: data\\EFF\\Mods\\<character>\\<Mod>. The Mods page and imports use this directory.",
+    "modsFolderHint": "By tab and character: data\\EFF\\Mods\\<tab>\\<character>\\<Mod>. The Mods page and imports use this directory.",
     "unassigned": "{{count}} Mods are not in a character folder. They load in game but the Mods page cannot show them: {{names}}",
     "externalRequired": "The upstream build still uses the game directory, so switching to it is unavailable. The QAQR build supports external data."
   },
@@ -829,7 +829,7 @@
     "programHint": "An installed copy is found automatically",
     "useDetected": "Find automatically",
     "folders": "Folders",
-    "modsFolderHint": "One folder per character: Mods\\<character>\\<Mod>",
+    "modsFolderHint": "By tab and character: Mods\\<tab>\\<character>\\<Mod>",
     "leftovers": "QAQR files in the game folder",
     "leftoversNone": "None",
     "leftoversCount": "{{count}} still there",
@@ -849,7 +849,7 @@
     "folders": "Folders",
     "dataFolder": "Data folder",
     "dataFolderHint": "APMI's runtime, settings and logs",
-    "modsFolderHint": "One folder per character: data\\APMI\\Mods\\<character>\\<Mod>"
+    "modsFolderHint": "By tab and character: data\\APMI\\Mods\\<tab>\\<character>\\<Mod>"
   },
   "persist": {
     "exportLegacy": "Export legacy declarations and backups",
