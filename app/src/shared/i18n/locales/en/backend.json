@@ -560,13 +560,9 @@
     "clientTitle": "Game",
     "clientMissing": "The game client was not found. Pick the game's program under Paths.",
     "loaderTitle": "Loader",
-    "loaderMissing": {
-      "bundled": "The bundled Pak loader is missing. Reinstall QAQR or pick one yourself.",
-      "aurora": "Aurora was not found. Install it from its official release page, or pick Aurora.exe of a portable copy."
-    },
+    "loaderMissing": "Aurora was not found. Install it from its official release page, or pick Aurora.exe of a portable copy.",
     "loaderInvalid": "Pick the loader's .exe file.",
     "loaderFailed": "The loader did not start: {{reason}}",
-    "officialLauncherMissing": "The official launcher was not found. Pick the game path again.",
     "gameRunning": "The game is running. Close it first.",
     "targetTaken": "{{path}} is taken. Move it away before starting.",
     "incomplete": "These Mods are incomplete and were not fully loaded: {{names}}.",

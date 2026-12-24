@@ -15,7 +15,7 @@ import {
 const text = (key, values) => t("settings.pak." + key, values);
 
 // The facts the page leads with. Where the main process found something wrong, its own words are the more exact ones.
-function facts({ engine, client, loader, mods, checks = [] }) {
+function facts({ client, loader, mods, checks = [] }) {
   const problem = (id) => checks.find((item) => item.id === id && !item.ok);
   const fact = (id, title, found, message) => ({
     id,
@@ -26,23 +26,21 @@ function facts({ engine, client, loader, mods, checks = [] }) {
   const region = client.region && t(`games.updates.regions.${client.region}`);
   const own = [
     fact("client", text("client"), client.found, [region, client.version].filter(Boolean).join(" ")),
-    fact("loader", engine === "aurora" ? "Aurora" : text("loader"), loader.found, loader.version),
+    fact("loader", "Aurora", loader.found, loader.version),
     fact("mods", "Mod", true, text("modCount", mods)),
   ];
   return [...own, ...checks.filter((item) => !item.ok && !own.some(({ id }) => id === item.id))];
 }
 
 // The Pak loader of a game: Neverness to Everness runs the one QAQR ships, Silver Palace the user's own Aurora, which
-// QAQR starts without a window.
-// Either way the Mods stay in QAQR's folder and are in the game folder only while the game runs.
+// QAQR starts without a window. The Mods stay in QAQR's folder and are in the game folder only while the game runs.
 function PakSettings({ game, onPathsChanged }) {
   const gameId = game.id;
   const read = React.useCallback(() => window.api.pakStatus(gameId), [gameId]);
   const { data, busy, notice, error, run } = useLoaderStatus(read);
-  const aurora = data?.engine === "aurora";
   const items = data && facts(data);
   const { running = false, deployed = 0 } = data?.session || {};
-  const program = aurora ? "Aurora.exe" : text("program");
+  const program = "Aurora.exe";
   return (
     <React.Fragment>
       <PageHead
@@ -72,16 +70,14 @@ function PakSettings({ game, onPathsChanged }) {
         <Notice>{text("risk")}</Notice>
       </Section>
       {data && (
-        <Section id="pak-loader" title={aurora ? "Aurora" : text("loader")}>
-          {aurora && (
-            <Row title={text("getAurora")} description={text("getAuroraHint")}>
-              <Button onClick={() => run(() => window.api.pakOpenLoaderPage(gameId))}>
-                <Icon name="external" size={14} />
-                {text("openReleases")}
-              </Button>
-            </Row>
-          )}
-          <Row title={program} hint={text(aurora ? "auroraProgramHint" : "programHint")} path={true}>
+        <Section id="pak-loader" title="Aurora">
+          <Row title={text("getAurora")} description={text("getAuroraHint")}>
+            <Button onClick={() => run(() => window.api.pakOpenLoaderPage(gameId))}>
+              <Icon name="external" size={14} />
+              {text("openReleases")}
+            </Button>
+          </Row>
+          <Row title={program} hint={text("programHint")} path={true}>
             <PathControl
               label={program}
               value={data.loader.path}
@@ -90,7 +86,7 @@ function PakSettings({ game, onPathsChanged }) {
             >
               {data.loader.custom && (
                 <Button disabled={busy} onClick={() => run(() => window.api.pakResetLoader(gameId))}>
-                  {text(aurora ? "useDetected" : "useBundled")}
+                  {text("useDetected")}
                 </Button>
               )}
             </PathControl>

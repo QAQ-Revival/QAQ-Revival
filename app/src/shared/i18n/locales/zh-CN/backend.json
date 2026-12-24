@@ -1562,13 +1562,9 @@
     "clientTitle": "游戏",
     "clientMissing": "没有找到游戏客户端，请在“路径与启动”里选择游戏程序。",
     "loaderTitle": "加载器",
-    "loaderMissing": {
-      "bundled": "缺少自带的 Pak 加载器，请重新安装 QAQR，或手动选择一个。",
-      "aurora": "没有找到 Aurora。请先从它的官方发布页安装；便携版需要手动选择 Aurora.exe。"
-    },
+    "loaderMissing": "没有找到 Aurora。请先从它的官方发布页安装；便携版需要手动选择 Aurora.exe。",
     "loaderInvalid": "请选择加载器的 .exe 文件。",
     "loaderFailed": "加载器没能启动：{{reason}}",
-    "officialLauncherMissing": "没有找到官方启动器，请重新选择游戏路径。",
     "gameRunning": "游戏正在运行，请先退出。",
     "targetTaken": "{{path}} 已被占用，请移走后再启动。",
     "incomplete": "这些 Mod 的文件不完整，没有全部加载：{{names}}。",
