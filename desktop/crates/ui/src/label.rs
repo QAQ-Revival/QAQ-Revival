@@ -1,0 +1,153 @@
+//! Small pieces of text: badges, keys, tooltips.
+
+use gpui_kit::{
+    AnyView, App, AppContext, Context, Hsla, IntoElement, ParentElement, Render, RenderOnce, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px,
+};
+
+use crate::{
+    icon::{Lucide, icon},
+    surface::Surface,
+    theme::{FONT_MONO, ThemeExt, Tokens, radius, text},
+};
+
+/// What a colour says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Neutral,
+    Accent,
+    Success,
+    Warning,
+    Danger,
+    Info,
+}
+
+impl Tone {
+    pub fn color(self, tokens: &Tokens) -> Hsla {
+        match self {
+            Tone::Neutral => tokens.fg2,
+            Tone::Accent => tokens.accent_text,
+            Tone::Success => tokens.success,
+            Tone::Warning => tokens.warning,
+            Tone::Danger => tokens.danger,
+            Tone::Info => tokens.info,
+        }
+    }
+    pub fn fill(self, tokens: &Tokens) -> Hsla {
+        match self {
+            Tone::Neutral => tokens.control,
+            Tone::Accent => tokens.accent_soft,
+            Tone::Success => tokens.success_soft,
+            Tone::Warning => tokens.warning_soft,
+            Tone::Danger => tokens.danger_soft,
+            Tone::Info => tokens.info_soft,
+        }
+    }
+}
+
+/// A short word about a thing: its loader, a state, a count.
+#[derive(IntoElement)]
+pub struct Badge {
+    label: SharedString,
+    tone: Tone,
+    icon: Option<Lucide>,
+    on_image: bool,
+}
+
+impl Badge {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self { label: label.into(), tone: Tone::Neutral, icon: None, on_image: false }
+    }
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+    pub fn icon(mut self, icon: Lucide) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+    /// For a badge that lies on a picture.
+    pub fn on_image(mut self) -> Self {
+        self.on_image = true;
+        self
+    }
+}
+
+impl RenderOnce for Badge {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.tokens().clone();
+        let color = if self.on_image && self.tone == Tone::Neutral { gpui_kit::white() } else { self.tone.color(&tokens) };
+        div()
+            .h(px(20.))
+            .px(px(7.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.))
+            .rounded(radius::CHIP)
+            .text_size(text::TINY)
+            .whitespace_nowrap()
+            .map(|badge| if self.on_image { badge.plate(&tokens) } else { badge.bg(self.tone.fill(&tokens)) })
+            .text_color(color)
+            .when_some(self.icon, |badge, name| badge.child(icon(name, px(12.), color)))
+            .child(self.label)
+    }
+}
+
+/// A key as it is printed on a keyboard.
+#[derive(IntoElement)]
+pub struct Key(SharedString);
+
+impl Key {
+    pub fn new(name: impl Into<SharedString>) -> Self {
+        Self(name.into())
+    }
+}
+
+impl RenderOnce for Key {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.tokens();
+        div()
+            .h(px(24.))
+            .min_w(px(24.))
+            .px(px(7.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(radius::CHIP)
+            .bg(tokens.surface3)
+            .border_b_2()
+            .border_color(tokens.line_strong)
+            .font_family(FONT_MONO)
+            .text_size(text::SMALL)
+            .text_color(tokens.fg)
+            .child(self.0)
+    }
+}
+
+struct TooltipView(SharedString);
+
+impl Render for TooltipView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = cx.tokens().clone();
+        // The outer element keeps the plate clear of the pointer.
+        div().pt(px(6.)).pl(px(4.)).child(
+            div()
+                .glass(&tokens, px(9.))
+                .max_w(px(320.))
+                .px(px(10.))
+                .py(px(6.))
+                .text_size(text::SMALL)
+                .text_color(tokens.fg)
+                .child(self.0.clone()),
+        )
+    }
+}
+
+/// The hint shown while the pointer rests on an element: `.tooltip(tooltip(text))`.
+pub fn tooltip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |_, cx| cx.new(|_| TooltipView(text.clone())).into()
+}

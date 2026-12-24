@@ -5976,6 +5976,9 @@ name = "qaqr"
 version = "2.0.0"
 dependencies = [
  "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
 ]
 
 [[package]]
@@ -6019,6 +6022,22 @@ dependencies = [
  "walkdir",
  "windows 0.62.2",
  "zip",
+]
+
+[[package]]
+name = "qaqr-ui"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "blocking",
+ "gpui-kit",
+ "image",
+ "log",
+ "parking_lot",
+ "qaqr-core",
+ "rust-embed",
+ "smallvec",
 ]
 
 [[package]]

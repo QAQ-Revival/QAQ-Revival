@@ -49,3 +49,7 @@ Every agent has its own checkout `D:\StudioProjects\QAQR-wt\<name>` on branch `r
 - Commit messages are one English imperative sentence without a body or trailers. The author is configured. Never push.
 - `Cargo.toml` of core already lists the usual crates and `windows` features. Add one only when needed, in its own small commit merged at once. `Cargo.lock` conflicts: take `rust`'s file and run `cargo check`.
 - Up to a dozen agents build at once on 16 threads. Use `cargo check -p <crate>` while writing and `cargo test -p <crate> <filter>` for your own tests; do not run whole-workspace builds. Send output to a file and grep it.
+
+## Trying the program without touching the screen
+
+A build with `--features driver` obeys commands on standard input when `GPUI_KIT_DRIVER=stdin` is set: `click 38 200`, `scroll 700 500 0 -160`, `type 文字`, `key escape`, `wait 500`, `screenshot out.png`. The window stays hidden. The commands are listed in `website/docs/driver.md` of gpui-kit.
