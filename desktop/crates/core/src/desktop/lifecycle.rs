@@ -26,5 +26,6 @@ pub fn started() {
 
 /// Writes what is still waiting. Call it last.
 pub fn finish() {
+    crate::mods::store::close();
     logger::history().flush();
 }
