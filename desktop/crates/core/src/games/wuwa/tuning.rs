@@ -13,10 +13,9 @@ use regex::Regex;
 
 use super::{LAUNCHER, number};
 use crate::{
-    install::mi_forks::sha256,
     json_store,
     prelude::*,
-    support::js,
+    support::{hash::sha256, js},
 };
 
 /// From this camera angle on, characters switch to a simplified mesh that Mods do not replace.
