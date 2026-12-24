@@ -19,5 +19,9 @@
     "stalled": "长时间没有收到数据，下载已中断",
     "interrupted": "连接中断",
     "mismatch": "下载的文件与发布的不一致"
+  },
+  "settings": {
+    "search": "搜索设置",
+    "nothingFound": "没有这个名称的设置"
   }
 }
