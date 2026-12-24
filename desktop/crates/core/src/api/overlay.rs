@@ -79,8 +79,8 @@ pub fn apply_hotkey(_hotkey: &HotkeyPayload) -> Result<()> {
 }
 
 /// Shows a Mod in the manager's main window and hides the in-game one.
-pub fn open_manager_view(_target: ManagerTarget) {
-    todo!()
+pub fn open_manager_view(target: ManagerTarget) {
+    crate::overlay::window::open_manager(target);
 }
 
 pub fn get_quick_status() -> Result<QuickStatus> {
@@ -102,6 +102,6 @@ pub fn translate_hotkey_names(names: &[String]) -> Result<Vec<String>> {
 }
 
 /// Changes the size of the in-game window. Returns the scale that is used.
-pub fn resize_overlay(_scale: f64) -> Result<f64> {
-    todo!()
+pub fn resize_overlay(scale: f64) -> Result<f64> {
+    crate::overlay::window::set_scale(scale)
 }

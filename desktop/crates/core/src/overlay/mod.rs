@@ -12,6 +12,7 @@ pub mod keypress;
 pub mod mod_controls;
 pub mod quick_actions;
 pub mod window;
+mod window_handles;
 
 /// Call once when the manager is up: takes the hotkey, lets loaders read keys without the game in
 /// front when the settings ask for it, and gives back the Mods a pause left switched off.
