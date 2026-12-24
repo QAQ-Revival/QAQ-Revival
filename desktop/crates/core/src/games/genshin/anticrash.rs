@@ -158,7 +158,7 @@ const PROGRAM_LIMIT: u64 = 1 << 30;
 
 impl AntiCrashSettings {
     /// The settings in a game's configuration. Anything malformed counts as off.
-    fn of(game: &GameConfig) -> Self {
+    pub(super) fn of(game: &GameConfig) -> Self {
         let saved = game.value("genshinAntiError");
         let flag = |name: &str| saved.get(name) == Some(&Value::Bool(true));
         Self {
@@ -183,10 +183,15 @@ pub(super) fn chosen_dll(game: &GameConfig) -> String {
 }
 
 /// `settings` as the configuration keeps them.
-pub(super) fn saved_settings(settings: &AntiCrashSettings, custom_dll_path: &str) -> Result<Value> {
-    let mut value = serde_json::to_value(settings)?;
-    value["customDllPath"] = custom_dll_path.into();
-    Ok(value)
+pub(super) fn saved_settings(settings: &AntiCrashSettings, custom_dll_path: &str) -> impl Serialize {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Saved {
+        #[serde(flatten)]
+        settings: AntiCrashSettings,
+        custom_dll_path: String,
+    }
+    Saved { settings: settings.clone(), custom_dll_path: custom_dll_path.to_owned() }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -884,4 +889,227 @@ pub fn watch_game_exit(preparation: &Preparation) {
 /// Takes care of a session an earlier run left behind. Call it once after the start.
 pub fn recover_orphan() {
     service().recover();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+    use super::*;
+    use crate::games::genshin::diagnostics::tests::{game, library};
+
+    #[derive(Default)]
+    struct State {
+        running: AtomicBool,
+        deny_block: AtomicBool,
+        deny_unblock: AtomicBool,
+        calls: Mutex<Vec<String>>,
+        settings: Mutex<Value>,
+    }
+
+    struct Fake(GameConfig, Arc<State>);
+
+    impl Host for Fake {
+        fn game(&self) -> Result<GameConfig> {
+            let mut game = self.0.clone();
+            game.set("genshinAntiError", &*lock(&self.1.settings));
+            Ok(game)
+        }
+        fn assert_stopped(&self) -> Result<()> {
+            Ok(())
+        }
+        fn block_network(&self, rule: &FirewallRule) -> Result<()> {
+            ensure!(!self.1.deny_block.load(SeqCst), "denied");
+            lock(&self.1.calls).push(format!("block {}", rule.program.display()));
+            Ok(())
+        }
+        fn unblock_network(&self, rule: &FirewallRule) -> Result<()> {
+            ensure!(!self.1.deny_unblock.load(SeqCst), "denied");
+            lock(&self.1.calls).push(format!("unblock {}", rule.program.display()));
+            Ok(())
+        }
+        fn is_running(&self, _program: &str) -> Result<bool> {
+            Ok(self.1.running.load(SeqCst))
+        }
+        fn is_elevated(&self) -> bool {
+            true
+        }
+    }
+
+    struct Fixture {
+        folder: tempfile::TempDir,
+        state: Arc<State>,
+        service: Arc<AntiCrash>,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let root = folder.path();
+            fs::create_dir_all(root.join("GI/YuanShen_Data")).unwrap();
+            fs::create_dir_all(root.join("GI-GIMI/Mods")).unwrap();
+            fs::write(root.join("GI/YuanShen.exe"), library("")).unwrap();
+            fs::write(root.join("GI/YuanShen_Data/data.marker"), "game-data").unwrap();
+            fs::write(root.join("GI-GIMI/d3d11.dll"), library("")).unwrap();
+            let state = Arc::new(State::default());
+            let service = Self::service(root, &state);
+            Self { folder, state, service }
+        }
+        fn service(root: &Path, state: &Arc<State>) -> Arc<AntiCrash> {
+            AntiCrash::new(root.join("state"), root.join("d3d11-nocheck.dll"), Fake(game(root), state.clone()))
+        }
+        fn path(&self, relative: &str) -> PathBuf {
+            paths::resolve(self.folder.path().join(relative))
+        }
+        fn prepare(&self, settings: Value) -> Result<Option<Preparation>> {
+            *lock(&self.state.settings) = settings;
+            self.service.prepare(&self.service.host.game()?)
+        }
+        fn game_files(&self) -> Vec<String> {
+            let entries = fs::read_dir(self.path("GI")).unwrap();
+            let mut names: Vec<_> = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        }
+        fn importer_dll(&self) -> Vec<u8> {
+            fs::read(self.path("GI-GIMI/d3d11.dll")).unwrap()
+        }
+    }
+
+    #[test]
+    fn a_twin_runs_beside_the_game_with_its_data_and_leaves_no_trace() {
+        let fixture = Fixture::new();
+        assert!(fixture.prepare(json!({})).unwrap().is_none());
+        assert!(fixture.prepare(json!({ "twin": 1, "injectMode": "nope" })).unwrap().is_none());
+        let prepared = fixture.prepare(json!({ "twin": true })).unwrap().unwrap();
+        let twin = fixture.path("GI").join(&prepared.twin_name);
+        assert!(prepared.twin_name.len() == 21 && prepared.twin_name.starts_with('g'));
+        assert_eq!(prepared.launch, LaunchChange { replace: Some(twin.clone()), method: None, manual: false });
+        assert_eq!(fs::read(&twin).unwrap(), library(""));
+        let data = twin.with_extension("").to_string_lossy().into_owned() + "_Data";
+        assert_eq!(fs::read_to_string(Path::new(&data).join("data.marker")).unwrap(), "game-data");
+        let report = fixture.service.report().unwrap();
+        assert!(report.ready && report.session.as_ref().unwrap().twin_ready);
+        fs::write(&twin, "changed").unwrap();
+        let changed = fixture.service.report().unwrap();
+        assert!(!changed.session.unwrap().twin_ready && changed.revision != report.revision);
+        let cleanup = fixture.service.cleanup(false, false);
+        assert_eq!(cleanup, Cleanup { cleaned: true, ..Default::default() });
+        assert_eq!(fixture.game_files(), ["YuanShen.exe", "YuanShen_Data"]);
+        assert!(fixture.path("GI/YuanShen_Data/data.marker").exists());
+        assert!(fixture.service.report().unwrap().session.is_none() && lock(&fixture.state.calls).is_empty());
+    }
+
+    #[test]
+    fn a_link_that_leads_nowhere_is_removed_and_a_changed_one_stays() {
+        let fixture = Fixture::new();
+        let prepared = fixture.prepare(json!({ "twin": true })).unwrap().unwrap();
+        fs::rename(fixture.path("GI/YuanShen_Data"), fixture.path("GI/Moved")).unwrap();
+        assert!(fixture.service.cleanup(false, false).cleaned);
+        assert_eq!(fixture.game_files(), ["Moved", "YuanShen.exe"]);
+        // Nothing to make a copy from is noticed before anything is written.
+        assert!(fixture.prepare(json!({ "twin": true })).unwrap_err().to_string().contains("YuanShen_Data"));
+        assert!(fixture.service.session().is_none());
+
+        fs::rename(fixture.path("GI/Moved"), fixture.path("GI/YuanShen_Data")).unwrap();
+        let next = fixture.prepare(json!({ "twin": true })).unwrap().unwrap();
+        assert_ne!(prepared.twin_name, next.twin_name);
+        let link = fixture.path("GI").join(next.twin_name.replace(".exe", "_Data"));
+        fs::remove_dir(&link).unwrap();
+        fs::create_dir(&link).unwrap();
+        let cleanup = fixture.service.cleanup(false, false);
+        assert!(!cleanup.cleaned && link.exists());
+        assert_eq!(cleanup.notes.last().unwrap(), &text!("cleanupRetryNotice"));
+        fs::remove_dir(&link).unwrap();
+        assert!(fixture.service.cleanup(false, true).cleaned);
+    }
+
+    #[test]
+    fn the_custom_runtime_and_the_original_beside_it_are_taken_back() {
+        let fixture = Fixture::new();
+        assert!(fixture.prepare(json!({ "customDll": true })).is_err());
+        fs::write(fixture.path("d3d11-nocheck.dll"), library("shipped")).unwrap();
+        assert!(fixture.prepare(json!({ "customDll": true, "twin": true })).is_err());
+        let settings = json!({ "customDll": true, "originalDll": true, "injectMode": "hook" });
+        let prepared = fixture.prepare(settings).unwrap().unwrap();
+        assert_eq!(prepared.launch.method, Some(InjectMode::Direct));
+        assert_eq!(fixture.importer_dll(), library("shipped"));
+        assert!(fixture.service.report().unwrap().custom_dll_path_is_default);
+        assert!(fixture.path("GI-GIMI/original_d3d11.dll").exists());
+        assert!(fixture.service.cleanup(false, false).cleaned);
+        assert_eq!(fixture.importer_dll(), library(""));
+        assert!(!fixture.path("GI-GIMI/original_d3d11.dll").exists());
+
+        // The user's own choice comes first, and files changed meanwhile are left alone.
+        let own = fixture.path("own.dll");
+        fs::write(&own, library("own")).unwrap();
+        fs::write(fixture.path("GI-GIMI/original_d3d11.dll"), "mine").unwrap();
+        fixture.prepare(json!({ "customDll": true, "customDllPath": own, "originalDll": true })).unwrap().unwrap();
+        assert_eq!(fixture.importer_dll(), library("own"));
+        fs::write(fixture.path("GI-GIMI/d3d11.dll"), library("updated")).unwrap();
+        assert!(!fixture.service.cleanup(false, false).cleaned);
+        assert_eq!(fixture.importer_dll(), library("updated"));
+        assert_eq!(fs::read(fixture.path("GI-GIMI/original_d3d11.dll")).unwrap(), b"mine");
+    }
+
+    #[test]
+    fn rules_are_recorded_before_they_are_made_and_kept_until_they_are_gone() {
+        let fixture = Fixture::new();
+        let settings = json!({ "twin": true, "manualStart": true, "networkBlock": true });
+        let prepared = fixture.prepare(settings.clone()).unwrap().unwrap();
+        assert!(prepared.launch.manual && prepared.notice.contains(&prepared.twin_name));
+        assert_eq!((prepared.rules.len(), lock(&fixture.state.calls).len()), (2, 2));
+        let name = &prepared.rules[0].name;
+        assert!(name.starts_with(&format!("Block {}-", prepared.twin_name.trim_end_matches(".exe"))) && name.ends_with(".exe"));
+        fixture.state.deny_unblock.store(true, SeqCst);
+        assert!(!fixture.service.cleanup(false, false).cleaned);
+        let session = fs::read(fixture.path("state/session.json")).unwrap();
+        assert!(fixture.prepare(json!({ "manualStart": true })).is_err());
+        assert_eq!(fs::read(fixture.path("state/session.json")).unwrap(), session);
+        fixture.state.deny_unblock.store(false, SeqCst);
+        assert!(fixture.service.cleanup(false, false).cleaned);
+
+        fixture.state.deny_block.store(true, SeqCst);
+        assert!(fixture.prepare(settings).unwrap_err().to_string().starts_with(&text!("firewallRuleFailed")));
+        assert_eq!(fixture.game_files(), ["YuanShen.exe", "YuanShen_Data"]);
+        assert!(fixture.service.session().is_none());
+    }
+
+    #[test]
+    fn a_running_game_keeps_its_session_until_it_exits() {
+        let fixture = Fixture::new();
+        fixture.prepare(json!({ "twin": true })).unwrap();
+        fixture.state.running.store(true, SeqCst);
+        assert!(fixture.prepare(json!({ "twin": true })).is_err());
+        assert!(fixture.service.cleanup(false, false).running);
+        let next = Fixture::service(fixture.folder.path(), &fixture.state);
+        next.recover();
+        assert!(next.report().unwrap().session.unwrap().watcher_active);
+        next.watch("YuanShen.exe", [Duration::from_millis(10); 2]);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(next.session().is_some());
+        fixture.state.running.store(false, SeqCst);
+        for _ in 0..200 {
+            if next.session().is_none() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the session was not taken back");
+    }
+
+    #[test]
+    fn a_session_of_an_earlier_version_restores_the_launcher() {
+        let fixture = Fixture::new();
+        let config = fixture.path("XXMI Launcher Config.json");
+        fs::write(&config, "after").unwrap();
+        let session = json!({ "version": 1, "twinName": "", "gameExeName": "YuanShen.exe", "rules": [], "configPath": config,
+            "configBeforeBytes": BASE64_STANDARD.encode("before"), "configBeforeHash": sha256("before"),
+            "configAfterHash": sha256("after"), "launcher": { "executable": "x" } });
+        fs::create_dir_all(fixture.path("state")).unwrap();
+        fs::write(fixture.path("state/session.json"), session.to_string()).unwrap();
+        fixture.service.recover();
+        assert!(fixture.service.session().is_none());
+        assert_eq!(fs::read_to_string(config).unwrap(), "before");
+    }
 }
