@@ -1,0 +1,51 @@
+# QAQ-Revival desktop
+
+The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with GPUI, `crates/app` is the program. It replaces the Electron manager in `../app`, reads the same files and must do everything that one does.
+
+## Crates
+
+| Crate | Holds |
+| --- | --- |
+| `qaqr-core` | Games, Mods, loaders, downloads, settings. No GPUI. Synchronous. |
+| `qaqr-ui` | Design tokens, glass, controls, images, dialogs. See `DESIGN.md`. |
+| `qaqr-ui-*` | One area of pages each: library, arknights, downloads, settings, overlay, … |
+| `qaqr` | Windows, navigation, tray, helper modes, start and exit. |
+
+`vendor/` has GPUI itself with a backdrop blur and a hook for Direct3D painting; see `vendor/README.md`.
+
+## Core
+
+Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core/` became `support/`. The handlers of `ipcMain` became `api/`, one file per file of `../app/src/shared/ipc`, one function per declared method: `window.api.getModDetails(...)` is `api::mods::get_mod_details(...)`. Pages call only `api`.
+
+- **Blocking.** Functions read, write and wait on the calling thread. A view runs them with `task::run(|| ...).await`. No async in core.
+- **Types.** Every request and answer is a struct with named fields, `#[derive(Clone, Debug, Serialize, Deserialize)]` and `#[serde(rename_all = "camelCase")]`, so what is written to disk keeps the names the JavaScript used. Never hand `serde_json::Value` to a page. A file other software or the old manager also reads keeps its exact format, and fields we do not know survive.
+- **Errors.** `Result<T>` instead of `{ success: false, error }`. The message is for the user, from `t!`. `coded(code, message)` when the caller must tell cases apart, `task::CancelToken` and `is_canceled` for work the user stopped.
+- **Events.** `webContents.send` became a `pub static NAME: Topic<T>` beside the code that emits it; `api` re-exports it.
+- **State.** JavaScript ran on one thread. State that lived in module variables is a `static` with a `Mutex` or `RwLock`, and a sequence that must not interleave holds a lock for its whole length. Never hold a lock while asking the user, waiting for the network or emitting an event.
+- **Configuration.** `config::read` and `config::update`. Never write the file any other way.
+- **Dialogs.** Electron's `dialog` is `support::dialogs`.
+- **Texts.** `t!("same.key", name = value)`. The JSON files are the ones in `../app/src/shared/i18n/locales`; do not edit them. A text only this version needs goes to `locales/zh-CN/desktop.json`.
+- **Processes.** Start them through `system::launch`; no console window may flash.
+- **Paths.** `paths::*`, and `comparable`, `same`, `is_inside` to compare. File names are not always valid UTF-8 in archives, but Windows paths are kept as `PathBuf`; a path stored in JSON is text.
+- `native/character-index` and the C# helpers of `native/windows-helpers` (key helper, tray host) are part of this program now: the index is a module, the helper is the same executable started with `--helper <name>`. The scripts `press_*.ps1`, `press_*.py` are not used any more. Loaders and tools that run by themselves (`ArknightsTools.exe`, `EFMRLoader.exe`, `texconv.exe`, `UnRAR.exe`, `7za.exe`, the MEGA worker, the Steam bridge) stay separate programs, called as before.
+
+## Porting rules
+
+1. The JavaScript is the specification. Read the whole file before writing its counterpart, then its tests in `../tests`. Carry over every behaviour, including the odd ones with a comment explaining them; leave out only what existed for Electron or Node (window lookup, IPC checks, worker plumbing, compile cache).
+2. Write Rust, not translated JavaScript: enums for string states, iterators, `Option`, early returns with `?`, small modules. No `unwrap` on anything that can fail at run time.
+3. Same cost or better. A step that reads only what changed must still read only what changed. Large directory walks list each folder once; hashing and decoding use several threads.
+4. `todo!()` marks what is not written yet. Nothing with `todo!()` is finished.
+5. Port the tests that pin down rules a reader could get wrong (formats, matching, migration, ordering). Skip tests of Electron, of source text and of trivia. A few good tests per module are enough.
+6. Tests and trial runs never touch real data: set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to temporary folders. `D:\QAQ-Revival`, `%APPDATA%\QAQ-Revival` and game folders are read-only. Never start or stop the installed manager or a game.
+7. Comments state facts a reader needs and cannot see. No history, no "ported from" remarks, no names of people.
+
+## Working in parallel
+
+Every agent has its own checkout `D:\StudioProjects\QAQR-wt\<name>` on branch `rust-<name>`, with its own `desktop/target` already filled. The integration checkout is `D:\StudioProjects\QAQR-GPUI` on branch `rust`.
+
+- Change only the files of your area. Need something from another area: use its function if the signature is on `rust`; if the signature is missing or wrong, ask its owner through the coordinator or add the smallest correct function there and say so in your report.
+- **First deliver the skeleton**: all types, all `api` functions and every function other areas call, with real signatures and `todo!()` bodies, compiling. Merge it before writing bodies. Then implement, merging each finished module.
+- To merge: commit in your checkout; `git fetch . rust` is not needed, the branches share one repository; `git rebase rust`; `cargo check` the crates you touched; `git -C D:/StudioProjects/QAQR-GPUI merge --ff-only rust-<name>`. When it says the branch cannot be fast-forwarded, someone merged first: rebase again. Never force, never merge with failing `cargo check`, never `git add -A` outside your files, never `git stash`.
+- Commit messages are one English imperative sentence without a body or trailers. The author is configured. Never push.
+- `Cargo.toml` of core already lists the usual crates and `windows` features. Add one only when needed, in its own small commit merged at once. `Cargo.lock` conflicts: take `rust`'s file and run `cargo check`.
+- Up to a dozen agents build at once on 16 threads. Use `cargo check -p <crate>` while writing and `cargo test -p <crate> <filter>` for your own tests; do not run whole-workspace builds. Send output to a file and grep it.

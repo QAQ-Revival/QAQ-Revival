@@ -1,0 +1,140 @@
+//! Translations. The texts live in the same JSON files the JavaScript manager used:
+//! nested objects addressed as `file.section.key`, with `{{name}}` placeholders.
+
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{OnceLock, RwLock},
+};
+
+use super::events::Topic;
+
+pub const DEFAULT_LANGUAGE: &str = "zh-CN";
+
+pub static LANGUAGE_CHANGED: Topic<String> = Topic::new();
+
+type Texts = HashMap<String, String>;
+
+macro_rules! locale {
+    ($language:literal: $($file:literal),* $(,)?) => {
+        [$(($file, include_str!(concat!("../../../../../app/src/shared/i18n/locales/", $language, "/", $file, ".json")))),*]
+    };
+}
+
+fn load(files: &[(&str, &str)]) -> Texts {
+    fn flatten(prefix: &str, value: &Value, texts: &mut Texts) {
+        match value {
+            Value::Object(entries) => {
+                for (key, value) in entries {
+                    flatten(&format!("{prefix}.{key}"), value, texts);
+                }
+            }
+            Value::String(text) if !text.is_empty() => {
+                texts.insert(prefix.to_owned(), text.clone());
+            }
+            _ => {}
+        }
+    }
+    let mut texts = Texts::new();
+    for (name, source) in files {
+        match serde_json::from_str(source) {
+            Ok(value) => flatten(name, &value, &mut texts),
+            Err(error) => log::error!("translation {name}: {error}"),
+        }
+    }
+    texts
+}
+
+fn languages() -> &'static [(&'static str, Texts)] {
+    static LANGUAGES: OnceLock<Vec<(&'static str, Texts)>> = OnceLock::new();
+    LANGUAGES.get_or_init(|| {
+        let mut chinese = load(&locale!("zh-CN":
+            "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
+            "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
+        // Texts only the GPUI desktop has.
+        chinese.extend(load(&[("desktop", include_str!("../../../../locales/zh-CN/desktop.json"))]));
+        let english = load(&locale!("en":
+            "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
+            "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
+        vec![(DEFAULT_LANGUAGE, chinese), ("en", english)]
+    })
+}
+
+static CURRENT: RwLock<&'static str> = RwLock::new(DEFAULT_LANGUAGE);
+
+/// The languages offered in settings. English texts are incomplete and stay hidden, as before.
+pub fn available() -> Vec<(&'static str, String)> {
+    vec![(DEFAULT_LANGUAGE, translate("settings.language.simplifiedChinese", &[]))]
+}
+
+pub fn language() -> &'static str {
+    *CURRENT.read().unwrap()
+}
+
+/// Selects a language, or the default one when it is not offered.
+pub fn set_language(code: &str) {
+    let code = available().iter().map(|item| item.0).find(|item| *item == code).unwrap_or(DEFAULT_LANGUAGE);
+    *CURRENT.write().unwrap() = code;
+    LANGUAGE_CHANGED.emit(code.to_owned());
+}
+
+fn text(key: &str) -> Option<&'static str> {
+    let current = language();
+    let find = |language: &str| {
+        languages().iter().find(|item| item.0 == language).and_then(|item| item.1.get(key)).map(String::as_str)
+    };
+    find(current).or_else(|| find(DEFAULT_LANGUAGE))
+}
+
+pub fn exists(key: &str) -> bool {
+    text(key).is_some()
+}
+
+/// Looks a text up and fills its placeholders. An unknown key is returned as it is.
+/// Code calls it through [`t!`](crate::t).
+pub fn translate(key: &str, values: &[(&str, &dyn Display)]) -> String {
+    let Some(text) = text(key) else {
+        log::warn!("missing translation: {key}");
+        return key.to_owned();
+    };
+    if values.is_empty() || !text.contains("{{") {
+        return text.to_owned();
+    }
+    let mut output = String::with_capacity(text.len() + 32);
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        output.push_str(&rest[..start]);
+        let Some(length) = rest[start..].find("}}") else { break };
+        let name = rest[start + 2..start + length].trim();
+        match values.iter().find(|value| value.0 == name) {
+            Some((_, value)) => output.push_str(&value.to_string()),
+            None => output.push_str(&rest[start..start + length + 2]),
+        }
+        rest = &rest[start + length + 2..];
+    }
+    output.push_str(rest);
+    output
+}
+
+/// `t!("mods.import.done", count = 3)` is the counterpart of `t("mods.import.done", { count: 3 })`.
+/// The key may be any expression that derefs to `str`.
+#[macro_export]
+macro_rules! t {
+    ($key:expr $(,)?) => {
+        $crate::support::i18n::translate(&$key, &[])
+    };
+    ($key:expr, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::support::i18n::translate(&$key, &[$((stringify!($name), &$value as &dyn ::std::fmt::Display)),+])
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn texts_resolve_and_fill() {
+        assert_eq!(crate::t!("common.actions.cancel"), "取消");
+        assert_eq!(crate::t!("no.such.key"), "no.such.key");
+        assert!(!crate::t!("backend.index.installationWritableAdvice", reason = "磁盘已满").contains("{{"));
+    }
+}
