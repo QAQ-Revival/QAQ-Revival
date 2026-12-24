@@ -2,7 +2,6 @@
 
 use std::{
     collections::HashMap,
-    fs,
     sync::{Arc, PoisonError, RwLock},
 };
 
@@ -12,7 +11,6 @@ use super::{
     catalog,
     directories::{canonical_character_key, config_value_at, map_at},
     images::{self, ImageSource, NewImage},
-    inventory,
     skin_catalog_source::{self, SkinCatalog},
 };
 use crate::{games::arknights, prelude::*};
@@ -67,7 +65,7 @@ pub struct CustomSection {
 }
 
 const IDENTITIES: &str = "characterSkinCatalogIdentityByGame";
-const CUSTOM_SECTIONS: &str = "characterSectionsByGame";
+pub(super) const CUSTOM_SECTIONS: &str = "characterSectionsByGame";
 
 /// A character of the outfit catalogue.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -333,51 +331,8 @@ pub fn section_cover(character_name: &str, section_id: &str, game_id: &str) -> O
 
 /// Replaces the cover of a section. The old one stays when anything fails.
 pub fn save_section_cover(character_name: &str, section_id: &str, image: &NewImage, game_id: &str) -> Result<ImageSource> {
-    let extension = image.extension().filter(|extension| {
-        [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"].contains(&extension.as_ref())
-    });
-    match image {
-        NewImage::File(path) => ensure!(path.exists(), t!("backend.characters.skins.coverImageNotFound")),
-        NewImage::Bytes { bytes, .. } => ensure!(!bytes.is_empty(), t!("backend.characters.skins.coverImageIsEmpty")),
-    }
-    let extension = extension.with_context(|| t!("backend.characters.skins.unsupportedCoverImageFormat"))?;
     let folder = section_images_dir(character_name, section_id, game_id)?;
-    replace_cover(&folder, &extension, image)?;
-    section_cover(character_name, section_id, game_id)
-        .with_context(|| t!("backend.characters.skins.coverImageCouldNotBePrepared"))
-}
-
-fn replace_cover(folder: &Path, extension: &str, image: &NewImage) -> Result<()> {
-    fs::create_dir_all(folder)?;
-    let operation = uuid::Uuid::new_v4();
-    let target = folder.join(format!("_cover{extension}"));
-    let temporary = folder.join(format!("._cover-{operation}{extension}"));
-    let prepared = image.write_to(&temporary).and_then(|()| {
-        ensure!(fs::metadata(&temporary)?.len() > 0, t!("backend.characters.skins.coverImageCouldNotBePrepared"));
-        Ok(())
-    });
-    let mut backups = Vec::new();
-    let replaced = prepared.and_then(|()| {
-        for entry in inventory::read_folder(folder)? {
-            if entry.path.file_stem().is_some_and(|stem| stem == "_cover") {
-                let backup = folder.join(format!(".{}.backup-{operation}", entry.name));
-                fs::rename(&entry.path, &backup)?;
-                backups.push((entry.path, backup));
-            }
-        }
-        Ok(fs::rename(&temporary, &target)?)
-    });
-    if replaced.is_err() {
-        let _ = fs::remove_file(&temporary);
-        for (original, backup) in backups.iter().rev() {
-            let _ = fs::rename(backup, original);
-        }
-    } else {
-        for (_, backup) in &backups {
-            let _ = fs::remove_file(backup);
-        }
-    }
-    replaced
+    images::replace_cover(&folder, image)
 }
 
 /// All sections of a character: its own look, official outfits, shared, the user's.
@@ -489,18 +444,6 @@ mod tests {
         let expected = json!({ "id": "custom:1", "sectionId": "custom:1", "kind": "custom", "official": false, "name": "泳装",
             "nameZh": "泳装", "nameEn": "", "createdAt": "2026-01-01", "updatedAt": null });
         assert_eq!(saved_section(&kept[0]), expected);
-    }
-
-    #[test]
-    fn a_new_cover_replaces_the_old_one_whatever_its_kind_and_a_failure_keeps_it() {
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("_cover.png"), "old").unwrap();
-        let new = |bytes: &[u8]| NewImage::Bytes { mime: "image/jpeg".into(), bytes: bytes.to_vec() };
-        assert!(replace_cover(folder.path(), ".jpg", &new(b"")).is_err());
-        assert_eq!(images::find_cover_in_dir(folder.path()).unwrap().file_name().unwrap(), "_cover.png");
-        replace_cover(folder.path(), ".jpg", &new(b"new")).unwrap();
-        let files: Vec<_> = inventory::read_folder(folder.path()).unwrap().into_iter().map(|entry| entry.name).collect();
-        assert_eq!(files, ["_cover.jpg"]);
     }
 
     #[test]

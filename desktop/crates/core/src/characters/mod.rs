@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod cleanup;
 pub mod context_menu;
 pub mod directories;
+pub mod editing;
 mod fetch;
 pub mod fallbacks;
 pub mod hidden;

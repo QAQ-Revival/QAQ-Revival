@@ -96,13 +96,21 @@ mod tests {
     #[test]
     fn callers_at_the_same_time_share_one_run_and_later_ones_start_another() {
         let flights = SingleFlight::new();
-        let runs = AtomicUsize::new(0);
+        let (runs, arrived) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let work = || {
-            thread::sleep(Duration::from_millis(50));
+            while arrived.load(Ordering::SeqCst) < 8 {
+                thread::yield_now();
+            }
+            // Long enough for the last one to get from the count to the wait.
+            thread::sleep(Duration::from_millis(200));
             runs.fetch_add(1, Ordering::SeqCst)
         };
+        let call = || {
+            arrived.fetch_add(1, Ordering::SeqCst);
+            flights.run("a", work)
+        };
         let results: Vec<_> = thread::scope(|scope| {
-            let callers: Vec<_> = (0..8).map(|_| scope.spawn(|| flights.run("a", work))).collect();
+            let callers: Vec<_> = (0..8).map(|_| scope.spawn(call)).collect();
             callers.into_iter().map(|caller| caller.join().unwrap()).collect()
         });
         assert_eq!(results, [0; 8]);

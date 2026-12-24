@@ -85,7 +85,7 @@ pub(crate) fn apply_disable_plan(
         ensure!(!is_link(from), t!("backend.hiddenCharacters.linkedDirectory", root = from.display()));
     }
     let mut done = Vec::new();
-    let mut apply = || -> Result<()> {
+    let apply = || -> Result<()> {
         for step in plan {
             if let Some(parent) = step.to.parent() {
                 fs::create_dir_all(parent)?;

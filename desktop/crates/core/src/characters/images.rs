@@ -171,6 +171,51 @@ impl NewImage {
     }
 }
 
+/// Makes a picture the cover in a folder. The old one stays when anything fails.
+pub(super) fn replace_cover(folder: &Path, image: &NewImage) -> Result<ImageSource> {
+    match image {
+        NewImage::File(path) => ensure!(path.exists(), t!("backend.characters.skins.coverImageNotFound")),
+        NewImage::Bytes { bytes, .. } => ensure!(!bytes.is_empty(), t!("backend.characters.skins.coverImageIsEmpty")),
+    }
+    let target = image.extension().map(|extension| format!("_cover{extension}")).filter(|name| is_cover(name));
+    let target = folder.join(target.with_context(|| t!("backend.characters.skins.unsupportedCoverImageFormat"))?);
+    fs::create_dir_all(folder).with_context(|| folder.display().to_string())?;
+    let operation = uuid::Uuid::new_v4();
+    let temporary = folder.join(format!("._cover-{operation}.tmp"));
+    let mut backups = Vec::new();
+    let mut replace = || -> Result<()> {
+        image.write_to(&temporary)?;
+        ensure!(fs::metadata(&temporary)?.len() > 0, t!("backend.characters.skins.coverImageCouldNotBePrepared"));
+        for entry in inventory::read_folder(folder)? {
+            if entry.kind != EntryKind::Folder && is_cover(&entry.name) {
+                let backup = folder.join(format!(".{}.backup-{operation}", entry.name));
+                fs::rename(&entry.path, &backup)?;
+                backups.push((entry.path, backup));
+            }
+        }
+        Ok(fs::rename(&temporary, &target)?)
+    };
+    let replaced = replace();
+    if replaced.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    for (original, backup) in backups.iter().rev() {
+        let _ = if replaced.is_ok() { fs::remove_file(backup) } else { fs::rename(backup, original) };
+    }
+    replaced?;
+    ImageSource::file(target).with_context(|| t!("backend.characters.skins.coverImageCouldNotBePrepared"))
+}
+
+/// A character has another picture, by game.
+pub static COVERS_CHANGED: Topic<String> = Topic::new();
+
+/// Gives a character of a game a picture of the user's.
+pub fn save_character_cover(character_name: &str, game_id: &str, image: &NewImage) -> Result<ImageSource> {
+    let cover = replace_cover(&character_images_dir(character_name, game_id)?, image)?;
+    COVERS_CHANGED.emit(game_id.to_owned());
+    Ok(cover)
+}
+
 /// The picture a user gave a character, or one lying in its Mod folder.
 pub fn find_character_cover_file(character_name: &str, game_id: &str, known: Option<&CharacterEntry>) -> Option<PathBuf> {
     let mut names = catalog::alias_candidates(character_name, game_id, known);
@@ -206,36 +251,46 @@ fn portrait(display_name: &str, game_id: &str, folder: impl FnOnce() -> Option<P
 /// the folders that exist are looked up once instead of trying every name.
 pub struct CoverLookup<'a> {
     game_id: &'a str,
-    listings: &'a Listings,
+    listings: Option<&'a Listings>,
     /// Folders by lower-case name, in the order they are searched.
     roots: [HashMap<String, PathBuf>; 3],
 }
 
 impl<'a> CoverLookup<'a> {
-    pub fn new(game_id: &'a str, listings: &'a Listings) -> Self {
+    /// `listings` are the folders of the library when the caller has read them.
+    pub fn new(game_id: &'a str, listings: Option<&'a Listings>) -> Self {
         let folders = |root: PathBuf| -> HashMap<String, PathBuf> {
             let entries = inventory::read_folder(&root).unwrap_or_default();
             let folders = entries.into_iter().filter(|entry| entry.kind == EntryKind::Folder);
             folders.map(|entry| (entry.name.to_lowercase(), entry.path)).collect()
         };
-        let own = listings.keys().filter_map(|folder| {
-            Some((folder.file_name()?.to_string_lossy().to_lowercase(), folder.clone()))
-        });
-        Self { game_id, listings, roots: [folders(images_dir().join(game_id)), folders(images_dir()), own.collect()] }
+        let own = match listings {
+            Some(listings) => listings
+                .keys()
+                .filter_map(|folder| Some((folder.file_name()?.to_string_lossy().to_lowercase(), folder.clone())))
+                .collect(),
+            None => games::settings::mods_path(game_id).map(folders).unwrap_or_default(),
+        };
+        Self { game_id, listings, roots: [folders(images_dir().join(game_id)), folders(images_dir()), own] }
     }
 
-    /// `aliases` are all names of the character.
-    pub fn cover(&self, entry: &CharacterEntry, aliases: &[String]) -> Option<ImageSource> {
+    /// `aliases` are all names of the character and `folder` is where its Mods are.
+    pub fn cover(
+        &self,
+        display_name: &str,
+        aliases: &[String],
+        folder: impl FnOnce() -> Option<PathBuf>,
+    ) -> Option<ImageSource> {
         let names: Vec<_> =
             aliases.iter().filter(|name| is_safe_path_segment(name)).map(|name| name.trim().to_lowercase()).collect();
         let folders = self.roots.iter().flat_map(|root| names.iter().filter_map(|name| root.get(name)));
         folders
-            .filter_map(|folder| match self.listings.get(folder) {
+            .filter_map(|folder| match self.listings.and_then(|listings| listings.get(folder)) {
                 Some(listing) => listing.files.iter().find(|name| is_cover(name)).map(|name| folder.join(name)),
                 None => find_cover_in_dir(folder),
             })
             .find_map(ImageSource::file)
-            .or_else(|| portrait(&entry.display_name, self.game_id, || Some(entry.root.clone())))
+            .or_else(|| portrait(display_name, self.game_id, folder))
     }
 }
 
@@ -248,6 +303,21 @@ mod tests {
         for (name, expected) in [("_cover.png", true), ("_cover-2.JPG", true), ("cover.png", false), ("_cover.txt", false)] {
             assert_eq!(is_cover(name), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn a_new_cover_replaces_the_old_one_whatever_its_kind_and_a_failure_keeps_it() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("_cover.png"), "old").unwrap();
+        let new = |mime: &str, bytes: &[u8]| NewImage::Bytes { mime: mime.into(), bytes: bytes.to_vec() };
+        for refused in [new("image/jpeg", b""), new("text/html", b"x"), NewImage::File("missing.png".into())] {
+            assert!(replace_cover(folder.path(), &refused).is_err());
+        }
+        assert_eq!(find_cover_in_dir(folder.path()).unwrap().file_name().unwrap(), "_cover.png");
+        let cover = replace_cover(folder.path(), &new("image/jpeg", b"new")).unwrap();
+        assert_eq!(cover.load().unwrap(), b"new");
+        let files: Vec<_> = inventory::read_folder(folder.path()).unwrap().into_iter().map(|entry| entry.name).collect();
+        assert_eq!(files, ["_cover.jpg"]);
     }
 
     #[test]

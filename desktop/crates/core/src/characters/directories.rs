@@ -138,7 +138,7 @@ fn is_by_part(game_id: &str) -> bool {
 }
 
 /// The folder a character of that name has or would have.
-fn character_root(mods_path: &Path, name: &str, game_id: &str) -> PathBuf {
+pub(super) fn character_root(mods_path: &Path, name: &str, game_id: &str) -> PathBuf {
     if is_by_part(game_id) { layout::character_root(mods_path, name) } else { mods_path.join(name) }
 }
 
@@ -272,7 +272,7 @@ pub fn list_character_directories(mods_path: &Path, game_id: &str) -> Vec<Charac
 /// Reads the library and describes every visible character, in the order of the list.
 pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterList> {
     let inventory = read_character_inventory(mods_path, game_id)?;
-    let covers = CoverLookup::new(game_id, &inventory.listings);
+    let covers = CoverLookup::new(game_id, Some(&inventory.listings));
     let parts = if is_by_part(game_id) {
         let roster = arknights::part_counts::Roster::new(mods_path, &inventory.listings)?;
         Some((roster, arknights::preview::operator_catalogue()))
@@ -287,7 +287,7 @@ pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterL
         .map(|entry| {
             let search_terms = catalog::alias_candidates(&entry.display_name, game_id, Some(&entry));
             CharacterSummary {
-                cover: covers.cover(&entry, &search_terms),
+                cover: covers.cover(&entry.display_name, &search_terms, || Some(entry.root.clone())),
                 parts: parts.as_ref().and_then(|(roster, originals)| roster.parts(&entry, &search_terms, originals)),
                 skin_count: skins::official_skin_count(&entry.display_name, game_id),
                 search_terms,
@@ -479,7 +479,7 @@ pub fn store_entry(store: &Value, character_name: &str, game_id: &str) -> StoreE
     find_in_store(store, &names, canonical_key)
 }
 
-fn find_in_store(store: &Value, names: &[String], canonical_key: String) -> StoreEntry {
+pub(super) fn find_in_store(store: &Value, names: &[String], canonical_key: String) -> StoreEntry {
     let found = store.as_object().and_then(|store| {
         names.iter().find_map(|name| store.get_key_value(name)).or_else(|| {
             let names: HashSet<String> = names.iter().map(|name| catalog::normalize_name(name)).collect();
@@ -499,14 +499,14 @@ pub fn config_value(field: &str, character_name: &str, game_id: &str) -> Result<
 }
 
 /// The value at a path of fields, null when there is none.
-fn value_at<'a>(config: &'a Config, path: &[&str]) -> &'a Value {
+pub(super) fn value_at<'a>(config: &'a Config, path: &[&str]) -> &'a Value {
     let mut fields = path.iter();
     let Some(first) = fields.next() else { return &Value::Null };
     fields.fold(config.value(first), |value, field| &value[*field])
 }
 
 /// The map at a path of fields, made where it is missing.
-pub(super) fn map_at<'a>(config: &'a mut Config, path: &[&str]) -> &'a mut Map<String, Value> {
+pub fn map_at<'a>(config: &'a mut Config, path: &[&str]) -> &'a mut Map<String, Value> {
     let mut map = config.fields_mut();
     for field in path {
         let value = map.entry(*field).or_insert(Value::Null);
