@@ -9,6 +9,7 @@ module.exports = {
   installIntegratedModsPackageIfPresent
 };
 const path = require("path");
+const { libraryOf } = require("../characters/library.cjs");
 const shelves = require("../characters/shelves.cjs");
 const fs = require("fs");
 const charactersCatalog = require("../characters/catalog.cjs");
@@ -150,8 +151,8 @@ async function buildIntegratedCopyPlan(sourceModsDir, targetModsDir, gameId2 = g
   for (const characterDir of characterDirs) {
     const canonicalCharacterName = charactersDirectories.getCanonicalCharacterConfigKey(characterDir.name, gameId2);
     const sourceCharacterDir = characterDir.root;
-    // Arknights packages are unpacked beside the library and filed by what they hold.
-    const targetCharacterDir = gameId2 === "arknights" ? path.join(targetModsDir, require("../games/arknights/layout.cjs").INCOMING, canonicalCharacterName) : shelves.newRoot(targetModsDir, canonicalCharacterName, characterDir.tab && characterDir);
+    const library = libraryOf(gameId2);
+    const targetCharacterDir = library.incomingRoot?.(targetModsDir, canonicalCharacterName) || library.newRoot(targetModsDir, canonicalCharacterName, characterDir.tab && characterDir);
     const childEntries = await fs.promises.readdir(sourceCharacterDir, {
       withFileTypes: true
     });

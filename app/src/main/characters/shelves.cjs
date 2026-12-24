@@ -7,7 +7,7 @@
 // without it is the older flat layout, Mods/<Item>/<Mod>, which goes on working until libraries.cjs has it sorted.
 //
 // Everything else in the manager knows an item by its name alone. A name found under two tabs belongs to the first;
-// the other is called "<name> (<Tab>)". Arknights has a layout of its own (games/arknights/layout.cjs).
+// the other is called "<name> (<Tab>)". Arknights is the exception, see library.cjs.
 const fs = require("node:fs");
 const path = require("node:path");
 const MARKER = ".qaqr-layout.json", LAYOUT = 3;

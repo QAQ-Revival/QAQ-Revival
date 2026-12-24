@@ -17,6 +17,7 @@ const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
+const { libraryOf } = require("./library.cjs");
 const shelves = require("./shelves.cjs");
 const systemFiles = require("../system/files.cjs");
 const LOOSE_ROOT_IGNORE_KEYS = new Set(["character", "characters", "shaderfixes", "shaderfix", "buffer", "buffers", "resources", "resource", "qaqm", "mods", "npc", "ui", "功能", "大世界", "world", "openworld", "overworld", "weapon", "weapons", "武器", "vehicle", "vehicles", "载具", "lightcone", "lightcones", "光椎", "光锥"]);
@@ -197,7 +198,7 @@ function scanLooseRootModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     characterLooseItemCount: 0,
     targetCharacterName: charactersDirectories.getCanonicalCharacterConfigKey("其他", gameId2)
   };
-  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) return result;
+  if (!libraryOf(gameId2).foldersDecide || !modsPath || !fs.existsSync(modsPath)) return result;
   let entries = [];
   try {
     entries = fs.readdirSync(modsPath, {
@@ -281,7 +282,7 @@ function scanMisplacedModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     characterCount: 0,
     groups: []
   };
-  if (gameId2 === "arknights" || !modsPath || !fs.existsSync(modsPath)) return result;
+  if (!libraryOf(gameId2).foldersDecide || !modsPath || !fs.existsSync(modsPath)) return result;
   const groupsByTarget = new Map();
   const addItem = (target, item) => {
     if (!target?.characterName || !item?.path) return;

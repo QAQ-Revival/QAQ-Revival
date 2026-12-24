@@ -38,19 +38,12 @@ const gamesSettings = require("../games/settings.cjs");
 const modLoaders = require("../mods/loaders.cjs");
 const systemPaths = require("../system/paths.cjs");
 const systemWindows = require("../system/windows.cjs");
-// Arknights keeps its library by category, item, part and version. There a character is an
-// operator or a category, and a Mod is a version: its name is the path below the character.
-const layout = require("../games/arknights/layout.cjs");
-const byPart = gameId => gameId === "arknights";
-// The Mods in a character's folder, as directory entries that also know their `path` and `modName`.
+const { libraryOf, mapBatches } = require("./library.cjs");
 function modFolders(characterRootPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  if (byPart(gameId2)) return layout.versions(characterRootPath);
-  return fs.readdirSync(characterRootPath, { withFileTypes: true }).filter(entry => entry.isDirectory())
-    .map(entry => Object.assign(entry, { path: path.join(characterRootPath, entry.name), modName: entry.name.replace(/^DISABLED_/i, "") }));
+  return libraryOf(gameId2).mods(characterRootPath);
 }
-// The folder of a Mod by its name, which may carry the DISABLED_ prefix.
 function modFolderPath(characterRootPath, name, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  return byPart(gameId2) ? layout.folderPath(characterRootPath, name) : path.join(characterRootPath, name);
+  return libraryOf(gameId2).modPath(characterRootPath, name);
 }
 const CHARACTER_DIRECTORY_STATS_CACHE = new Map();
 function directoryStats(entries) {
@@ -65,10 +58,11 @@ function directoryStats(entries) {
 }
 function getCharacterDirectoryStats(characterRootPath, directoryEntries, gameId = gamesSettings.getActiveGameScopeId()) {
   try {
-    if (byPart(gameId)) {
-      const versions = layout.versions(characterRootPath);
-      directoryEntries?.set(characterRootPath, versions);
-      return directoryStats(versions);
+    const library = libraryOf(gameId);
+    if (!library.modsBelowItem) {
+      const mods = library.mods(characterRootPath);
+      directoryEntries?.set(characterRootPath, mods);
+      return directoryStats(mods);
     }
     const cacheKey = gamesSettings.getActiveGameScopeId() + "|" + characterRootPath;
     const stamp = !directoryEntries ? fs.statSync(characterRootPath, { bigint: true }) : null;
@@ -112,41 +106,22 @@ function compareCharacterDirectoryEntries(left, right) {
 // UI readers share an in-flight listing, never a stale snapshot after a
 // completed scan. Large flat libraries use the native reader off-thread.
 const reading = new Map();
-async function mapBatches(rows, visit) {
-  const result = [];
-  for (let i = 0; i < rows.length; i += 32) {
-    result.push(...await Promise.all(rows.slice(i, i + 32).map(visit)));
-    if (i + 32 < rows.length) await new Promise(resolve => setImmediate(resolve));
-  }
-  return result;
-}
 function readCharacterInventory(modsPath, gameId) {
   const key = gameId + "|" + modsPath;
   if (reading.has(key)) return reading.get(key);
   const task = (async () => {
-    if (byPart(gameId)) {
-      const found = await layout.inventory(modsPath);
-      return { entries: characterEntries(modsPath, gameId, found.characters, found.listings, true), ...found };
-    }
-    const entries = shelves.items(modsPath).filter(entry => !charactersOrganization.isLegacyCharacterContainerName(entry.name));
-    const native = await require("./inventory.cjs").scanFolders(entries.map(entry => entry.root));
-    if (native) return { entries: characterEntries(modsPath, gameId, entries, native, true), listings: native };
-    const listings = new Map();
-    await mapBatches(entries, async entry => {
-      const folder = entry.root;
-      const children = await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []);
-      listings.set(folder, children);
-    });
-    return { entries: characterEntries(modsPath, gameId, entries, listings, true), listings };
+    const found = await libraryOf(gameId).inventory(modsPath);
+    return { entries: characterEntries(modsPath, gameId, found.characters, found.listings, true), ...found };
   })().finally(() => reading.delete(key));
   reading.set(key, task);
   return task;
 }
 function listCharacterDirectories(modsPath, gameId2 = gamesSettings.getActiveGameScopeId(), directoryEntries) {
   if (!modsPath || !fs.existsSync(modsPath)) return [];
-  if (byPart(gameId2)) {
-    const { characters, listings } = layout.snapshot(modsPath);
-    if (directoryEntries) for (const [root, versions] of listings) directoryEntries.set(root, versions);
+  const { snapshot } = libraryOf(gameId2);
+  if (snapshot) {
+    const { characters, listings } = snapshot(modsPath);
+    if (directoryEntries) for (const [root, mods] of listings) directoryEntries.set(root, mods);
     return characterEntries(modsPath, gameId2, characters, listings, true);
   }
   return characterEntries(modsPath, gameId2, shelves.items(modsPath), directoryEntries, false);
@@ -204,12 +179,12 @@ function sortCharacterEntries(entries, gameId2 = gamesSettings.getActiveGameScop
 }
 function resolveCharacterEntryDirect(characterName, gameId2 = gamesSettings.getActiveGameScopeId(), withStats = true) {
   if (!charactersSkins.isSafeAppearancePathSegment(characterName)) return null;
-  const modsPath = gamesSettings.getModsPath(gameId2);
-  if (gameId2 === "arknights") require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const modsPath = gamesSettings.getModsPath(gameId2), library = libraryOf(gameId2);
+  library.assertUsable(modsPath);
   if (!modsPath || !fs.existsSync(modsPath)) return null;
   const mappingEntry = charactersCatalog.getCharacterMappingEntry(characterName, gameId2);
   const candidates = [characterName, mappingEntry?.displayName, mappingEntry?.canonicalEnName, mappingEntry?.jasmName, ...(Array.isArray(mappingEntry?.aliases) ? mappingEntry.aliases : [])].map(name => String(name || "").trim()).filter(charactersSkins.isSafeAppearancePathSegment);
-  const seen = new Set(), find = byPart(gameId2) ? name => layout.characterRoot(modsPath, name) : shelves.finder(modsPath);
+  const seen = new Set(), find = library.finder(modsPath);
   let best = null;
   for (const candidateName of candidates) {
     const key = charactersCatalog.normalizeCharacterFolderKey(candidateName);
@@ -247,7 +222,7 @@ function resolveCharacterEntry(characterName, gameId2 = gamesSettings.getActiveG
   const entries = listCharacterDirectories(modsPath, gameId2);
   const resolved = entries.find(entry => aliasKeys.has(charactersCatalog.normalizeCharacterFolderKey(entry.displayName)) || aliasKeys.has(charactersCatalog.normalizeCharacterFolderKey(entry.diskName)));
   if (resolved) return resolved;
-  const directPath = byPart(gameId2) ? layout.characterRoot(modsPath, characterName) : shelves.rootOf(modsPath, characterName);
+  const directPath = libraryOf(gameId2).finder(modsPath)(characterName);
   if (directPath && fs.existsSync(directPath)) {
     const mappingEntry = charactersCatalog.getCharacterMappingEntry(characterName, gameId2);
     return {
@@ -277,7 +252,8 @@ function resolveCanonicalCharacterInstallTarget(characterName, gameId2 = gamesSe
   const canonicalCharacterName = charactersSkins.assertSafeAppearancePathSegment(getCanonicalCharacterConfigKey(rawName, gameId2), i18n.t("backend.validation.canonicalCharacterName"));
   const modsPath = gamesSettings.getModsPath(gameId2);
   if (ensure && modsPath && !fs.existsSync(modsPath)) fs.mkdirSync(modsPath, { recursive: true });
-  if (gameId2 === "arknights") require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const library = libraryOf(gameId2);
+  library.assertUsable(modsPath);
   if (!modsPath) {
     return {
       characterName: canonicalCharacterName,
@@ -286,9 +262,8 @@ function resolveCanonicalCharacterInstallTarget(characterName, gameId2 = gamesSe
   }
   // GIMI collections commonly use aliases such as Ayaka or Raiden. Keep all
   // imports in the existing directory so detail/actions see the same Mods.
-  // An Arknights package is unpacked beside the library first. What it holds decides where it is filed.
-  const characterPath = byPart(gameId2) ? path.join(modsPath, layout.INCOMING, canonicalCharacterName)
-    : resolveCharacterPath(rawName, gameId2) || shelves.newRoot(modsPath, canonicalCharacterName);
+  const characterPath = library.incomingRoot?.(modsPath, canonicalCharacterName)
+    || resolveCharacterPath(rawName, gameId2) || library.newRoot(modsPath, canonicalCharacterName);
   if (!systemPaths.isPathInsideDirectory(characterPath, modsPath)) {
     throw new Error(i18n.t("backend.characters.directories.invalidCharacterPath"));
   }
@@ -306,36 +281,15 @@ function resolveCharacterModPath(characterName, modName, gameId2 = gamesSettings
   const safeModName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
   const charPath = resolveCharacterPath(characterName, gameId2);
   if (!charPath) return null;
-  if (byPart(gameId2)) return layout.resolveMod(charPath, safeModName)?.modPath || layout.folderPath(charPath, safeModName);
-  const candidates = [path.join(charPath, safeModName), path.join(charPath, `DISABLED_${safeModName}`)];
-  return candidates.find(candidate => fs.existsSync(candidate)) || candidates[0];
+  const library = libraryOf(gameId2);
+  return library.findMod(charPath, safeModName)?.modPath || library.modPath(charPath, safeModName);
 }
 function resolveExistingStandardModDirectory(characterName, modName, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const safeModName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
   charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
   const charPath = resolveCharacterPath(characterName, gameId2);
   if (!charPath) return null;
-  if (byPart(gameId2)) return layout.resolveMod(charPath, safeModName);
-  const enabledPath = path.join(charPath, safeModName);
-  if (fs.existsSync(enabledPath)) {
-    return {
-      charPath,
-      modPath: enabledPath,
-      folderName: safeModName,
-      enabled: true
-    };
-  }
-  const disabledFolderName = `DISABLED_${safeModName}`;
-  const disabledPath = path.join(charPath, disabledFolderName);
-  if (fs.existsSync(disabledPath)) {
-    return {
-      charPath,
-      modPath: disabledPath,
-      folderName: disabledFolderName,
-      enabled: false
-    };
-  }
-  return null;
+  return libraryOf(gameId2).findMod(charPath, safeModName);
 }
 function getCanonicalCharacterConfigKey(characterName, gameId2 = gamesSettings.getActiveGameScopeId()) {
   const mapping = charactersCatalog.getCharacterMappingEntry(characterName, gameId2);
@@ -457,7 +411,8 @@ function shouldHideForeignDefaultCharacterFolder(charDir, characterName, gameId2
   }
 }
 function ensureDefaultCharacterFolders(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  if (gameId2 === "arknights") require("../games/arknights/service.cjs").validateLibrary(modsPath);
+  const library = libraryOf(gameId2);
+  library.assertUsable(modsPath);
   if (!modsPath) return {
     createdCount: 0,
     copiedCoverCount: 0
@@ -475,10 +430,9 @@ function ensureDefaultCharacterFolders(modsPath, gameId2 = gamesSettings.getActi
   let copiedCoverCount = 0;
   charactersCatalog.getDefaultCharactersForGame(gameId2).forEach(charName => {
     if (charactersHidden.isCharacterHidden(charName, gameId2)) return;
-    // The roster also names the older folders for what is no operator. Those have categories now.
-    if (byPart(gameId2) ? charName === "UI" || layout.isCategory(charName) : shelves.isShelved(modsPath) && shelves.isLoose(charName)) return;
+    if (library.skipsDefault(modsPath, charName)) return;
     const existingEntry = existingByKey.get(charactersCatalog.normalizeCharacterFolderKey(charName));
-    const charDir = existingEntry?.characterRootPath || (byPart(gameId2) ? layout.characterRoot(modsPath, charName) : shelves.newRoot(modsPath, charName));
+    const charDir = existingEntry?.characterRootPath || library.newRoot(modsPath, charName);
     if (!fs.existsSync(charDir)) {
       fs.mkdirSync(charDir, {
         recursive: true
@@ -497,8 +451,9 @@ function buildLegacyImportResponse(modsPath, gameId2 = gamesSettings.getActiveGa
 async function buildCharacterRefreshResponse(modsPath, gameId = gamesSettings.getActiveGameScopeId()) {
   const { characters } = await readCharacterList(modsPath, gameId);
   const hiddenCount = charactersHidden.hiddenCharacters.list(gameId).length;
-  if (byPart(gameId)) return { characters, hiddenCount };
-  const { tabs, sorted, placeOf } = shelves.overview(modsPath, charactersCatalog.getDefaultCharactersForGame(gameId), characters.map(row => row.name));
+  const { overview } = libraryOf(gameId);
+  if (!overview) return { characters, hiddenCount };
+  const { tabs, sorted, placeOf } = overview(modsPath, charactersCatalog.getDefaultCharactersForGame(gameId), characters.map(row => row.name));
   return {
     // Sorting a library removes the empty folders that stood for a tab. Until then they are left out here.
     characters: sorted ? characters : characters.map(row => ({ ...row, ...placeOf(row.name), loose: shelves.isLoose(row.name) })).filter(row => !row.loose || row.modCount),
@@ -512,8 +467,7 @@ async function readCharacterList(modsPath, gameId, overlay = false) {
   const cover = await charactersImages.createCoverLookup(gameId, listings);
   const visible = sortCharacterEntries(modLoaders.withCounts(entries, gameId), gameId)
     .filter(entry => !charactersHidden.isCharacterHidden(entry.displayName, gameId));
-  const parts = byPart(gameId) && listings && require("../games/arknights/part-counts.cjs").roster(
-    modsPath, listings, await require("../games/arknights/service.cjs").operatorCatalogue());
+  const parts = listings && await libraryOf(gameId).partCounts?.(modsPath, listings);
   const characters = await mapBatches(visible, async entry => {
     const name = entry.displayName;
     const searchTerms = charactersCatalog.getCharacterAliasCandidates(name, gameId, entry);
