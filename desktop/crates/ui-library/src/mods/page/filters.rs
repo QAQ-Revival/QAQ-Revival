@@ -2,6 +2,7 @@
 
 use qaqr_core::view::{mod_list::ModSort, overlap::ExclusiveMode};
 use qaqr_ui::prelude::*;
+use qaqr_ui_extras::preview3d;
 
 use super::ModsView;
 use crate::mods::dialogs;
@@ -111,6 +112,8 @@ impl ModsView {
         let (exclusive, collections) = (mods.exclusive(), mods.shows_collections());
         let has_enabled = mods.section_counts().iter().any(|counts| counts.shown.enabled_count > 0);
         let is_empty = mods.cards().is_empty();
+        // Covers can be drawn for Mods that can be shown in 3D and have no picture yet.
+        let can_draw_covers = mods.mods().iter().any(|item| preview3d::supports(item) && !mods.has_cover(item));
         let mode = |mode: ExclusiveMode, label: &str| {
             MenuItem::choice(t!(label), exclusive == mode).on_click(cx.listener(move |this, _, _, cx| {
                 this.mods.update(cx, |mods, cx| mods.set_exclusive(mode, cx));
@@ -158,6 +161,14 @@ impl ModsView {
             .item(MenuItem::new(t!("mods.sections.createCustom")).icon(Lucide::Shirt).on_click(cx.listener(
                 |this, _, window, cx| dialogs::edit_section(&this.mods, None, window, cx),
             )))
+            .items(can_draw_covers.then(|| {
+                MenuItem::new(t!("mods.efmr3d.covers")).icon(Lucide::Images).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        let character = this.mods.read(cx).character().clone();
+                        preview3d::open_covers(character, window, cx);
+                    },
+                ))
+            }))
     }
 
     /// The tags the list is filtered by. Each can be lifted here.

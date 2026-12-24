@@ -26,7 +26,7 @@ use qaqr_core::{
         switches::{SwitchState, Switches},
     },
 };
-use qaqr_ui::prelude::*;
+use qaqr_ui::{collection::ScrollPlace, prelude::*};
 
 use crate::mods::say;
 
@@ -61,6 +61,8 @@ pub enum CharacterModsEvent {
     MoveRequested(SharedString),
     /// The search was lifted; its field has to be emptied.
     QueryCleared,
+    /// The list is there for the first time.
+    Loaded,
 }
 
 /// What is known of the backups of a Mod's scripts.
@@ -71,11 +73,27 @@ pub enum Backups {
     Failed(SharedString),
 }
 
-/// What is remembered of a character's page until the program ends.
+/// What is remembered of a character's page until the program ends, by game and character.
 #[derive(Default)]
-struct Visits(HashMap<(SharedString, SharedString), SharedString>);
+struct Visits(HashMap<(SharedString, SharedString), Visit>);
+
+#[derive(Clone, Debug, Default)]
+struct Visit {
+    selected: Option<SharedString>,
+    place: ScrollPlace,
+}
 
 impl Global for Visits {}
+
+/// The outfit, the versions or the way of enabling were chosen in one window. Others that show the
+/// same character follow.
+#[derive(Default)]
+struct LastChoice {
+    of: Option<(SharedString, SharedString)>,
+    by: Option<EntityId>,
+}
+
+impl Global for LastChoice {}
 
 /// The Mods of one character. Make a new one for another character.
 ///
@@ -134,6 +152,7 @@ pub struct CharacterMods {
     confirming: bool,
     section_busy: bool,
     _listeners: Vec<Task<()>>,
+    _choices: Subscription,
     _session: Subscription,
 }
 
@@ -144,6 +163,7 @@ const OVERLAY_COLLECTIONS: &str = "qaqm.overlay.collectionsEnabled";
 impl CharacterMods {
     /// `overlay` is true in the in-game window.
     pub fn new(target: ModsTarget, overlay: bool, cx: &mut Context<Self>) -> Self {
+        cx.default_global::<LastChoice>();
         let session = cx.session();
         let game_id: SharedString = session.read(cx).game_id().unwrap_or_default().to_owned().into();
         let mut preferences = ModPagePreferences::load(&game_id, &target.character);
@@ -190,6 +210,7 @@ impl CharacterMods {
             confirming: false,
             section_busy: false,
             _listeners: Self::listen(cx),
+            _choices: cx.observe_global::<LastChoice>(Self::follow_choice),
             _session: cx.subscribe(&session, |this, session, event, cx| {
                 if matches!(event, SessionEvent::GamesChanged)
                     && let Some(game) = session.read(cx).game().filter(|game| *game.id == *this.game_id)
@@ -389,6 +410,11 @@ impl CharacterMods {
         &self.loader_conflicts
     }
 
+    /// False when it is known that a Mod has no picture.
+    pub fn has_cover(&self, item: &Mod) -> bool {
+        self.covers_deferred || item.preview.is_some()
+    }
+
     /// The picture of a Mod, nothing when it has none. Lists of many Mods read it only now.
     pub fn cover(&self, item: &Mod) -> Option<Picture> {
         if let Some(image) = &item.preview {
@@ -458,9 +484,9 @@ impl CharacterMods {
             return;
         }
         self.selected = name;
-        if let Some(name) = &self.selected {
-            let key = (self.game_id.clone(), self.character.clone());
-            cx.default_global::<Visits>().0.insert(key, name.clone());
+        if self.selected.is_some() && !self.overlay {
+            let key = self.key();
+            cx.default_global::<Visits>().0.entry(key).or_default().selected = self.selected.clone();
         }
         cx.emit(CharacterModsEvent::Selected);
         cx.notify();
@@ -483,16 +509,55 @@ impl CharacterMods {
     /// Keeps the selection when it is still listed, otherwise takes the first Mod.
     fn reselect(&mut self, cx: &mut Context<Self>) {
         let kept = self.selected.clone().filter(|name| self.position(name).is_some());
-        let key = (self.game_id.clone(), self.character.clone());
-        let visited = || cx.try_global::<Visits>()?.0.get(&key).cloned().filter(|name| self.position(name).is_some());
+        let visited = || self.visit(cx).selected.filter(|name| self.position(name).is_some());
         let first = || (!self.overlay).then(|| self.card(0).map(|card| card.0.name.clone().into())).flatten();
         let next = kept.or_else(visited).or_else(first);
         self.set_selected(next, cx);
     }
 
+    fn key(&self) -> (SharedString, SharedString) {
+        (self.game_id.clone(), self.character.clone())
+    }
+
+    fn visit(&self, cx: &App) -> Visit {
+        cx.try_global::<Visits>().and_then(|visits| visits.0.get(&self.key()).cloned()).unwrap_or_default()
+    }
+
+    /// Where the list stood when the character was left.
+    pub fn last_place(&self, cx: &App) -> ScrollPlace {
+        self.visit(cx).place
+    }
+
+    pub fn remember_place(&self, place: ScrollPlace, cx: &mut App) {
+        cx.default_global::<Visits>().0.entry(self.key()).or_default().place = place;
+    }
+
+    /// Tells other windows with this character that something was chosen and stored.
+    fn tell_choice(&self, cx: &mut Context<Self>) {
+        cx.set_global(LastChoice { of: Some(self.key()), by: Some(cx.entity_id()) });
+    }
+
+    fn follow_choice(&mut self, cx: &mut Context<Self>) {
+        let last = cx.global::<LastChoice>();
+        if last.by == Some(cx.entity_id()) || last.of != Some(self.key()) {
+            return;
+        }
+        let preferences = ModPagePreferences::load(&self.game_id, &self.character);
+        self.preferences.exclusive = preferences.exclusive;
+        self.choices = CollectionChoices::load(&self.game_id, &self.character);
+        let section = mod_list::load_section(&self.game_id, &self.character);
+        if self.sections.iter().any(|known| known.section_id == section) && *self.section != *section {
+            self.section = section.into();
+            return self.list_others(cx);
+        }
+        self.arrange();
+        cx.notify();
+    }
+
     /// Selects a version of a Mod and lets its card show it from now on, also next time.
     pub fn choose_version(&mut self, identity: &str, name: &str, cx: &mut Context<Self>) {
         self.choices.choose(&self.game_id, &self.character, identity, name);
+        self.tell_choice(cx);
         self.arrange();
         self.set_selected(Some(name.to_owned().into()), cx);
         cx.emit(CharacterModsEvent::Reveal(name.to_owned().into()));
@@ -553,6 +618,7 @@ impl CharacterMods {
         }
         self.section = id.to_owned().into();
         mod_list::save_section(&self.game_id, &self.character, id);
+        self.tell_choice(cx);
         self.list_others(cx);
     }
 
@@ -655,6 +721,7 @@ impl CharacterMods {
     pub fn set_exclusive(&mut self, mode: ExclusiveMode, cx: &mut Context<Self>) {
         self.preferences.exclusive = mode;
         self.save_preferences();
+        self.tell_choice(cx);
         match mode {
             ExclusiveMode::Off => {}
             ExclusiveMode::Character => say::success(t!("mods.library.singleSelectEnabled"), cx),

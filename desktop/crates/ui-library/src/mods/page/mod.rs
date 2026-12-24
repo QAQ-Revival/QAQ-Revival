@@ -16,6 +16,7 @@ use qaqr_core::{
     prefs,
     view::loaders::LoaderFilter,
 };
+use gpui_kit::base::ScrollbarHandle as _;
 use qaqr_ui::{collection::Reveal, prelude::*};
 
 use super::{
@@ -41,6 +42,8 @@ pub enum ModsEvent {
 
 /// Three cards with their gaps, what is left between the list and the details in the smallest window.
 const MIN_CONTENT: Pixels = px(612.);
+
+const TO_TOP: Pixels = px(38.);
 
 /// How the Mods are shown, the same for every character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +87,11 @@ impl ModsView {
         let details = cx.new(|cx| ModDetails::new(&mods, window, cx));
         let marks = cx.new(|cx| MarkTools::new(&mods, cx));
         let search = cx.new(|cx| InputState::new(window, cx));
+        cx.on_release(|this, cx| {
+            let place = this.items.place();
+            this.mods.update(cx, |mods, cx| mods.remember_place(place, cx));
+        })
+        .detach();
         let subscriptions = vec![
             cx.observe(&mods, |_, _, cx| cx.notify()),
             cx.observe(&marks, |_, _, cx| cx.notify()),
@@ -156,6 +164,7 @@ impl ModsView {
             CharacterModsEvent::LoadersChanged(loaders) => cx.emit(ModsEvent::LoadersChanged(loaders.clone())),
             CharacterModsEvent::Counts(total, loaders) => cx.emit(ModsEvent::Counts(*total, loaders.clone())),
             CharacterModsEvent::ListChanged => self.items.scroll_to_top(),
+            CharacterModsEvent::Loaded => self.items.restore(self.mods.read(cx).last_place(cx)),
             CharacterModsEvent::Reveal(name) => self.reveal(name, cx),
             CharacterModsEvent::MoveRequested(name) => {
                 if let Some(item) = self.mods.read(cx).get(name) {
@@ -193,6 +202,26 @@ impl ModsView {
         cx.emit(ModsEvent::Import { paths: Vec::new(), section });
     }
 
+    /// Leads back to the first Mod, once it is far away.
+    fn to_top(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let tokens = cx.tokens().clone();
+        // A notice at the lower edge has that corner for itself.
+        let is_free = self.mods.read(cx).pending_count() == 0;
+        let offset = self.items.offset().y;
+        // At the end of the list it lies in the area for more Mods and leaves every switch free.
+        let edge = px(16.) + (cards::IMPORT_HEIGHT - TO_TOP) / 2.;
+        (is_free && offset < px(-600.)).then(|| {
+            div().absolute().right(edge).bottom(edge).glass(&tokens, TO_TOP / 2.).child(
+                IconButton::new("top", Lucide::ArrowUp, t!("common.actions.backToTop")).size(TO_TOP).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.items.scroll_to_top();
+                        cx.notify();
+                    }),
+                ),
+            )
+        })
+    }
+
     /// The Mods an action is meant for: the chosen ones, or the selected one.
     fn targets(&self, cx: &App) -> Vec<SharedString> {
         let mods = self.mods.read(cx);
@@ -219,7 +248,7 @@ impl Render for ModsView {
         let mods = self.mods.read(cx);
         let has_details = mods.selected().is_some() || (!mods.is_loaded() && mods.error().is_none());
         let list = self.list.clone();
-        let content = self.content(window, cx);
+        let content = div().relative().size_full().child(self.content(window, cx)).children(self.to_top(cx));
         div().size_full().key_context("Mods").on_key_down(cx.listener(Self::on_key)).child(
             Panes::new("mods", "qaqr.panes.library")
                 .when_some(list, |panes, (list, narrow)| {

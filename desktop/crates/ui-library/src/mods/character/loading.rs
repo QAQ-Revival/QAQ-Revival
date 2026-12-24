@@ -186,6 +186,9 @@ impl CharacterMods {
         }
 
         self.arrange();
+        if first {
+            cx.emit(CharacterModsEvent::Loaded);
+        }
         let mods = &self.mods;
         self.chosen.retain(|name| mods.iter().any(|item| *item.name == **name));
         match self.wanted.take() {

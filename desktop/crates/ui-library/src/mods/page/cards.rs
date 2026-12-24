@@ -14,6 +14,8 @@ use crate::mods::menu;
 const CARD_WIDTH: Pixels = px(180.);
 const CARD_ASPECT: f32 = 1.26;
 const ROW_HEIGHT: Pixels = px(58.);
+/// The area below the last Mod that more can be dropped on.
+pub(super) const IMPORT_HEIGHT: Pixels = px(52.);
 
 /// Everything a card or a row shows of a Mod.
 struct Shown {
@@ -280,11 +282,11 @@ impl ModsView {
         let tokens = cx.tokens().clone();
         let mods = self.mods.read(cx);
         let target = mods.open_section_definition().map(sections::import_target_name).unwrap_or_default();
-        // It has the edges of the cards or rows above it, and the distance they have from each other.
-        div().pt(if self.look == Look::Pictures { px(14.) } else { px(8.) }).child(
+        // The list keeps its own padding around it, so it has the edges of the cards above.
+        div().child(
             div()
                 .id("import")
-                .h(px(52.))
+                .h(IMPORT_HEIGHT)
                 .flex()
                 .items_center()
                 .justify_center()

@@ -12,8 +12,8 @@ use qaqr_core::{
             ShownPreview, delete_mod, pin_mod, rename_mod, select_mod_preview, set_mod_preview,
             set_mod_preview_from_clipboard, set_mod_preview_from_data,
         },
-        overlay::set_mod_marked,
-        presets::{IniBackup, list_mod_ini_backups, reset_mod_ini, restore_mod_ini_backup},
+        overlay::{ManagerTarget, open_manager_view, set_mod_marked},
+        presets::{list_mod_ini_backups, reset_mod_ini, restore_mod_ini_backup},
     },
     error::Result,
     task,
@@ -193,6 +193,14 @@ impl CharacterMods {
             if let Err(error) = result {
                 say::error(error.to_string(), cx);
             }
+        });
+    }
+
+    /// Leads from the in-game window to this Mod in the main one.
+    pub fn show_in_manager(&mut self, name: &str, _: &mut Context<Self>) {
+        open_manager_view(ManagerTarget {
+            character_name: self.character.to_string(),
+            mod_name: Some(name.to_owned()),
         });
     }
 

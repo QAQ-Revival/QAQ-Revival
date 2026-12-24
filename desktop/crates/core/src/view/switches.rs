@@ -120,6 +120,12 @@ pub fn apply_batch(mods: &mut [Mod], applied: &[QueuedToggle]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn answer(state: ToggleState) -> Toggled {
+        let mut toggled = Toggled::default();
+        toggled.state = state;
+        toggled
+    }
     use crate::view::{loaders::tests::loader, mod_list::tests::item};
 
     fn queue(version: u64, items: &[(&str, bool)]) -> QueueState {
@@ -168,12 +174,13 @@ mod tests {
     #[test]
     fn answers_change_the_list_before_it_is_read_again() {
         let mut mods = [item("a", false), item("b", true), item("c", false)];
-        let toggled = Toggled { displaced: vec!["b".into()], ..Default::default() };
+        let mut toggled = Toggled::default();
+        toggled.displaced = vec!["b".into()];
         apply(&mut mods, "a", true, &toggled);
         assert_eq!(mods.each_ref().map(|item| item.enabled), [true, false, false]);
-        apply(&mut mods, "c", true, &Toggled { state: ToggleState::Pending, ..Default::default() });
+        apply(&mut mods, "c", true, &answer(ToggleState::Pending));
         assert!(mods[2].pending_enabled && !mods[2].enabled);
-        apply(&mut mods, "c", false, &Toggled { state: ToggleState::PendingCanceled, ..Default::default() });
+        apply(&mut mods, "c", false, &answer(ToggleState::PendingCanceled));
         assert!(!mods[2].pending_enabled);
         mods[0].loader = Some("eff".into());
         let loaders = LoaderFilter { loaders: vec![loader("eff", false, false)], filter: String::new() };

@@ -353,6 +353,7 @@
     "cropPreview": "裁剪当前图片",
     "noPreview": "拖入图片，或按 Ctrl+V 粘贴",
     "addNotes": "添加备注",
-    "copied": "已复制"
+    "copied": "已复制",
+    "liftExclusive": "点击取消限制"
   }
 }

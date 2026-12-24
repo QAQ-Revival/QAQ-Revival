@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use qaqr_core::{
     api::appearance::{
-        AppearanceSection, NewImage, assign_mod_to_character_section, create_character_section, delete_character_section,
+        NewImage, assign_mod_to_character_section, create_character_section, delete_character_section,
         set_character_section_cover, update_character_section,
     },
     characters::skins::BASE_APPEARANCE_SECTION_ID,
@@ -130,7 +130,7 @@ impl CharacterMods {
         }
         cx.notify();
         let (character, section, id) = (self.character.to_string(), self.section_name(id), id.to_owned());
-        let title = self.title(&moved[0]);
+        let title = self.get(&moved[0]).map(|item| self.short_title(item)).unwrap_or_default();
         cx.spawn(async move |this, cx| {
             let count = moved.len();
             let result = task::attempt(move || {

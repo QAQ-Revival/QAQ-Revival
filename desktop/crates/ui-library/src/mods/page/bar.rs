@@ -31,8 +31,8 @@ impl ModsView {
         let open = mods.sections().iter().position(|section| *section.section_id == **mods.section());
         let shown = open.and_then(|index| mods.section_counts().get(index)).map(|counts| counts.shown).unwrap_or_default();
         div()
-            .flex_1()
-            .min_w(px(110.))
+            .flex_none()
+            .max_w(px(260.))
             .flex()
             .items_baseline()
             .gap(px(10.))
@@ -72,15 +72,18 @@ impl ModsView {
             .flex()
             .items_center()
             .gap(px(6.))
+            // The name has priority; the search gives way.
             .child(self.title(cx))
+            .child(div().flex_1())
+            .child(div().w(px(200.)).min_w(px(120.)).mr(px(2.)).child(self.search_field()))
             .when(exclusive != ExclusiveMode::Off, |row| {
                 let part = exclusive == ExclusiveMode::Part;
-                let name = if part { "mods.library.partSelect" } else { "mods.library.singleSelect" };
-                row.child(Chip::new("exclusive", t!(name)).selected(true).on_remove(cx.listener(|this, _, _, cx| {
-                    this.mods.update(cx, |mods, cx| mods.set_exclusive(ExclusiveMode::Off, cx));
-                })))
+                let name = if part { "mods.library.exclusivePart" } else { "mods.library.exclusiveCharacter" };
+                let hint = format!("{}\n{}", t!(name), t!("desktop.mods.liftExclusive"));
+                row.child(IconButton::new("exclusive", Lucide::CircleDot, hint).active(true).on_click(cx.listener(
+                    |this, _, _, cx| this.mods.update(cx, |mods, cx| mods.set_exclusive(ExclusiveMode::Off, cx)),
+                )))
             })
-            .child(div().w(px(200.)).min_w(px(120.)).mr(px(2.)).child(self.search_field()))
             .children(self.tools(cx))
             .child(look)
     }

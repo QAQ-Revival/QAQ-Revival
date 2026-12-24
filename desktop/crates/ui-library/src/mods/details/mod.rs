@@ -121,7 +121,11 @@ impl ModDetails {
         });
         match (&self.states, target) {
             (Some(states), Some(target)) => states.update(cx, |states, cx| states.set_target(target, cx)),
-            (None, Some(target)) => self.states = Some(cx.new(|cx| PersistSummary::new(target, cx))),
+            (None, Some(target)) => {
+                let states = cx.new(|cx| PersistSummary::new(target, cx));
+                cx.observe(&states, |_, _, cx| cx.notify()).detach();
+                self.states = Some(states);
+            }
             (_, None) => self.states = None,
         }
         self.name = name;
@@ -233,7 +237,7 @@ impl Render for ModDetails {
         if !mods.is_loaded() && mods.error().is_none() {
             return div()
                 .size_full()
-                .p(px(12.))
+                .p(px(16.))
                 .flex()
                 .flex_col()
                 .gap(px(14.))
@@ -283,14 +287,14 @@ impl Render for ModDetails {
         if item.eff.is_none() {
             parts.push(self.notes(&item, cx).into_any_element());
         }
-        parts.extend(self.states.clone().map(IntoElement::into_any_element));
+        let states = self.states.clone().filter(|states| !states.read(cx).is_empty());
+        parts.extend(states.map(IntoElement::into_any_element));
         parts.extend(self.origin(&item, cx).map(IntoElement::into_any_element));
         if !item.companion && cx.session().read(cx).developer_mode() && !self.mods.read(cx).is_overlay() {
             parts.push(self.developer.clone().into_any_element());
         }
         ScrollPage::new("details")
             .corner(radius::ISLAND - px(1.))
-            .padding(px(12.))
             .track(&self.scroll)
             .child(
                 div()
@@ -300,7 +304,7 @@ impl Render for ModDetails {
                     .gap(px(14.))
                     .child(measure.absolute().inset_0())
                     .child(self.preview(cx))
-                    .child(div().px(px(4.)).flex().flex_col().gap(px(16.)).children(parts)),
+                    .child(div().flex().flex_col().gap(px(16.)).children(parts)),
             )
             .footer(footer)
             .into_any_element()

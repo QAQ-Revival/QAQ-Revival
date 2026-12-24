@@ -98,6 +98,18 @@ impl ModDetails {
                     ),
             )
             .when(!badges.is_empty(), |head| head.child(div().flex().flex_wrap().gap(px(6.)).children(badges)))
+            // The folder has another name than the title the user or the author gave.
+            .when(item.custom_display_name && item.name != item.display_name, |head| {
+                head.child(
+                    div()
+                        .id("folder-name")
+                        .truncate()
+                        .text_size(text::SMALL)
+                        .text_color(tokens.fg3)
+                        .tooltip(tooltip(item.path.display().to_string()))
+                        .child(item.name.clone()),
+                )
+            })
             .children(self.conflicts(item, cx))
     }
 

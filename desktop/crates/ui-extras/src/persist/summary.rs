@@ -32,6 +32,15 @@ impl PersistSummary {
         }
     }
 
+    /// True while there is nothing to draw. Leave it out of a column with gaps then, and observe it.
+    pub fn is_empty(&self) -> bool {
+        match &self.found {
+            None => true,
+            Some(Ok(states)) => !states.list.game.enabled && states.list.entries.is_empty(),
+            Some(Err(_)) => false,
+        }
+    }
+
     /// Reads the values again, for a page that knows the game was running meanwhile.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.read(cx);
@@ -52,13 +61,7 @@ impl PersistSummary {
 impl Render for PersistSummary {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let Some(found) = &self.found else { return div() };
-        if let Ok(states) = found
-            && !states.list.game.enabled
-            && states.list.entries.is_empty()
-        {
-            return div();
-        }
+        let Some(found) = self.found.as_ref().filter(|_| !self.is_empty()) else { return div() };
         let target = self.target.clone();
         let section = div().flex().flex_col().gap(px(8.)).child(
             div()

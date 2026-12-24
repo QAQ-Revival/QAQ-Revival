@@ -109,7 +109,10 @@ pub fn mod_menu(mods: &Entity<CharacterMods>, name: &str, menu: Menu, _: &mut Wi
         menu = menu
             .item(act(entry(label, Lucide::Bookmark), mods, move |mods, cx| mods.mark(&name, !marked, cx)));
     }
-    if !overlay {
+    if overlay {
+        let run = named(|mods, name, cx| mods.show_in_manager(name, cx));
+        menu = menu.item(act(entry("overlay.manager.open", Lucide::AppWindow), mods, run));
+    } else {
         let name = name.clone();
         menu = menu.item(act(entry("desktop.mods.chooseSeveral", Lucide::ListChecks), mods, move |mods, cx| {
             mods.start_choosing(cx);
