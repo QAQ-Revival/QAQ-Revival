@@ -32,6 +32,7 @@ pub use selection::Selection;
 pub use state::{Reveal, ScrollPlace, VirtualState};
 
 use crate::{
+    focus::CONTROL,
     motion::{NORMAL, ease_out},
     scroll::scrollbar,
     surface::Surface,
@@ -495,6 +496,8 @@ impl<K: 'static> RenderOnce for Virtual<K> {
             .relative()
             .size_full()
             .overflow_hidden()
+            // A dialog leaves Enter to a list that opens something with it.
+            .when(self.on_open.is_some() || self.on_toggle.is_some(), |list| list.key_context(CONTROL))
             .track_focus(&state.focus_handle())
             .on_key_down(self.handle_key(count))
             .on_drop(self.handle_drop())

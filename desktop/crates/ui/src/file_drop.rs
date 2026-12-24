@@ -4,7 +4,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     App, DragMoveEvent, ElementId, ExternalPaths, FontWeight, InteractiveElement, IntoElement, MouseMoveEvent,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
 

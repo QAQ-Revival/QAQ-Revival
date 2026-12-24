@@ -6,6 +6,7 @@
 pub mod ambient;
 pub mod button;
 pub mod card;
+pub mod chart;
 pub mod check;
 pub mod choice;
 pub mod collection;
@@ -15,8 +16,8 @@ pub mod feedback;
 pub mod field;
 pub mod file_drop;
 pub mod focus;
-pub mod gpu;
 pub mod game;
+pub mod gpu;
 pub mod icon;
 pub mod keys;
 pub mod label;
@@ -28,6 +29,7 @@ pub mod number;
 pub mod overlay;
 pub mod panes;
 pub mod picture;
+pub mod rich_text;
 pub mod scroll;
 pub mod select;
 pub mod session;
@@ -37,12 +39,14 @@ pub mod surface;
 pub mod theme;
 pub mod toast;
 pub mod updates;
+pub mod viewer;
 pub mod wallpaper;
 
 pub mod prelude {
     pub use crate::{
         button::{Button, IconButton},
         card::{CharacterCard, CoverCard, ThumbRow},
+        chart::{BarChart, LineChart, RankBars, ShareBar},
         check::{CheckList, Checkbox, Chip, RadioList, Stepper, chips},
         choice::{Segmented, Switch},
         collection::{ItemDrag, Lift, Moved, Received, Selection, VirtualGrid, VirtualList, VirtualState},
@@ -61,7 +65,8 @@ pub mod prelude {
         nav::{Breadcrumb, Tabs},
         number::{NumberField, Slider},
         panes::Panes,
-        picture::Picture,
+        picture::{Picture, PictureState, Veil},
+        rich_text::{MarkdownView, RichTextView},
         scroll::{Insets, ScrollArea, ScrollPage, scrollbar},
         select::{Combobox, FilterMenu, Select, SuggestField, Suggestion},
         session::{self, Route, Session, SessionEvent, SessionExt as _},
@@ -71,6 +76,9 @@ pub mod prelude {
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
         toast::Toast,
         updates::{self, UpdatesExt as _},
+        viewer::{
+            Comparison, Cropper, CropperState, FullWindow, Lightbox, LightboxPage, ViewTransform, Viewer, ViewerState,
+        },
         wallpaper::Wallpaper,
     };
     pub use gpui_kit::{component::spinner::Spinner, prelude::FluentBuilder as _, *};
@@ -103,6 +111,7 @@ impl AssetSource for Assets {
 pub fn init(cx: &mut App) {
     theme::init(cx);
     picture::init(cx);
+    viewer::init(cx);
     field::init(cx);
     overlay::init(cx);
     dialog::init(cx);

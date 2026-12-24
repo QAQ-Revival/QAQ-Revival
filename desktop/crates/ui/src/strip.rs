@@ -3,8 +3,8 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, white,
+    App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, base::TestSupportExt, div, prelude::FluentBuilder, px, white,
 };
 
 use crate::{
@@ -127,6 +127,10 @@ impl RenderOnce for ThumbStrip {
                 let on_change = self.on_change.clone().filter(|_| !chosen);
                 div()
                     .id(index)
+                    .test_support()
+                    .role(Role::Tab)
+                    .aria_selected(chosen)
+                    .when_some(thumb.label.clone(), |tab, label| tab.aria_label(label))
                     .flex()
                     .flex_none()
                     .items_center()

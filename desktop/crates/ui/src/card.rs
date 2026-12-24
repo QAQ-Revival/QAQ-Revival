@@ -1,14 +1,16 @@
 //! Things with a picture: cards in a grid, rows in a list.
 
-use std::{rc::Rc, sync::Arc};
+use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, black, div,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    base::TestSupportExt, black, div,
     prelude::FluentBuilder, px, relative, white,
 };
 
 use crate::{
+    focus::part,
     icon::{Lucide, icon},
     label::tooltip,
     motion::{self, animate},
@@ -18,10 +20,6 @@ use crate::{
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type ChooseHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
-
-fn part(id: &ElementId, name: &'static str) -> ElementId {
-    ElementId::NamedChild(Arc::new(id.clone()), name.into())
-}
 
 /// Whether the pointer is over a card, and that as a gliding value.
 fn hovering(id: &ElementId, window: &mut Window, cx: &mut App) -> (Entity<bool>, f32) {
@@ -224,7 +222,7 @@ impl RenderOnce for CoverCard {
                     .font_weight(FontWeight::MEDIUM)
                     .map(|name| if self.lines > 1 { name.line_clamp(self.lines) } else { name.truncate() })
                     .tooltip(tooltip(self.name.clone()))
-                    .child(self.name),
+                    .child(self.name.clone()),
             )
             .when_some(self.note, |label, note| {
                 label.child(
@@ -239,6 +237,10 @@ impl RenderOnce for CoverCard {
         // The outer element keeps its place, so a card that rises does not leave the pointer.
         div()
             .id(self.id.clone())
+            .test_support()
+            .role(Role::Button)
+            .aria_label(self.name.clone())
+            .aria_selected(self.selected)
             .size_full()
             .relative()
             .cursor_pointer()
@@ -522,9 +524,13 @@ impl RenderOnce for ThumbRow {
                 (false, false) => tokens.fg,
             })
             .tooltip(tooltip(self.name.clone()))
-            .child(self.name);
+            .child(self.name.clone());
         div()
             .id(self.id.clone())
+            .test_support()
+            .role(Role::Button)
+            .aria_label(self.name.clone())
+            .aria_selected(self.selected)
             .size_full()
             .px(px(8.))
             .flex()

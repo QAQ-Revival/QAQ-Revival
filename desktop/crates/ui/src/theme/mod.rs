@@ -436,5 +436,7 @@ fn sync_components(tokens: &Tokens, cx: &mut App) {
         colors.skeleton = tokens.control.into();
         colors.overlay = tokens.scrim.into();
         colors.window_border = tokens.line.into();
+        colors.table_head = tokens.control.into();
+        colors.table_head_foreground = tokens.fg2.into();
     });
 }
