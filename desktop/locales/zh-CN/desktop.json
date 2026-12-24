@@ -1,4 +1,13 @@
 {
+  "rail": {
+    "library": "Mod 库",
+    "downloads": "下载",
+    "presets": "预设",
+    "gacha": "抽卡",
+    "game": "游戏",
+    "settings": "设置",
+    "allGames": "全部游戏"
+  },
   "canceled": "已取消",
   "fields": {
     "show": "显示",

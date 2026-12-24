@@ -7,6 +7,7 @@ pub mod endfield;
 pub mod enhance;
 pub mod environment;
 pub mod genshin;
+pub mod icons;
 pub mod importer_launch;
 pub mod importers;
 pub mod installed_programs;

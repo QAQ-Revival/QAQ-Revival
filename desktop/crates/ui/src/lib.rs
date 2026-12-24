@@ -16,6 +16,7 @@ pub mod field;
 pub mod file_drop;
 pub mod focus;
 pub mod gpu;
+pub mod game;
 pub mod icon;
 pub mod keys;
 pub mod label;
@@ -35,6 +36,7 @@ pub mod surface;
 pub mod theme;
 pub mod toast;
 pub mod updates;
+pub mod wallpaper;
 
 pub mod prelude {
     pub use crate::{
@@ -48,6 +50,7 @@ pub mod prelude {
         feedback::{EmptyState, InlineError, Notice, ProgressBar, ProgressRing, Skeleton, StatusDot},
         field::{InputState, Labeled, SearchField, TextArea, TextField, TextareaState},
         file_drop::{DropPlan, FileDrop},
+        game::GameIcon,
         icon::{Lucide, icon},
         keys::{Chord, KeyCapture},
         label::{Badge, Key, Tone},
@@ -66,6 +69,7 @@ pub mod prelude {
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
         toast::Toast,
         updates::{self, UpdatesExt as _},
+        wallpaper::Wallpaper,
     };
     pub use gpui_kit::{component::spinner::Spinner, prelude::FluentBuilder as _, *};
     pub use qaqr_core::t;

@@ -104,6 +104,7 @@ pub struct Session {
     /// The game a switch is running for.
     switching: Option<String>,
     loaded: bool,
+    error: Option<SharedString>,
     developer_mode: bool,
 }
 
@@ -128,11 +129,18 @@ pub(crate) fn init(cx: &mut App) {
         cx.spawn(async move |this, cx| {
             let mut changes = GAMES_CHANGED.stream();
             loop {
-                match task::run(|| games::game_list(true)).await {
+                match task::attempt(|| games::game_list(true)).await {
                     Ok(list) => {
                         let _ = this.update(cx, |session: &mut Session, cx| session.receive(list.games, list.active_game_id, cx));
                     }
-                    Err(error) => log::error!("games: {error:#}"),
+                    Err(error) => {
+                        log::error!("games: {error:#}");
+                        let _ = this.update(cx, |session: &mut Session, cx| {
+                            session.loaded = true;
+                            session.error = Some(format!("{error:#}").into());
+                            cx.notify();
+                        });
+                    }
                 }
                 if changes.latest().await.is_none() {
                     break;
@@ -168,7 +176,11 @@ impl Session {
         self.active.as_deref() == Some(id)
     }
 
-    /// False until the list was read for the first time.
+    /// Why the games could not be read.
+    pub fn error(&self) -> Option<&SharedString> {
+        self.error.as_ref()
+    }
+    /// False until the list was read, or failed to be, for the first time.
     pub fn is_loaded(&self) -> bool {
         self.loaded
     }
@@ -196,8 +208,13 @@ impl Session {
 
     fn receive(&mut self, mut games: Vec<GameInfo>, active: Option<String>, cx: &mut Context<Self>) {
         let order: Vec<String> = prefs::json(ORDER_KEY).unwrap_or_default();
-        games.sort_by_key(|game| order.iter().position(|id| *id == game.id).unwrap_or(usize::MAX));
+        // Games the user has not placed come last, those with Mods first.
+        games.sort_by_key(|game| {
+            let place = order.iter().position(|id| *id == game.id).unwrap_or(usize::MAX);
+            (place, game.mod_folder_path.is_empty())
+        });
         self.loaded = true;
+        self.error = None;
         let switched = self.active != active;
         if self.games != games || switched {
             self.games = games;
@@ -261,8 +278,8 @@ pub async fn switch_game(id: String, cx: &mut AsyncApp) -> Result<()> {
     if !begun {
         return Ok(());
     }
-    let result = task::run(move || games::game_switch(&id)).await;
-    let list = task::run(|| games::game_list(true)).await;
+    let result = task::attempt(move || games::game_switch(&id)).await;
+    let list = task::attempt(|| games::game_list(true)).await;
     session.update(cx, |session, cx| {
         session.switching = None;
         if let Ok(list) = list {

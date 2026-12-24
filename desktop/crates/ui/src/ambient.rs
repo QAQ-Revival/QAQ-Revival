@@ -47,7 +47,8 @@ struct Layer {
 #[derive(Default)]
 pub struct Ambient {
     scene: Scene,
-    look: Option<(Hsla, bool)>,
+    /// The window colour the picture was painted for.
+    look: Option<Hsla>,
     layers: Vec<Layer>,
     loading: Option<Task<()>>,
 }
@@ -83,19 +84,14 @@ impl Ambient {
 impl Render for Ambient {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens();
-        let look = (tokens.bg, tokens.effects);
-        let (background, dark) = (tokens.bg, tokens.dark);
-        if self.look != Some(look) {
-            self.look = Some(look);
-            if look.1 {
-                self.load(background, dark, cx);
-            } else {
-                self.layers.clear();
-            }
+        let (background, dark, crossfade) = (tokens.bg, tokens.dark, tokens.effects);
+        if self.look != Some(background) {
+            self.look = Some(background);
+            self.load(background, dark, cx);
         }
         // Once the newest layer covers the window, the older ones are not needed.
         if let Some(last) = self.layers.last() {
-            if last.since.elapsed() >= CROSSFADE {
+            if last.since.elapsed() >= CROSSFADE || !crossfade {
                 self.layers.drain(..self.layers.len() - 1);
             } else {
                 window.request_animation_frame();
@@ -103,7 +99,8 @@ impl Render for Ambient {
         }
         div().absolute().inset_0().bg(background).children(self.layers.iter().map(|layer| {
             let (image, focus) = (layer.image.clone(), layer.focus);
-            let shown = (layer.since.elapsed().as_secs_f32() / CROSSFADE.as_secs_f32()).min(1.);
+            let faded = (layer.since.elapsed().as_secs_f32() / CROSSFADE.as_secs_f32()).min(1.);
+            let shown = if crossfade { faded } else { 1. };
             div().absolute().inset_0().opacity(shown).child(
                 canvas(
                     |_, _, _| (),

@@ -61,6 +61,10 @@ pub fn remove(key: &str) {
     }
 }
 
+pub fn keys() -> Vec<String> {
+    entries().lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect()
+}
+
 /// `localStorage` booleans are the texts `true` and `false`.
 pub fn flag(key: &str, default: bool) -> bool {
     match get(key).as_deref() {

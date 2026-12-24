@@ -300,6 +300,14 @@ impl Picture {
         self.grayscale = grayscale;
         self
     }
+    /// True once some size of it is decoded, so whatever stood in for it can go.
+    pub fn is_ready(&self, cx: &App) -> bool {
+        let entries = &cx.global::<Pictures>().entries;
+        EDGES.iter().any(|edge| {
+            let entry = entries.get(&Key { source: self.source, edge: *edge });
+            entry.is_some_and(|entry| matches!(entry.state, State::Ready { .. }))
+        })
+    }
     /// No placeholder: nothing is drawn until the picture is there.
     pub fn bare(mut self) -> Self {
         self.edge_only = true;

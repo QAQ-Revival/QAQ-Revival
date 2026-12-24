@@ -6076,6 +6076,7 @@ dependencies = [
  "image",
  "log",
  "parking_lot",
+ "percent-encoding",
  "qaqr-core",
  "rust-embed",
  "smallvec",
