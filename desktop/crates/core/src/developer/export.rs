@@ -11,7 +11,7 @@ use crate::{
     dialogs,
     prelude::*,
     support::logger,
-    system::launch::open_with_shell,
+    system::{files::open_path, windows::desktop_folder},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,10 +28,9 @@ pub fn export_encrypted_mod(mod_path: &Path, mod_name: &str) -> Result<Option<Ex
     let name = if mod_name.is_empty() { &folder_name } else { mod_name };
     // A title may hold characters no file can have.
     let name = file_name(name);
-    let desktop = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Desktop").join(format!("{name}.mp4")));
     let output = dialogs::save_file(&dialogs::PickOptions {
         title: t!("backend.developer.export.exportEncryptedMod"),
-        default_path: desktop,
+        default_path: Some(desktop_folder().join(format!("{name}.mp4"))),
         filters: vec![dialogs::FileFilter {
             name: t!("backend.developer.export.disguisedVideoFilter"),
             extensions: vec!["mp4".into()],
@@ -114,5 +113,5 @@ pub fn save_log(category: &str, mod_name: &str, content: &str) -> Result<PathBuf
 pub fn open_logs_folder() -> Result<()> {
     let folder = logger::directory();
     fs::create_dir_all(&folder)?;
-    open_with_shell(&folder, &folder, "")
+    open_path(&folder)
 }

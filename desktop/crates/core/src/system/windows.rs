@@ -37,9 +37,9 @@ use windows::{
                 PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
             },
         },
-        UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
+        UI::Shell::{FOLDERID_Desktop, FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
     },
-    core::{HSTRING, PCWSTR, PWSTR},
+    core::{GUID, HSTRING, PCWSTR, PWSTR},
 };
 
 use crate::support::paths;
@@ -263,15 +263,25 @@ pub fn probe_writable_directory(folder: &Path, label: &str) -> Result<()> {
 
 /// The user's folder for downloads, wherever they moved it.
 pub fn downloads_folder() -> PathBuf {
+    known_folder(&FOLDERID_Downloads, "Downloads")
+}
+
+/// The user's desktop, wherever they moved it.
+pub fn desktop_folder() -> PathBuf {
+    known_folder(&FOLDERID_Desktop, "Desktop")
+}
+
+/// `usual` is its name in the profile, for when Windows does not know the folder.
+fn known_folder(id: &GUID, usual: &str) -> PathBuf {
     // SAFETY: Windows allocates the text, which is freed once after it was copied.
     let known = unsafe {
-        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|text| {
+        SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).map(|text| {
             let folder = PathBuf::from(OsString::from_wide(text.as_wide()));
             CoTaskMemFree(Some(text.0.cast()));
             folder
         })
     };
-    known.unwrap_or_else(|_| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads"))
+    known.unwrap_or_else(|_| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(usual))
 }
 
 /// What a program or library says about itself.
