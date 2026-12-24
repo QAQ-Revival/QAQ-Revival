@@ -5,7 +5,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::component_updates::PackageUpdates;
-use crate::prelude::*;
+use crate::{
+    games::{definitions, settings},
+    prelude::*,
+};
 
 /// Sent when the files of a loader changed, or an operation on them began or ended.
 pub static COMPONENTS_CHANGED: Topic<ComponentsChanged> = Topic::new();
@@ -169,6 +172,27 @@ static OPERATING: AtomicBool = AtomicBool::new(false);
 /// Whether such an operation is under way. Changes of the other loaders are refused meanwhile.
 pub fn is_busy() -> bool {
     OPERATING.load(Ordering::Acquire)
+}
+
+/// The folder of a game's importer, whether or not anything is in it yet: the parent of the game's Mods folder.
+pub fn importer_root(game_id: &str) -> Result<PathBuf> {
+    ensure!(definitions::importer(game_id).is_some(), t!("settings.mi.unsupported"));
+    let mods = settings::game_paths(game_id).folder_mods.map(paths::resolve);
+    let root = mods.filter(|mods| mods.file_name().is_some_and(|name| name.eq_ignore_ascii_case("mods")));
+    root.and_then(|mods| mods.parent().map(Path::to_path_buf)).with_context(|| t!("settings.mi.modsFolderRequired"))
+}
+
+/// The folder of a game's importer once its files are in it.
+pub fn installation(game_id: &str) -> Option<PathBuf> {
+    let (root, importer) = (importer_root(game_id).ok()?, definitions::importer(game_id)?);
+    let script = if importer == "WWMI" { "WuWa-Model-Importer.ini" } else { "main.ini" };
+    let core = format!("Core/{importer}/{script}");
+    ["d3d11.dll", "d3dx.ini", core.as_str()].iter().all(|name| root.join(name).is_file()).then_some(root)
+}
+
+/// The DX11 runtime of a variant, or of the other one where there is none.
+pub fn dx11_runtime(_game_id: &str, _variant: Variant) -> Result<(Variant, Vec<u8>)> {
+    todo!()
 }
 
 /// What is installed for a game, beside what the last check found.
