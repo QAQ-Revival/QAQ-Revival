@@ -26,7 +26,10 @@ use crate::{
     mods::loaders,
     prelude::*,
     support::{js, logger},
-    system::windows::is_process_elevated,
+    system::{
+        registry::{Hive, Key},
+        windows::is_process_elevated,
+    },
     textures::gpu_memory::{self, AMD, INTEL, NVIDIA},
 };
 
@@ -509,10 +512,13 @@ fn system() -> Value {
         let _ = GlobalMemoryStatusEx(&mut memory);
         GetUserDefaultLocaleName(&mut locale)
     };
-    let version = super::windows::file_version(&super::launch::system_folder().join("ntoskrnl.exe"));
+    let windows = Key::open(Hive::LocalMachine, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let text = |name: &str| windows.as_ref().and_then(|key| key.string(name)).unwrap_or_default();
+    let revision = windows.as_ref().and_then(|key| key.number("UBR")).unwrap_or_default();
     json!({
         "platform": "win32",
-        "release": version.map(|version| version.product_version),
+        "release": format!("10.0.{}.{revision}", text("CurrentBuildNumber")),
+        "version": format!("{} {}", text("ProductName"), text("DisplayVersion")),
         "arch": env::consts::ARCH,
         "locale": String::from_utf16_lossy(&locale[..(length.max(1) - 1) as usize]),
         "memoryGB": (memory.ullTotalPhys as f64 / f64::from(1 << 30)).round() as u64,
@@ -651,6 +657,14 @@ mod tests {
         for secret in ["secret-client", "pw@", "abcdef", "lice", "x/y"] {
             assert!(!text.contains(secret), "{secret} survived");
         }
+    }
+
+    #[test]
+    fn the_system_is_described() {
+        let system = system();
+        let release: Vec<_> = system["release"].as_str().unwrap().split('.').map(str::parse::<u32>).collect();
+        assert!(release.len() == 4 && release.iter().all(Result::is_ok) && release[2].as_ref().is_ok_and(|build| *build >= 10240));
+        assert!(system["memoryGB"].as_u64().unwrap() > 0 && system["version"].as_str().unwrap().starts_with("Windows"));
     }
 
     #[test]
