@@ -59,6 +59,11 @@ fn split_version(text: &str) -> (String, String) {
     static SEPARATED: LazyLock<Regex> =
         LazyLock::new(|| pattern(r"(?i)^(.*?)[\s_\-－–—]+([0-9]+(?:\.[0-9]+){1,3}[a-z]?)$"));
     let text = clean(text);
+    // A version ends in a digit, with a letter behind it at most. Most names have none.
+    let digits = text.strip_suffix(|letter: char| letter.is_ascii_alphabetic()).unwrap_or(&text);
+    if !digits.ends_with(|letter: char| letter.is_ascii_digit()) {
+        return (text, String::new());
+    }
     for pattern in [&*COMPACT, &*SEPARATED] {
         if let Some(found) = pattern.captures(&text)
             && !found[1].trim().is_empty()
@@ -139,7 +144,7 @@ pub fn parse(mod_name: &str, characters: &[String]) -> Option<CollectionName> {
     let mut version = version_label(&version);
     let mut variants = Vec::new();
     for part in &parts[1..] {
-        let is_version = PURE_VERSION.is_match(part);
+        let is_version = part.is_ascii() && PURE_VERSION.is_match(part);
         let (text, own_version) = split_version(part);
         if version.is_empty() && (is_version || !own_version.is_empty()) {
             version = version_label(if own_version.is_empty() { part } else { &own_version });

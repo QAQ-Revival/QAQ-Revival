@@ -6,12 +6,15 @@
 pub mod categories;
 pub mod character_list;
 pub mod collections;
+pub mod installs;
 pub mod loaders;
 pub mod mod_list;
 pub mod names;
 pub mod overlap;
 pub mod publish;
 pub mod search;
+pub mod sections;
+pub mod updates;
 
 /// The name preferences are kept under while no game is active.
 fn or_default(game_id: &str) -> &str {
