@@ -151,43 +151,6 @@ pub fn parse(mod_name: &str, characters: &[String]) -> Option<CollectionName> {
     Some(CollectionName { key: key(&name), name, variant: variants.join("-"), version })
 }
 
-/// Takes the name of an Arknights Mod apart, which must have exactly one version.
-///
-/// Converted bundles carry a content fingerprint, which says nothing about which Mod it is. The
-/// whole title counts, with its hyphens: a common beginning is no evidence of a release. `scope`
-/// is part of the key, see [`super::collections`].
-pub fn parse_arknights(mod_name: &str, characters: &[String]) -> Option<CollectionName> {
-    static FINGERPRINT: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)\s*\[[a-f0-9]{8}\]$"));
-    static SUFFIX: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)\s*\((?:PC|Repaired)(?: [0-9]+)?\)$"));
-    let name = clean(mod_name);
-    let name = FINGERPRINT.replace(&name, "");
-    let suffix = SUFFIX.find(&name).map_or("", |found| found.as_str());
-    let mut parts = parts(&name[..name.len() - suffix.len()]);
-    if parts.first().is_some_and(|part| characters.contains(&key(part))) {
-        parts.remove(0);
-    }
-    let mut version = String::new();
-    let mut titles = Vec::new();
-    for part in parts {
-        let (title, own_version) =
-            if PURE_VERSION.is_match(&part) { (String::new(), part) } else { split_version(&part) };
-        if !own_version.is_empty() {
-            if !version.is_empty() {
-                return None;
-            }
-            version = version_label(&own_version);
-        }
-        if !title.is_empty() {
-            titles.push(title);
-        }
-    }
-    if version.is_empty() || titles.is_empty() {
-        return None;
-    }
-    let name = clean(&format!("{}{suffix}", titles.join("-")));
-    Some(CollectionName { key: key(&name), name, variant: String::new(), version })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,15 +180,5 @@ mod tests {
         // `1.12` counts as 1.1.2.
         assert_eq!(versions, ["v2", "1.2", "V1.2b", "V1.12", "V1.1.1", "V1.0", "none"]);
         assert_eq!(["vV1.0", "v 3", "Beta", "vNext", ""].map(version_label), ["V1.0", "V3", "Beta", "VNext", ""]);
-    }
-
-    #[test]
-    fn arknights_titles_need_one_version_and_keep_their_hyphens() {
-        let characters = character_keys("黍", []);
-        let parse = |name| parse_arknights(name, &characters).map(|parsed| (parsed.name, parsed.version));
-        assert_eq!(parse("黍-夏日-连衣裙 V1.0 (PC) [1234abcd]"), Some(("夏日-连衣裙 (PC)".into(), "V1.0".into())));
-        assert_eq!(parse("黍皮肤 - 另一套 (PC) [aabbccdd]"), None);
-        assert_eq!(parse("黍-夏日 V1.0-V2.0"), None);
-        assert_eq!(parse("黍-V1.0"), None);
     }
 }

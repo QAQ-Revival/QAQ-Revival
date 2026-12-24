@@ -5,8 +5,11 @@
 
 pub mod categories;
 pub mod character_list;
+pub mod collections;
 pub mod loaders;
+pub mod mod_list;
 pub mod names;
+pub mod overlap;
 pub mod publish;
 pub mod search;
 
