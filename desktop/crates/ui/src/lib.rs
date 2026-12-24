@@ -10,6 +10,7 @@ pub mod icon;
 pub mod label;
 pub mod motion;
 pub mod picture;
+pub mod session;
 pub mod surface;
 pub mod theme;
 
@@ -21,6 +22,7 @@ pub mod prelude {
         label::{Badge, Tone},
         motion::animate,
         picture::Picture,
+        session::{self, Route, Session, SessionEvent, SessionExt as _},
         surface::Surface as _,
         theme::{self, ThemeExt as _, Tokens, height, radius, text},
     };
@@ -54,4 +56,5 @@ impl AssetSource for Assets {
 pub fn init(cx: &mut App) {
     theme::init(cx);
     picture::init(cx);
+    session::init(cx);
 }

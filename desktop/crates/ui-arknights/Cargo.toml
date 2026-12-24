@@ -1,0 +1,15 @@
+[package]
+name = "qaqr-ui-arknights"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The Arknights library: operators by part, stories, name cards, previews."
+
+[dependencies]
+anyhow = "1"
+gpui-kit.workspace = true
+log = "0.4"
+qaqr-core = { path = "../core" }
+qaqr-ui = { path = "../ui" }
+qaqr-ui-library = { path = "../ui-library" }

@@ -1,0 +1,15 @@
+[package]
+name = "qaqr-ui-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Settings of the program and of each game."
+
+[dependencies]
+anyhow = "1"
+gpui-kit.workspace = true
+log = "0.4"
+qaqr-core = { path = "../core" }
+qaqr-ui = { path = "../ui" }
+

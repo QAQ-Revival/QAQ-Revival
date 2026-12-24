@@ -1,0 +1,15 @@
+[package]
+name = "qaqr-ui-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Characters, their Mods, imports and presets."
+
+[dependencies]
+anyhow = "1"
+gpui-kit.workspace = true
+log = "0.4"
+qaqr-core = { path = "../core" }
+qaqr-ui = { path = "../ui" }
+

@@ -5981,6 +5981,12 @@ dependencies = [
  "log",
  "qaqr-core",
  "qaqr-ui",
+ "qaqr-ui-arknights",
+ "qaqr-ui-downloads",
+ "qaqr-ui-extras",
+ "qaqr-ui-library",
+ "qaqr-ui-overlay",
+ "qaqr-ui-settings",
 ]
 
 [[package]]
@@ -6041,6 +6047,75 @@ dependencies = [
  "qaqr-core",
  "rust-embed",
  "smallvec",
+]
+
+[[package]]
+name = "qaqr-ui-arknights"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
+ "qaqr-ui-library",
+]
+
+[[package]]
+name = "qaqr-ui-downloads"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
+]
+
+[[package]]
+name = "qaqr-ui-extras"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
+]
+
+[[package]]
+name = "qaqr-ui-library"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
+]
+
+[[package]]
+name = "qaqr-ui-overlay"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
+ "qaqr-ui-arknights",
+ "qaqr-ui-library",
+]
+
+[[package]]
+name = "qaqr-ui-settings"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "log",
+ "qaqr-core",
+ "qaqr-ui",
 ]
 
 [[package]]
