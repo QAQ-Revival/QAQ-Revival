@@ -14,7 +14,7 @@ use std::{rc::Rc, sync::Arc};
 use gpui_kit::{
     AnyElement, App, CursorStyle, DispatchPhase, ElementId, Hitbox, HitboxBehavior, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    RenderOnce, ScrollDelta, ScrollEvent, SharedString, Size, Styled, Window, canvas, div, prelude::FluentBuilder, px,
+    RenderOnce, ScrollDelta, ScrollEvent, SharedString, Size, Styled, Window, canvas, div, fill, prelude::FluentBuilder, px,
     white,
 };
 use qaqr_core::t;
@@ -33,7 +33,7 @@ use crate::{
     surface::Surface,
     theme::{ThemeExt, Tokens, radius, text},
 };
-use state::{Grab, covered};
+use state::{Grab, content_bounds, covered};
 
 /// One step of the wheel, or one press of a button.
 const STEP: f32 = 1.25;
@@ -150,7 +150,8 @@ impl Viewer {
         self
     }
 
-    /// A pattern of squares beneath content that is partly transparent.
+    /// A pattern of squares beneath content that is partly transparent. It ends where the content
+    /// does when its size is known; see [`content_size`](Self::content_size).
     pub fn checkered(mut self) -> Self {
         self.checkered = true;
         self
@@ -213,7 +214,7 @@ impl RenderOnce for Viewer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.tokens().clone();
         let on_key = self.handle_key();
-        let (view, active, grabbed) = {
+        let (view, active, grabbed, size) = {
             let mut state = self.state.0.borrow_mut();
             let size = match &self.content {
                 Content::Picture(picture) => picture.size(cx),
@@ -225,7 +226,7 @@ impl RenderOnce for Viewer {
             if state.step() {
                 window.request_animation_frame();
             }
-            (state.shown, state.active, state.grab.as_ref().is_some_and(|grab| grab.moved))
+            (state.shown, state.active, state.grab.as_ref().is_some_and(|grab| grab.moved), size)
         };
         let content = match self.content {
             Content::Picture(picture) => picture.viewed(view).into_any_element(),
@@ -249,8 +250,18 @@ impl RenderOnce for Viewer {
                 _ => CursorStyle::PointingHand,
             })
             .when(self.checkered, |viewer| {
-                let square = tokens.fg3.opacity(0.14);
-                viewer.child(div().absolute().inset_0().bg(gpui_kit::checkerboard(square, 12.)))
+                let square = gpui_kit::checkerboard(tokens.fg3.opacity(0.14), 12.);
+                let ground = canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        let area = match size {
+                            Some(size) => content_bounds(size, view, bounds),
+                            None => bounds,
+                        };
+                        window.paint_quad(fill(area, square));
+                    },
+                );
+                viewer.child(ground.absolute().inset_0())
             })
             .child(content)
             .child(watch(state, self.takes_wheel).absolute().inset_0())

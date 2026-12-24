@@ -159,6 +159,14 @@ pub(super) fn covered(picture: (f32, f32), bounds: Bounds<Pixels>) -> (f32, f32)
     (picture.0 * scale / width, picture.1 * scale / height)
 }
 
+/// Where content of this shape is drawn, a little inside of its edges so that nothing beneath it
+/// shows beside them.
+pub(super) fn content_bounds(content: (f32, f32), view: ViewTransform, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    let (across, along) = covered(content, bounds);
+    let whole = view.apply(bounds);
+    Bounds::centered_at(whole.center(), size(whole.size.width * across, whole.size.height * along)).inset(px(1.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +182,15 @@ mod tests {
         assert_eq!(drawn.origin + point(drawn.size.width * 0.25, drawn.size.height * 0.25), pointer);
         // Zooming out again ends with everything in view.
         assert!(frame.zoomed(view, 0.1, pointer).is_fitted());
+    }
+
+    #[test]
+    fn the_ground_ends_inside_the_content() {
+        let bounds = Bounds::new(point(px(10.), px(0.)), size(px(400.), px(200.)));
+        let view = ViewTransform { zoom: 2., pan: point(px(5.), px(0.)) };
+        // 50 wide and 200 high when fitted, twice that when zoomed.
+        let ground = content_bounds((100., 400.), view, bounds);
+        assert_eq!(ground, Bounds::new(point(px(166.), px(-99.)), size(px(98.), px(398.))));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use gpui_kit::{
     AnyView, App, Context, Entity, FocusHandle, Global, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseMoveEvent, PlatformInput,
     ParentElement, Render, Styled, WeakEntity, Window, WindowId, base, black, deferred, div,
     prelude::FluentBuilder, px, white,
 };
@@ -47,6 +48,7 @@ impl FullWindow {
         if let Some(before) = before {
             (before.on_close)(window, cx);
         }
+        tell_pointer(window);
     }
 
     pub fn close(window: &mut Window, cx: &mut App) {
@@ -71,6 +73,26 @@ impl FullWindow {
 /// When the view that covers the window was opened. Dialogs that are older lie beneath it.
 pub(crate) fn open_since(window: &Window, cx: &App) -> Option<Instant> {
     layer(window, cx)?.read(cx).open.as_ref().map(|open| open.since)
+}
+
+/// Lets elements notice that something was opened over them although the pointer rests: they are
+/// no longer hovered, and a hint that was about to appear does not. Call it after opening.
+pub(crate) fn tell_pointer(window: &mut Window) {
+    // After a key nothing is hovered, and a move would take the ring of the keyboard focus away.
+    if window.last_input_was_keyboard() {
+        return;
+    }
+    // The first frame draws the new layer; only then is the rest covered.
+    window.on_next_frame(|window, _| {
+        window.on_next_frame(|window, cx| {
+            let event = MouseMoveEvent {
+                position: window.mouse_position(),
+                pressed_button: None,
+                modifiers: window.modifiers(),
+            };
+            window.dispatch_event(PlatformInput::MouseMove(event), cx);
+        });
+    });
 }
 
 #[derive(Default)]
@@ -143,5 +165,74 @@ impl Render for Layer {
         )
         .with_priority(PRIORITY)
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, rc::Rc, time::Duration};
+
+    use gpui_kit::{AppContext, Modifiers, StatefulInteractiveElement, TestAppContext, point};
+
+    use super::*;
+
+    /// A button that opens a full window, and counts how often its hint was made.
+    struct Page(Rc<Cell<usize>>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let hints = self.0.clone();
+            div().size_full().child(
+                div()
+                    .id("open")
+                    .size(px(100.))
+                    .tooltip(move |_, cx| {
+                        hints.set(hints.get() + 1);
+                        cx.new(|_| Nothing).into()
+                    })
+                    .on_click(|_, window, cx| {
+                        let view = cx.new(|_| Nothing);
+                        FullWindow::open(view, None, |_, _| {}, window, cx);
+                    }),
+            )
+        }
+    }
+
+    struct Nothing;
+
+    impl Render for Nothing {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_hint_of_the_pressed_button_stays_away(cx: &mut TestAppContext) {
+        crate::testing::init(cx);
+        cx.update(init);
+        for opens in [false, true] {
+            let hints = Rc::new(Cell::new(0));
+            let page = hints.clone();
+            let (_, cx) = cx.add_window_view(move |window, cx| {
+                let page = cx.new(|_| Page(page));
+                base::Root::new(page, window, cx)
+            });
+            let place = point(px(50.), px(50.));
+            cx.simulate_mouse_move(place, None, Modifiers::default());
+            if opens {
+                cx.simulate_click(place, Modifiers::default());
+                assert!(cx.update(|window, cx| FullWindow::is_open(window, cx)));
+            }
+            for _ in 0..3 {
+                cx.update(|window, cx| {
+                    window.simulate_next_frame(cx);
+                    window.draw(cx).clear(cx);
+                });
+            }
+            cx.executor().advance_clock(Duration::from_secs(2));
+            cx.run_until_parked();
+            // Without the full window the hint comes as usual.
+            assert_eq!(hints.get(), usize::from(!opens));
+        }
     }
 }
