@@ -282,7 +282,6 @@
     "moveToCharacter": "移动到 {{targetCharacterName}}",
     "misplacedDescription": "文件夹名匹配其他角色，建议移动",
     "keepFolderName": "{{targetCharacterName}} / 原文件夹名",
-    "nonChineseReason": "未识别为角色 Mod 文件夹",
     "resourcesAtCategoryRoot": "Meshes、Textures 等资源目录放在了角色分类根目录",
     "filesOutsideMod": "Mod 文件没有放进独立 Mod 文件夹",
     "filesAtModsRoot": "文件直接放在 Mods 根目录",
