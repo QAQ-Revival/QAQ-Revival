@@ -115,3 +115,34 @@ pub fn open_logs_folder() -> Result<()> {
     fs::create_dir_all(&folder)?;
     open_path(&folder)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_exported_mod_can_be_unpacked_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("Dress 裙子");
+        fs::create_dir_all(source.join("textures")).unwrap();
+        fs::write(source.join("mod.ini"), "[A]").unwrap();
+        fs::write(source.join("textures/中.dds"), vec![7; 100_000]).unwrap();
+        let output = folder.path().join("out/Dress.mp4");
+        fs::create_dir(output.parent().unwrap()).unwrap();
+        let size = pack(&source, "Dress 裙子", &output).unwrap();
+        assert_eq!(size, fs::metadata(&output).unwrap().len());
+        assert_eq!(fs::read_dir(output.parent().unwrap()).unwrap().count(), 1, "the archives in between are gone");
+        assert!(disguised::is_disguised(&output));
+        let target = folder.path().join("unpacked");
+        disguised::extract(&output, &target, &task::CancelToken::new(), &|_| {}).unwrap();
+        let files: Vec<_> = walkdir::WalkDir::new(&target).into_iter().flatten().filter(|entry| entry.file_type().is_file()).collect();
+        assert!(files.iter().any(|file| file.path().ends_with("mod.ini")), "{files:?}");
+        let texture = files.iter().find(|file| file.path().ends_with("textures/中.dds")).unwrap();
+        assert_eq!(fs::read(texture.path()).unwrap(), vec![7; 100_000]);
+    }
+
+    #[test]
+    fn names_become_file_names() {
+        assert_eq!(["a/b: c?", ""].map(file_name), ["a_b_ c_", "unknown"]);
+    }
+}

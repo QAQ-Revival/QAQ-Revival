@@ -146,4 +146,32 @@ mod tests {
         assert_eq!(changed["KeyA"], "裙子");
         assert_eq!((changed.contains_key("KeyB"), changed["KeyC"].chars().count()), (false, 80));
     }
+
+    #[test]
+    fn copied_tags_and_cover_arrive_at_another_mod() {
+        let _exclusive = crate::support::testing::exclusive();
+        let folder = tempfile::tempdir().unwrap();
+        let (source, target) = (folder.path().join("A"), folder.path().join("B"));
+        for path in [&source, &target] {
+            std::fs::create_dir(path).unwrap();
+        }
+        assert!(import_mod_info(&folder.path().join("missing")).is_err());
+        std::fs::write(source.join("tags.json"), r#"{"tags":["黑色",{"name":"Red"}],"notes":"n"}"#).unwrap();
+        std::fs::write(source.join("cover.png"), b"picture").unwrap();
+        let copied = copy_mod_info(&CopyModInfo { mod_path: source, character_name: "C".into(), ..Default::default() }).unwrap();
+        assert_eq!((copied.source_mod_name.as_str(), copied.has_preview), ("A", true));
+        assert!(copied.summary.starts_with(&t!("backend.developer.metadata.infoCopied")) && copied.summary.contains("黑色, Red"));
+        let imported = import_mod_info(&target).unwrap();
+        assert_eq!(imported.tags, ["黑色", "Red"]);
+        assert_eq!(store::read_mod_tags(&target), ["黑色", "Red"]);
+        assert_eq!(Cover::of(&target).unwrap().unwrap().bytes, b"picture");
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0, "a Mod's folder is never written to");
+
+        let aliases = BTreeMap::from([("KeyA".to_owned(), " 裙子 ".to_owned())]);
+        let patch = ModMetaPatch { notes: Some("later".into()), hotkey_aliases: Some(aliases), ..Default::default() };
+        set_mod_meta(&target, patch).unwrap();
+        let metadata = store::read_mod_metadata(&target);
+        assert_eq!((metadata.notes(), metadata.hotkey_aliases()["KeyA"].as_str()), ("later", "裙子"));
+        assert_eq!(metadata.tags().len(), 2, "what is not in the patch stays");
+    }
 }
