@@ -55,6 +55,7 @@ pub mod prelude {
         icon::{Lucide, icon},
         keys::{Chord, KeyCapture},
         label::{Badge, Key, Tone},
+        log_view::{LogState, LogView},
         menu::{ContextMenu as _, Menu, MenuItem, close_popup, open_menu_at, view_menu},
         motion::animate,
         nav::{Breadcrumb, Tabs},

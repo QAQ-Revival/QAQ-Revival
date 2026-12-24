@@ -7,10 +7,7 @@ use qaqr_core::{
         publish::LogLine,
     },
 };
-use qaqr_ui::{
-    log_view::{LogState, LogView},
-    prelude::*,
-};
+use qaqr_ui::prelude::*;
 
 use super::publishing::{Publishing, Tool};
 
