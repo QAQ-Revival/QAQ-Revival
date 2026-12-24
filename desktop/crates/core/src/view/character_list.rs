@@ -122,6 +122,12 @@ impl CharacterIndex {
         Self(characters.iter().map(searchable).collect())
     }
 
+    /// The positions a search finds, all for an empty text.
+    pub fn search(&self, query: &str) -> Vec<usize> {
+        let query = super::search::normalize(query);
+        (0..self.0.len()).filter(|index| self.matches(*index, &query)).collect()
+    }
+
     fn matches(&self, index: usize, query: &str) -> bool {
         query.is_empty() || self.0.get(index).is_some_and(|item| item.matches(query))
     }
@@ -211,6 +217,29 @@ pub fn rail(
     if query.is_empty() {
         rows.sort_by_key(|row| !preferences.is_pinned(&characters[row.index].name));
     }
+    rows
+}
+
+/// The rows of the in-game window: the characters on screen now, then the pinned ones, then the
+/// others in the order of the service. The open one is listed even without Mods.
+pub fn in_game(
+    characters: &[CharacterSummary],
+    preferences: &CharacterPreferences,
+    loaders: &LoaderFilter,
+    show_empty: bool,
+    selected: &str,
+    on_screen: impl Fn(&str) -> bool,
+) -> Vec<CharacterRow> {
+    let mut rows: Vec<_> = characters
+        .iter()
+        .enumerate()
+        .map(|(position, item)| CharacterRow { index: position, counts: loaders.counts(item.counts, &item.loaders) })
+        .filter(|row| show_empty || row.counts.mod_count > 0 || characters[row.index].name == selected)
+        .collect();
+    rows.sort_by_cached_key(|row| {
+        let name = &characters[row.index].name;
+        (!on_screen(name), !preferences.is_pinned(name))
+    });
     rows
 }
 
@@ -309,6 +338,14 @@ mod tests {
         assert_eq!(rail("", "Amy"), [4, 0, 1, 2, 3]);
         assert_eq!(rail("aliasofamy", ""), [1]);
         assert_eq!(picker(&characters, &index, &preferences, ""), [4, 2, 0, 1, 3]);
+        let in_game = |show_empty, selected| {
+            let loaders = LoaderFilter::default();
+            let rows = in_game(&characters, &preferences, &loaders, show_empty, selected, |name| name == "安可");
+            rows.iter().map(|row| row.index).collect::<Vec<_>>()
+        };
+        assert_eq!(in_game(false, ""), [3, 4, 0, 2]);
+        assert_eq!(in_game(false, "Amy"), [3, 4, 0, 1, 2]);
+        assert_eq!(in_game(true, ""), [3, 4, 0, 1, 2]);
     }
 
     #[test]

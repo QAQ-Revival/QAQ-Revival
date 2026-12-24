@@ -29,6 +29,32 @@
     "failed": "快捷键 {{hotkey}} 注册失败",
     "elevationDeclined": "游戏以管理员身份运行，没有管理员权限按键送不过去"
   },
+  "overlay": {
+    "pages": {
+      "library": "Mod",
+      "presets": "预设",
+      "controls": "控件",
+      "settings": "设置"
+    },
+    "reload": {
+      "title": "重新加载 Mod",
+      "pressed": "已按下重新加载键",
+      "atStart": "这个游戏只在启动时读取 Mod"
+    },
+    "groups": {
+      "window": "窗口",
+      "detection": "定位",
+      "game": "游戏"
+    },
+    "view": "显示和筛选",
+    "pending": "待确认",
+    "wholeCharacter": "整个角色",
+    "samePart": "同部位",
+    "noFolder": "还没有设置 Mod 文件夹，请在管理器里设置",
+    "presetCounts": "{{characters}} 名角色 · {{mods}} 个 Mod",
+    "presetNone": "停用全部 Mod",
+    "presetCreate": "把现在的搭配存为预设"
+  },
   "programTimedOut": "{{name}} 长时间没有完成，已停止",
   "logs": {
     "outsideLogFolder": "请选择日志文件夹以外的位置"

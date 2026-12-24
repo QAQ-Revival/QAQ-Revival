@@ -6138,6 +6138,8 @@ dependencies = [
  "qaqr-ui",
  "qaqr-ui-arknights",
  "qaqr-ui-library",
+ "raw-window-handle",
+ "windows 0.62.2",
 ]
 
 [[package]]
