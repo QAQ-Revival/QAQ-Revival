@@ -1,0 +1,15 @@
+//! What pages show and remember, without drawing it: names, groups, orders, filters and search.
+//!
+//! Lists of Mods and characters are shared and stay as the services gave them. Functions here
+//! return positions in them, so a page recomputes its order without copying an entry.
+
+pub mod categories;
+pub mod character_list;
+pub mod loaders;
+pub mod names;
+pub mod search;
+
+/// The name preferences are kept under while no game is active.
+fn or_default(game_id: &str) -> &str {
+    if game_id.is_empty() { "default" } else { game_id }
+}
