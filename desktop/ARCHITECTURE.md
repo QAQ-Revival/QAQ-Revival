@@ -9,6 +9,7 @@ The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with
 | `qaqr-core` | Games, Mods, loaders, downloads, settings. No GPUI. Synchronous. |
 | `qaqr-ui` | Design tokens, glass, controls, images, dialogs. See `DESIGN.md`. |
 | `qaqr-ui-*` | One area of pages each: library, arknights, downloads, settings, overlay, … |
+| `qaqr-site-browser` | The WebView2 window for signing in to GameBanana, started with `--helper site-browser`. |
 | `qaqr` | Windows, navigation, tray, helper modes, start and exit. |
 
 `vendor/` has GPUI itself with a backdrop blur and a hook for Direct3D painting; see `vendor/README.md`.

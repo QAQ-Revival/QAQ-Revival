@@ -203,8 +203,10 @@ impl Service {
             401 | 403 => Err(verify_required(t!("backend.gamebanana.verificationRequired"), visit)),
             429 => bail!(t!("backend.gamebanana.rateLimited")),
             status if !reply.is_ok() => bail!(t!("backend.gamebanana.requestFailed", status = status)),
-            _ if !reply.is_json() => Err(verify_required(t!("backend.gamebanana.verificationPage"), visit)),
-            _ => reply.json(),
+            // The site labels some answers as HTML although they are JSON. A verification is not JSON.
+            _ => reply.json().map_err(|error| {
+                if reply.is_json() { error } else { verify_required(t!("backend.gamebanana.verificationPage"), visit) }
+            }),
         }
     }
 
@@ -929,8 +931,16 @@ mod tests {
         let private = super::tests::service(|_| entry(&[("_bIsPrivate", json!(true))])).0;
         let error = private.get_post(&reference("42", "endfield")).unwrap_err();
         assert_eq!(verify_url(&error), Some("https://gamebanana.com/mods/42"));
+        let labelled = Service::new(
+            Box::new(|_| Ok(Reply { content_type: "text/html".into(), ..reply(entry(&[])) })),
+            Box::new(|_, _| None),
+            Duration::ZERO,
+        );
+        assert!(labelled.get_post(&reference("42", "endfield")).is_ok(), "JSON is JSON whatever its label says");
         for (status, content_type) in [(403, "application/json"), (200, "text/html")] {
-            let ask: Ask = Box::new(move |_| Ok(Reply { status, content_type: content_type.into(), ..Default::default() }));
+            let ask: Ask = Box::new(move |_| {
+                Ok(Reply { status, content_type: content_type.into(), body: b"<title>Just a moment...</title>".to_vec(), ..Default::default() })
+            });
             let service = Service::new(ask, Box::new(|_, _| None), Duration::ZERO);
             assert_eq!(verify_url(&service.list(&request()).unwrap_err()), Some("https://gamebanana.com/mods/games/21842"));
         }

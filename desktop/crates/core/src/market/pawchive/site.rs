@@ -92,9 +92,8 @@ impl Archive {
             }
             _ => {}
         }
-        let json = reply.is_json() || self.source == Source::Kemono && reply.content_type.contains("text/css");
-        ensure!(json, self.message("backend.pawchive.nonJsonResponse"));
-        let data = reply.json()?;
+        // Kemono labels its answers as `text/css`, so only the body tells.
+        let data = reply.json().map_err(|_| anyhow::anyhow!(self.message("backend.pawchive.nonJsonResponse")))?;
         ensure!(data.is_array() || data.is_object(), self.message("backend.pawchive.invalidResponse"));
         Ok(data)
     }
