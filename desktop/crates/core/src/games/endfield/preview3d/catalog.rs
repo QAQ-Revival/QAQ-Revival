@@ -10,7 +10,7 @@ use regex::Regex;
 
 use super::conditions::{self, Condition, Values, identifier, is_lod, is_outfit, is_variable, local_name};
 use crate::{
-    collate,
+    support::collate,
     mods::ini_files::{is_script_file, select_scripts},
     prelude::*,
     task::CancelToken,
