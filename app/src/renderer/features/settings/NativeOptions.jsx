@@ -94,6 +94,16 @@ function OutlineSlots({ settings, disabled, save }) {
   );
 }
 
+// The character shader draws rain and both wetness channels as one layer of water, the strongest of them, and snow on top.
+function weatherOverlaps(settings) {
+  const set = field => Number(settings[field]) > 0;
+  const wet = set("squad_wet"), soaked = set("squad_wet_global"), rain = set("squad_rain");
+  return [
+    rain && (wet || soaked) ? "weatherRainWet" : wet && soaked && "weatherWetBoth",
+    set("squad_snow") && (rain || wet || soaked) && "weatherSnowWet",
+  ].filter(Boolean);
+}
+
 // The camera's switch and hold keys yield to these shortcuts, including the outline only while enabled.
 export function NativeOptions({ settings, camera, disabled, run }) {
   if (settings.readOnly) {
@@ -156,17 +166,21 @@ export function NativeOptions({ settings, camera, disabled, run }) {
       disabled={disabled} onChange={on => save(field, on ? "on" : "off")} />
   );
   return Object.entries(groups).map(([group, fields]) => {
-    const shown = fields.filter(field => settings[field] !== undefined && (!under[field] || settings[under[field]] === "on"));
+    const shown = fields.filter(field => settings[field] !== undefined &&
+      (!under[field] || settings[under[field]] === "on" || (field === "outline_key" && settings.outline_saved)));
     return shown.length > 0 && (
       <Section key={group} id={`efmr-native-${group}`} title={text("groups." + group)}
         description={summaries[group] && text(summaries[group])}>
         {shown.map(field => (
           <React.Fragment key={field}>
-            <Row title={text(field)} description={text("hints." + field)}>
+            <Row title={text(field)} description={text("hints." + field + (field === "outline_key" && settings.outline_saved ? "_saved" : ""))}>
               {control(field)}
             </Row>
             {cameraWarning(field)}
           </React.Fragment>
+        ))}
+        {group === "weather" && weatherOverlaps(settings).map(key => (
+          <Notice key={key} kind="info" role="status">{text(key)}</Notice>
         ))}
         {group === "outline" && settings.outline === "on" && settings.outline_color_1 !== undefined && (
           <OutlineSlots settings={settings} disabled={disabled} save={save} />

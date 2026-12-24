@@ -62,6 +62,10 @@ test('free camera keys give way to scripts and shortcuts, a group that is off bi
   assert.equal(row(summary, 'camera:focus_closer').inactive, 'dof');
   summary = summarizeKeys({ options: { ...options, outline: 'off', outline_key: 'f9' }, camera: camera(actions) });
   assert.equal(row(summary, 'camera:hold').disabledBy, null);
+  // From .278 the key switches the outline on as well, so it is taken either way.
+  summary = summarizeKeys({ options: { ...options, outline: 'off', outline_key: 'f9', outline_saved: true }, camera: camera(actions) });
+  assert.equal(row(summary, 'framework:outline_key').inactive, null);
+  assert.deepEqual(row(summary, 'camera:hold').disabledBy, { row: 'framework:outline_key' });
   // Movement keys are not taken by anyone: a script on W and the camera both respond.
   summary = summarizeKeys({ options, camera: camera(actions), scripts: [{ group, section: 'keyw', type: 'activate', forward: ['w'], back: [] }] });
   assert.deepEqual(summary.conflicts, [{ key: 'w', rows: ['mod:a\\b:keyw', 'camera:forward'], disabled: [], together: ['mod:a\\b:keyw', 'camera:forward'] }]);

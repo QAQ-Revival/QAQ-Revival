@@ -188,7 +188,7 @@ function summarizeKeys({ options = {}, camera = {}, hunting = false, scripts = [
     // .258/.259 only reported the old three shortcuts, even if a newer DLL is now on disk.
     const key = actual?.key ?? (FRAMEWORK_ACTIONS[field] && (snapshot || legacyFixed) ? shortcutDefaults[field] : options[field]);
     if (key === undefined) continue;
-    const inactive = optional && !huntingOn ? "huntingOff" : field === "outline_key" && !outlineOn ? "outlineOff" : null;
+    const inactive = optional && !huntingOn ? "huntingOff" : field === "outline_key" && !outlineOn && !options.outline_saved ? "outlineOff" : null;
     const bound = key !== "off";
     const plain = !key.startsWith("ctrl ") && key !== "f10";
     const item = add({
