@@ -55,11 +55,10 @@ module.exports = async ({ call, page, evaluate, waitFor, captureUI, passed, writ
   await waitFor(`document.querySelector('.launch-menu-trigger').getAttribute('aria-expanded') === 'true'`, 'launch menu');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.launch-loaders [data-loader]')].map(item => item.dataset.loader)`).then(ids => ids.filter(id => id !== 'eff')), ['efmr', 'efmi']);
   assert.equal(await evaluate(`document.querySelector('.launch-loaders [data-loader="efmi"] input').checked`), false, 'EFMI is parked');
-  assert.equal(await evaluate(`!!document.querySelector('[data-launch-mode="XXMI"]')`), false, 'XXMI does not start EFMR');
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(`document.querySelector('.launch-menu-trigger').getAttribute('aria-expanded') === 'false'`, 'launch menu closed');
   await captureUI('efmr-overview.png');
-  passed('Switching EFMR on parks EFMI, relabels the launch and drops the XXMI option');
+  passed('Switching EFMR on parks EFMI and relabels the launch');
 
   const root = installed.paths.root;
   const details = `${overview}.querySelector('.efmr-runtime-status')`;

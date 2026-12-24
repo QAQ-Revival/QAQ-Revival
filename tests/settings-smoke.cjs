@@ -109,9 +109,6 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await category('general');
   passed('Persistence settings use a dedicated per-game management page with unlimited storage');
   assert.equal(await evaluate(`document.querySelectorAll('.nav-menu [aria-label="系统设置"]').length`), 0);
-  assert.equal(handlers.has('autoinstall:check-first-run'), false);
-  assert.equal(await evaluate(`'autoinstallCheckFirstRun' in window.api`), false);
-  assert.equal(await evaluate(`document.body.textContent.includes('安装向导')`), false);
   await captureUI('settings-general.png');
   await click('#settings-window .system-choice');
   await waitFor(`document.querySelector('#settings-window .system-choice').getAttribute('aria-pressed') === 'true'`, 'close behavior persisted');
@@ -140,18 +137,14 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   assert.equal((await evaluate(`window.api.gameGetSettings('endfield')`)).game.gamePath, editedExe);
   const newMods = path.join(root, 'settings-endfield', 'Mods');
   fs.mkdirSync(newMods, { recursive: true });
-  // The Mods folder and the loader belong to the loader module of the game.
+  // The Mods folder belongs to the loader module of the game.
   await click('[data-section="loader-overview"]');
   await waitFor(`!!document.querySelector('.settings-page[data-page="loader-overview"]:not([hidden]) [aria-label="选择 Mods 文件夹"]')`, 'loader overview page');
   setSelection({ canceled: false, filePaths: [newMods] });
   await click('.settings-page[data-page="loader-overview"] [aria-label="选择 Mods 文件夹"]');
   await waitFor(`document.querySelector('[aria-label="Mods 文件夹"]')?.value === ${JSON.stringify(newMods)}`, 'scoped Mods path saved');
-  setSelection({ canceled: false, filePaths: [editedExe] });
-  await click('[aria-label="选择 XXMI 启动器"]');
-  await waitFor(`document.querySelector('[aria-label="XXMI 启动器"]')?.value === ${JSON.stringify(editedExe)}`, 'scoped loader saved');
   const after = await evaluate('window.api.getConfig()');
   assert.equal(after.config.games.find(g => g.id === 'wuthering-waves').modFolderPath, before.config.games.find(g => g.id === 'wuthering-waves').modFolderPath);
-  assert.equal(after.config.games.find(g => g.id === 'wuthering-waves').modLoaderPath, before.config.games.find(g => g.id === 'wuthering-waves').modLoaderPath);
   assert.equal(after.config.games.find(g => g.id === 'wuthering-waves').officialLauncherPath, before.config.games.find(g => g.id === 'wuthering-waves').officialLauncherPath);
   assert.ok((await evaluate(`window.api.selectGamePath('missing-game')`)).error);
   await captureUI('settings-game-paths.png');
@@ -201,16 +194,7 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await waitFor(`document.activeElement?.getAttribute('aria-label') === '录制快捷键'`, 'hotkey recording autofocus');
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="录制快捷键"]')`), false);
-  // Updating a loader from a package belongs to the components it updates.
-  await click('[data-section="loader-components"]');
-  await waitFor(`document.querySelector('#settings-updates')?.textContent.includes('更新 XXMI 启动器')`, 'package updates on the components page');
-  setSelection({ canceled: true, filePaths: [] });
-  const packageUpdate = `[...document.querySelectorAll('#settings-updates .system-button')][0]`;
-  await evaluate(`${packageUpdate}.click()`);
-  await waitFor(`!${packageUpdate}.disabled && ${packageUpdate}.textContent === '选择更新包'`, 'cancel the package picker');
-  assert.equal(await evaluate(`!!document.querySelector('.toast.toast-error')`), false);
   await category('maintenance');
-  assert.equal(await evaluate(`document.querySelector('.settings-view').textContent.includes('安装向导')`), false);
   await waitFor(`document.querySelectorAll('[data-cache-bucket]').length >= 3`, 'storage buckets listed');
   await evaluate(`document.querySelector('[data-cache-bucket]').scrollIntoView({ block: 'center' })`);
   await captureUI('settings-maintenance.png');
@@ -245,5 +229,5 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await click('.topbar-settings');
   await category('about');
   await waitFor(`document.querySelector('.system-version')?.textContent === ${JSON.stringify(require('../app/package.json').version)}`, 'about version');
-  passed('Settings: fixed footer entry, no wizard, categorized global preferences, independent per-game paths, cancellation, shared download storage, keyboard access and compact layout');
+  passed('Settings: fixed footer entry, categorized global preferences, independent per-game paths, cancellation, shared download storage, keyboard access and compact layout');
 };

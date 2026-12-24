@@ -15,11 +15,16 @@ function showCharacterContextMenu(event, options = {}) {
       enabled,
       click: () => resolve(id)
     });
-    const categories = ["auto", "characters", "npc", "weapons", "world", "interface", "shared", "utilities", "other"];
-    const groupMenu = categories.includes(options.category) ? [{
+    // Where the folder can go: tabs, and the kinds below one ("world.gliders"), as the library lists them.
+    const places = ["auto", ...(Array.isArray(options.places) ? options.places.filter(id => /^[a-z]+(?:\.[a-z]+)?$/.test(id)) : [])];
+    const placeLabel = id => {
+      const [type, kind] = id.split(".");
+      return i18n.t("characters.categories." + type) + (kind ? " · " + i18n.t("characters.kinds." + kind) : "");
+    };
+    const groupMenu = options.category ? [{
       label: i18n.t("characters.categories.choose"),
-      submenu: categories.map(id => ({
-        ...item("category:" + id, i18n.t("characters.categories." + id)),
+      submenu: places.map(id => ({
+        ...item("category:" + id, placeLabel(id)),
         type: "radio",
         checked: id === options.category
       }))

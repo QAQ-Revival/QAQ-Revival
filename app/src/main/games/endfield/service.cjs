@@ -3,7 +3,6 @@
 const i18n = require("../../../shared/i18n/core.cjs");
 const electron = require("electron");
 const path = require("path");
-const childProcess = require("child_process");
 const { createEfmiVulkanPackages } = require("./vulkan-packages.cjs");
 const { createEfmiVulkanService, assertEndfieldStopped } = require("./vulkan.cjs");
 const { readPresentMethod } = require("./present-method.cjs");
@@ -26,13 +25,6 @@ const { getLoaderDataRoot } = require("../../runtime/data-paths.cjs");
 const systemWindows = require("../../system/windows.cjs");
 const { logger } = require("../../core/logger.cjs");
 let efmiVulkanService, effService, hdrService, efmrService;
-function runPowerShell(script) {
-  const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe");
-  return new Promise((resolve, reject) => childProcess.execFile(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-    windowsHide: true,
-    timeout: 8000
-  }, (error, stdout) => error ? reject(new Error(i18n.t("backend.efmiVulkan.processStateUnknown"))) : resolve(String(stdout))));
-}
 const efmrCurrent = () => gamesDefinitions.currentPrimaryLoader(gamesSettings.getGameById("endfield") || { id: "endfield" })?.id === "efmr";
 // The vendor does not change while the manager runs; an unknown answer is asked again.
 let present = null;
@@ -53,7 +45,7 @@ function initialize() {
     const installation = installXxmi.resolveInstallation("endfield");
     return { ...installation, gamePath: game.gamePath };
   };
-  const assertStopped = () => assertEndfieldStopped(runPowerShell);
+  const assertStopped = () => assertEndfieldStopped();
   const efmrRoot = getLoaderDataRoot(gamesDefinitions.getGameLoader("endfield", "efmr").dataRoot);
   hdrService = createEndfieldHdrService({
     storageRoot: getLoaderDataRoot("RenoDX/Endfield"),
@@ -159,7 +151,7 @@ async function initializeEfmr() {
     efmiRoot: miRoot || (efmiMods ? path.dirname(efmiMods) : ""),
     efmiMods,
     efmrRoot: efmrService.root,
-    assertStopped: () => assertEndfieldStopped(runPowerShell),
+    assertStopped: () => assertEndfieldStopped(),
     install: () => efmrService.prepareLaunch(),
     restoreDx11: () => efmiVulkanService.setBackend("dx11"),
     isDone: () => game.efmrMigrated === true,

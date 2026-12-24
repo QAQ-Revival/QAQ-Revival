@@ -287,7 +287,6 @@
     "confirmRequired": "This file cannot be recovered once replaced. Confirm before turning this on",
     "operationInProgress": "Another Vulkan operation is in progress",
     "closeGameFirst": "Close {{name}} first",
-    "processStateUnknown": "Could not read the process state. Try again",
     "invalidRelease": "The upstream release file list is incomplete",
     "downloadFailed": "Could not download the upstream component ({{status}})",
     "checksumFailed": "{{name}} failed verification",
@@ -512,7 +511,6 @@
     "busy": "Enhancement is still busy with the last action",
     "invalidValue": "Invalid enhancement setting",
     "closeGame": "Close the game first",
-    "processUnknown": "Could not tell whether the game is closed. Try again later",
     "foreignFile": "The game folder already has a {{name}} from another tool. Move it away first: {{path}}",
     "driverUnreadable": "The NVIDIA driver settings could not be read",
     "driverRefused": "The NVIDIA driver did not accept the setting: {{reason}}",
@@ -563,8 +561,8 @@
     "loaderElevation": "The loader needs administrator rights. Allow it when Windows asks",
     "loaderBusy": "Another 3DMigoto loader is running. Close it first",
     "libraryNotLoaded": "An add-on did not load ({{code}}). The game runs without it",
-    "settingsStartOnce": "The game has no graphics settings yet, so Mods may look wrong. Start it once from the official launcher, then try again",
-    "settingsFailed": "The graphics settings of the game could not be changed, so Mods may look wrong. The log has the reason"
+    "settingsStartOnce": "The game has no graphics settings yet, so Mods may look wrong. Start it once from the official launcher, then try again.",
+    "settingsFailed": "The graphics settings of the game could not be changed, so Mods may look wrong. The log has the reason."
   },
   "officialPackages": {
     "missing": "The official {{name}} has not been downloaded",

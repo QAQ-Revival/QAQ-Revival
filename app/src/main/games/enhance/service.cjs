@@ -4,7 +4,7 @@
 // cannot add (XeSS, DLSS 5).
 const fs = require("node:fs");
 const path = require("node:path");
-const childProcess = require("node:child_process");
+const { runningPrograms } = require("../running-programs.cjs");
 const electron = require("electron");
 const i18n = require("../../../shared/i18n/core.cjs");
 const { logger } = require("../../core/logger.cjs");
@@ -25,19 +25,10 @@ const EXECUTABLES = {
 };
 const driver = createDriverProfile();
 let optiScaler, downloading = null;
-const literal = value => "'" + String(value).replace(/'/g, "''") + "'";
 const fail = key => Error(i18n.t(`backend.enhance.${key}`));
 
-function assertStopped(processName) {
-  const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe");
-  const script = `@(Get-Process -Name ${literal(processName)} -ErrorAction SilentlyContinue).Count`;
-  return new Promise((resolve, reject) => childProcess.execFile(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-    windowsHide: true, timeout: 8000
-  }, (error, stdout) => {
-    if (error) reject(fail("processUnknown"));
-    else if (String(stdout).trim() !== "0") reject(fail("closeGame"));
-    else resolve();
-  }));
+async function assertStopped(program) {
+  if (runningPrograms([program]).length) throw fail("closeGame");
 }
 const gameFolder = gameId => {
   const { gamePath } = gamesSettings.getSettingsGame(gameId) || {};
@@ -60,11 +51,11 @@ function initialize() {
       endfield: {
         kind: "loader", reason: "needsEfmr",
         ready: () => gamesDefinitions.currentPrimaryLoader(gamesSettings.getGameById("endfield") || { id: "endfield" })?.id === "efmr",
-        assertStopped: () => assertStopped("Endfield")
+        assertStopped: () => assertStopped("Endfield.exe")
       },
       "wuthering-waves": {
         kind: "proxy", reason: "gameMissing", ready: () => !!wuwaBinaries(), directory: wuwaBinaries,
-        assertStopped: () => assertStopped("Client-Win64-Shipping")
+        assertStopped: () => assertStopped("Client-Win64-Shipping.exe")
       }
     }
   });

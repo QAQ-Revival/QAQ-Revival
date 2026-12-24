@@ -91,6 +91,7 @@
     "姬子•启行",
     "知更鸟•晴歌",
     "砂金•戏浪",
+    "星神★阿哈",
     "NPC",
     "大世界",
     "UI",
@@ -1126,6 +1127,14 @@
     "aventurine • waveflair": {
       "displayName": "砂金•戏浪",
       "canonicalEnName": "Aventurine • Waveflair"
+    },
+    "星神★阿哈": {
+      "displayName": "星神★阿哈",
+      "canonicalEnName": "Aeon ★ Aha"
+    },
+    "aeon ★ aha": {
+      "displayName": "星神★阿哈",
+      "canonicalEnName": "Aeon ★ Aha"
     }
   },
   "characterNameMap": {
@@ -1879,6 +1888,11 @@
         "zh": "砂金•戏浪",
         "en": "Aventurine • Waveflair",
         "jasmName": "Aventurine • Waveflair"
+      },
+      {
+        "zh": "星神★阿哈",
+        "en": "Aeon ★ Aha",
+        "jasmName": "Aeon ★ Aha"
       }
     ]
   },
@@ -1970,13 +1984,14 @@
     "吉尔伽美什": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1509.png",
     "姬子•启行": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1510.png",
     "知更鸟•晴歌": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1512.png",
-    "砂金•戏浪": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1513.png"
+    "砂金•戏浪": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1513.png",
+    "星神★阿哈": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_preview/1511.png"
   },
   "onlineSource": {
     "urls": [
       "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/index_new/cn/characters.json",
       "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/index_new/en/characters.json"
     ],
-    "checkedAt": "2026-10-06"
+    "checkedAt": "2026-12-24"
   }
 }

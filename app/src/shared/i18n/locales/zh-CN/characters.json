@@ -13,11 +13,14 @@
     "other": "其他",
     "choose": "所属分类",
     "auto": "自动识别",
-    "showEmpty": "含空分组",
-    "add": "新增分组",
-    "name": "分组名称",
+    "showEmpty": "含空文件夹",
+    "add": "新增文件夹",
+    "name": "文件夹名称",
     "search": "搜索名称、拼音",
-    "summary": "{{count}} 个分组 · {{mods}} 个 Mod"
+    "summary": "{{count}} 个文件夹 · {{mods}} 个 Mod",
+    "loose": "零散 Mod",
+    "emptyTitle": "「{{title}}」下还没有文件夹",
+    "emptyHint": "新增一个文件夹，或者把 Mod 导入到这里"
   },
   "actions": {
     "add": "新增角色",
@@ -148,7 +151,7 @@
     "namePlaceholder": "输入角色名称",
     "confirm": "确认创建",
     "nameRequired": "请输入角色名字",
-    "success": "角色已创建"
+    "success": "已创建"
   },
   "groups": {
     "other": "其他"
@@ -301,5 +304,10 @@
     "search": "搜索",
     "collapse": "收起",
     "expand": "展开"
+  },
+  "kinds": {
+    "scenes": "大世界",
+    "gliders": "滑翔翼",
+    "vehicles": "载具"
   }
 }

@@ -11,7 +11,7 @@ import { withLoaderCounts } from "../../../lib/modLoaders.js";
 import { useSubjectFilter } from "../hooks/useArknightsCategories.js";
 import { ArknightsCategories, ArknightsSubjects } from "./ArknightsCategories.jsx";
 import { isOperator } from "../model/arknightsCategories.js";
-import { LibraryTabs, useFolderView } from "./LibrarySections.jsx";
+import { LibraryTabs, kindLabel, useFolderView } from "./LibrarySections.jsx";
 
 const RAIL_COLLAPSED_KEY = "qaqr.characterRailCollapsed";
 
@@ -114,8 +114,15 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
       ...visible.filter((item) => !pinned.has(item.name)),
     ];
   }, [gameId, characters, normalizedQuery, pinned, selected, folders]);
-  const groupedRows = folders?.id === "all" ? folders.sections.flatMap(([id]) =>
-    rows.filter(row => folders.typeOf(row.name) === id)) : rows;
+  // Headings: the tabs while all are on view, and the kinds of a tab that has several.
+  const headingOf = name => {
+    const type = folders?.typeOf(name), place = type && folders.kinds(type).length && folders.placeOf(name);
+    return place ? kindLabel(place) : folders?.id === "all" ? t(`characters.categories.${type}`) : null;
+  };
+  const groupedRows = !folders ? rows : folders.sections.flatMap(([id]) => {
+    const own = rows.filter(row => folders.typeOf(row.name) === id), kinds = folders.kinds(id);
+    return kinds.length ? kinds.flatMap(place => own.filter(row => folders.placeOf(row.name) === place)) : own;
+  });
   React.useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [gameId, categories?.category, folders?.id, query, loaderFilter]);
@@ -196,13 +203,14 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
         {categories?.all && rows.length > 0 && <h2 className="ak-operator-heading">{t("arknights.categories.operators")} <span>{rows.length}</span></h2>}
         {(!browsing || categories.all) && groupedRows.map((character, index) => {
           const name = character.name;
-          const section = folders?.id === "all" && folders.typeOf(name);
-          const first = section && (!index || folders.typeOf(groupedRows[index - 1].name) !== section);
+          const label = folders?.labelOf(name) || name;
+          const heading = headingOf(name);
+          const first = heading && (!index || headingOf(groupedRows[index - 1].name) !== heading);
           const enabled = Number(character.enabledPartCount ?? character.enabledCount ?? 0);
           const isCurrent = name === selected && !(categories?.all && managerTarget?.subjectKey);
           return (
             <React.Fragment key={name}>
-            {first && <h2 className="library-rail-heading">{t(`characters.categories.${section}`)}</h2>}
+            {first && <h2 className="library-rail-heading">{heading}</h2>}
             <button
               type="button"
               className={`character-rail-item ${enabled > 0 ? "is-lit" : ""}`}
@@ -217,7 +225,7 @@ function CharacterRail({ gameId, library, arknightsCategories, managerTarget, lo
                   coverInitials(name)
                 )}
               </span>
-              <span className="character-rail-name">{name}</span>
+              <span className="character-rail-name">{label}</span>
               <span className="character-rail-count">
                 {enabled > 0 || character.partCount != null ? (
                   <strong>{enabled}</strong>

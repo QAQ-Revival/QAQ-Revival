@@ -19,6 +19,7 @@ module.exports = {
   getCharacterModCacheKeys,
   trackCharacterUsage,
   ensureDefaultCharacterFolders,
+  ensureLibraryGroups,
   buildLegacyImportResponse,
   buildCharacterRefreshResponse,
   buildCharacterOrganizePreview
@@ -26,6 +27,7 @@ module.exports = {
 const path = require("path");
 const fs = require("fs");
 const charactersCatalog = require("./catalog.cjs");
+const { missingGroups } = require("./catalog-source.cjs");
 const charactersCleanup = require("./cleanup.cjs");
 const charactersFallbacks = require("./fallbacks.cjs");
 const charactersHidden = require("./hidden.cjs");
@@ -494,27 +496,14 @@ function ensureDefaultCharacterFolders(modsPath, gameId2 = gamesSettings.getActi
     copiedCoverCount
   };
 }
-function bootstrapDefaultCharacterFoldersIfSafe(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
-  if (!modsPath || !fs.existsSync(modsPath)) {
-    return {
-      bootstrapped: false,
-      createdCharacters: []
-    };
+// Creates what a library is missing when it opens. Hidden characters and groups stay away. Arknights files its library
+// itself.
+function ensureLibraryGroups(modsPath, gameId) {
+  if (byPart(gameId)) return;
+  const folders = fs.readdirSync(modsPath, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.name.startsWith(".")).map(entry => entry.name);
+  for (const name of missingGroups(folders, charactersCatalog.getDefaultCharactersForGame(gameId))) {
+    if (!charactersHidden.isCharacterHidden(name, gameId)) fs.mkdirSync(path.join(modsPath, name), { recursive: true });
   }
-  const beforeNames = new Set(listCharacterDirectories(modsPath, gameId2).map(entry => entry.displayName));
-  if (charactersOrganization.shouldDeferDefaultCharacterBootstrap(modsPath, gameId2)) {
-    return {
-      bootstrapped: false,
-      createdCharacters: []
-    };
-  }
-  ensureDefaultCharacterFolders(modsPath, gameId2);
-  const afterNames = listCharacterDirectories(modsPath, gameId2).map(entry => entry.displayName);
-  const createdCharacters = afterNames.filter(name => !beforeNames.has(name));
-  return {
-    bootstrapped: true,
-    createdCharacters
-  };
 }
 function buildLegacyImportResponse(modsPath, gameId2 = gamesSettings.getActiveGameScopeId()) {
   return charactersOrganization.buildImportPreview(charactersOrganization.scanImportCandidates(modsPath, gameId2), modsPath);

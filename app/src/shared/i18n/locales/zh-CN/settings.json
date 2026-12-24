@@ -601,7 +601,7 @@
       "cleanupFailed": "未能清理，稍后重试",
       "cleanNow": "立即清理",
       "startedAt": "启动于 {{value}}，修改下次生效",
-      "planSummary": "主方案：{{status}} · 注入方式：{{label}}{{otherStatus}}",
+      "planSummary": "主方案：{{status}} · 注入方式：{{label}}",
       "randomCopyPrefix": "随机名副本：",
       "readySuffix": "（已就绪）",
       "fileChangedSuffix": "（文件缺失或已变化）",

@@ -29,6 +29,7 @@
     "残虹",
     "曳尔沐",
     "Exe",
+    "绘莉",
     "NPC",
     "大世界",
     "UI",
@@ -616,6 +617,10 @@
     "vehicles": {
       "displayName": "载具",
       "canonicalEnName": "Vehicles"
+    },
+    "绘莉": {
+      "displayName": "绘莉",
+      "canonicalEnName": "绘莉"
     }
   },
   "characterNameMap": {
@@ -915,12 +920,13 @@
     "明音凛": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_mingyin.png",
     "残虹": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_canhong.png",
     "曳尔沐": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1090/Fashion_1090_0/200_Fashion_1090_0.png",
-    "Exe": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1074/Fashion_1074_0/200_Fashion_1074_0.png"
+    "Exe": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1074/Fashion_1074_0/200_Fashion_1074_0.png",
+    "绘莉": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1044/Fashion_1044_0/200_Fashion_1044_0.png"
   },
   "onlineSource": {
     "urls": [
       "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/DataTable/Character/DT_Character.json"
     ],
-    "checkedAt": "2026-12-25"
+    "checkedAt": "2026-12-24"
   }
 }

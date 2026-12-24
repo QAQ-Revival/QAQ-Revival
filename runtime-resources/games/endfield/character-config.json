@@ -34,6 +34,10 @@
     "梨诺",
     "提弗洛斯",
     "噗切娜",
+    "小刻",
+    "米米诺",
+    "祀",
+    "明河",
     "NPC",
     "大世界",
     "UI",
@@ -368,6 +372,46 @@
     "fluorite": {
       "displayName": "萤石",
       "canonicalEnName": "Fluorite"
+    },
+    "小刻": {
+      "displayName": "小刻",
+      "canonicalEnName": "Kay"
+    },
+    "kay": {
+      "displayName": "小刻",
+      "canonicalEnName": "Kay"
+    },
+    "米米诺": {
+      "displayName": "米米诺",
+      "canonicalEnName": "Mimino"
+    },
+    "mimino": {
+      "displayName": "米米诺",
+      "canonicalEnName": "Mimino"
+    },
+    "男主": {
+      "displayName": "男主",
+      "canonicalEnName": "男主"
+    },
+    "女主": {
+      "displayName": "女主",
+      "canonicalEnName": "女主"
+    },
+    "祀": {
+      "displayName": "祀",
+      "canonicalEnName": "Si"
+    },
+    "si": {
+      "displayName": "祀",
+      "canonicalEnName": "Si"
+    },
+    "明河": {
+      "displayName": "明河",
+      "canonicalEnName": "Argent Flow"
+    },
+    "argent flow": {
+      "displayName": "明河",
+      "canonicalEnName": "Argent Flow"
     }
   },
   "characterNameMap": {
@@ -546,6 +590,26 @@
         "zh": "噗切娜",
         "en": "Purrchena",
         "jasmName": "Purrchena"
+      },
+      {
+        "zh": "小刻",
+        "en": "Kay",
+        "jasmName": "Kay"
+      },
+      {
+        "zh": "米米诺",
+        "en": "Mimino",
+        "jasmName": "Mimino"
+      },
+      {
+        "zh": "祀",
+        "en": "Si",
+        "jasmName": "Si"
+      },
+      {
+        "zh": "明河",
+        "en": "Argent Flow",
+        "jasmName": "Argent Flow"
       }
     ],
     "sources": [
@@ -586,12 +650,16 @@
     "安塔尔": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/antal.763c87e4.png",
     "卡契尔": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/catcher.bc6bcfaa.png",
     "埃特拉": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/estella.38c423af.png",
-    "萤石": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/fluorite.5a8add29.png"
+    "萤石": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/fluorite.5a8add29.png",
+    "小刻": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/sweetpie.b91ebec1.png",
+    "米米诺": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/mimino.ccea0d7a.png",
+    "祀": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/jsspsi.19ec05d9.png",
+    "明河": "https://web.hycdn.cn/endfield/official-v4/_next/static/media/minghe.372272bd.png"
   },
   "onlineSource": {
     "urls": [
       "https://endfield.hypergryph.com/operator"
     ],
-    "checkedAt": "2026-10-06"
+    "checkedAt": "2026-12-24"
   }
 }

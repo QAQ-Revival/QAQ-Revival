@@ -63,6 +63,11 @@
     "希格莉德",
     "克拉蕾",
     "洛克茜",
+    "挽昼",
+    "赛维里安",
+    "菲欧妮",
+    "卡芙卡",
+    "知更鸟",
     "NPC",
     "UI",
     "功能",
@@ -673,6 +678,46 @@
     "roxy": {
       "displayName": "洛克茜",
       "canonicalEnName": "Roxy"
+    },
+    "挽昼": {
+      "displayName": "挽昼",
+      "canonicalEnName": "Sunbringer"
+    },
+    "sunbringer": {
+      "displayName": "挽昼",
+      "canonicalEnName": "Sunbringer"
+    },
+    "赛维里安": {
+      "displayName": "赛维里安",
+      "canonicalEnName": "Severian"
+    },
+    "severian": {
+      "displayName": "赛维里安",
+      "canonicalEnName": "Severian"
+    },
+    "菲欧妮": {
+      "displayName": "菲欧妮",
+      "canonicalEnName": "Phoenix"
+    },
+    "phoenix": {
+      "displayName": "菲欧妮",
+      "canonicalEnName": "Phoenix"
+    },
+    "卡芙卡": {
+      "displayName": "卡芙卡",
+      "canonicalEnName": "Kafka"
+    },
+    "kafka": {
+      "displayName": "卡芙卡",
+      "canonicalEnName": "Kafka"
+    },
+    "知更鸟": {
+      "displayName": "知更鸟",
+      "canonicalEnName": "Robin"
+    },
+    "robin": {
+      "displayName": "知更鸟",
+      "canonicalEnName": "Robin"
     }
   },
   "characterNameMap": {
@@ -996,6 +1041,31 @@
         "zh": "洛克茜",
         "en": "Roxy",
         "jasmName": "Roxy"
+      },
+      {
+        "zh": "挽昼",
+        "en": "Sunbringer",
+        "jasmName": "Sunbringer"
+      },
+      {
+        "zh": "赛维里安",
+        "en": "Severian",
+        "jasmName": "Severian"
+      },
+      {
+        "zh": "菲欧妮",
+        "en": "Phoenix",
+        "jasmName": "Phoenix"
+      },
+      {
+        "zh": "卡芙卡",
+        "en": "Kafka",
+        "jasmName": "Kafka"
+      },
+      {
+        "zh": "知更鸟",
+        "en": "Robin",
+        "jasmName": "Robin"
       }
     ]
   },
@@ -1059,13 +1129,18 @@
     "蕾米埃尔": "https://enka.network/ui/zzz/IconRole67.png",
     "希格莉德": "https://enka.network/ui/zzz/IconRole66.png",
     "克拉蕾": "https://enka.network/ui/zzz/IconRole1611.png",
-    "洛克茜": "https://enka.network/ui/zzz/IconRole68.png"
+    "洛克茜": "https://enka.network/ui/zzz/IconRole68.png",
+    "挽昼": "https://enka.network/ui/zzz/IconRole1601.png",
+    "赛维里安": "https://enka.network/ui/zzz/IconRole1631.png",
+    "菲欧妮": "https://enka.network/ui/zzz/IconRole1641.png",
+    "卡芙卡": "https://enka.network/ui/zzz/IconRole1651.png",
+    "知更鸟": "https://enka.network/ui/zzz/IconRole1661.png"
   },
   "onlineSource": {
     "urls": [
       "https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/store/zzz/avatars.json",
       "https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/store/zzz/locs.json"
     ],
-    "checkedAt": "2026-10-06"
+    "checkedAt": "2026-12-24"
   }
 }
