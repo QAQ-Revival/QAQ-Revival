@@ -3,10 +3,17 @@
 //! [`CharacterMods`] holds the data and carries out what the user asks for; it draws nothing.
 //! [`ModDetails`] draws one of them. [`ModsView`] is the page of the main window with both.
 
-mod data;
+mod ai;
+mod character;
 mod details;
-mod view;
+mod dialogs;
+mod marks;
+mod menu;
+mod page;
+mod pool;
+mod say;
 
-pub use data::{CharacterMods, ModsTarget};
+pub use character::{Backups, CharacterMods, CharacterModsEvent, ModsTarget, SectionEdit};
 pub use details::ModDetails;
-pub use view::{ModsEvent, ModsView};
+pub use menu::{mod_menu, outfit_menu, version_menu};
+pub use page::{ModsEvent, ModsView};

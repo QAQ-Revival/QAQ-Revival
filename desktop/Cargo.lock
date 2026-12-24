@@ -6336,6 +6336,9 @@ dependencies = [
  "log",
  "qaqr-core",
  "qaqr-ui",
+ "qaqr-ui-extras",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

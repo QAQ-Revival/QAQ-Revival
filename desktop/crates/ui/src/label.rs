@@ -1,6 +1,7 @@
 //! Small pieces of text: badges, keys, tooltips.
 
 use gpui_kit::{
+    InteractiveElement, StatefulInteractiveElement,
     AnyView, App, AppContext, Context, Hsla, IntoElement, ParentElement, Render, RenderOnce, SharedString,
     Styled, Window, div, prelude::FluentBuilder, px,
 };
@@ -50,6 +51,8 @@ impl Tone {
 #[derive(IntoElement)]
 pub struct Badge {
     label: SharedString,
+    /// Said by a tooltip when the badge is only an icon.
+    hint: Option<SharedString>,
     tone: Tone,
     icon: Option<Lucide>,
     on_image: bool,
@@ -57,7 +60,11 @@ pub struct Badge {
 
 impl Badge {
     pub fn new(label: impl Into<SharedString>) -> Self {
-        Self { label: label.into(), tone: Tone::Neutral, icon: None, on_image: false }
+        Self { label: label.into(), hint: None, tone: Tone::Neutral, icon: None, on_image: false }
+    }
+    /// Only an icon. What it says is told by a tooltip.
+    pub fn mark(icon: Lucide, hint: impl Into<SharedString>) -> Self {
+        Self { hint: Some(hint.into()), icon: Some(icon), ..Self::new("") }
     }
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
@@ -91,7 +98,10 @@ impl RenderOnce for Badge {
             .map(|badge| if self.on_image { badge.plate(&tokens) } else { badge.bg(self.tone.fill(&tokens)) })
             .text_color(color)
             .when_some(self.icon, |badge, name| badge.child(icon(name, px(12.), color)))
-            .child(self.label)
+            .map(|badge| match self.hint {
+                Some(hint) => badge.id(hint.clone()).tooltip(tooltip(hint)).into_any_element(),
+                None => badge.child(self.label).into_any_element(),
+            })
     }
 }
 

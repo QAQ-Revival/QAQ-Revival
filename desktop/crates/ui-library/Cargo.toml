@@ -16,4 +16,7 @@ gpui-kit.workspace = true
 log = "0.4"
 qaqr-core = { path = "../core" }
 qaqr-ui = { path = "../ui" }
+qaqr-ui-extras = { path = "../ui-extras" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 

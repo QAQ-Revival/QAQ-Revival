@@ -46,6 +46,15 @@ pub fn without_disabled_prefix(name: &str) -> &str {
     }
 }
 
+/// The title without the character in front, for the page of that character: `安可-夏日` is `夏日`
+/// there. `characters` are the [`character_keys`].
+pub fn without_character<'a>(title: &'a str, characters: &[String]) -> &'a str {
+    match title.split_once(DASHES) {
+        Some((first, rest)) if !rest.trim().is_empty() && characters.contains(&key(first)) => rest.trim(),
+        _ => title,
+    }
+}
+
 /// The parts of a name between its dashes.
 fn parts(name: &str) -> Vec<String> {
     let name = clean(name);
@@ -176,6 +185,15 @@ mod tests {
         assert_eq!(parsed("v2"), ["v2", "", ""]);
         assert_eq!(parse("Encore", &character_keys("安可", ["Encore"])), None);
         assert_eq!(key(" 【黑色】 Dress_V1.0 "), "黑色dressv10");
+    }
+
+    #[test]
+    fn a_character_page_leaves_its_own_name_out_of_titles() {
+        let characters = character_keys("安可", ["Encore"]);
+        let shown = |title| without_character(title, &characters);
+        assert_eq!(shown("安可-夏日-黑色"), "夏日-黑色");
+        assert_eq!(shown("Encore － Summer Dress"), "Summer Dress");
+        assert_eq!(["安可", "安可-", "夏日-安可", "安可夏日"].map(shown), ["安可", "安可-", "夏日-安可", "安可夏日"]);
     }
 
     #[test]
