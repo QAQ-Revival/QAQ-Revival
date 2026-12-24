@@ -4,6 +4,7 @@ use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
     rc::Rc,
+    time::{Duration, Instant},
 };
 
 use qaqr_core::{
@@ -37,6 +38,8 @@ const OPERATOR_WIDTH: Pixels = px(152.);
 const TILE_WIDTH: Pixels = px(208.);
 const LINE_WIDTH: Pixels = px(270.);
 const HEADING: Pixels = px(42.);
+/// How long a list may take before it says what it waits for.
+const PATIENCE: Duration = Duration::from_millis(1200);
 /// Below this width the bar leaves out what a menu says too.
 const ROOMY: Pixels = px(1200.);
 
@@ -611,20 +614,41 @@ impl Overview {
         }
         let is_empty = self.lists.iter().all(|(_, arranged)| arranged.rows.len() == 0);
         if is_empty {
-            return if self.is_loading(cx) { self.placeholders(insets) } else { self.nothing(cx) };
+            return if self.is_loading(cx) { self.placeholders(insets, window, cx) } else { self.nothing(cx) };
         }
         if self.tab == Tab::All { self.everything(insets, window, cx) } else { self.list(insets, cx) }
     }
 
-    fn placeholders(&self, insets: Insets) -> AnyElement {
+    fn placeholders(&self, insets: Insets, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (min_width, height) = self.cell_shape(self.tab);
-        VirtualGrid::new("placeholders", &self.grid, 24, |_, _, cx| {
+        let grid = VirtualGrid::new("placeholders", &self.grid, 24, |_, _, cx| {
             div().size_full().rounded(radius::CARD).bg(cx.tokens().placeholder())
         })
         .min_width(min_width)
         .height_of(height)
-        .top(insets.top)
-        .into_any_element()
+        .top(insets.top);
+        // Said once it takes longer than a glance. Reading the game for the first time does.
+        let since = *window.use_keyed_state("reading since", cx, |_, _| Instant::now()).read(cx);
+        let waited = since.elapsed();
+        if waited < PATIENCE {
+            window.request_animation_frame();
+        }
+        let tokens = cx.tokens().clone();
+        let note = (waited >= PATIENCE).then(|| {
+            div().absolute().inset_0().flex().items_center().justify_center().child(
+                div()
+                    .px(px(16.))
+                    .h(px(44.))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .glass(&tokens, radius::CARD)
+                    .text_color(tokens.fg2)
+                    .child(Spinner::new())
+                    .child(t!("desktop.arknights.reading")),
+            )
+        });
+        div().size_full().relative().child(grid).children(note).into_any_element()
     }
 
     /// Nothing fits the search or the filter, or there is nothing yet.

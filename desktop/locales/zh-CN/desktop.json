@@ -2,6 +2,7 @@
   "arknights": {
     "andMore": "……等另外 {{count}} 个",
     "filter": "筛选",
+    "reading": "正在读取游戏里的资源，第一次要久一点",
     "showEverything": "显示全部"
   },
   "rail": {
