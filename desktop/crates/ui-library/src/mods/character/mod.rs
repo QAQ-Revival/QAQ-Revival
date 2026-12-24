@@ -109,7 +109,9 @@ pub struct CharacterMods {
     tag_filter: BTreeSet<String>,
     front: Vec<String>,
 
-    listed: CollectionView,
+    /// The collections of the listed Mods; their versions share a card only when the user wants it.
+    grouped: CollectionView,
+    cards: Vec<Card>,
     section_counts: Vec<SectionCounts>,
     counts: (ModCounts, Vec<LoaderCounts>),
     tags: Rc<Vec<(String, String)>>,
@@ -169,7 +171,8 @@ impl CharacterMods {
             query: SharedString::default(),
             tag_filter: BTreeSet::new(),
             front: Vec::new(),
-            listed: CollectionView::default(),
+            grouped: CollectionView::default(),
+            cards: Vec::new(),
             section_counts: Vec::new(),
             counts: Default::default(),
             tags: Rc::default(),
@@ -224,13 +227,13 @@ impl CharacterMods {
 
     /// The Mods to list, filtered and in order. A card may stand for several versions.
     pub fn cards(&self) -> &[Card] {
-        &self.listed.cards
+        &self.cards
     }
 
     /// The Mod of a card and the versions it stands for.
     pub fn card(&self, card: usize) -> Option<(&Mod, Option<&Collection>)> {
-        let card = self.listed.cards.get(card)?;
-        Some((self.mods.get(card.index)?, card.collection.and_then(|index| self.listed.collections.get(index))))
+        let card = self.cards.get(card)?;
+        Some((self.mods.get(card.index)?, card.collection.and_then(|index| self.grouped.collections.get(index))))
     }
 
     /// The title of a Mod as the lists of its character show it, without the character's name.
@@ -258,21 +261,15 @@ impl CharacterMods {
             card.index == index
                 || card
                     .collection
-                    .and_then(|collection| self.listed.collections.get(collection))
+                    .and_then(|collection| self.grouped.collections.get(collection))
                     .is_some_and(|collection| collection.variants.iter().any(|variant| variant.index == index))
         };
-        self.listed.cards.iter().position(holds)
+        self.cards.iter().position(holds)
     }
 
     /// The versions of a Mod, whether or not versions share a card.
-    pub fn collection_of(&self, name: &str) -> Option<Collection> {
-        let index = self.mods.iter().position(|item| item.name == name)?;
-        if self.preferences.collections {
-            return self.listed.of(index).cloned();
-        }
-        let filter = self.filter();
-        let order = self.order.arrange(&self.mods, &filter, self.sort);
-        collections::collect(&self.mods, &order, &self.character, &self.aliases, &self.choices).of(index).cloned()
+    pub fn collection_of(&self, name: &str) -> Option<&Collection> {
+        self.grouped.of(self.mods.iter().position(|item| item.name == name)?)
     }
 
     pub fn sections(&self) -> &[AppearanceSection] {
@@ -361,7 +358,7 @@ impl CharacterMods {
     }
 
     fn names(&self) -> impl Iterator<Item = SharedString> {
-        (0..self.listed.cards.len()).filter_map(|card| self.card(card)).map(|(item, _)| item.name.clone().into())
+        (0..self.cards.len()).filter_map(|card| self.card(card)).map(|(item, _)| item.name.clone().into())
     }
 
     /// False until the list was read once.
@@ -423,20 +420,20 @@ impl CharacterMods {
     /// Finds the listed Mods and their order again.
     fn arrange(&mut self) {
         let order = self.order.arrange(&self.mods, &self.filter(), self.sort);
-        self.listed = if self.preferences.collections {
-            collections::collect(&self.mods, &order, &self.character, &self.aliases, &self.choices)
+        self.grouped = collections::collect(&self.mods, &order, &self.character, &self.aliases, &self.choices);
+        self.cards = if self.preferences.collections {
+            self.grouped.cards.clone()
         } else {
-            let cards = order.into_iter().map(|index| Card { index, collection: None }).collect();
-            CollectionView { cards, collections: Vec::new() }
+            order.into_iter().map(|index| Card { index, collection: None }).collect()
         };
         if !self.front.is_empty() {
             let place = |card: &Card| {
                 let name = &self.mods[card.index].name;
                 self.front.iter().position(|front| front == name).unwrap_or(usize::MAX)
             };
-            self.listed.cards.sort_by_key(place);
+            self.cards.sort_by_key(place);
         }
-        let mut loaders = self.listed.cards.iter().map(|card| &self.mods[card.index].loader);
+        let mut loaders = self.cards.iter().map(|card| &self.mods[card.index].loader);
         let first = loaders.next();
         self.mixed_loaders = loaders.any(|loader| Some(loader) != first);
         self.count();
@@ -535,7 +532,7 @@ impl CharacterMods {
 
     /// Goes to the next enabled Mod of the list, from the last one back to the first.
     pub fn reveal_next_enabled(&mut self, cx: &mut Context<Self>) {
-        let enabled: Vec<SharedString> = (0..self.listed.cards.len())
+        let enabled: Vec<SharedString> = (0..self.cards.len())
             .filter_map(|card| self.card(card))
             .filter(|(item, _)| self.state(item).on)
             .map(|(item, _)| item.name.clone().into())

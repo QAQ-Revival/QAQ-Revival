@@ -103,7 +103,7 @@ pub fn mod_menu(mods: &Entity<CharacterMods>, name: &str, menu: Menu, _: &mut Wi
             ));
     }
     menu = menu.separator();
-    if developer {
+    if developer || overlay {
         let label = if marked { "mods.marked.unmark" } else { "mods.marked.markThisMod" };
         let name = name.clone();
         menu = menu

@@ -173,7 +173,7 @@ impl ModDetails {
     }
 
     /// Grows with the panel, so that a wide panel shows a large picture.
-    fn preview_height(&self) -> Pixels {
+    pub(super) fn preview_height(&self) -> Pixels {
         let width = self.width.get();
         if width == px(0.) { px(310.) } else { (width * 0.94).clamp(px(240.), px(520.)).round() }
     }

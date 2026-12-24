@@ -340,7 +340,7 @@
     "pending": "待确认",
     "conflict": "有冲突",
     "on": "已启用",
-    "pendingOne": "「{{name}}」和 {{others}} 替换了同样的内容",
+    "pendingOne": "{{name}} 和 {{others}} 替换了同样的内容",
     "replace": "换成这个",
     "developer": "开发者",
     "changePreview": "更换预览图",

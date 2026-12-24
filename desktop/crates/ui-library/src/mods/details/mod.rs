@@ -4,6 +4,7 @@ mod developer;
 mod info;
 mod keys;
 mod preview;
+mod translation;
 
 use std::{cell::Cell, rc::Rc};
 
@@ -20,6 +21,7 @@ use super::{
 };
 use developer::Developer;
 use keys::KeyName;
+use translation::Translation;
 
 /// Shows the Mod that is selected in a [`CharacterMods`]. Fills the space it is given, from
 /// 280 pixels on.
@@ -42,6 +44,8 @@ pub struct ModDetails {
     notes: Option<Entity<TextareaState>>,
     saving_notes: bool,
     key_name: Option<KeyName>,
+    translation: Option<Translation>,
+    translating: bool,
     states: Option<Entity<PersistSummary>>,
     developer: Entity<Developer>,
     _subscriptions: Vec<Subscription>,
@@ -91,6 +95,8 @@ impl ModDetails {
             notes: None,
             saving_notes: false,
             key_name: None,
+            translation: None,
+            translating: false,
             states: None,
             developer,
             _subscriptions: subscriptions,
@@ -124,6 +130,7 @@ impl ModDetails {
         self.model = None;
         self.notes = None;
         self.key_name = None;
+        self.translation = None;
         self.viewer.reset();
         qaqr_ui::scroll::scroll_to_top(&self.scroll);
         self.load(false, cx);
@@ -151,6 +158,7 @@ impl ModDetails {
                 match result {
                     Ok(read) => {
                         this.read = Some(read);
+                        this.remember_translation(cx);
                         this.error = None;
                         if rescan {
                             super::say::success(t!("mods.hotkeys.refreshed"), cx);

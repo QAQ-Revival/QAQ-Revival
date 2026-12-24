@@ -12,6 +12,7 @@ use qaqr_core::{
             ShownPreview, delete_mod, pin_mod, rename_mod, select_mod_preview, set_mod_preview,
             set_mod_preview_from_clipboard, set_mod_preview_from_data,
         },
+        overlay::set_mod_marked,
         presets::{IniBackup, list_mod_ini_backups, reset_mod_ini, restore_mod_ini_backup},
     },
     error::Result,
@@ -155,13 +156,13 @@ impl CharacterMods {
     pub fn move_cards(&mut self, cards: &[usize], before: usize, cx: &mut Context<Self>) {
         // A card of several versions carries all of them.
         let variants = |card: usize| -> Vec<usize> {
-            let Some(card) = self.listed.cards.get(card) else { return Vec::new() };
-            match card.collection.and_then(|index| self.listed.collections.get(index)) {
+            let Some(card) = self.cards.get(card) else { return Vec::new() };
+            match card.collection.and_then(|index| self.grouped.collections.get(index)) {
                 Some(collection) => collection.variants.iter().map(|variant| variant.index).collect(),
                 None => vec![card.index],
             }
         };
-        let count = self.listed.cards.len();
+        let count = self.cards.len();
         let stay = |range: std::ops::Range<usize>| range.filter(|card| !cards.contains(card));
         let order: Vec<usize> = stay(0..before.min(count))
             .chain(cards.iter().copied())
@@ -390,10 +391,15 @@ impl CharacterMods {
         let Some(item) = self.mods.iter_mut().find(|item| item.name == name) else { return };
         item.marked = marked;
         let (path, name, game) = (item.path.clone(), name.to_owned(), self.game_id.to_string());
+        let overlay = self.overlay;
         cx.notify();
         self.work(
             cx,
             move |character| {
+                // The in-game window marks without the developer kit.
+                if overlay {
+                    return set_mod_marked(character, &name, marked);
+                }
                 if marked { dev_mark_mod(&game, character, &name, &path) } else { dev_unmark_mod(&game, character, &name) }
             },
             |this, result, cx| {

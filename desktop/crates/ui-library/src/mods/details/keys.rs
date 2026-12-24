@@ -1,5 +1,7 @@
 //! The keys a Mod binds, and the names the user gives them.
 
+use std::collections::BTreeMap;
+
 use qaqr_core::{
     api::{
         mods::{Hotkey, HotkeyGroup},
@@ -20,6 +22,17 @@ pub(super) struct KeyName {
     /// What the name is stored under.
     id: String,
     text: Entity<InputState>,
+}
+
+/// What a key is called in its script, and what it is shown as: the name the user gave it, if any.
+pub(super) fn shown_name(
+    group: &HotkeyGroup,
+    hotkey: &Hotkey,
+    own: &BTreeMap<String, String>,
+) -> (Option<String>, String) {
+    let own = own.get(&name_key(group, hotkey)).or_else(|| own.get(&hotkey.section)).cloned();
+    let base = if hotkey.is_menu { t!("mods.hotkeys.menuHeading") } else { hotkey.description.clone() };
+    (own.clone(), own.unwrap_or(base))
 }
 
 /// Names of keys belong to a section of a script; scripts in folders have the folder in front.
@@ -63,9 +76,7 @@ impl ModDetails {
 
     /// Presses a key in the running game, as the in-game window does.
     fn press(&mut self, hotkey: &Hotkey, cx: &mut Context<Self>) {
-        let Some(payload) = hotkey.apply_payload.clone().filter(|_| hotkey.can_apply) else {
-            return say::info(t!("overlay.hotkeys.manualHint"), cx);
-        };
+        let Some(payload) = hotkey.apply_payload.clone() else { return };
         cx.spawn(async move |_, cx| {
             if let Err(error) = task::attempt(move || overlay::apply_hotkey(&payload)).await {
                 cx.update(|cx| say::error(error.to_string(), cx));
@@ -83,13 +94,18 @@ impl ModDetails {
             .loading(self.rescanning)
             .on_click(cx.listener(|this, _, _, cx| this.load(true, cx)));
         let is_empty = groups.is_empty();
+        let mut rows = 0..;
         let named = groups.len() > 1;
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(section_head(t!("mods.hotkeys.title"), &tokens).child(refresh))
+                .child(
+                    section_head(t!("mods.hotkeys.title"), &tokens)
+                        .when(!is_empty, |head| head.child(self.translate_button(cx)))
+                        .child(refresh),
+                )
                 .when(is_empty, |keys| {
                     keys.child(div().text_size(text::SMALL).text_color(tokens.fg3).child(t!("mods.hotkeys.empty")))
                 })
@@ -115,9 +131,11 @@ impl ModDetails {
                             )
                         })
                         .children(group.hotkeys.iter().enumerate().map(|(row, hotkey)| {
-                            self.key_row(format!("key-{index}-{row}").into(), group, hotkey, cx)
-                        }))
-                })),
+                            let translated = self.translation.as_ref().zip(rows.next());
+                            let translated = translated.and_then(|(translation, row)| translation.of(row)).cloned();
+                            self.key_row(format!("key-{index}-{row}").into(), group, hotkey, translated, cx)
+                        }).collect::<Vec<_>>())
+                }).collect::<Vec<_>>()),
         )
     }
 
@@ -126,15 +144,16 @@ impl ModDetails {
         id: SharedString,
         group: &HotkeyGroup,
         hotkey: &Hotkey,
+        translated: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = cx.tokens().clone();
         let mods = self.mods.read(cx);
         let overlay = mods.is_overlay();
         let key = name_key(group, hotkey);
-        let names = mods.selected().map(|item| &item.hotkey_aliases);
-        let own = names.and_then(|names| names.get(&key).or_else(|| names.get(&hotkey.section))).cloned();
-        let base = if hotkey.is_menu { t!("mods.hotkeys.menuHeading") } else { hotkey.description.clone() };
+        let names = mods.selected().map(|item| item.hotkey_aliases.clone()).unwrap_or_default();
+        let (own, _) = shown_name(group, hotkey, &names);
+        let base = shown_name(group, hotkey, &BTreeMap::new()).1;
         let row = div()
             .id(id.clone())
             .group(id.clone())
@@ -174,11 +193,16 @@ impl ModDetails {
                 .into_any_element();
         }
 
-        let hint = match &own {
-            Some(_) => t!("mods.hotkeys.originalNameHint", base = base, section = hotkey.section),
-            None => hotkey.section.clone(),
+        let mut hint = match (&own, &translated) {
+            (None, None) => hotkey.section.clone(),
+            _ => t!("mods.hotkeys.originalNameHint", base = base, section = hotkey.section),
         };
-        let label = own.clone().unwrap_or(base);
+        // From outside the game only keys of the keyboard can be pressed.
+        let pressable = self.keys_can_be_pressed && hotkey.can_apply && hotkey.apply_payload.is_some();
+        if self.keys_can_be_pressed && !pressable {
+            hint = format!("{hint}\n{}", t!("overlay.hotkeys.manualHint"));
+        }
+        let label = own.clone().or(translated).unwrap_or(base);
         let alternatives: Vec<Vec<String>> = if hotkey.alternatives.is_empty() {
             vec![hotkey.keys.clone()]
         } else {
@@ -200,7 +224,7 @@ impl ModDetails {
         };
         let pressed = hotkey.clone();
         row.hover(|style| style.bg(tokens.hover))
-            .when(self.keys_can_be_pressed, |row| {
+            .when(pressable, |row| {
                 row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.press(&pressed, cx)))
             })
             .child(
