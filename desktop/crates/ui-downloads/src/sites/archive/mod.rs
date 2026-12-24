@@ -7,6 +7,7 @@ mod rail;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
+    time::Duration,
 };
 
 use qaqr_core::{
@@ -312,6 +313,7 @@ impl ArchiveView {
                 let wanted = if load == Load::Again { feed.items.len() } else { 0 };
                 let key = place.clone();
                 feed.run(cx.spawn(async move |this, cx| {
+                    settle(load, cx).await;
                     let answer = task::attempt(move || {
                         if updates {
                             let mut request = UpdateRequest { query, service, offset };
@@ -352,6 +354,7 @@ impl ArchiveView {
                     ..Default::default()
                 };
                 feed.run(cx.spawn(async move |this, cx| {
+                    settle(load, cx).await;
                     let answer = task::attempt(move || archive_list_creators(source, &request)).await;
                     let _ = this.update(cx, |this, cx| {
                         let answer = this.remarks(&place, answer).map(|page| Chunk {
@@ -740,6 +743,13 @@ fn command(
     let view = cx.weak_entity();
     move |_, cx| {
         let _ = view.update(cx, |view, cx| run(view, cx));
+    }
+}
+
+/// Waits until the user stopped typing. The next letter drops the request that waits.
+async fn settle(load: Load, cx: &AsyncApp) {
+    if load == Load::Refine {
+        cx.background_executor().timer(Duration::from_millis(120)).await;
     }
 }
 

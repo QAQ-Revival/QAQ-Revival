@@ -3,7 +3,7 @@
 use qaqr_core::view::downloads::{compact_number, date_time, short_date};
 use qaqr_ui::{label::Tone, prelude::*};
 
-use super::{PostEvent, PostSheet, plain::RichTextView};
+use super::{PostEvent, PostSheet};
 use crate::sites::art::{art, portrait};
 
 /// What stands below the downloads.

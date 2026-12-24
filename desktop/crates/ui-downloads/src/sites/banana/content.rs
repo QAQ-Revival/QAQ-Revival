@@ -101,8 +101,9 @@ impl BananaView {
     fn card(&mut self, item: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(post) = self.feed.items.get(item).cloned() else { return div().into_any_element() };
         let veil = self.is_veiled(&post);
-        let url = if veil { &post.safe_thumbnail } else { &post.thumbnail };
-        let picture = (!url.is_empty()).then(|| art(SOURCE, &self.game_id, url));
+        // The site's own tame preview when it has one, and even that only as colours.
+        let url = if veil && !post.safe_thumbnail.is_empty() { &post.safe_thumbnail } else { &post.thumbnail };
+        let picture = (!url.is_empty()).then(|| art(SOURCE, &self.game_id, url).blurred(veil));
         let current = self.feed.current == Some(item);
         let note: Vec<String> = std::iter::once(post.creator.name.clone()).chain(short_date(post.published)).collect();
         let card = cover(&post.title, picture)
@@ -115,7 +116,6 @@ impl BananaView {
         let menu = view_menu(cx, move |this, _, cx| this.card_menu(item, cx));
         let cell = div().id("menu").size_full().context_menu(menu);
         if veil {
-            let card = card.empty(Lucide::EyeOff);
             cell.child(veiled(card, t!("downloads.gamebanana.reveal"))).into_any_element()
         } else {
             cell.child(card).into_any_element()

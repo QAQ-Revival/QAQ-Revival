@@ -6,7 +6,6 @@ mod gallery;
 mod info;
 mod mega;
 mod notes;
-mod plain;
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -30,7 +29,6 @@ use super::{
 };
 use mega::MegaForm;
 use notes::Notes;
-use plain::ViewerState;
 
 /// The width of the sheet. The page keeps a strip of the wall in sight, see [`Sheet`].
 const WIDTH: Pixels = px(1180.);
@@ -83,6 +81,8 @@ pub struct PostSheet {
     /// What the preview of the wall gives until the page of the post is there.
     preview: Vec<PostImage>,
     picture: usize,
+    /// Where the user was when the following pictures were asked for.
+    prefetched: Option<(usize, usize, usize)>,
     viewer: ViewerState,
     neighbours: VirtualState,
     scroll: ScrollHandle,
@@ -136,6 +136,7 @@ impl PostSheet {
             running: None,
             preview: Vec::new(),
             picture: 0,
+            prefetched: None,
             viewer: ViewerState::new(cx),
             neighbours: VirtualState::new(cx),
             scroll: ScrollHandle::new(),
@@ -291,6 +292,7 @@ impl Render for PostSheet {
         let tokens = cx.tokens().clone();
         let width = (window.viewport_size().width - px(160.)).min(WIDTH);
         let roomy = width >= ROOMY && self.posts.len() > 1;
+        self.prefetch(width * 0.6, window, cx);
         div()
             .id("post")
             .size_full()

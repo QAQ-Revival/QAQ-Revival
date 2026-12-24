@@ -144,7 +144,6 @@ impl PostSheet {
             .icon(Lucide::Download)
             .small()
             .loading(busy)
-            .tooltip(t!("downloads.post.downloadWithManager"))
             .on_click({
                 let fetch = fetch.clone();
                 cx.listener(move |this, _, _, cx| fetch(this, String::new(), cx))

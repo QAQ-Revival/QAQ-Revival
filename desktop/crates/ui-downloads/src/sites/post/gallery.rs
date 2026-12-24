@@ -7,10 +7,7 @@ use qaqr_ui::{
     strip::ThumbStrip,
 };
 
-use super::{
-    PostEvent, PostSheet,
-    plain::{Lightbox, LightboxPage, Viewer},
-};
+use super::{PostEvent, PostSheet};
 use crate::sites::art::{art, art_or};
 
 /// The large form of a picture. When it cannot be had, the small one is shown.
@@ -43,7 +40,7 @@ impl PostSheet {
             Some(image) => {
                 let url = SharedString::from(image.url.clone());
                 stage.child(
-                    Viewer::new("picture", &self.viewer, large(self.source, &game, image))
+                    Viewer::new("picture", &self.viewer, large(self.source, &game, image).animated(true).exchange("stage"))
                         .corner(px(0.))
                         .pages(
                             shown,
@@ -83,6 +80,17 @@ impl PostSheet {
             .bg(tokens.sunken.opacity(0.6))
             .child(stage)
             .children(strip)
+    }
+
+    /// Has the next pictures ready before the user goes there.
+    pub(super) fn prefetch(&mut self, extent: Pixels, window: &Window, cx: &mut App) {
+        let place = (self.index, self.picture, self.pictures().len());
+        if self.prefetched != Some(place) {
+            self.prefetched = Some(place);
+            let next = self.pictures().iter().skip(self.picture + 1).take(2);
+            let next: Vec<Picture> = next.map(|image| large(self.source, self.game_id(), image).animated(true)).collect();
+            qaqr_ui::picture::prefetch(next, extent, window, cx);
+        }
     }
 
     fn open_lightbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {

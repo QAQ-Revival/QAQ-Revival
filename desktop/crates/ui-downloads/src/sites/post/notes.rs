@@ -10,7 +10,7 @@ use qaqr_core::{
 };
 use qaqr_ui::{label::Tone, prelude::*};
 
-use super::{PostSheet, info::Section, plain::RichTextView};
+use super::{PostSheet, info::Section};
 use crate::sites::failure::Failure;
 
 /// A note with its text apart, which the view of texts shares.
@@ -185,7 +185,7 @@ impl PostSheet {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(note_head(&note.title, note.published, &tokens).when(!note.version.is_empty(), |head| {
+            .child(note_head(&note.title, note.published, &tokens).when(!note.version.is_empty() && note.version != note.title, |head| {
                 head.child(Badge::new(note.version.clone()))
             }))
             .children(note.changes.iter().map(|change| {
