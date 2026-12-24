@@ -139,6 +139,11 @@ impl Item {
         let search = [title.as_str(), stem, &key, &members.join(" ")].map(search::normalize).join("\n");
         Some(Self { id: item_id(&key), key, tab, section, title, mods: Vec::new(), enabled: 0, members, search })
     }
+
+    /// Whether the title is a name and not only that of the file.
+    pub fn is_named(&self) -> bool {
+        self.title != listed::stem(&self.key)
+    }
 }
 
 /// The things the game lists, without Mods. The list only changes with the game.

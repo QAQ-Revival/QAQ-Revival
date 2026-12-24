@@ -259,7 +259,11 @@ impl Overview {
             let mut arranged = self.arrange_tab(*tab, status, &recent, cx);
             // A row on the page of everything is always full: what has Mods, then the others.
             if self.tab == Tab::All && self.filter().status.is_none() && status == Status::WithMods {
-                arranged.rows.append(self.arrange_tab(*tab, Status::Everything, &recent, cx).rows);
+                let mut others = self.arrange_tab(*tab, Status::Everything, &recent, cx).rows;
+                if let Rows::Items(rows) = &mut others {
+                    rows.sort_by_key(|at| !directory.items[*at].is_named());
+                }
+                arranged.rows.append(others);
             }
             (*tab, arranged)
         });
@@ -526,7 +530,7 @@ impl Overview {
             .lists
             .iter()
             .map(|(tab, arranged)| (*tab, arranged.rows.len()))
-            .filter(|(_, count)| *count > 0)
+            .filter(|(tab, count)| *count > 0 || self.awaits(*tab, cx))
             .collect();
         let mut sections = Vec::new();
         for (tab, count) in kinds {
@@ -534,10 +538,14 @@ impl Overview {
             let columns = (((inner + gap) / (min_width + gap)).floor() as usize).max(1);
             let cell = (inner - gap * (columns - 1) as f32) / columns as f32;
             // One full row of each kind, which the cards share evenly. Fewer things keep that size.
-            let shown = count.min(columns);
+            // A kind still being read keeps its row, so that nothing moves when it arrives.
             let cells = (0..columns).map(|at| {
                 let place = div().flex_1().min_w_0().h(height(cell));
-                if at < shown { place.child(self.cell(tab, at, window, cx)) } else { place }
+                match count {
+                    0 => place.rounded(radius::CARD).bg(cx.tokens().placeholder()),
+                    _ if at < count => place.child(self.cell(tab, at, window, cx)),
+                    _ => place,
+                }
             });
             let cells: Vec<_> = cells.collect();
             sections.push(
@@ -579,6 +587,17 @@ impl Overview {
                 }
             })
             .detach();
+    }
+
+    /// Whether the things of a kind the game has are still being read.
+    fn awaits(&self, tab: Tab, cx: &App) -> bool {
+        let library = self.library.read(cx);
+        library.error().is_none()
+            && match tab {
+                Tab::Operators => *library.shared().read(cx).state() == LoadState::Loading,
+                Tab::Story => !library.has_stories(),
+                _ => !library.has_game(),
+            }
     }
 
     /// Whether what is listed may still grow.
@@ -842,7 +861,9 @@ fn heading_line(title: SharedString, count: usize, lead: Lead, cx: &mut Context<
         .gap(px(8.))
         .cursor_pointer()
         .child(div().text_size(text::LARGE).font_weight(FontWeight::SEMIBOLD).child(title))
-        .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(count.to_string()))
+        .when(count > 0, |line| {
+            line.child(div().text_size(text::SMALL).text_color(tokens.fg3).child(count.to_string()))
+        })
         .child(div().opacity(0.5).group_hover(group, |style| style.opacity(1.)).child(icon(
             Lucide::ChevronRight,
             px(15.),
