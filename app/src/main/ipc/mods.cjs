@@ -14,7 +14,6 @@ const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const developerMarkedMove = require("../developer/marked-move.cjs");
-const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsAppearance = require("../mods/appearance.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
@@ -24,7 +23,6 @@ const modsMetadata = require("../mods/metadata.cjs");
 const modsSourceLinks = require("../mods/source-links.cjs");
 const modPreviews = require("../mods/preview-gallery.cjs");
 const clipboardPreview = require("../mods/clipboard-preview.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const modLoaders = require("../mods/loaders.cjs");
 const arknightsLayout = require("../games/arknights/layout.cjs");
 // The Mod of another loader an action on the Mods page addresses, if that is what it names.
@@ -66,9 +64,6 @@ async function listMods(characterName, { overlay = false } = {}) {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        return modsNevernessPaks.getNevernessDx12Mods(characterName);
-      }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath || !fs.existsSync(charPath)) {
@@ -227,11 +222,6 @@ async function applyModToggle({ characterName, modName, enable, gameId, autoRelo
       modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
       if (enable) charactersHidden.assertCharacterVisible(characterName, gameId2);
       if (gameId2 === "arknights") return require("../games/arknights/service.cjs").toggleMod({ characterName, modName, enable, autoReload, batch });
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        const result = modsNevernessPaks.toggleNevernessDx12PakMod(characterName, modName, enable, { notify: !batch });
-        if (batch && result.success) (batch.changed ||= []).push({ gameId: gameId2, characterName, modName });
-        return result;
-      }
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath) {
@@ -313,7 +303,7 @@ function selectionContext(characterName, overlay = false) {
   const gameId = gamesSettings.getActiveGameScopeId();
   characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
   characterName = charactersDirectories.resolveCharacterEntry(characterName, gameId)?.displayName || characterName;
-  return { characterName, gameId, autoReload: overlay ? !!configStore.currentConfig.overlayAutoReloadEnabled : gameId === "arknights" };
+  return { characterName, gameId, autoReload: overlay ? !!configStore.currentConfig.overlayAutoReloadEnabled && !require("../games/pak/index.cjs").isPakGame(gameId) : gameId === "arknights" };
 }
 // `displace`: Mods of the character that overlap this one are switched off as it is enabled (see selection.cjs).
 async function toggleMod(characterName, modName, enable, overlay = false, { displace = false } = {}) {
@@ -393,7 +383,7 @@ function registerIpc() {
       const gallery = await getPreviewGallery(previewContext.modPath, previewContext.options);
       // Another loader binds its own keys; the page shows them from the Mod entry.
       if (previewContext.companion) return { success: true, ...gallery, hotkeys: [], hotkeyGroups: [] };
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
+      if (require("../games/pak/index.cjs").isPakGame(gameId2)) {
         return {
           success: true,
           ...gallery,
@@ -578,16 +568,7 @@ function registerIpc() {
           })
         };
       }
-      let targetCharPath = targetContext.characterPath;
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        targetCharPath = source.enabled ? modsNevernessPaks.getNevernessDx12CharacterPath(targetName, {
-          ensure: true,
-          gameId: gameId2
-        }) : modsNevernessPaks.getNevernessDx12DisabledCharacterPath(targetName, gamesNevernessLoader.getNevernessDx12Paths(gameId2), {
-          ensure: true,
-          gameId: gameId2
-        });
-      }
+      const targetCharPath = targetContext.characterPath;
       if (!targetCharPath) return {
         error: i18n.t("backend.ipc.mods.targetCategoryMissing")
       };
@@ -674,9 +655,6 @@ function registerIpc() {
       if (partKey != null && gameId2 !== "arknights") return { error: i18n.t("arknights.version.shared") };
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
       modName = charactersSkins.assertSafeAppearancePathSegment(modName, i18n.t("backend.validation.modName"));
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        return await modsNevernessPaks.deleteNevernessDx12PakMod(characterName, modName);
-      }
       const companion = loaderRoute(gameId2, characterName, modName);
       if (companion) {
         await companion.service.removeCharacterMod(companion.mod);

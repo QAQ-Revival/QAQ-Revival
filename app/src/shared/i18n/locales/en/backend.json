@@ -67,11 +67,10 @@
       "selectOfficialLauncher": "Select the official launcher",
       "selectExecutable": "Select {{modLoaderLabel}} Executable",
       "selectEFMIQuickStartExe": "Select EFMI Quick Start.exe",
-      "selectNEMIStartCmdOr3DMigotoLoaderExe": "Select NEMI Start.cmd or 3DMigoto Loader.exe",
       "selectXXMILauncherExe": "Select XXMI Launcher.exe",
-      "nEMILoader": "NEMI Loader",
       "chooseExecutable": "Choose an executable",
-      "chooseFile": "Choose a file"
+      "chooseFile": "Choose a file",
+      "notThisGame": "That file is not part of {{name}}. Pick the program in its installation folder."
     },
     "mods": {
       "modFolderNotFound": "Mod folder not found",
@@ -140,7 +139,14 @@
       "gamePathNotSetOrInvalid": "Game path not set or invalid.",
       "unknownLaunchMode": "Unknown launch mode",
       "loaderUnavailable": "This loader is not installed. Install it in Settings first.",
-      "parkedModExists": "A folder of that name is already there. Nothing was switched."
+      "parkedModExists": "A folder of that name is already there. Nothing was switched.",
+      "xxmiNotUsed": "{{name}} does not go through the XXMI Launcher. Start it directly."
+    },
+    "definitions": {
+      "pakLoader": "Pak loader",
+      "apmiLoader": "APMI",
+      "silverPalaceDescription": "Mods and launch for Silver Palace",
+      "azurPromiliaDescription": "Mods and launch for Azur Promilia"
     }
   },
   "imports": {
@@ -189,9 +195,6 @@
     }
   },
   "mods": {
-    "nevernessPaks": {
-      "pakModNotFound": "Pak Mod not found"
-    },
     "backups": {
       "unknownTime": "Unknown time"
     }
@@ -377,6 +380,24 @@
       }
     }
   },
+  "apmi": {
+    "gameTitle": "Game",
+    "gameRequired": "Azur Promilia was not found. Pick AzurPromilia.exe (AzurPromiliaJP.exe in Japan) under Paths",
+    "wegameOnly": "The WeGame version only starts from WeGame, so QAQR cannot load Mods into it",
+    "nexonOnly": "The Korean version only starts from Nexon's launcher, so QAQR cannot load Mods into it",
+    "filesTitle": "APMI files",
+    "notInstalled": "APMI is not installed in {{path}} yet. It is installed before the game starts",
+    "filesOutdated": "APMI in {{path}} differs from its package. It is updated before the next launch",
+    "filesReady": "Files are complete",
+    "modsTitle": "Mod folder",
+    "modsElsewhere": "APMI only loads Mods from {{path}}. Set the Mod folder back to it in the settings",
+    "packageMissing": "A component APMI needs is missing or damaged. Reinstall QAQ-Revival",
+    "operationInProgress": "Another APMI operation is in progress",
+    "gameRunning": "Azur Promilia is running. Close it first",
+    "launcherRunning": "Close Azur Promilia's official launcher first. While it is open it may start another copy of the game without Mods",
+    "loaderFailed": "The loader could not start the game ({{code}})",
+    "loaderElevation": "The loader needs administrator rights. Allow it when Windows asks"
+  },
   "hotkeys": {
     "unsupportedKey": "This key cannot be used as a shortcut; try another one",
     "unknownKey": "No such key setting",
@@ -532,5 +553,26 @@
       "stalled": "The download stopped making progress. Check the connection and try again"
     },
     "notRunning": "The game is not running DLSS 5"
+  },
+  "pak": {
+    "unsupported": "This game does not use Pak Mods.",
+    "busy": "The last step is still running. Try again in a moment.",
+    "clientTitle": "Game",
+    "clientMissing": "The game client was not found. Pick the game's program under Paths.",
+    "loaderTitle": "Loader",
+    "loaderMissing": {
+      "bundled": "The bundled Pak loader is missing. Reinstall QAQR or pick one yourself.",
+      "aurora": "Aurora was not found. Install it from its official release page, or pick Aurora.exe of a portable copy."
+    },
+    "loaderInvalid": "Pick the loader's .exe file.",
+    "loaderFailed": "The loader did not start: {{reason}}",
+    "officialLauncherMissing": "The official launcher was not found. Pick the game path again.",
+    "gameRunning": "The game is running. Close it first.",
+    "targetTaken": "{{path}} is taken. Move it away before starting.",
+    "incomplete": "These Mods are incomplete and were not fully loaded: {{names}}.",
+    "packagesMissing": "No usable Pak Mod in there. It needs a .pak file, and with .ucas or .utoc both of them.",
+    "selectLoader": "Select {{name}}",
+    "auroraRunning": "Aurora is running. If the official launcher is open, start the game there; otherwise close Aurora first.",
+    "loaderGaveUp": "{{name}} ended without opening the official launcher, so the game did not start. Its log is in the Logs folder beside it."
   }
 }

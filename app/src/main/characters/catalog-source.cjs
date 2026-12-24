@@ -11,8 +11,15 @@ const SOURCES = {
   zzz: ['https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/store/zzz/avatars.json', 'https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/store/zzz/locs.json'],
   'honkai-star-rail': ['https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/index_new/cn/characters.json', 'https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/index_new/en/characters.json'],
   endfield: ['https://endfield.hypergryph.com/operator'],
-  'neverness-to-everness': ['https://wiki.mysqil.com/characters/']
+  'neverness-to-everness': ['https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/DataTable/Character/DT_Character.json'],
+  'silver-palace': ['https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/WikiOutput/characters.json'],
+  'azur-promilia': [
+    { action: 'ask', query: '[[分类:角色]]|?id|?英文名|?实装日期|limit=500' },
+    { action: 'query', list: 'allimages', aiprefix: 'Tex_icon_hero_m_', aiprop: 'url', ailimit: '500' }
+  ].map(query => 'https://wiki.biligame.com/ap/api.php?' + new URLSearchParams({ ...query, format: 'json' }))
 };
+const MB = 1024 * 1024;
+const MAX_BYTES = { arknights: 48 * MB, 'silver-palace': 24 * MB };
 const RESOURCE_DIRS = {
   arknights: 'arknights',
   'genshin-impact': 'genshin-impact',
@@ -20,7 +27,9 @@ const RESOURCE_DIRS = {
   zzz: 'zzz',
   'honkai-star-rail': 'honkai-star-rail',
   endfield: 'endfield',
-  'neverness-to-everness': 'neverness-to-everness'
+  'neverness-to-everness': 'neverness-to-everness',
+  'silver-palace': 'silver-palace',
+  'azur-promilia': 'azur-promilia'
 };
 const CATEGORIES = new Set(['NPC', '其他', 'UI', '功能', '大世界', '武器', '载具', '滑翔翼', '光锥']);
 const safeName = value => typeof value === 'string' && value.length > 0 && value.length <= 100 && !/[<>:"/\\|?*\x00-\x1f]/.test(value) && !/[. ]$/.test(value) && !/^(\.{1,2}|CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(value);
@@ -35,6 +44,7 @@ function imageUrl(value) {
       'raw.githubusercontent.com',
       'web.hycdn.cn',
       'wiki.mysqil.com',
+      'patchwiki.biligame.com',
       'static.wikia.nocookie.net',
       'hw-media-cdn-mingchao.kurogame.com',
       'is1-ssl.mzstatic.com',
@@ -57,7 +67,7 @@ function normalizeRecords(records) {
   if (valid.length < 5) throw Error(i18n.t("backend.characterCatalog.characterSourceReturnedTooFewValidEntries"));
   return valid;
 }
-function parseSource(gameId, texts) {
+function parseSource(gameId, texts, now = Date.now()) {
   let records;
   if (gameId === 'arknights') {
     records = Object.entries(JSON.parse(texts[0])).filter(([id, item]) => /^char_\d+_[a-z0-9]+$/i.test(id) && item.isNotObtainable !== true).map(([id, item]) => ({
@@ -97,30 +107,51 @@ function parseSource(gameId, texts) {
       image: new URL(item.preview || item.icon, 'https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/').href
     }));
   } else if (gameId === 'endfield') {
-    records = [...texts[0].matchAll(/background-image:url\((https:[^)]+)\)[\s\S]*?OperatorItem_nameText[^>]*>([^<]+)<[\s\S]*?OperatorItem_codename[^>]*>\/\/ ([^<]+)</g)].map(match => ({
-      name: decode(match[2]),
-      en: decode(match[3]),
-      image: decode(match[1])
-    })).filter(item => item.name !== '管理员');
+    // The site lists the lead twice under one name; only the picture tells the two apart.
+    const leads = { endministrator1: '女主', endministrator2: '男主' };
+    records = [...texts[0].matchAll(/background-image:url\((https:[^)]+)\)[\s\S]*?OperatorItem_nameText[^>]*>([^<]+)<[\s\S]*?OperatorItem_codename[^>]*>\/\/ ([^<]+)</g)].map(match => {
+      const name = decode(match[2]), image = decode(match[1]);
+      if (name !== '管理员') return { name, en: decode(match[3]), image };
+      return { name: leads[/\/(endministrator\d)\./.exec(image)?.[1]], image };
+    });
   } else if (gameId === 'neverness-to-everness') {
-    const aliases = {
-      '埃德嘉': '埃德加',
-      '法帝娅': '法蒂亚',
-      '达芙蒂尔': '达芙迪尔',
-      '灵可': '凛子',
-      '黑羽': '黑鸟'
-    };
-    records = [...texts[0].matchAll(/<img\b[^>]*src="(\/images\/characters\/[^"]+)"[^>]*alt="([^"]+)"/g)].map(match => ({
-      name: aliases[decode(match[2])] || decode(match[2]),
-      aliases: [decode(match[2])],
-      image: new URL(match[1], SOURCES[gameId][0]).href
-    })).filter(item => item.name !== '零');
+    // Both leads are called 「零」. A character may have more rows for the story; the first is the playable one.
+    const leads = { 1046: '男主', 1051: '女主' };
+    const seen = new Set();
+    records = Object.entries(JSON.parse(texts[0])[0].Rows).map(([id, row]) => ({
+      name: leads[id] || row.ItemName?.SourceString,
+      image: 'https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/' +
+        String(row.ItemIcon?.AssetPathName).replace('/Game/UI/', '').split('.')[0] + '.png'
+    })).filter(item => item.name && !seen.has(item.name) && seen.add(item.name));
+  } else if (gameId === 'silver-palace') {
+    // Other display types are the copies used in trials and in the prologue.
+    records = JSON.parse(texts[0]).characters.filter(item => Number(item.display_type) === 2).map(item => ({
+      name: item.names.zh,
+      en: item.names.en,
+      aliases: [item.names.zhtw],
+      image: 'https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public' + item.icons.head.replace(/\.png$/, '.webp')
+    }));
+  } else if (gameId === 'azur-promilia') {
+    const portraits = new Map(JSON.parse(texts[1]).query.allimages.map(item => [item.name, item.url]));
+    const portrait = id => portraits.get(`Tex_icon_hero_m_${id}.png`);
+    records = Object.entries(JSON.parse(texts[0]).query.results).flatMap(([name, { printouts }]) => {
+      // An announced character has no full date yet, or a later one.
+      const date = /^(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(printouts['实装日期']?.[0]);
+      if (!date || Date.UTC(date[1], date[2] - 1, date[3]) > now) return [];
+      const id = printouts.Id?.[0];
+      // One page covers both leads; the male one is the next number.
+      if (id === '199001') return [
+        { name: '女主', en: 'Starborn (Female)', image: portrait(id) },
+        { name: '男主', en: 'Starborn (Male)', image: portrait('199002') }
+      ];
+      return { name, en: String(printouts['英文名']?.[0] || '').toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase()), image: portrait(id) };
+    });
   } else throw Error(i18n.t("backend.characterCatalog.unsupportedCharacterSource"));
   return normalizeRecords(records);
 }
-async function fetchCharacters(gameId, fetchFn = fetch) {
+async function fetchCharacters(gameId, fetchFn = fetch, now = Date.now()) {
   if (!Object.hasOwn(SOURCES, gameId)) throw Error(i18n.t("backend.characterCatalog.unsupportedGame"));
-  const maxBytes = gameId === 'arknights' ? 48 * 1024 * 1024 : 4 * 1024 * 1024;
+  const maxBytes = MAX_BYTES[gameId] || 4 * MB;
   const texts = await Promise.all(SOURCES[gameId].map(async url => {
     const response = await fetchFn(url, {
       signal: AbortSignal.timeout(12000)
@@ -148,7 +179,7 @@ async function fetchCharacters(gameId, fetchFn = fetch) {
     }
     return Buffer.concat(chunks).toString('utf8');
   }));
-  return parseSource(gameId, texts);
+  return parseSource(gameId, texts, now);
 }
 function mergeCharacters(base, records) {
   const defaults = [...(base.defaultCharacters || [])];
@@ -162,7 +193,8 @@ function mergeCharacters(base, records) {
   for (const item of normalizeRecords(records)) {
     const alias = item.en && mappings[item.en.toLowerCase()];
     const pair = item.en && pairs.find(entry => String(entry.en || '').toLowerCase() === item.en.toLowerCase());
-    const name = defaults.includes(item.name) ? item.name : alias?.displayName || pair?.zh || item.name;
+    // A saved list may still carry a name that has become an alias.
+    const name = defaults.includes(item.name) ? item.name : alias?.displayName || pair?.zh || mappings[item.name.toLowerCase()]?.displayName || item.name;
     if (!safeName(name)) continue;
     if (!defaults.includes(name)) {
       const index = defaults.findIndex(value => CATEGORIES.has(value));

@@ -2,13 +2,13 @@ import { t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import ReactDOM from "react-dom";
 import { Icon } from "../../../components/Icon.jsx";
+import { isPakMod } from "../../../lib/pakMods.js";
 export function ModContextMenu({
   modContextMenu,
   setModContextMenu,
   handlePinMod,
   handleRequestRenameMod,
   openModSourceFolder,
-  isDx12PakMod,
   handleRequestMoveMod,
   handleFixMod,
   fixRunning,
@@ -21,6 +21,7 @@ export function ModContextMenu({
 }) {
   // A Mod of another loader than the primary one; moving, fixing and INI rollback work on the primary folder.
   const companion = !!modContextMenu?.mod?.framework;
+  const hasIni = !companion && !isPakMod(modContextMenu?.mod);
   return (
     modContextMenu &&
     ReactDOM.createPortal(
@@ -73,9 +74,7 @@ export function ModContextMenu({
             }}
             className="mod-context-menu-action"
           >
-            {isDx12PakMod(modContextMenu.mod)
-              ? t("mods.actions.open")
-              : t("characters.actions.openSource")}
+            {t("characters.actions.openSource")}
           </button>
           <button
             onClick={async () => {
@@ -131,15 +130,15 @@ export function ModContextMenu({
           >
             {t("common.actions.move")}
           </button>}
-          {!companion && <div className="mod-context-menu-content" />}
-          {!companion && <button
+          {hasIni && <div className="mod-context-menu-content" />}
+          {hasIni && <button
             onClick={() => handleFixMod(modContextMenu.mod, "external")}
             disabled={fixRunning}
             className="mod-context-menu-fixer-action"
           >
             {t("characters.fixer.title")}
           </button>}
-          {!companion && <><div
+          {hasIni && <><div
             className="qaqm-context-submenu-wrap"
             onMouseEnter={() => loadModIniBackups(modContextMenu.mod.name)}
           >

@@ -195,7 +195,6 @@
   },
   "ipc": {
     "characters": {
-      "nevernessDirectoryMissing": "尚未设置异环游戏目录",
       "linkedMod": "请先处理链接 Mod：{{name}}",
       "gameMissing": "游戏不存在",
       "invalidHiddenState": "隐藏状态无效",
@@ -248,9 +247,8 @@
       "pathsDetected": "已自动检测到：{{path}}",
       "pathsNotDetected": "未检测到新路径，请手动选择。",
       "selectEFMIQuickStartExe": "Select EFMI Quick Start.exe",
-      "selectNEMIStartCmdOr3DMigotoLoaderExe": "Select NEMI Start.cmd or 3DMigoto Loader.exe",
       "selectXXMILauncherExe": "Select XXMI Launcher.exe",
-      "nEMILoader": "NEMI Loader"
+      "notThisGame": "这不是{{name}}的文件，请选择游戏安装目录里的程序。"
     },
     "mods": {
       "modFolderNotFound": "Mod folder not found",
@@ -429,7 +427,6 @@
   "overlay": {
     "window": {
       "characterFolderMissing": "角色文件夹不存在",
-      "pakToggleFailed": "切换 Pak Mod 失败",
       "modFolderMissing": "找不到 Mod 文件夹: {{currentName}}",
       "modToggleFailed": "切换 Mod 失败",
       "invalidAutoLocateSetting": "自动定位开关无效",
@@ -488,8 +485,11 @@
       "efmiLoader": "XXMI / EFMI 启动器",
       "zzmiLoader": "XXMI / ZZMI 启动器",
       "wwmiLoader": "XXMI / WWMI 启动器",
-      "nemiLoader": "NEMI / 3DMigoto 加载器",
-      "srmiLoader": "XXMI / SRMI 启动器"
+      "srmiLoader": "XXMI / SRMI 启动器",
+      "silverPalaceDescription": "白银之城 Mod 管理与启动",
+      "azurPromiliaDescription": "蓝色星原：旅谣 Mod 管理与启动",
+      "pakLoader": "Pak 加载器",
+      "apmiLoader": "APMI"
     },
     "launch": {
       "launchInProgress": "正在启动，请稍候。",
@@ -500,37 +500,12 @@
       "genshinPreflightFailed": "原神启动前检查未通过：{{path}}。请到游戏设置 → 兼容检查查看详情。",
       "wuwaDx12Only": "WWMI-DX12 仅支持鸣潮。",
       "gamePathNotSetOrInvalid": "Game path not set or invalid.",
-      "nevernessInternalClient": "当前选择的是异环内部客户端程序，不能直接启动。请将异环游戏路径改为根目录 NTELauncher.exe。",
       "unknownGame": "未知",
       "gameLaunchModeUnsupported": "当前游戏「{{name}}」不支持 {{resolvedLaunchMode}} 快捷启动。",
-      "nevernessDirectLaunchRequired": "异环使用 NEMI / Pak 加载器，请使用直接启动。",
-      "pakModeUnsupported": "当前游戏不支持 Pak 启动模式。",
-      "nemiModeUnsupported": "当前游戏「{{name}}」不支持 NEMI 启动模式。",
-      "nemiPathMissing": "NEMI 路径未设置，请在设置中选择 NEMI 的 Start.cmd 或 3DMigoto Loader.exe",
-      "nevernessLauncherMissing": "异环官方启动入口未设置，请在设置中选择根目录 NTELauncher.exe",
-      "nemiLoaderMissing": "未在 NEMI 目录找到 3DMigoto Loader.exe（应与 {{fileName}} 同目录）。",
-      "elevationCanceled": "用户取消或被拦截",
-      "nemiElevationFailed": "请求管理员权限启动 NEMI Loader 失败：{{error}}",
-      "nemiStartTimedOut": "NEMI Loader 未在 60 秒内启动。请确认已同意 UAC 弹窗后重试。",
       "unknownLaunchMode": "Unknown launch mode",
       "loaderUnavailable": "这个加载器没有安装，先到设置里安装",
-      "parkedModExists": "同一位置已有同名文件夹，未切换"
-    },
-    "nevernessLoader": {
-      "nevernessConfigMissing": "未找到异环配置",
-      "configuredLoaderMissing": "设置的 Pak 启动器不存在，请在设置中重新选择 Game start.exe",
-      "bundledLoaderMissing": "缺少内置 Pak Loader：Game start.exe",
-      "officialLauncherMissing": "未找到异环官方启动器 NTELauncher.exe，请先在设置中选择正确的游戏路径",
-      "win64DirectoryMissing": "未找到异环 Win64 目录，请确认游戏目录是否正确。",
-      "requiredPluginMissing": "缺少 Pak 必需插件：{{detail}}",
-      "pluginWriteFailed": "写入异环 Pak 插件失败：{{windowsFileOperationError}}",
-      "bundledPackageMissing": "未找到内置 Pak Loader 安装包",
-      "reinstallExecutableMissing": "重装失败，未找到 {{detail}}",
-      "gameRootMissing": "未找到异环游戏根目录，请先在设置中选择游戏路径。",
-      "paksDirectoryMissing": "未找到异环 Paks 目录，请确认游戏目录是否正确。",
-      "elevationFailed": "请求管理员权限启动 Pak Loader 失败",
-      "chooseDisabledModsFolder": "选择异环关闭 Mod 保存目录",
-      "saveHere": "保存到这里"
+      "parkedModExists": "同一位置已有同名文件夹，未切换",
+      "xxmiNotUsed": "{{name}}不经过 XXMI Launcher，请直接启动。"
     },
     "pathWarning": {
       "managedPathInsideInstallation": "当前 Mod/XXMI 路径位于 QAQ 管理器安装目录内，更新程序时可能被清理。\n请迁移到独立文件夹后再继续使用。",
@@ -555,7 +530,7 @@
       "importerModsFolder": "{{importerName}} Mods 文件夹",
       "nestedImporterModsFolder": "{{name}}\\{{importerName}} Mods 文件夹",
       "siblingModsFolder": "同级 Mods 文件夹",
-      "modsFolderNotFound": "没有找到 Mods 文件夹。选择 Mods 本身，或包含 GIMI/WWMI/SRMI/ZZMI/EFMI/NEMI\\Mods 的上级目录",
+      "modsFolderNotFound": "没有找到 Mods 文件夹。选择 Mods 本身，或包含 GIMI/WWMI/SRMI/ZZMI/EFMI\\Mods 的上级目录",
       "ambiguousModsFolders": "检测到多个 Mods 文件夹，直接选择要用的那个",
       "modsPathNotConfigured": "未设置 Mods 文件夹，到游戏设置配置",
       "modsPathMissing": "Mods 文件夹不存在，到游戏设置重新选择",
@@ -660,7 +635,6 @@
   "install": {
     "setup": {
       "chooseFolder": "选择文件夹",
-      "nevernessInternalClientSelected": "已选择的是异环内部客户端程序，不能直接启动。请改选根目录 NTELauncher.exe。",
       "sourceEqualsTarget": "你选择的来源就是当前目标 Mods 目录，不能把目标目录再导入到自己里面。",
       "currentTarget": "当前目标：{{targetModsDir}}",
       "selectSeparateSourceAdvice": "请改选“待移动/待导入”的 Mods 文件夹，例如从其它管理器、旧目录或压缩包里解压出来的 Mods 文件夹，而不是 QAQ 当前正在使用的目标 Mods。",
@@ -673,7 +647,6 @@
       "importingNamedMod": "正在导入: {{modName}}",
       "importingIntegratedMods": "正在导入整合包 Mods...",
       "integratedModsEmpty": "所选 Mods 分层里没有可导入的角色 Mod。",
-      "nevernessNemiTitle": "异环 NEMI 加载器",
       "gamePackageTitle": "{{importerName}} 游戏包",
       "chooseArchive": "选择压缩包",
       "archiveFilter": "压缩包",
@@ -687,11 +660,6 @@
       "extractingEntry": "正在解压: {{displayName}}",
       "xxmiInstalled": "XXMI 安装完成！",
       "xxmiInstallFailed": "安装 XXMI 失败: {{autoinstallArchiveError}}",
-      "nemiPackageMissing": "未找到内置的 NEMI 安装包: {{zipPath}}",
-      "extractingNemi": "正在解压 NEMI 加载器...",
-      "invalidNemiStructure": "NEMI 安装包结构不正确，未找到 Start.cmd 或 3DMigoto Loader.exe",
-      "nemiInstalled": "NEMI 安装完成！",
-      "nemiInstallFailed": "安装 NEMI 失败: {{windowsFileOperationError}}",
       "unspecifiedGamePackage": "未指定",
       "unsupportedGamePackage": "不支持的游戏包类型: {{importerName}}",
       "gamePackageMissing": "未找到游戏包: {{zipPath}}",
@@ -971,21 +939,6 @@
     "hotkeyNamesTooLarge": "快捷键名称过多或过长，无法翻译"
   },
   "mods": {
-    "nevernessPaks": {
-      "invalidCharacterPath": "异环角色目录路径无效",
-      "invalidDisabledCharacterPath": "异环关闭 Mod 角色目录路径无效",
-      "organizingDisabledMods": "正在整理旧关闭 Mod：{{cleanModName}}",
-      "disablingOtherPakMods": "正在将其它 Pak Mod 移到未启动目录：{{cleanModName}}",
-      "pakFilesMissing": "未找到完整的 Pak Mod 三件套（.pak/.ucas/.utoc）。",
-      "importedPakFilesMissing": "导入后未找到完整的 Pak Mod 三件套（.pak/.ucas/.utoc）。",
-      "characterHidden": "该角色已隐藏，请先恢复显示",
-      "pakModNotFound": "Pak Mod not found",
-      "destinationExists": "目标目录已存在：{{newPath}}",
-      "enablingPak": "正在启用 Pak Mod...",
-      "disablingPak": "正在关闭 Pak Mod...",
-      "pakEnabled": "Pak Mod 已放入生效目录",
-      "pakDisabled": "Pak Mod 已移动到关闭保存目录"
-    },
     "backups": {
       "independentBackupLabel": "{{datePart}}-{{datePart2}}-{{datePart3}} {{datePart4}}:{{datePart5}} · 独立修复器",
       "modsPathMissing": "Mods 路径未设置或不存在",
@@ -1072,7 +1025,6 @@
   "presets": {
     "service": {
       "disableAllDescription": "系统预设：禁用当前游戏下所有加载器的全部 Mod",
-      "nevernessPakDirectoryMissing": "异环 Pak MOD 目录未设置或不存在",
       "modsDirectoryMissing": "Mods 文件夹未设置或不存在",
       "enableModFailed": "启用 Mod 失败",
       "disableModFailed": "禁用 Mod 失败",
@@ -1312,15 +1264,8 @@
     "newCharacterName": "新角色名称",
     "oldModName": "原 Mod 名称",
     "newModName": "新 Mod 名称",
-    "nevernessPakDirectory": "异环 Pak MOD 目录",
-    "nevernessCharacterDirectory": "异环角色目录「{{safeCharacterName}}」",
-    "disabledCharacterDirectory": "异环关闭 Mod 角色目录「{{safeCharacterName}}」",
-    "pakTargetDirectory": "Pak Mod 目标目录",
-    "disabledModsDirectory": "异环关闭 Mod 保存目录",
     "targetModsDirectory": "目标 Mods 目录",
     "xxmiInstallDirectory": "XXMI 安装目录",
-    "nemiInstallDirectory": "NEMI 安装目录",
-    "nemiModsDirectory": "NEMI Mods 目录",
     "gamePackageDirectory": "{{normalizedImporterName}} 游戏包目录",
     "importerModsDirectory": "{{normalizedImporterName}} Mods 目录",
     "downloadCacheDirectory": "下载缓存目录",
@@ -1447,6 +1392,24 @@
         "other": "游戏里的 EFMR 拒绝了这次操作（{{error}}）"
       }
     }
+  },
+  "apmi": {
+    "gameTitle": "游戏",
+    "gameRequired": "没有找到蓝色星原，请在“路径与启动”里选择 AzurPromilia.exe（日服是 AzurPromiliaJP.exe）",
+    "wegameOnly": "WeGame 版只能从 WeGame 启动，QAQR 没法为它加载 Mod",
+    "nexonOnly": "韩服只能从 Nexon 的启动器启动，QAQR 没法为它加载 Mod",
+    "filesTitle": "APMI 文件",
+    "notInstalled": "APMI 还没有安装到 {{path}}，启动游戏前会自动安装",
+    "filesOutdated": "{{path}} 里的 APMI 与组件包不一致，下次启动前会自动更新",
+    "filesReady": "文件完整",
+    "modsTitle": "Mod 文件夹",
+    "modsElsewhere": "APMI 只加载 {{path}} 里的 Mod，请在设置里把 Mod 文件夹改回这里",
+    "packageMissing": "APMI 需要的组件包缺失或已损坏，请重新安装 QAQ-Revival",
+    "operationInProgress": "另一个 APMI 操作正在进行",
+    "gameRunning": "蓝色星原正在运行，请先退出游戏",
+    "launcherRunning": "请先退出蓝色星原的官方启动器。它开着时可能会另外启动一个不带 Mod 的游戏",
+    "loaderFailed": "加载器没能启动游戏（{{code}}）",
+    "loaderElevation": "加载器需要管理员权限，请在系统提示时允许"
   },
   "hotkeys": {
     "unsupportedKey": "这个键不能用作快捷键，换一个试试",
@@ -1592,5 +1555,26 @@
       "stalled": "下载长时间没有进展，请检查网络后重试"
     },
     "notRunning": "游戏没有在运行 DLSS 5"
+  },
+  "pak": {
+    "unsupported": "这个游戏不使用 Pak Mod。",
+    "busy": "上一步还没完成，请稍后再试。",
+    "clientTitle": "游戏",
+    "clientMissing": "没有找到游戏客户端，请在“路径与启动”里选择游戏程序。",
+    "loaderTitle": "加载器",
+    "loaderMissing": {
+      "bundled": "缺少自带的 Pak 加载器，请重新安装 QAQR，或手动选择一个。",
+      "aurora": "没有找到 Aurora。请先从它的官方发布页安装；便携版需要手动选择 Aurora.exe。"
+    },
+    "loaderInvalid": "请选择加载器的 .exe 文件。",
+    "loaderFailed": "加载器没能启动：{{reason}}",
+    "officialLauncherMissing": "没有找到官方启动器，请重新选择游戏路径。",
+    "gameRunning": "游戏正在运行，请先退出。",
+    "targetTaken": "{{path}} 已被占用，请移走后再启动。",
+    "incomplete": "这些 Mod 的文件不完整，没有全部加载：{{names}}。",
+    "packagesMissing": "里面没有可用的 Pak Mod。需要 .pak 文件；有 .ucas 或 .utoc 时两个都要在。",
+    "selectLoader": "选择 {{name}}",
+    "auroraRunning": "Aurora 正在运行。官方启动器已经打开的话，直接在里面开始游戏；否则请先退出 Aurora 再启动。",
+    "loaderGaveUp": "{{name}} 没有打开官方启动器就退出了，游戏没有启动。原因在它目录下的 Logs 文件夹里。"
   }
 }

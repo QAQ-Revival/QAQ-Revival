@@ -14,7 +14,7 @@ const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const desktopWindows = require("../desktop/windows.cjs");
 const gamesEnvironment = require("../games/environment.cjs");
-const gamesNevernessLoader = require("../games/neverness/loader.cjs");
+const gamesPak = require("../games/pak/index.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const importsBatchScan = require("./batch-scan.cjs");
 const importsIntegrated = require("./integrated.cjs");
@@ -27,7 +27,6 @@ const stage = require("./stage.cjs");
 const targets = require("./target.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsSourceLinks = require("../mods/source-links.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
@@ -585,34 +584,6 @@ function registerIpc() {
           completeBatchItem(idx, { modName, success: !!result.success });
           continue;
         }
-        if (gamesNevernessLoader.isNevernessGame(gameId2)) {
-          const pakDetection = await modsNevernessPaks.detectNevernessDx12PakSource(item.tempPath || filePath);
-          if (pakDetection.isPak) {
-            gamesNevernessLoader.setNevernessModMode("dx12");
-            const result = await modsNevernessPaks.importNevernessDx12PakMod(characterName, item.tempPath || filePath, {
-              ...item,
-              name: modName
-            }, {
-              gameId: gameId2,
-              notify: false
-            });
-            if (result?.success) sourceDirs = [result.targetPath];
-            results.push({
-              modName,
-              characterName,
-              modMode: "pak",
-              appearanceSectionId: result?.appearanceSectionId || charactersSkins.BASE_APPEARANCE_SECTION_ID,
-              success: !!result?.success,
-              error: result?.error
-            });
-            completeBatchItem(idx, {
-              modName,
-              success: !!result?.success
-            });
-            continue;
-          }
-          gamesNevernessLoader.setNevernessModMode("nemi");
-        }
         const preparedPath = item.tempPath && fs.existsSync(item.tempPath) ? item.tempPath : null;
         const shouldInstallIntegrated = !!(item.installAsIntegratedPackage || item.expectedIntegratedPackage);
         const integratedSourcePath = shouldInstallIntegrated ? preparedPath || (filePath && fs.existsSync(filePath) ? filePath : null) : null;
@@ -807,6 +778,7 @@ function registerIpc() {
           }
         }
         systemFiles.assertDirectoryHasAnyFile(targetPath, "Mod import");
+        gamesPak.assertPackages(gameId2, targetPath);
         const adopted = stage.publish(targetPath, destination, { gameId: gameId2, characterName, loader: route.loader });
         if (adopted) {
           sourceDirs = [adopted.targetPath];
@@ -831,7 +803,7 @@ function registerIpc() {
         results.push({
           modName,
           characterName,
-          modMode: "d3d",
+          modMode: gamesPak.isPakGame(gameId2) ? "pak" : "d3d",
           appearanceSectionId: appearance.sectionId,
           success: true
         });
@@ -876,9 +848,6 @@ function registerIpc() {
       }
     }
     await installSharedNamespaces();
-    if (gamesNevernessLoader.isNevernessGame(gameId2) && results.some(item => item.success && item.modMode === "pak")) {
-      gamesNevernessLoader.setNevernessModMode("dx12");
-    }
     try {
       const env = gamesEnvironment.resolveActiveGameEnvRoot(gameId2);
       if (installedPaths.length && env?.root && persistTracking.isPersistBridgeEnabled(gameId2)) {

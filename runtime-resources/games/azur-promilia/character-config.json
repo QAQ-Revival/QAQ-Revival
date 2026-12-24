@@ -1,0 +1,882 @@
+{
+  "gameId": "azur-promilia",
+  "defaultCharacters": [
+    "女主",
+    "男主",
+    "寒悠悠",
+    "芃芃",
+    "佩佩",
+    "涂山小玉",
+    "兰香子",
+    "莉莉",
+    "红宝石",
+    "源千代",
+    "西芙莉雅",
+    "米砂",
+    "阿比",
+    "忒拉拉",
+    "璐璐卡",
+    "米蒂",
+    "卡塔露",
+    "末音",
+    "夏儿",
+    "法兰塔",
+    "姬瑟贝露",
+    "艾妮丝",
+    "诺诺",
+    "枫糖",
+    "NPC",
+    "大世界",
+    "UI",
+    "功能",
+    "武器"
+  ],
+  "manualMappings": {
+    "女主": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "starborn (female)": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "starbornfemale": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "星临者（女）": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "星临者女": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "女星临者": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "starborn f": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "female protagonist": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "starborn (f)": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "starborn female": {
+      "displayName": "女主",
+      "canonicalEnName": "Starborn (Female)"
+    },
+    "男主": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "starborn (male)": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "starbornmale": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "星临者（男）": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "星临者男": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "男星临者": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "starborn m": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "male protagonist": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "starborn (m)": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "starborn male": {
+      "displayName": "男主",
+      "canonicalEnName": "Starborn (Male)"
+    },
+    "寒悠悠": {
+      "displayName": "寒悠悠",
+      "canonicalEnName": "Han Youyou"
+    },
+    "han youyou": {
+      "displayName": "寒悠悠",
+      "canonicalEnName": "Han Youyou"
+    },
+    "hanyouyou": {
+      "displayName": "寒悠悠",
+      "canonicalEnName": "Han Youyou"
+    },
+    "han yoyo": {
+      "displayName": "寒悠悠",
+      "canonicalEnName": "Han Youyou"
+    },
+    "芃芃": {
+      "displayName": "芃芃",
+      "canonicalEnName": "Peng Peng"
+    },
+    "peng peng": {
+      "displayName": "芃芃",
+      "canonicalEnName": "Peng Peng"
+    },
+    "pengpeng": {
+      "displayName": "芃芃",
+      "canonicalEnName": "Peng Peng"
+    },
+    "ポンポン": {
+      "displayName": "芃芃",
+      "canonicalEnName": "Peng Peng"
+    },
+    "佩佩": {
+      "displayName": "佩佩",
+      "canonicalEnName": "Peipei"
+    },
+    "peipei": {
+      "displayName": "佩佩",
+      "canonicalEnName": "Peipei"
+    },
+    "pei pei": {
+      "displayName": "佩佩",
+      "canonicalEnName": "Peipei"
+    },
+    "pepe": {
+      "displayName": "佩佩",
+      "canonicalEnName": "Peipei"
+    },
+    "ペイペイ": {
+      "displayName": "佩佩",
+      "canonicalEnName": "Peipei"
+    },
+    "涂山小玉": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "tushan xiaoyu": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "tushanxiaoyu": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "xiaoyu": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "小玉": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "塗山小玉": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "tushan": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "涂山": {
+      "displayName": "涂山小玉",
+      "canonicalEnName": "Tushan Xiaoyu"
+    },
+    "兰香子": {
+      "displayName": "兰香子",
+      "canonicalEnName": "Lan Xiangzi"
+    },
+    "lan xiangzi": {
+      "displayName": "兰香子",
+      "canonicalEnName": "Lan Xiangzi"
+    },
+    "lanxiangzi": {
+      "displayName": "兰香子",
+      "canonicalEnName": "Lan Xiangzi"
+    },
+    "nanhyangja": {
+      "displayName": "兰香子",
+      "canonicalEnName": "Lan Xiangzi"
+    },
+    "蘭香子": {
+      "displayName": "兰香子",
+      "canonicalEnName": "Lan Xiangzi"
+    },
+    "莉莉": {
+      "displayName": "莉莉",
+      "canonicalEnName": "Lily"
+    },
+    "lily": {
+      "displayName": "莉莉",
+      "canonicalEnName": "Lily"
+    },
+    "リリィ": {
+      "displayName": "莉莉",
+      "canonicalEnName": "Lily"
+    },
+    "红宝石": {
+      "displayName": "红宝石",
+      "canonicalEnName": "Ruby"
+    },
+    "ruby": {
+      "displayName": "红宝石",
+      "canonicalEnName": "Ruby"
+    },
+    "rubina": {
+      "displayName": "红宝石",
+      "canonicalEnName": "Ruby"
+    },
+    "紅寶石": {
+      "displayName": "红宝石",
+      "canonicalEnName": "Ruby"
+    },
+    "ルビーナ": {
+      "displayName": "红宝石",
+      "canonicalEnName": "Ruby"
+    },
+    "源千代": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "minamoto chiyo": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "minamotochiyo": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "chiyo": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "源 千代": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "千代": {
+      "displayName": "源千代",
+      "canonicalEnName": "Minamoto Chiyo"
+    },
+    "西芙莉雅": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "symphoria": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "symphoria dunwind": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "symphoria tarandelion": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "西芙莉雅·塔兰黛林": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "シンフォーリア": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "西芙莉雅·晨风·塔兰黛林": {
+      "displayName": "西芙莉雅",
+      "canonicalEnName": "Symphoria"
+    },
+    "米砂": {
+      "displayName": "米砂",
+      "canonicalEnName": "Metsa"
+    },
+    "metsa": {
+      "displayName": "米砂",
+      "canonicalEnName": "Metsa"
+    },
+    "メーツァ": {
+      "displayName": "米砂",
+      "canonicalEnName": "Metsa"
+    },
+    "阿比": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "abby": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "abyy": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "阿比露耶": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "アビィ": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "阿比露耶·法艾德菈": {
+      "displayName": "阿比",
+      "canonicalEnName": "Abby"
+    },
+    "忒拉拉": {
+      "displayName": "忒拉拉",
+      "canonicalEnName": "Terara"
+    },
+    "terara": {
+      "displayName": "忒拉拉",
+      "canonicalEnName": "Terara"
+    },
+    "テララ": {
+      "displayName": "忒拉拉",
+      "canonicalEnName": "Terara"
+    },
+    "璐璐卡": {
+      "displayName": "璐璐卡",
+      "canonicalEnName": "Luruka"
+    },
+    "luruka": {
+      "displayName": "璐璐卡",
+      "canonicalEnName": "Luruka"
+    },
+    "ルルカ": {
+      "displayName": "璐璐卡",
+      "canonicalEnName": "Luruka"
+    },
+    "米蒂": {
+      "displayName": "米蒂",
+      "canonicalEnName": "Mitty"
+    },
+    "mitty": {
+      "displayName": "米蒂",
+      "canonicalEnName": "Mitty"
+    },
+    "miti": {
+      "displayName": "米蒂",
+      "canonicalEnName": "Mitty"
+    },
+    "ミィティ": {
+      "displayName": "米蒂",
+      "canonicalEnName": "Mitty"
+    },
+    "卡塔露": {
+      "displayName": "卡塔露",
+      "canonicalEnName": "Katalua"
+    },
+    "katalua": {
+      "displayName": "卡塔露",
+      "canonicalEnName": "Katalua"
+    },
+    "kataru": {
+      "displayName": "卡塔露",
+      "canonicalEnName": "Katalua"
+    },
+    "カタル": {
+      "displayName": "卡塔露",
+      "canonicalEnName": "Katalua"
+    },
+    "末音": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "morwyn": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "moren": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "morwyn halkon": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "末音·哈库茵": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "モーレン": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "末音·聆剑之心·哈库茵": {
+      "displayName": "末音",
+      "canonicalEnName": "Morwyn"
+    },
+    "夏儿": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "shalle": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "shal": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "chalet": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "shalle ensys": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "夏兒": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "夏儿·恩希丝": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "シャル": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "夏儿·伴羽者·恩希丝": {
+      "displayName": "夏儿",
+      "canonicalEnName": "Shalle"
+    },
+    "法兰塔": {
+      "displayName": "法兰塔",
+      "canonicalEnName": "Faridah"
+    },
+    "faridah": {
+      "displayName": "法兰塔",
+      "canonicalEnName": "Faridah"
+    },
+    "paranta": {
+      "displayName": "法兰塔",
+      "canonicalEnName": "Faridah"
+    },
+    "法蘭塔": {
+      "displayName": "法兰塔",
+      "canonicalEnName": "Faridah"
+    },
+    "ファランタ": {
+      "displayName": "法兰塔",
+      "canonicalEnName": "Faridah"
+    },
+    "姬瑟贝露": {
+      "displayName": "姬瑟贝露",
+      "canonicalEnName": "Cathbelle"
+    },
+    "cathbelle": {
+      "displayName": "姬瑟贝露",
+      "canonicalEnName": "Cathbelle"
+    },
+    "cashbell": {
+      "displayName": "姬瑟贝露",
+      "canonicalEnName": "Cathbelle"
+    },
+    "姬瑟貝露": {
+      "displayName": "姬瑟贝露",
+      "canonicalEnName": "Cathbelle"
+    },
+    "キャスベル": {
+      "displayName": "姬瑟贝露",
+      "canonicalEnName": "Cathbelle"
+    },
+    "艾妮丝": {
+      "displayName": "艾妮丝",
+      "canonicalEnName": "Anais"
+    },
+    "anais": {
+      "displayName": "艾妮丝",
+      "canonicalEnName": "Anais"
+    },
+    "anis": {
+      "displayName": "艾妮丝",
+      "canonicalEnName": "Anais"
+    },
+    "艾妮絲": {
+      "displayName": "艾妮丝",
+      "canonicalEnName": "Anais"
+    },
+    "アニス": {
+      "displayName": "艾妮丝",
+      "canonicalEnName": "Anais"
+    },
+    "诺诺": {
+      "displayName": "诺诺",
+      "canonicalEnName": "Nono"
+    },
+    "nono": {
+      "displayName": "诺诺",
+      "canonicalEnName": "Nono"
+    },
+    "諾諾": {
+      "displayName": "诺诺",
+      "canonicalEnName": "Nono"
+    },
+    "ノノ": {
+      "displayName": "诺诺",
+      "canonicalEnName": "Nono"
+    },
+    "枫糖": {
+      "displayName": "枫糖",
+      "canonicalEnName": "Maple"
+    },
+    "maple": {
+      "displayName": "枫糖",
+      "canonicalEnName": "Maple"
+    },
+    "楓糖": {
+      "displayName": "枫糖",
+      "canonicalEnName": "Maple"
+    },
+    "メイプル": {
+      "displayName": "枫糖",
+      "canonicalEnName": "Maple"
+    },
+    "npc": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "npcs": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "npcs and entities": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "openworld": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "open world": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "ui": {
+      "displayName": "UI",
+      "canonicalEnName": "UI"
+    },
+    "function": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "functions": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "gameplay": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "scripts": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "weapon": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    },
+    "weapons": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    }
+  },
+  "characterNameMap": {
+    "gameId": "azur-promilia",
+    "updatedAt": "2026-12-25",
+    "scope": "Characters released up to 2026-12-17; names from the client hero table",
+    "pairs": [
+      {
+        "zh": "女主",
+        "en": "Starborn (Female)",
+        "jasmName": "StarbornFemale",
+        "aliases": [
+          "星临者（女）",
+          "星临者女",
+          "女星临者",
+          "Starborn F",
+          "Female Protagonist",
+          "Starborn (F)",
+          "Starborn Female"
+        ]
+      },
+      {
+        "zh": "男主",
+        "en": "Starborn (Male)",
+        "jasmName": "StarbornMale",
+        "aliases": [
+          "星临者（男）",
+          "星临者男",
+          "男星临者",
+          "Starborn M",
+          "Male Protagonist",
+          "Starborn (M)",
+          "Starborn Male"
+        ]
+      },
+      {
+        "zh": "寒悠悠",
+        "en": "Han Youyou",
+        "jasmName": "HanYouyou",
+        "aliases": [
+          "Han Yoyo"
+        ]
+      },
+      {
+        "zh": "芃芃",
+        "en": "Peng Peng",
+        "jasmName": "PengPeng",
+        "aliases": [
+          "ポンポン"
+        ]
+      },
+      {
+        "zh": "佩佩",
+        "en": "Peipei",
+        "jasmName": "Peipei",
+        "aliases": [
+          "Pei Pei",
+          "Pepe",
+          "ペイペイ"
+        ]
+      },
+      {
+        "zh": "涂山小玉",
+        "en": "Tushan Xiaoyu",
+        "jasmName": "TushanXiaoyu",
+        "aliases": [
+          "Xiaoyu",
+          "小玉",
+          "塗山小玉",
+          "Tushan",
+          "涂山"
+        ]
+      },
+      {
+        "zh": "兰香子",
+        "en": "Lan Xiangzi",
+        "jasmName": "LanXiangzi",
+        "aliases": [
+          "Nanhyangja",
+          "蘭香子"
+        ]
+      },
+      {
+        "zh": "莉莉",
+        "en": "Lily",
+        "jasmName": "Lily",
+        "aliases": [
+          "リリィ"
+        ]
+      },
+      {
+        "zh": "红宝石",
+        "en": "Ruby",
+        "jasmName": "Ruby",
+        "aliases": [
+          "Rubina",
+          "紅寶石",
+          "ルビーナ"
+        ]
+      },
+      {
+        "zh": "源千代",
+        "en": "Minamoto Chiyo",
+        "jasmName": "MinamotoChiyo",
+        "aliases": [
+          "Chiyo",
+          "源 千代",
+          "千代"
+        ]
+      },
+      {
+        "zh": "西芙莉雅",
+        "en": "Symphoria",
+        "jasmName": "Symphoria",
+        "aliases": [
+          "Symphoria Dunwind",
+          "Symphoria Tarandelion",
+          "西芙莉雅·塔兰黛林",
+          "シンフォーリア",
+          "西芙莉雅·晨风·塔兰黛林"
+        ]
+      },
+      {
+        "zh": "米砂",
+        "en": "Metsa",
+        "jasmName": "Metsa",
+        "aliases": [
+          "メーツァ"
+        ]
+      },
+      {
+        "zh": "阿比",
+        "en": "Abby",
+        "jasmName": "Abby",
+        "aliases": [
+          "Abyy",
+          "阿比露耶",
+          "アビィ",
+          "阿比露耶·法艾德菈"
+        ]
+      },
+      {
+        "zh": "忒拉拉",
+        "en": "Terara",
+        "jasmName": "Terara",
+        "aliases": [
+          "テララ"
+        ]
+      },
+      {
+        "zh": "璐璐卡",
+        "en": "Luruka",
+        "jasmName": "Luruka",
+        "aliases": [
+          "ルルカ"
+        ]
+      },
+      {
+        "zh": "米蒂",
+        "en": "Mitty",
+        "jasmName": "Mitty",
+        "aliases": [
+          "Miti",
+          "ミィティ"
+        ]
+      },
+      {
+        "zh": "卡塔露",
+        "en": "Katalua",
+        "jasmName": "Katalua",
+        "aliases": [
+          "Kataru",
+          "カタル"
+        ]
+      },
+      {
+        "zh": "末音",
+        "en": "Morwyn",
+        "jasmName": "Morwyn",
+        "aliases": [
+          "Moren",
+          "Morwyn Halkon",
+          "末音·哈库茵",
+          "モーレン",
+          "末音·聆剑之心·哈库茵"
+        ]
+      },
+      {
+        "zh": "夏儿",
+        "en": "Shalle",
+        "jasmName": "Shalle",
+        "aliases": [
+          "Shal",
+          "Chalet",
+          "Shalle Ensys",
+          "夏兒",
+          "夏儿·恩希丝",
+          "シャル",
+          "夏儿·伴羽者·恩希丝"
+        ]
+      },
+      {
+        "zh": "法兰塔",
+        "en": "Faridah",
+        "jasmName": "Faridah",
+        "aliases": [
+          "Paranta",
+          "法蘭塔",
+          "ファランタ"
+        ]
+      },
+      {
+        "zh": "姬瑟贝露",
+        "en": "Cathbelle",
+        "jasmName": "Cathbelle",
+        "aliases": [
+          "Cashbell",
+          "姬瑟貝露",
+          "キャスベル"
+        ]
+      },
+      {
+        "zh": "艾妮丝",
+        "en": "Anais",
+        "jasmName": "Anais",
+        "aliases": [
+          "Anis",
+          "艾妮絲",
+          "アニス"
+        ]
+      },
+      {
+        "zh": "诺诺",
+        "en": "Nono",
+        "jasmName": "Nono",
+        "aliases": [
+          "諾諾",
+          "ノノ"
+        ]
+      },
+      {
+        "zh": "枫糖",
+        "en": "Maple",
+        "jasmName": "Maple",
+        "aliases": [
+          "楓糖",
+          "メイプル"
+        ]
+      }
+    ]
+  },
+  "characterImages": {
+    "女主": "https://patchwiki.biligame.com/images/ap/5/59/4x2aq2vxqbb4lwzq2journe5tfaf1sk.png",
+    "男主": "https://patchwiki.biligame.com/images/ap/d/d6/rc98krixik2knxf4n7rjk2jo5msa30y.png",
+    "寒悠悠": "https://patchwiki.biligame.com/images/ap/c/cb/azi352t06h5fsgb3hl2ss7080fo64bk.png",
+    "芃芃": "https://patchwiki.biligame.com/images/ap/4/4d/17ac2afg2hdtsfdon9j2273ehragctp.png",
+    "佩佩": "https://patchwiki.biligame.com/images/ap/c/c0/0dq4tzs3aswg3gb72iuyab65nffq1ev.png",
+    "涂山小玉": "https://patchwiki.biligame.com/images/ap/a/a4/hmcqcov547k5pgtlo1xwwo6punhculq.png",
+    "兰香子": "https://patchwiki.biligame.com/images/ap/3/38/kns5wn3y5cyqv3mhx92sqo0i6dbcqsn.png",
+    "莉莉": "https://patchwiki.biligame.com/images/ap/b/b6/7pc6wqv1jm0zqsy74mxyaen4e8ptr82.png",
+    "红宝石": "https://patchwiki.biligame.com/images/ap/b/b2/7n94wsnnj95dzwf3oijbio1sdsd7jnk.png",
+    "源千代": "https://patchwiki.biligame.com/images/ap/6/62/bp7i56rebxz4dxhykpb4p3xn7e1w892.png",
+    "西芙莉雅": "https://patchwiki.biligame.com/images/ap/7/70/qmfhy3q100f65y1rgcukdwvc9zci7ab.png",
+    "米砂": "https://patchwiki.biligame.com/images/ap/4/46/8nki18t99pzndf60zjx0m80a4wk2kxv.png",
+    "阿比": "https://patchwiki.biligame.com/images/ap/7/7b/jxztfukwr0ealbkhi8te8zq877abu4f.png",
+    "忒拉拉": "https://patchwiki.biligame.com/images/ap/f/f6/gi49urgyeql4ikbx1oushixnlrs7p6o.png",
+    "璐璐卡": "https://patchwiki.biligame.com/images/ap/e/ea/9h3wndyrpu5addck261hj6gia0t5twx.png",
+    "米蒂": "https://patchwiki.biligame.com/images/ap/0/08/nc43v03uknzb8jl5gwe7bdd8j3b63d4.png",
+    "卡塔露": "https://patchwiki.biligame.com/images/ap/0/02/er6atz8ljiq6ht8v1021cgsuf96xntz.png",
+    "末音": "https://patchwiki.biligame.com/images/ap/4/47/hmwguspczsa2whcq04g5wod1cypdcuv.png",
+    "夏儿": "https://patchwiki.biligame.com/images/ap/8/8e/2iqvwsm2zdapsdhu8rpuvdx4ne4m9v1.png",
+    "法兰塔": "https://patchwiki.biligame.com/images/ap/6/62/hw0wgfjejnpzwbqmdyhmv11j2xroech.png",
+    "姬瑟贝露": "https://patchwiki.biligame.com/images/ap/9/9e/o30kme67iib6uijufw0r2pse7k9xoz0.png",
+    "艾妮丝": "https://patchwiki.biligame.com/images/ap/8/80/hkxtzb6asl708g4d6ablv4s8ysbtvgb.png",
+    "诺诺": "https://patchwiki.biligame.com/images/ap/c/cc/1r92ln1krf5b9o8lb82wzamybzhnnin.png",
+    "枫糖": "https://patchwiki.biligame.com/images/ap/0/0c/a327y5o8jcxht8o89taz671a0e6qh6h.png"
+  },
+  "onlineSource": {
+    "urls": [
+      "https://wiki.biligame.com/ap/api.php?action=ask&query=%5B%5B%E5%88%86%E7%B1%BB%3A%E8%A7%92%E8%89%B2%5D%5D%7C%3Fid%7C%3F%E8%8B%B1%E6%96%87%E5%90%8D%7C%3F%E5%AE%9E%E8%A3%85%E6%97%A5%E6%9C%9F%7Climit%3D500&format=json",
+      "https://wiki.biligame.com/ap/api.php?action=query&list=allimages&aiprefix=Tex_icon_hero_m_&aiprop=url&ailimit=500&format=json"
+    ],
+    "checkedAt": "2026-12-25"
+  }
+}

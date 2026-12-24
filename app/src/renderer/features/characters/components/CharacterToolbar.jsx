@@ -18,12 +18,6 @@ export function CharacterToolbar({
   missingPath,
   handleIntegratedPackageImportClick,
   renderToolbarActions,
-  isNeverness,
-  nevernessMode,
-  handleSwitchNevernessMode,
-  dx12Busy,
-  nevernessDx12Status,
-  handleOpenDx12PakFolder,
   searchQuery,
   setSearchQuery,
   showAllCharacters,
@@ -124,53 +118,6 @@ export function CharacterToolbar({
           )}
         </div>
         {categories && <ArknightsFilters view={categories} sortOnly />}
-        {isNeverness && (
-          <div
-            className={`character-sort-group ${nevernessMode === "dx12" ? "is-pak" : ""}`}
-          >
-            <span className="toolbar-label character-sort-label">
-              {t("characters.mode.title")}
-            </span>
-            <div className="segmented">
-              <button
-                type="button"
-                className={`character-sort-option ${nevernessMode !== "dx12" ? "active" : ""}`}
-                onClick={() => handleSwitchNevernessMode("nemi")}
-                disabled={dx12Busy}
-                title={t("characters.mode.dx11Hint")}
-              >
-                {"NEMI"}
-              </button>
-              <button
-                type="button"
-                className={`character-sort-option ${nevernessMode === "dx12" ? "active" : ""}`}
-                onClick={() => handleSwitchNevernessMode("dx12")}
-                disabled={dx12Busy}
-                title={t("characters.mode.pakHint", {
-                  pakDirName: nevernessDx12Status?.paths?.pakDirName || "MOD",
-                })}
-              >
-                {"Pak"}
-              </button>
-            </div>
-            {nevernessMode === "dx12" && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm character-sort-option"
-                onClick={handleOpenDx12PakFolder}
-                disabled={dx12Busy}
-                title={t("characters.mode.pakDirectoryHint", {
-                  pakDirName: nevernessDx12Status?.paths?.pakDirName || "MOD",
-                })}
-              >
-                <Icon name="folder" size={14} />
-                {t("characters.mode.openPakDirectory", {
-                  pakDirName: nevernessDx12Status?.paths?.pakDirName || "MOD",
-                })}
-              </button>
-            )}
-          </div>
-        )}
         {!categories && <div className="character-sort-group">
           <div className="segmented" role="group" aria-label={t("common.fields.display")}>
             <button

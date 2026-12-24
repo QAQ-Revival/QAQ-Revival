@@ -45,7 +45,6 @@
   },
   "actions": {
     "rename": "修改 Mod 显示名",
-    "open": "打开 Mod",
     "openSource": "文件夹",
     "copyPath": "复制路径",
     "pastePreview": "粘贴为预览图",
@@ -230,7 +229,6 @@
     "multipleModCount": "多个 Mod（{{multiModCount}}）",
     "analysisFailed": "分析失败：{{message}}",
     "installFailed": "安装失败：{{message}}",
-    "pakDetected": "已识别 Pak Mod 并切换分类",
     "integratedInstalled": "整合包已安装（{{characterCount}} 个角色，{{modCount}} 个 Mod）",
     "addedToSection": "Mod 已添加到「{{sectionName}}」",
     "scanFailed": "扫描失败：{{message}}",
@@ -320,7 +318,6 @@
     "pinned": "已置顶",
     "batchToggled": "已{{status}} {{count}} 个 Mod",
     "accessoriesRestored": "已恢复 {{modName}} 的配件状态",
-    "movingDirectory": "正在移动 Mod 目录，请稍候…",
     "renamed": "显示名已改为「{{nextName}}」",
     "renamedMod": "显示名已改为「{{newName}}」"
   },
@@ -440,8 +437,9 @@
     "disabling": "关闭中，请稍等"
   },
   "conflicts": {
-    "hashConflictHint": "与 {{map}} 存在 Hash 冲突",
+    "hashConflictHint": "与 {{map}} 冲突",
     "conflictPrefix": " 冲突: ",
+    "sharedAssets": "与 {{mods}} 替换了同样的 {{count}} 个资源",
     "confirmToast": "MOD冲突，请确认",
     "pendingCount": "{{count}} 个 Mod 待确认",
     "pendingHint": "确认前不会应用，游戏按加载顺序覆盖",
@@ -490,12 +488,6 @@
     "modCopied": "已复制 Mod",
     "withCover": "和封面",
     "importFailed": "导入 tag&图片失败: {{message}}"
-  },
-  "pak": {
-    "organizing": "正在整理 Pak 生效目录",
-    "enabling": "正在启用 Pak Mod",
-    "disabling": "正在关闭 Pak Mod",
-    "openCharacterDirectoryFailed": "打开角色 Pak 目录失败"
   },
   "managedInstall": {
     "asMod": "作为 Mod",

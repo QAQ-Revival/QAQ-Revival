@@ -28,7 +28,6 @@ function fixture(t) {
     '../characters/hidden.cjs': { isCharacterHidden: () => false },
     '../config/store.cjs': { currentConfig: { games: [] } },
     '../core/logger.cjs': { logger: { info() {}, error() {} } },
-    '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
     '../games/settings.cjs': { getActiveGameScopeId: () => game.id, getGameById: () => game, getModsPath: () => path.join(root, game.primaryLoader) },
     '../mods/conflicts.cjs': { clearConflictCache() {} },
     '../mods/loaders.cjs': {
@@ -38,7 +37,7 @@ function fixture(t) {
         return { disabled: 0, enabled: 0, missing: 0, errors: [], byLoader: [] };
       }
     },
-    '../games/neverness/paks.cjs': {}, '../overlay/window.cjs': {},
+    '../overlay/window.cjs': {},
     '../desktop/notifications.cjs': { notifyAllModWindowsChanged() {} },
     '../persist/service.cjs': { prepare: async () => { events.push('persist'); } },
     '../persist/tracking.cjs': { isPersistBridgeEnabled: () => true },

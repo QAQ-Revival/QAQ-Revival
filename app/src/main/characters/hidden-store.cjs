@@ -12,9 +12,9 @@ function createHiddenCharactersStore({
   };
   return {
     list,
-    has: (gameId, name) => list(gameId).some(item => normalize(item) === normalize(name)),
+    has: (gameId, name) => list(gameId).some(item => normalize(item, gameId) === normalize(name, gameId)),
     set(gameId, name, hidden) {
-      const next = list(gameId).filter(item => normalize(item) !== normalize(name));
+      const next = list(gameId).filter(item => normalize(item, gameId) !== normalize(name, gameId));
       if (hidden) next.push(name);
       write({
         ...read(),

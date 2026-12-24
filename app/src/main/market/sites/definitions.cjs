@@ -26,6 +26,14 @@ const GAMES = {
   'neverness-to-everness': {
     name: '异环',
     banana: 23012
+  },
+  'silver-palace': {
+    name: '白银之城',
+    banana: 24145
+  },
+  'azur-promilia': {
+    name: '蓝色星原',
+    banana: 26516
   }
 };
 const SITES = {

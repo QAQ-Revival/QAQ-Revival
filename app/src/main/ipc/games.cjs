@@ -9,7 +9,6 @@ const charactersOrganization = require("../characters/organization.cjs");
 const configStore = require("../config/store.cjs");
 const desktopWindows = require("../desktop/windows.cjs");
 const gamesDetection = require("../games/detection.cjs");
-const gamesNevernessLaunch = require("../games/neverness/paths.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const { isOfficialLauncherPath, resolveOfficialLauncherPath } = require("../games/official-launcher.cjs");
 const installPaths = require("../install/paths.cjs");
@@ -186,7 +185,6 @@ function registerIpc() {
       if (updates.gamePath !== void 0) game.gamePath = updates.gamePath;
       if (updates.officialLauncherPath !== void 0) game.officialLauncherPath = updates.officialLauncherPath;
       if (updates.modLoaderPath !== void 0) game.modLoaderPath = updates.modLoaderPath;
-      if (updates.dx12LauncherPath !== void 0) game.dx12LauncherPath = updates.dx12LauncherPath;
       if (updates.modFolderPath !== void 0) game.modFolderPath = resolvedModFolderPath;
       if (updates.launchMode !== void 0) game.launchMode = updates.launchMode;
       if (updates.launchArgs !== void 0) game.launchArgs = updates.launchArgs;
@@ -481,15 +479,9 @@ function registerIpc() {
       });
       if (!result.canceled && result.filePaths.length > 0) {
         let selectedPath = result.filePaths[0];
-        if (activeGame?.id === "neverness-to-everness" && gamesNevernessLaunch.isNevernessProtectedClientExecutable(selectedPath)) {
-          const officialLaunchPath = gamesNevernessLaunch.resolveNevernessOfficialLaunchPath(selectedPath);
-          if (!officialLaunchPath) {
-            return {
-              error: i18n.t("backend.install.setup.nevernessInternalClientSelected")
-            };
-          }
-          selectedPath = officialLaunchPath;
-        }
+        const resolved = gamesDetection.resolveGamePath(activeGame.id, selectedPath);
+        if (!resolved) return { error: i18n.t("backend.ipc.games.notThisGame", { name: activeGame.shortName || activeGame.name }) };
+        selectedPath = resolved;
         gamesSettings.updateActiveGameConfig({
           gamePath: selectedPath
         }, activeGame.id);
@@ -582,6 +574,7 @@ function registerIpc() {
         xxmiCandidates.push(`${drive}:\\mod\\xxmi\\Resources\\Bin\\XXMI Launcher.exe`);
         xxmiCandidates.push(`${drive}:\\XXMI Launcher\\Resources\\Bin\\XXMI Launcher.exe`);
       }
+      const clients = gamesDetection.buildClientPathCandidates();
       const gameDetection = {
         "genshin-impact": {
           gameExeCandidates: gamesDetection.buildGenshinGamePathCandidates(),
@@ -613,22 +606,11 @@ function registerIpc() {
             return candidates;
           })()
         },
-        "neverness-to-everness": {
-          gameExeCandidates: gamesNevernessLaunch.buildNevernessGamePathCandidates(),
-          loaderCandidates: (() => {
-            const candidates = [];
-            for (const drive of ["F", "G", "C", "D", "E"]) {
-              candidates.push(`${drive}:\\NEMI\\Start.cmd`);
-              candidates.push(`${drive}:\\NEMI-main\\Start.cmd`);
-              candidates.push(`${drive}:\\mod\\yihuan\\NEMI-main\\Start.cmd`);
-              candidates.push(`${drive}:\\mod\\NEMI\\Start.cmd`);
-            }
-            return candidates;
-          })()
-        },
         "honkai-star-rail": {
           gameExeCandidates: gamesDetection.buildHonkaiStarRailGamePathCandidates()
-        }
+        },
+        // QAQR starts these itself, so there is no launcher of theirs to look for.
+        ...Object.fromEntries(Object.entries(clients).map(([id, gameExeCandidates]) => [id, { gameExeCandidates, loaderCandidates: [] }]))
       };
       const detection = gameDetection[gameId2];
       if (!detection) {
@@ -641,10 +623,10 @@ function registerIpc() {
         };
       }
       let updatedFields = [];
-      if (!activeGame?.gamePath || !fs.existsSync(activeGame.gamePath) || gameId2 === "neverness-to-everness" && gamesNevernessLaunch.isNevernessProtectedClientExecutable(activeGame.gamePath)) {
+      if (!activeGame?.gamePath || !fs.existsSync(activeGame.gamePath)) {
         for (const p of detection.gameExeCandidates) {
           if (p && fs.existsSync(p)) {
-            const detectedGamePath = gameId2 === "neverness-to-everness" ? gamesNevernessLaunch.resolveNevernessDetectedGamePath(p) : p;
+            const detectedGamePath = gamesDetection.resolveGamePath(gameId2, p);
             if (!detectedGamePath) continue;
             gamesSettings.updateActiveGameConfig({
               gamePath: detectedGamePath
@@ -728,14 +710,10 @@ function registerIpc() {
   electron.ipcMain.handle("select-xxmi-path", async (_, gameId) => {
     try {
       const activeGame = gamesSettings.getSettingsGame(gameId);
-      const isNevernessToEverness = activeGame?.id === "neverness-to-everness";
       const result = await electron.dialog.showOpenDialog({
-        title: isNevernessToEverness ? i18n.t("backend.ipc.games.selectNEMIStartCmdOr3DMigotoLoaderExe") : i18n.t("backend.ipc.games.selectXXMILauncherExe"),
+        title: i18n.t("backend.ipc.games.selectXXMILauncherExe"),
         properties: ["openFile"],
-        filters: isNevernessToEverness ? [{
-          name: i18n.t("backend.ipc.games.nEMILoader"),
-          extensions: ["cmd", "bat", "exe"]
-        }] : [{
+        filters: [{
           name: "Executables",
           extensions: ["exe"]
         }],

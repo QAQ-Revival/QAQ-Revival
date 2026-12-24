@@ -5,6 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
+const { bundledPackage } = require("../games/importer-launch.cjs");
 const { PACKAGES, createComponentPackages } = require("../install/component-packages.cjs");
 const { bundleDirectory, peVersion, runtimeBackend, EFMR_MARK, FORK_MARK } = require("../install/mi-forks.cjs");
 const { resolveXxmiRootFromLauncherPath } = require("../install/paths.cjs");
@@ -105,6 +106,7 @@ function packages(installRoot, dataRoot) {
     ["loader/ArkLoader.exe", "loader/ArkRuntime.dll", "ArknightsTools/ArknightsTools.exe"]);
   tool("xxmi-installer", ["https://github.com/QAQ-Revival/XXMI-Launcher", "https://github.com/SpectrumQT/XXMI-Launcher"],
     ["XxmiInstaller/XxmiInstaller.exe"]);
+  inspect("apmi-core", () => ({ ...bundledPackage(() => roots, "apmi-core", "https://github.com/myparsleycat/APMI-Package").active(), origin: "bundled" }));
   return { components, bundles };
 }
 
@@ -311,9 +313,13 @@ function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "d
       const ark = components["arknights-tools"], protocols = bundles["arknights-tools"]?.manifest.capabilities;
       loaders.arknights = { installed: ark.status === "ok", enabled, version: ark.version, build: ark.build,
         capabilities: loaderCapabilities("arknights", { protocols }) };
-    } else if (id === "neverness-to-everness") {
-      const executable = mode === "DX12" ? game.dx12LauncherPath : game?.modLoaderPath;
-      loaders.nemi = { enabled, installed: present(localPath(executable)), version: null, mode };
+    } else if (id === "azur-promilia") {
+      loaders.apmi = { ...inspectMi("apmi", { root: localPath("APMI", dataRoot), launcher: null, configured: null, importer: null }, bundles), enabled };
+    } else if (mode === "PAK") {
+      // Two games have a loader of this name. Silver Palace's is a program of its own that only its player knows the place of.
+      const custom = game?.pakLoaderPath, bundled = id === "neverness-to-everness" &&
+        localPath("resources/dx12/neverness-to-everness/Neverness to Everness Mod Loader/Game start.exe", installRoot);
+      loaders[`${id}/pak`] = { enabled, installed: custom || bundled ? present(custom ? localPath(custom) : bundled) : null, version: null };
     }
   }
   const report = { schemaVersion: 1, offline: true, manager, components, games: projections, loaders };

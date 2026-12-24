@@ -88,15 +88,15 @@ fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({
     { id: 'endfield', name: '明日方舟终末地', shortName: '终末地', modFolderPath: endfield, modLoaderPath: loader, officialLauncherPath: officialLauncher, launchMode: 'EFMI', supportedLaunchModes: ['EFMI', 'XXMI'],
       ...(process.env.QAQR_SMOKE_SCOPE === 'library-sections' ? { primaryLoader: 'efmr' } : {}) },
     ...(process.env.QAQR_SMOKE_SCOPE === 'hidden-characters' ? [{ id: 'neverness-to-everness', name: '异环', shortName: '异环',
-      gamePath: path.join(root, 'nte-game', 'NTELauncher.exe'), modFolderPath: path.join(root, 'nte-mods'), nevernessDx12DisabledModsDir: path.join(root, 'nte-disabled'),
-      launchMode: 'NEMI', supportedLaunchModes: ['NEMI', 'XXMI'] }] : [])
+      gamePath: path.join(root, 'nte-game', 'NTELauncher.exe'), modFolderPath: path.join(root, 'nte-mods'),
+      launchMode: 'PAK', supportedLaunchModes: ['PAK'] }] : [])
   ]
 }));
 if (process.env.QAQR_SMOKE_SCOPE === 'persist') require('./persist-smoke.cjs').prepare({ profile, mods, endfield });
 // Background checks are covered by game-updates-smoke; other smoke scopes stay offline,
 // including the Python component worker, which does not use global.fetch.
 fs.writeFileSync(path.join(profile, 'game-updates.json'), JSON.stringify({ games: Object.fromEntries(
-  ['wuthering-waves', 'endfield', 'genshin-impact', 'zzz', 'honkai-star-rail', 'arknights', 'neverness-to-everness'].map(id => [id, { enabled: false, region: 'auto' }])
+  ['wuthering-waves', 'endfield', 'genshin-impact', 'zzz', 'honkai-star-rail', 'arknights', 'neverness-to-everness', 'silver-palace', 'azur-promilia'].map(id => [id, { enabled: false, region: 'auto' }])
 ) }));
 if (process.env.QAQR_SMOKE_SCOPE === 'translation') {
   fs.writeFileSync(path.join(profile, 'hotkeys.json'), JSON.stringify({

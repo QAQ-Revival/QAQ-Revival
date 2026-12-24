@@ -11,7 +11,7 @@
 // stays listed and the overlay says so.
 //
 // Disabling a Mod must not cost its saved choices. EFMR keeps the values of disabled Mods in efmr-user.ini, and
-// Arknights and Neverness pak Mods keep none in a loader file. 3DMigoto drops the variables of unloaded Mods on its
+// Arknights and Pak Mods keep none in a loader file. 3DMigoto drops the variables of unloaded Mods on its
 // next save, so there the manager's state saving (persist bridge) has to be on to bring them back.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -279,7 +279,7 @@ function productionDependencies() {
   const directories = require("../characters/directories.cjs");
   const hidden = require("../characters/hidden.cjs");
   const loaders = require("../mods/loaders.cjs");
-  const neverness = require("../games/neverness/loader.cjs");
+  const { isPakGame } = require("../games/pak/index.cjs");
   const persistTracking = require("../persist/tracking.cjs");
   const { getLoaderDataRoot } = require("../runtime/data-paths.cjs");
 
@@ -292,16 +292,12 @@ function productionDependencies() {
       modsKey = options.readOnly ? null : options.mods_key;
       running = !!efmrControl.gameProcessId(root);
     }
-    const keepsState = loader?.id === "efmr" || gameId === "arknights" || neverness.isNevernessDx12Mode(gameId) ||
+    const keepsState = loader?.id === "efmr" || gameId === "arknights" || isPakGame(gameId) ||
       persistTracking.isPersistBridgeEnabled(gameId);
     return { loaderId: loader?.id || null, modsKey, keepsState, running };
   }
 
   function characterMods(gameId, characterName, entry) {
-    if (neverness.isNevernessDx12Mode(gameId)) {
-      const listed = require("../games/neverness/paks.cjs").getNevernessDx12Mods(characterName);
-      return (listed?.mods || []).filter(mod => mod.enabled).map(mod => ({ modName: mod.name }));
-    }
     const root = entry?.characterRootPath || directories.resolveCharacterPath(characterName, gameId);
     let folders = [];
     try {
@@ -358,8 +354,7 @@ function productionDependencies() {
           done.push(mod);
           continue;
         }
-        if (!neverness.isNevernessDx12Mode(gameId) &&
-            (!root || ![mod.modName, "DISABLED_" + mod.modName].some(name => fs.existsSync(directories.modFolderPath(root, name, gameId))))) {
+        if (!root || ![mod.modName, "DISABLED_" + mod.modName].some(name => fs.existsSync(directories.modFolderPath(root, name, gameId)))) {
           missing.push(mod);
           continue;
         }

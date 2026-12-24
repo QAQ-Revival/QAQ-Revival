@@ -16,30 +16,14 @@ const charactersSkins = require("../characters/skins.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
-const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modsHotkeys = require("../mods/hotkeys.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayWindow = require("../overlay/window.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
-function readCharacterDirectoryStatus(gameId2) {
-  if (!gamesNevernessLoader.isNevernessDx12Mode(gameId2)) return gamesSettings.getModsPathStatus();
-  const modsPath = gamesNevernessLoader.getNevernessDx12Paths(gameId2).pakModsDir;
-  if (!modsPath) return {
-    ok: false,
-    code: "MODS_PATH_NOT_SET",
-    error: i18n.t("backend.ipc.characters.nevernessDirectoryMissing")
-  };
-  // An absent Pak directory is an empty list, not a reason to create folders.
-  return {
-    ok: true,
-    modsPath
-  };
-}
 // Only paths from the current subject listing can supply a cover. Sending all
 // the library's PNGs with the index would block the window on every refresh.
 let subjectLibrary = "";
@@ -126,7 +110,7 @@ async function readArknightsSubjects(modsPath, onlyCharacter, storyRefs, overvie
 async function readCurrentCharacters(options) {
   try {
     const gameId2 = gamesSettings.getActiveGameScopeId();
-    const status = readCharacterDirectoryStatus(gameId2);
+    const status = gamesSettings.getModsPathStatus({ gameId: gameId2 });
     if (!status.ok) return {
       success: false,
       error: status.error,
@@ -185,35 +169,28 @@ function buildCharacterDisablePlan(characterName, gameId) {
       for (const mod of fs.readdirSync(charPath, {
         withFileTypes: true
       })) {
-        if (!pakPaths && /^DISABLED_/i.test(mod.name)) continue;
+        if (/^DISABLED_/i.test(mod.name)) continue;
         if (mod.isSymbolicLink()) throw new Error(i18n.t("backend.ipc.characters.linkedMod", {
           name: mod.name
         }));
         if (!mod.isDirectory()) continue;
         const from = path.join(charPath, mod.name);
-        if (pakPaths && !modsNevernessPaks.getNevernessDx12ModDirectoryInfo(from, pakPaths)) continue;
         const key = path.resolve(from).toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        const to = pakPaths ? path.join(modsNevernessPaks.getNevernessDx12DisabledCharacterPath(canonical, pakPaths, {
-          gameId
-        }), mod.name.replace(/^DISABLED_/i, "")) : path.join(charPath, `DISABLED_${mod.name}`);
+        const to = path.join(charPath, `DISABLED_${mod.name}`);
         plan.push({
           from,
-          to,
-          pak: !!pakPaths
+          to
         });
       }
     }
   };
   const modsPath = gamesSettings.getModsPath(gameId);
-  const pakPaths = gameId === gamesNevernessLoader.NEVERNESS_GAME_ID ? gamesNevernessLoader.getNevernessDx12Paths(gameId) : null;
-  const pakRoots = new Set(Object.values(pakPaths?.pakModsDirs || {}).filter(Boolean).map(root => path.resolve(root).toLowerCase()));
-  if (modsPath && !pakRoots.has(path.resolve(modsPath).toLowerCase())) {
+  if (modsPath) {
     scanRoot(modsPath);
     for (const container of charactersOrganization.LEGACY_CHARACTER_CONTAINER_NAMES) scanRoot(path.join(modsPath, container));
   }
-  if (pakPaths) for (const root of Object.values(pakPaths.pakModsDirs)) scanRoot(root, pakPaths);
   return plan;
 }
 function registerIpc() {
@@ -296,7 +273,7 @@ function registerIpc() {
       skins
     };
     try {
-      const modsPath = gamesNevernessLoader.isNevernessDx12Mode(gameId) ? gamesNevernessLoader.getNevernessDx12Paths(gameId).pakModsDir : gamesSettings.getModsPath(gameId);
+      const modsPath = gamesSettings.getModsPath(gameId);
       const added = result.success && modsPath && fs.existsSync(modsPath) ? charactersDirectories.ensureDefaultCharacterFolders(modsPath, gameId).createdCount : 0;
       desktopNotifications.notifyCharacterListChanged("__all__", {
         gameId,
@@ -323,22 +300,12 @@ function registerIpc() {
   electron.ipcMain.handle("character:organize-preview", async () => {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      const status = readCharacterDirectoryStatus(gameId2);
+      const status = gamesSettings.getModsPathStatus({ gameId: gameId2 });
       if (!status.ok) return {
         success: false,
         error: status.error,
         code: status.code
       };
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        return {
-          success: true,
-          legacyImport: {
-            hasCandidates: false
-          },
-          looseRootFolders: null,
-          misplacedModFolders: null
-        };
-      }
       return {
         success: true,
         ...charactersDirectories.buildCharacterOrganizePreview(status.modsPath, gameId2)
@@ -459,26 +426,18 @@ function registerIpc() {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       name = charactersSkins.assertSafeAppearancePathSegment(name, i18n.t("backend.validation.characterName"));
-      let charPath;
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        gamesNevernessLoader.ensureNevernessDx12GamePaths(gameId2);
-        charPath = modsNevernessPaks.getNevernessDx12CharacterPath(name, {
-          gameId: gameId2
-        });
-      } else {
-        const modsPathStatus = gamesSettings.getModsPathStatus({
-          gameId: gameId2
-        });
-        if (!modsPathStatus.ok) return {
-          error: modsPathStatus.error,
-          code: modsPathStatus.code
+      const modsPathStatus = gamesSettings.getModsPathStatus({
+        gameId: gameId2
+      });
+      if (!modsPathStatus.ok) return {
+        error: modsPathStatus.error,
+        code: modsPathStatus.code
+      };
+      const charPath = path.join(modsPathStatus.modsPath, name);
+      if (!systemPaths.isPathInsideDirectory(charPath, modsPathStatus.modsPath)) {
+        return {
+          error: i18n.t("backend.characters.directories.invalidCharacterPath")
         };
-        charPath = path.join(modsPathStatus.modsPath, name);
-        if (!systemPaths.isPathInsideDirectory(charPath, modsPathStatus.modsPath)) {
-          return {
-            error: i18n.t("backend.characters.directories.invalidCharacterPath")
-          };
-        }
       }
       if (charactersDirectories.resolveCharacterEntry(name, gameId2) || fs.existsSync(charPath)) {
         return {
@@ -525,27 +484,16 @@ function registerIpc() {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
       characterName = charactersSkins.assertSafeAppearancePathSegment(characterName, i18n.t("backend.validation.characterName"));
-      let characterPaths = [];
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        const paths = gamesNevernessLoader.getNevernessDx12Paths(gameId2);
-        characterPaths = [modsNevernessPaks.getNevernessDx12CharacterPath(characterName, {
-          gameId: gameId2
-        }), modsNevernessPaks.getNevernessDx12DisabledCharacterPath(characterName, paths, {
-          gameId: gameId2
-        })];
-      } else {
-        const modsPathStatus = gamesSettings.getModsPathStatus({
-          gameId: gameId2
-        });
-        if (!modsPathStatus.ok) {
-          return {
-            error: modsPathStatus.error,
-            code: modsPathStatus.code
-          };
-        }
-        characterPaths = [charactersDirectories.resolveCharacterPath(characterName, gameId2) || path.join(modsPathStatus.modsPath, characterName)];
+      const modsPathStatus = gamesSettings.getModsPathStatus({
+        gameId: gameId2
+      });
+      if (!modsPathStatus.ok) {
+        return {
+          error: modsPathStatus.error,
+          code: modsPathStatus.code
+        };
       }
-      characterPaths = Array.from(new Set(characterPaths.filter(Boolean))).filter(targetPath => fs.existsSync(targetPath));
+      const characterPaths = [charactersDirectories.resolveCharacterPath(characterName, gameId2) || path.join(modsPathStatus.modsPath, characterName)].filter(targetPath => fs.existsSync(targetPath));
       if (characterPaths.length === 0) {
         return {
           error: i18n.t("backend.ipc.characters.characterNotFound")
@@ -621,42 +569,22 @@ function registerIpc() {
           error: i18n.t("backend.ipc.characters.wuwaMappedCharacterRenameUnsupported")
         };
       }
-      let renamePairs = [];
-      if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-        const paths = gamesNevernessLoader.getNevernessDx12Paths(gameId2);
-        renamePairs = [{
-          oldPath: modsNevernessPaks.getNevernessDx12CharacterPath(oldName, {
-            gameId: gameId2
-          }),
-          newPath: modsNevernessPaks.getNevernessDx12CharacterPath(trimmed, {
-            gameId: gameId2
-          })
-        }, {
-          oldPath: modsNevernessPaks.getNevernessDx12DisabledCharacterPath(oldName, paths, {
-            gameId: gameId2
-          }),
-          newPath: modsNevernessPaks.getNevernessDx12DisabledCharacterPath(trimmed, paths, {
-            gameId: gameId2
-          })
-        }].filter(pair => pair.oldPath && fs.existsSync(pair.oldPath));
-      } else {
-        const modsPathStatus = gamesSettings.getModsPathStatus({
-          gameId: gameId2
-        });
-        if (!modsPathStatus.ok) {
-          return {
-            error: modsPathStatus.error,
-            code: modsPathStatus.code
-          };
-        }
-        const {
-          modsPath
-        } = modsPathStatus;
-        renamePairs = [{
-          oldPath: charactersDirectories.resolveCharacterPath(oldName, gameId2) || path.join(modsPath, oldName),
-          newPath: path.join(gameId2 === "arknights" ? require("../games/arknights/layout.cjs").operatorBase(modsPath) : modsPath, trimmed)
-        }].filter(pair => pair.oldPath && fs.existsSync(pair.oldPath));
+      const modsPathStatus = gamesSettings.getModsPathStatus({
+        gameId: gameId2
+      });
+      if (!modsPathStatus.ok) {
+        return {
+          error: modsPathStatus.error,
+          code: modsPathStatus.code
+        };
       }
+      const {
+        modsPath
+      } = modsPathStatus;
+      const renamePairs = [{
+        oldPath: charactersDirectories.resolveCharacterPath(oldName, gameId2) || path.join(modsPath, oldName),
+        newPath: path.join(gameId2 === "arknights" ? require("../games/arknights/layout.cjs").operatorBase(modsPath) : modsPath, trimmed)
+      }].filter(pair => pair.oldPath && fs.existsSync(pair.oldPath));
       if (renamePairs.length === 0) return {
         error: i18n.t("backend.ipc.characters.characterMissing")
       };

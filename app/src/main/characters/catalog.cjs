@@ -20,6 +20,7 @@ const electron = require("electron");
 const path = require("path");
 const fs = require("fs");
 const {
+  RESOURCE_DIRS,
   createCharacterCatalogService
 } = require("./catalog-source.cjs");
 const {
@@ -33,15 +34,7 @@ const CHARACTER_NAME_LOOKUP_CACHE = new Map();
 let characterImageCache;
 let characterCatalogService;
 function getGameCharacterResourceDir(gameId2 = gamesSettings.getActiveGameScopeId()) {
-  return {
-    arknights: "arknights",
-    "genshin-impact": "genshin-impact",
-    endfield: "endfield",
-    zzz: "zzz",
-    "wuthering-waves": "wuwa",
-    "neverness-to-everness": "neverness-to-everness",
-    "honkai-star-rail": "honkai-star-rail"
-  }[gameId2] || null;
+  return RESOURCE_DIRS[gameId2] || null;
 }
 function getCharacterConfigForGame(gameId2 = gamesSettings.getActiveGameScopeId()) {
   const cacheKey = `config:${gameId2}`;

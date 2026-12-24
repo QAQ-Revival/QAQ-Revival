@@ -39,6 +39,7 @@ function registerServices() {
   require("./games/wuwa/service.cjs").initialize();
   require("./games/endfield/service.cjs").initialize();
   require("./games/enhance/service.cjs").initialize();
+  require("./games/pak/index.cjs").initialize();
   require("./fixes/service.cjs").initialize();
   require("./overlay/window.cjs").initialize();
 
@@ -54,7 +55,8 @@ function registerServices() {
   require("./games/enhance/service.cjs").registerIpc();
   require("./games/wuwa/gacha-service.cjs").registerIpc();
   require("./games/steam/service.cjs").registerIpc();
-  require("./games/neverness/loader.cjs").registerIpc();
+  require("./games/pak/index.cjs").registerIpc();
+  require("./games/promilia/index.cjs").registerIpc();
   require("./games/launch.cjs").registerIpc();
   require("./ipc/shell.cjs").registerIpc();
   require("./ipc/maintenance.cjs").registerIpc();

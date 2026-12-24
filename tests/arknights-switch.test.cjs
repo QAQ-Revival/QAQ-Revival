@@ -105,7 +105,7 @@ function fixture(t) {
     '../../core/jobs.cjs': { jobs: { track: (_info, work) => work(job) } },
     '../../desktop/notifications.cjs': notifications, '../desktop/notifications.cjs': notifications,
     '../../mods/conflicts.cjs': { clearConflictCache() {} }, '../mods/conflicts.cjs': { clearConflictCache() {} },
-    '../mods/loaders.cjs': { snapshotPresetLoaders: () => ({}) }, '../games/neverness/loader.cjs': {}, '../games/neverness/paks.cjs': {},
+    '../mods/loaders.cjs': { snapshotPresetLoaders: () => ({}) },
     '../overlay/window.cjs': {}, '../persist/service.cjs': {}, '../persist/tracking.cjs': {}, '../system/files.cjs': {},
     '../../ipc/characters.cjs': { storyCatalogue: async () => null },
     './names.cjs': { context: () => context },

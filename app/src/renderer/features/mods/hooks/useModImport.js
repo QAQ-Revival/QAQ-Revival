@@ -17,7 +17,6 @@ import {
 import {
   getAppearanceImportTargetName,
   getExplicitImportAppearanceSectionId,
-  notifyPakImported,
 } from "../model/modHelpers.js";
 import {
   BASE_SECTION_ID,
@@ -337,9 +336,6 @@ export function useModImport({
         (sum, item) => sum + (item.success ? Number(item.modCount || 1) : 0),
         0,
       );
-      const importedPak = results.some(
-        (item) => item.success && item.modMode === "pak",
-      );
       setDirectImportReview((prev) => ({
         ...prev,
         phase: "done",
@@ -350,11 +346,6 @@ export function useModImport({
         syncCharacterCache: ok > 0,
         conflictDelay: 1400,
       });
-      if (importedPak)
-        notifyPakImported({
-          keepCurrentView: true,
-          characterName,
-        });
       if (managedResults.length === 1 && modResults.length === 0) {
         setToast({
           type: managedResults[0].success ? "success" : "error",
@@ -401,21 +392,6 @@ export function useModImport({
     if (result.success) {
       setNewModFile(null);
       setNewModName("");
-      if (result.modMode === "pak") {
-        setToast({
-          type: "success",
-          message: t("mods.import.pakDetected"),
-        });
-        await loadMods({
-          syncCharacterCache: true,
-          conflictDelay: 1400,
-        });
-        notifyPakImported({
-          keepCurrentView: true,
-          characterName,
-        });
-        return;
-      }
       if (result.integratedPackage) {
         await loadMods({
           syncCharacterCache: true,

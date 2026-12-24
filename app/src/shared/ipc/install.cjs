@@ -24,7 +24,6 @@ module.exports = [
   main("autoinstallSelectUpdateSource", "autoinstall:select-update-source", pass),
   main("autoinstallSelectModSource", "autoinstall:select-mod-source", pass),
   main("autoinstallInstallXxmi", "autoinstall:install-xxmi", pass),
-  main("autoinstallInstallNemi", "autoinstall:install-nemi", pass),
   main("autoinstallInstallGamePackage", "autoinstall:install-game-package", pass),
   main("autoinstallConfigureXxmi", "autoinstall:configure-xxmi", pass),
   main("autoinstallApplyPaths", "autoinstall:apply-paths", pass),

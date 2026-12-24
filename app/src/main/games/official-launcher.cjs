@@ -10,8 +10,10 @@ const LAUNCHER_FOLDERS = {
   // China (Hypergryph Launcher) and global (GRYPHLINK) launchers install into different default folders.
   endfield: ["Hypergryph Launcher", "GRYPHLINK"],
   "wuthering-waves": ["Wuthering Waves", "Kuro Games/Wuthering Waves", "KRInstall/Wuthering Waves"],
-  "neverness-to-everness": ["Neverness To Everness", "Hotta/Neverness To Everness", "Perfect World Games/Neverness To Everness"]
+  "neverness-to-everness": ["Neverness To Everness", "Hotta/Neverness To Everness", "Perfect World Games/Neverness To Everness"],
+  "silver-palace": ["SilverPalaceLauncherCN", "SilverPalaceLauncherGlobal", "SilverPalaceLauncherBilibili"]
 };
+const NTE_LAUNCHERS = ["NTELauncher.exe", "NTEGlobalLauncher.exe", "NTETWLauncher.exe"];
 // Each launcher records its folder as install_path under HKCU\Software\<vendor>\Launcher\<hash>.
 const LAUNCHER_REGISTRY = { arknights: ["Hypergryph"], endfield: ["Hypergryph", "GRYPHLINK"] };
 // Client folders under <launcher>\games: China and global builds.
@@ -34,7 +36,8 @@ function readLauncherInstallPaths(gameId) {
 }
 
 function getLauncherNames(game) {
-  if (game.id === "neverness-to-everness") return ["NTELauncher.exe"];
+  if (game.id === "neverness-to-everness") return NTE_LAUNCHERS;
+  if (game.id === "azur-promilia") return require("./promilia/paths.cjs").LAUNCHERS;
   return HOYO_GAMES.has(game.id) ? ["launcher.exe", "HoYoPlay.exe"] : ["launcher.exe"];
 }
 
@@ -58,8 +61,10 @@ function resolveOfficialLauncherPath(game, { gamePath = game?.gamePath, roots, i
   if (!game) return "";
   // An explicit selection takes priority; a stale selection must be corrected by the user.
   if (game.officialLauncherPath) return isOfficialLauncherPath(game, game.officialLauncherPath) ? game.officialLauncherPath : "";
+  // Each version of it has a folder of its own, and Japan's has another name.
+  if (game.id === "azur-promilia") return require("./promilia/paths.cjs").resolveOfficialLauncher(gamePath);
   const names = getLauncherNames(game);
-  if (game.id === "neverness-to-everness") names.push("NTELauncher/NTELauncher.exe");
+  if (game.id === "neverness-to-everness") names.push(...NTE_LAUNCHERS.map(name => `${path.parse(name).name}/${name}`));
   const find = candidates => candidates.find(candidate => isOfficialLauncherPath(game, candidate)) || "";
   const nearby = [];
   if (gamePath) {

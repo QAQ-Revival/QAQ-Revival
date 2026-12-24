@@ -872,7 +872,11 @@ export function ModLibraryPanel({
                   </div>
                   {showConflictDetail === mod.name && conflictMap[mod.name] && (
                     <div className="mod-conflict-detail">
-                      {conflictMap[mod.name].map((c, i) => (
+                      {conflictMap[mod.name].map((c, i) => c.assets ? (
+                        <div key={i}>
+                          {t("mods.conflicts.sharedAssets", { mods: c.otherMods.join(", "), count: c.assets })}
+                        </div>
+                      ) : (
                         <div key={i}>
                           {"Hash "}
                           <code className="mod-conflict-hash">

@@ -11,6 +11,8 @@ function getDataRoot() {
   return resolveDataRoot({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), override: process.env.QAQR_DATA_DIR });
 }
 const IMPORTERS = Object.freeze({ endfield: "EFMI", "genshin-impact": "GIMI", "zzz": "ZZMI", "wuthering-waves": "WWMI", "honkai-star-rail": "SRMI" });
+// The loaders QAQR runs without the XXMI Launcher.
+const LIBRARIES = Object.freeze({ arknights: "Arknights", "neverness-to-everness": "NTE", "silver-palace": "SilverPalace", "azur-promilia": "APMI", eff: "EFF" });
 // Loader-owned files belong under data, independently of the game's installation.
 function getLoaderDataRoot(type, dataRoot = getDataRoot()) {
   const parts = String(type || "").split("/");
@@ -18,7 +20,7 @@ function getLoaderDataRoot(type, dataRoot = getDataRoot()) {
   return path.join(dataRoot, ...parts);
 }
 function getDefaultModsPath(gameId, dataRoot = getDataRoot()) {
-  const type = IMPORTERS[gameId] ? `XXMI/${IMPORTERS[gameId]}` : gameId === "arknights" ? "Arknights" : gameId === "neverness-to-everness" ? "NEMI" : gameId === "eff" ? "EFF" : gameId;
+  const type = IMPORTERS[gameId] ? `XXMI/${IMPORTERS[gameId]}` : LIBRARIES[gameId] || gameId;
   return path.join(getLoaderDataRoot(type, dataRoot), "Mods");
 }
 // The default folder is pre-filled and pre-created, so only its contents can show that the user adopted it.
@@ -79,22 +81,4 @@ function migrateLegacyDirectory(legacyRoot, destination) {
 function migrateLegacyArknights(legacyRoot, dataRoot = getDataRoot()) {
   return migrateLegacyDirectory(legacyRoot, path.join(dataRoot, "Arknights"));
 }
-function resolveDisabledModsDirectory({ configured, preferred, legacyDirectories }) {
-  if (configured) return configured;
-  const markerFile = path.join(preferred, ".qaqr-legacy-migration.json");
-  let migrated = [];
-  try {
-    const marker = JSON.parse(fs.readFileSync(markerFile, "utf8"));
-    if (marker.protocol === 1 && marker.destination === preferred && Array.isArray(marker.sources)) migrated = marker.sources;
-  } catch { /* No completed migration yet. */ }
-  for (const legacy of legacyDirectories) {
-    if (!fs.existsSync(legacy) || migrated.includes(legacy)) continue;
-    try {
-      migrateLegacyDirectory(legacy, preferred);
-      migrated.push(legacy);
-      fs.writeFileSync(markerFile, JSON.stringify({ protocol: 1, destination: preferred, sources: migrated }));
-    } catch { return legacy; }
-  }
-  return preferred;
-}
-module.exports = { resolveDataRoot, getDataRoot, getLoaderDataRoot, getDefaultModsPath, isUnusedDefaultModsPath, migrateLegacyDirectory, migrateLegacyArknights, resolveDisabledModsDirectory, IMPORTERS };
+module.exports = { resolveDataRoot, getDataRoot, getLoaderDataRoot, getDefaultModsPath, isUnusedDefaultModsPath, migrateLegacyDirectory, migrateLegacyArknights, IMPORTERS };

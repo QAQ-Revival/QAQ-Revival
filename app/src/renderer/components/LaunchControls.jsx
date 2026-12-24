@@ -3,6 +3,8 @@ import React from "react";
 import { Icon } from "./Icon.jsx";
 import { Menu, MenuItem } from "./Menu.jsx";
 import { getLaunchLoaders } from "../lib/modLoaders.js";
+import { usesPak } from "../lib/pakMods.js";
+import { usesXxmi } from "../features/settings/gamePages.js";
 
 const LAST_LAUNCH_MODE_PREFIX = "qaqm.lastLaunchMode.";
 const BINDING_CHECK_SHOWN = "qaqm.arknights.bindingCheckShown";
@@ -66,13 +68,16 @@ function getDirectLaunchInfo(activeGame) {
       hint: t("games.launch.directHint"),
     };
   }
-  if (id === "neverness-to-everness") {
+  if (usesPak(activeGame)) {
     return {
-      label:
-        activeGame.launchMode === "DX12"
-          ? t("games.launch.dx12")
-          : t("games.launch.dx11"),
-      hint: t("games.launch.directHint"),
+      label: t("games.launch.pak"),
+      hint: t("games.launch.pakHint"),
+    };
+  }
+  if (id === "azur-promilia") {
+    return {
+      label: t("games.launch.apmi"),
+      hint: t("games.launch.apmiHint"),
     };
   }
   if (id === "genshin-impact" || id === "zzz" || id === "honkai-star-rail") {
@@ -106,9 +111,7 @@ function LaunchControls({ activeGame }) {
   const { switches, primaryOff, severalLabels } = getLaunchLoaders(activeGame);
   // XXMI opens only for a loader it starts: EFMR is started by the manager itself.
   const supportsXxmi =
-    !primaryOff &&
-    activeGame?.primaryLoader !== "efmr" &&
-    !["neverness-to-everness", "arknights"].includes(activeGame?.id);
+    !primaryOff && activeGame?.primaryLoader !== "efmr" && usesXxmi(activeGame?.id);
   React.useEffect(() => {
     setError("");
     setNotice("");

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { parseWikiPage, parseNteSkins } = require('../app/src/main/characters/skin-sources.cjs');
+const { parseWikiPage, parseNteSkins, parseSilverPalaceSkins } = require('../app/src/main/characters/skin-sources.cjs');
 const { createCharacterSkinCatalogService, mergeSkinCatalog } = require('../app/src/main/characters/skin-catalog-source.cjs');
 const image = 'https://static.wikia.nocookie.net/example/skin.png';
 const skin = (id, extra = {}) => ({ id, sectionId: 'skin:' + id, nameZh: id, nameEn: id, image, ...extra });
@@ -32,9 +32,24 @@ test('NTE excludes default, hidden and incomplete rows and keeps distinct outfit
   } }], [{ Rows: { '1051': { ItemName: { SourceString: '零', LocalizedString: 'Zero' } } } }], [{ Rows: { '1051': { DefaultFashionID: 'Fashion_default_table' } } }], 'a'.repeat(40), base, {});
   assert.equal(incoming.characters[0].nameZh, '男主');
   assert.equal(incoming.characters[0].skins.length, 2);
+  assert.equal(incoming.characters[0].skins[0].nameEn, 'New outfit');
+  const mainland = parseNteSkins([{ Rows: { Fashion_third: { ...row, Name: { SourceString: '新外观', LocalizedString: '新外观' } } } }], [{ Rows: { '1051': { ItemName: { SourceString: '零' } } } }], [{ Rows: {} }], 'a'.repeat(40), base, {});
+  assert.equal(mainland.characters[0].skins[0].nameEn, '');
   const merged = mergeSkinCatalog(base, incoming);
   assert.equal(merged.characters[0].skins.length, 2);
   assert.equal(merged.characters[0].skins[0].id, 'nte-fashion-first');
+});
+
+test('Silver Palace lists outfits beyond the default one and skips trial copies', () => {
+  const outfit = (id, zh, is_default, icons) => ({ id, is_default, names: { zh, en: 'Outfit ' + id }, icons });
+  const skins = [outfit(1, '灰姑娘', true, {}), outfit(2, '魔法一夜', false, { unlock_illustration: '/icons/a.png' }), outfit(3, '新任助手', false, { card: '/icons/b.png' })];
+  const names = { zh: '厄什栗', en: 'Ashley' };
+  const { characters } = parseSilverPalaceSkins({ characters: [{ display_type: '2', names, skins }, { display_type: '1', names, skins }] }, { characters: [] },
+    { manualMappings: { 厄什栗: { displayName: '厄什栗', canonicalEnName: 'Cinderella' } } });
+  assert.deepEqual(characters.map(item => [item.nameZh, item.nameEn, item.skins.map(entry => entry.nameZh)]), [['厄什栗', 'Cinderella', ['魔法一夜', '新任助手']]]);
+  assert.match(characters[0].skins[0].image, /public\/icons\/a\.webp$/);
+  const base = { gameId: 'silver-palace', characters };
+  assert.equal(mergeSkinCatalog(base, base).characters[0].skins.length, 2);
 });
 
 test('updates preserve section IDs and omitted skins, survive restart, and keep the last catalog on failure', async t => {

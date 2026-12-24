@@ -86,7 +86,18 @@ function buildGenshinGamePathCandidates() {
   }).filter(Boolean);
   return require("./genshin/catalog.cjs").buildGamePathCandidates(readRegistryValue, folders);
 }
+// The games QAQR starts by itself know their own folders and accept any file of theirs.
+const CLIENTS = {
+  "neverness-to-everness": () => require("./neverness/paths.cjs"),
+  "silver-palace": () => require("./silver-palace/paths.cjs"),
+  "azur-promilia": () => require("./promilia/paths.cjs")
+};
+const buildClientPathCandidates = () => Object.fromEntries(Object.entries(CLIENTS).map(([id, paths]) => [id, paths().buildGamePathCandidates()]));
+// The path to record for the file a user picked or a search found: "" when it is not one the game can start from.
+const resolveGamePath = (gameId, file) => CLIENTS[gameId] ? CLIENTS[gameId]().resolveGamePath(file) : file;
 module.exports = {
+  buildClientPathCandidates,
+  resolveGamePath,
   readRegistryValue,
   buildHonkaiStarRailGamePathCandidates,
   buildEndfieldGamePathCandidates: require("./official-launcher.cjs").buildEndfieldGamePathCandidates,

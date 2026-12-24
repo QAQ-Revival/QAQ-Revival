@@ -87,21 +87,17 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, profile, m
 
   const nteRoot = path.join(root, 'nte-game');
   const nteMods = path.join(root, 'nte-mods');
-  const disabled = path.join(root, 'nte-disabled');
   const launcher = path.join(nteRoot, 'NTELauncher.exe');
   fs.mkdirSync(nteRoot, { recursive: true }); fs.writeFileSync(launcher, 'test fixture');
-  const pakDir = path.join(nteRoot, 'Client/WindowsNoEditor/HT/Content/Paks/MOD/薄荷/PakMod');
-  const standardDir = path.join(nteMods, '薄荷/StandardMod');
+  const pakDir = path.join(nteMods, '薄荷/PakMod');
   fs.mkdirSync(pakDir, { recursive: true }); fs.writeFileSync(path.join(pakDir, 'test.pak'), 'pak fixture');
   fs.writeFileSync(path.join(pakDir, 'test.ucas'), 'ucas fixture'); fs.writeFileSync(path.join(pakDir, 'test.utoc'), 'utoc fixture');
-  fs.mkdirSync(standardDir, { recursive: true }); fs.writeFileSync(path.join(standardDir, 'mod.ini'), 'standard fixture');
   const configured = await call('game:get-settings', 'neverness-to-everness');
   assert.equal(configured.game.modFolderPath, nteMods);
   const hiddenNte = await call('character:set-hidden', { characterName: '薄荷', hidden: true, gameId: 'neverness-to-everness' });
   assert.equal(hiddenNte.success, true, hiddenNte.error);
-  assert.equal(hiddenNte.disabledCount, 2);
-  assert.equal(fs.readFileSync(path.join(disabled, '薄荷/PakMod/test.pak'), 'utf8'), 'pak fixture');
+  assert.equal(hiddenNte.disabledCount, 1);
+  assert.equal(fs.readFileSync(path.join(nteMods, '薄荷/DISABLED_PakMod/test.pak'), 'utf8'), 'pak fixture');
   assert.equal(fs.existsSync(pakDir), false);
-  assert.equal(fs.readFileSync(path.join(nteMods, '薄荷/DISABLED_StandardMod/mod.ini'), 'utf8'), 'standard fixture');
-  passed('Hiding an NTE character disables both standard Mods and Pak Mods even while another game is active');
+  passed('Hiding an NTE character disables its Pak Mods even while another game is active');
 };

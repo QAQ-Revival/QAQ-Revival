@@ -53,6 +53,8 @@ function loaderSources() {
   for (const file of ["efmr.log", "efmr.previous.log", "loader-status.json"]) add(`loaders/EFMR/${file}`, path.join(efmr, file));
   add("loaders/EFMR/d3dx.ini", path.join(efmr, "d3dx.ini"), true);
   for (const entry of readDir(efmr)) if (entry.isFile() && /^efmr-[\w-]+\.ini$/i.test(entry.name)) add(`loaders/EFMR/${entry.name}`, path.join(efmr, entry.name));
+  const apmi = getLoaderDataRoot("APMI");
+  for (const file of ["d3d11_log.txt", "com_log.txt", "d3dx.ini", "loader-status.json"]) add(`loaders/APMI/${file}`, path.join(apmi, file), true);
   const eff = getLoaderDataRoot("EFF");
   add("loaders/EFF/eff_log.txt", path.join(eff, "eff_log.txt"));
   for (const file of ["eff_log.previous.txt", "loader-status.json", "eff.ini", "state.json"]) add(`loaders/EFF/${file}`, path.join(eff, file), true);
@@ -189,7 +191,8 @@ function runningImages() {
 }
 // A configured game, or a loader that runs beside one. Unreal games run as Client-Win64-Shipping.exe.
 function gameImages() {
-  const names = new Set(["efmrloader.exe", "effloader.exe", "xxmi launcher.exe", "3dmigoto loader.exe", "client-win64-shipping.exe"]);
+  const names = new Set(["efmrloader.exe", "effloader.exe", "xxmi launcher.exe", "3dmigoto loader.exe", "client-win64-shipping.exe",
+    "htgame.exe", "silverpalaceclient-win64-shipping.exe", "azurpromiliajp.exe", "aurora.exe"]);
   for (const game of configStore.currentConfig?.games || []) if (game.gamePath) names.add(path.basename(game.gamePath).toLowerCase());
   for (const game of gamesDefinitions.BUILTIN_GAMES) for (const name of String(game.executableHint || "").split("/")) if (name.trim()) names.add(name.trim().toLowerCase());
   return names;

@@ -61,8 +61,7 @@ const IMPORTER_GAME_IDS = Object.freeze({
   EFMI: "endfield",
   ZZMI: "zzz",
   WWMI: "wuthering-waves",
-  SRMI: "honkai-star-rail",
-  NEMI: "neverness-to-everness"
+  SRMI: "honkai-star-rail"
 });
 function normalizeManagedInstallContentType(value) {
   const normalized = String(value || "").trim().toLowerCase();

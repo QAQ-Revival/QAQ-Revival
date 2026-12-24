@@ -8,8 +8,7 @@ test('direct launch selects the correct importer instead of the saved launcher U
     assert.equal(getDirectLaunchMode({ id, launchMode: 'XXMI' }), expected);
     assert.equal(getDirectLaunchMode({ id, launchMode: null }), expected);
   }
-  assert.equal(getDirectLaunchMode({ id: 'neverness-to-everness', launchMode: 'DX12' }), 'DX12');
-  assert.equal(getDirectLaunchMode({ id: 'neverness-to-everness', launchMode: 'NEMI' }), 'NEMI');
+  for (const [id, mode] of [['neverness-to-everness', 'PAK'], ['silver-palace', 'PAK'], ['azur-promilia', 'APMI']]) assert.equal(getDirectLaunchMode({ id }), mode);
   assert.equal(getDirectLaunchMode({ id: 'wuthering-waves', wuwaDx12Enabled: true }), 'WWMI-DX12');
   assert.equal(getDirectLaunchMode({ id: 'genshin-impact', wuwaDx12Enabled: true }), 'GIMI');
   assert.equal(getDirectLaunchMode({ id: 'unknown' }), null);

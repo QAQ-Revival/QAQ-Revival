@@ -3,33 +3,32 @@
   "defaultCharacters": [
     "九原",
     "伊洛伊",
-    "凛子",
+    "灵可",
     "哈尼娅",
     "哈索尔",
-    "埃德加",
+    "埃德嘉",
     "女主",
     "娜娜莉",
     "安魂曲",
     "小吱",
-    "尼察",
+    "妮夏",
     "早雾",
     "真红",
-    "法蒂亚",
+    "法帝娅",
     "浔",
     "海月",
     "男主",
     "白藏",
     "翳",
     "薄荷",
-    "赤音",
-    "达芙迪尔",
-    "阿尔法德",
+    "达芙蒂尔",
     "阿德勒",
-    "黑鸟",
+    "黑羽",
     "卡厄斯",
-    "塔吉多",
     "明音凛",
     "残虹",
+    "曳尔沐",
+    "Exe",
     "NPC",
     "大世界",
     "UI",
@@ -38,39 +37,55 @@
     "载具"
   ],
   "manualMappings": {
-    "jiuyuan": {
-      "displayName": "九原",
-      "canonicalEnName": "Jiuyuan"
-    },
-    "Jiuyuan": {
-      "displayName": "九原",
-      "canonicalEnName": "Jiuyuan"
-    },
     "九原": {
       "displayName": "九原",
       "canonicalEnName": "Jiuyuan"
     },
-    "lingko": {
-      "displayName": "凛子",
-      "canonicalEnName": "Lingko"
+    "jiuyuan": {
+      "displayName": "九原",
+      "canonicalEnName": "Jiuyuan"
     },
-    "Lingko": {
-      "displayName": "凛子",
-      "canonicalEnName": "Lingko"
+    "伊洛伊": {
+      "displayName": "伊洛伊",
+      "canonicalEnName": "Iroi"
+    },
+    "iroi": {
+      "displayName": "伊洛伊",
+      "canonicalEnName": "Iroi"
+    },
+    "イロヒ": {
+      "displayName": "伊洛伊",
+      "canonicalEnName": "Iroi"
+    },
+    "灵可": {
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
+    },
+    "linko": {
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
     },
     "凛子": {
-      "displayName": "凛子",
-      "canonicalEnName": "Lingko"
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
     },
-    "haniel": {
-      "displayName": "哈尼娅",
-      "canonicalEnName": "Haniel"
+    "lingko": {
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
     },
-    "Haniel": {
-      "displayName": "哈尼娅",
-      "canonicalEnName": "Haniel"
+    "リンコ": {
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
+    },
+    "靈可": {
+      "displayName": "灵可",
+      "canonicalEnName": "Linko"
     },
     "哈尼娅": {
+      "displayName": "哈尼娅",
+      "canonicalEnName": "Haniel"
+    },
+    "haniel": {
       "displayName": "哈尼娅",
       "canonicalEnName": "Haniel"
     },
@@ -78,43 +93,47 @@
       "displayName": "哈尼娅",
       "canonicalEnName": "Haniel"
     },
-    "hathor": {
-      "displayName": "哈索尔",
-      "canonicalEnName": "Hathor"
+    "哈尼婭": {
+      "displayName": "哈尼娅",
+      "canonicalEnName": "Haniel"
     },
-    "Hathor": {
-      "displayName": "哈索尔",
-      "canonicalEnName": "Hathor"
+    "ハニア": {
+      "displayName": "哈尼娅",
+      "canonicalEnName": "Haniel"
     },
     "哈索尔": {
       "displayName": "哈索尔",
       "canonicalEnName": "Hathor"
     },
-    "edgar": {
-      "displayName": "埃德加",
+    "hathor": {
+      "displayName": "哈索尔",
+      "canonicalEnName": "Hathor"
+    },
+    "哈索爾": {
+      "displayName": "哈索尔",
+      "canonicalEnName": "Hathor"
+    },
+    "ハソール": {
+      "displayName": "哈索尔",
+      "canonicalEnName": "Hathor"
+    },
+    "埃德嘉": {
+      "displayName": "埃德嘉",
       "canonicalEnName": "Edgar"
     },
-    "Edgar": {
-      "displayName": "埃德加",
+    "edgar": {
+      "displayName": "埃德嘉",
       "canonicalEnName": "Edgar"
     },
     "埃德加": {
-      "displayName": "埃德加",
+      "displayName": "埃德嘉",
       "canonicalEnName": "Edgar"
     },
-    "zero-female": {
-      "displayName": "女主",
-      "canonicalEnName": "Zero (Female)"
+    "エドガー": {
+      "displayName": "埃德嘉",
+      "canonicalEnName": "Edgar"
     },
-    "zerofemale": {
-      "displayName": "女主",
-      "canonicalEnName": "Zero (Female)"
-    },
-    "zero female": {
-      "displayName": "女主",
-      "canonicalEnName": "Zero (Female)"
-    },
-    "Zero (Female)": {
+    "女主": {
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
@@ -122,7 +141,15 @@
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
-    "女主": {
+    "zero-female": {
+      "displayName": "女主",
+      "canonicalEnName": "Zero (Female)"
+    },
+    "zero (f)": {
+      "displayName": "女主",
+      "canonicalEnName": "Zero (Female)"
+    },
+    "zero f": {
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
@@ -138,35 +165,35 @@
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
-    "Female Protagonist": {
+    "zerofemale": {
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
-    "Heroine": {
+    "zero female": {
       "displayName": "女主",
       "canonicalEnName": "Zero (Female)"
     },
-    "nanally": {
-      "displayName": "娜娜莉",
-      "canonicalEnName": "Nanally"
+    "female protagonist": {
+      "displayName": "女主",
+      "canonicalEnName": "Zero (Female)"
     },
-    "Nanally": {
-      "displayName": "娜娜莉",
-      "canonicalEnName": "Nanally"
+    "heroine": {
+      "displayName": "女主",
+      "canonicalEnName": "Zero (Female)"
     },
     "娜娜莉": {
       "displayName": "娜娜莉",
       "canonicalEnName": "Nanally"
     },
-    "requiem": {
-      "displayName": "安魂曲",
-      "canonicalEnName": "Requiem"
+    "nanally": {
+      "displayName": "娜娜莉",
+      "canonicalEnName": "Nanally"
     },
-    "Requiem": {
-      "displayName": "安魂曲",
-      "canonicalEnName": "Requiem"
+    "ナナリ": {
+      "displayName": "娜娜莉",
+      "canonicalEnName": "Nanally"
     },
-    "Lacrimosa": {
+    "安魂曲": {
       "displayName": "安魂曲",
       "canonicalEnName": "Lacrimosa"
     },
@@ -174,51 +201,71 @@
       "displayName": "安魂曲",
       "canonicalEnName": "Lacrimosa"
     },
-    "安魂曲": {
+    "requiem": {
       "displayName": "安魂曲",
-      "canonicalEnName": "Requiem"
+      "canonicalEnName": "Lacrimosa"
     },
-    "xiaozhi": {
-      "displayName": "小吱",
-      "canonicalEnName": "Xiaozhi"
-    },
-    "Xiaozhi": {
-      "displayName": "小吱",
-      "canonicalEnName": "Xiaozhi"
+    "レクイエム": {
+      "displayName": "安魂曲",
+      "canonicalEnName": "Lacrimosa"
     },
     "小吱": {
       "displayName": "小吱",
-      "canonicalEnName": "Xiaozhi"
+      "canonicalEnName": "Chiz"
     },
-    "nitsa": {
-      "displayName": "尼察",
+    "chiz": {
+      "displayName": "小吱",
+      "canonicalEnName": "Chiz"
+    },
+    "xiaozhi": {
+      "displayName": "小吱",
+      "canonicalEnName": "Chiz"
+    },
+    "赤子": {
+      "displayName": "小吱",
+      "canonicalEnName": "Chiz"
+    },
+    "ちぃちゃん": {
+      "displayName": "小吱",
+      "canonicalEnName": "Chiz"
+    },
+    "妮夏": {
+      "displayName": "妮夏",
       "canonicalEnName": "Nitsa"
     },
-    "Nitsa": {
-      "displayName": "尼察",
+    "nitsa": {
+      "displayName": "妮夏",
       "canonicalEnName": "Nitsa"
     },
     "尼察": {
-      "displayName": "尼察",
+      "displayName": "妮夏",
       "canonicalEnName": "Nitsa"
-    },
-    "sayuri": {
-      "displayName": "早雾",
-      "canonicalEnName": "Sayuri"
-    },
-    "Sayuri": {
-      "displayName": "早雾",
-      "canonicalEnName": "Sayuri"
     },
     "早雾": {
       "displayName": "早雾",
-      "canonicalEnName": "Sayuri"
+      "canonicalEnName": "Sakiri"
     },
-    "shinku": {
+    "sakiri": {
+      "displayName": "早雾",
+      "canonicalEnName": "Sakiri"
+    },
+    "sayuri": {
+      "displayName": "早雾",
+      "canonicalEnName": "Sakiri"
+    },
+    "sagiri": {
+      "displayName": "早雾",
+      "canonicalEnName": "Sakiri"
+    },
+    "早霧": {
+      "displayName": "早雾",
+      "canonicalEnName": "Sakiri"
+    },
+    "真红": {
       "displayName": "真红",
       "canonicalEnName": "Shinku"
     },
-    "Shinku": {
+    "shinku": {
       "displayName": "真红",
       "canonicalEnName": "Shinku"
     },
@@ -226,55 +273,79 @@
       "displayName": "真红",
       "canonicalEnName": "Shinku"
     },
-    "fadia": {
-      "displayName": "法蒂亚",
+    "真紅": {
+      "displayName": "真红",
+      "canonicalEnName": "Shinku"
+    },
+    "qinhong": {
+      "displayName": "真红",
+      "canonicalEnName": "Shinku"
+    },
+    "qin hong": {
+      "displayName": "真红",
+      "canonicalEnName": "Shinku"
+    },
+    "法帝娅": {
+      "displayName": "法帝娅",
       "canonicalEnName": "Fadia"
     },
-    "Fadia": {
-      "displayName": "法蒂亚",
+    "fadia": {
+      "displayName": "法帝娅",
       "canonicalEnName": "Fadia"
     },
     "法蒂亚": {
-      "displayName": "法蒂亚",
+      "displayName": "法帝娅",
       "canonicalEnName": "Fadia"
     },
-    "xun": {
-      "displayName": "浔",
-      "canonicalEnName": "Xun"
+    "法帝婭": {
+      "displayName": "法帝娅",
+      "canonicalEnName": "Fadia"
     },
-    "Xun": {
-      "displayName": "浔",
-      "canonicalEnName": "Xun"
+    "ファルディーヤ": {
+      "displayName": "法帝娅",
+      "canonicalEnName": "Fadia"
     },
     "浔": {
       "displayName": "浔",
-      "canonicalEnName": "Xun"
+      "canonicalEnName": "Hotori"
     },
-    "mitsuki": {
-      "displayName": "海月",
-      "canonicalEnName": "Mitsuki"
+    "hotori": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
     },
-    "Mitsuki": {
-      "displayName": "海月",
-      "canonicalEnName": "Mitsuki"
+    "xun": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
+    },
+    "月退浔": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
+    },
+    "tsukinoki hotori": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
+    },
+    "hotori tsukinoki": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
+    },
+    "潯": {
+      "displayName": "浔",
+      "canonicalEnName": "Hotori"
     },
     "海月": {
       "displayName": "海月",
-      "canonicalEnName": "Mitsuki"
+      "canonicalEnName": "Aurelia"
     },
-    "zero-male": {
-      "displayName": "男主",
-      "canonicalEnName": "Zero (Male)"
+    "aurelia": {
+      "displayName": "海月",
+      "canonicalEnName": "Aurelia"
     },
-    "zeromale": {
-      "displayName": "男主",
-      "canonicalEnName": "Zero (Male)"
+    "mitsuki": {
+      "displayName": "海月",
+      "canonicalEnName": "Aurelia"
     },
-    "zero male": {
-      "displayName": "男主",
-      "canonicalEnName": "Zero (Male)"
-    },
-    "Zero (Male)": {
+    "男主": {
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
@@ -282,7 +353,15 @@
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
-    "男主": {
+    "zero-male": {
+      "displayName": "男主",
+      "canonicalEnName": "Zero (Male)"
+    },
+    "zero (m)": {
+      "displayName": "男主",
+      "canonicalEnName": "Zero (Male)"
+    },
+    "zero m": {
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
@@ -298,151 +377,235 @@
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
-    "Male Protagonist": {
+    "zeromale": {
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
-    "Hero": {
+    "zero male": {
       "displayName": "男主",
       "canonicalEnName": "Zero (Male)"
     },
-    "baicang": {
-      "displayName": "白藏",
-      "canonicalEnName": "Baicang"
+    "male protagonist": {
+      "displayName": "男主",
+      "canonicalEnName": "Zero (Male)"
     },
-    "Baicang": {
-      "displayName": "白藏",
-      "canonicalEnName": "Baicang"
+    "hero": {
+      "displayName": "男主",
+      "canonicalEnName": "Zero (Male)"
     },
     "白藏": {
       "displayName": "白藏",
       "canonicalEnName": "Baicang"
     },
-    "skia": {
-      "displayName": "翳",
-      "canonicalEnName": "Skia"
+    "baicang": {
+      "displayName": "白藏",
+      "canonicalEnName": "Baicang"
     },
-    "Skia": {
-      "displayName": "翳",
-      "canonicalEnName": "Skia"
+    "白蔵": {
+      "displayName": "白藏",
+      "canonicalEnName": "Baicang"
     },
     "翳": {
       "displayName": "翳",
       "canonicalEnName": "Skia"
     },
-    "mint": {
-      "displayName": "薄荷",
-      "canonicalEnName": "Mint"
-    },
-    "Mint": {
-      "displayName": "薄荷",
-      "canonicalEnName": "Mint"
+    "skia": {
+      "displayName": "翳",
+      "canonicalEnName": "Skia"
     },
     "薄荷": {
       "displayName": "薄荷",
       "canonicalEnName": "Mint"
     },
-    "chiz": {
-      "displayName": "小吱",
-      "canonicalEnName": "Chiz"
+    "mint": {
+      "displayName": "薄荷",
+      "canonicalEnName": "Mint"
     },
-    "Chiz": {
-      "displayName": "小吱",
-      "canonicalEnName": "Chiz"
+    "ミント": {
+      "displayName": "薄荷",
+      "canonicalEnName": "Mint"
     },
-    "赤子": {
-      "displayName": "小吱",
-      "canonicalEnName": "Chiz"
+    "达芙蒂尔": {
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
-    "akane": {
-      "displayName": "赤音",
-      "canonicalEnName": "Akane"
-    },
-    "Akane": {
-      "displayName": "赤音",
-      "canonicalEnName": "Akane"
-    },
-    "赤音": {
-      "displayName": "赤音",
-      "canonicalEnName": "Akane"
-    },
-    "daffodil": {
-      "displayName": "达芙迪尔",
-      "canonicalEnName": "Daffodil"
-    },
-    "Daffodil": {
-      "displayName": "达芙迪尔",
-      "canonicalEnName": "Daffodil"
+    "daffodill": {
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
     "达芙迪尔": {
-      "displayName": "达芙迪尔",
-      "canonicalEnName": "Daffodil"
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
-    "alphard": {
-      "displayName": "阿尔法德",
-      "canonicalEnName": "Alphard"
+    "daffodil": {
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
-    "Alphard": {
-      "displayName": "阿尔法德",
-      "canonicalEnName": "Alphard"
+    "達芙蒂爾": {
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
-    "阿尔法德": {
-      "displayName": "阿尔法德",
-      "canonicalEnName": "Alphard"
-    },
-    "adler": {
-      "displayName": "阿德勒",
-      "canonicalEnName": "Adler"
-    },
-    "Adler": {
-      "displayName": "阿德勒",
-      "canonicalEnName": "Adler"
+    "ダフォディール": {
+      "displayName": "达芙蒂尔",
+      "canonicalEnName": "Daffodill"
     },
     "阿德勒": {
       "displayName": "阿德勒",
       "canonicalEnName": "Adler"
     },
-    "black-bird": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "Black Bird"
+    "adler": {
+      "displayName": "阿德勒",
+      "canonicalEnName": "Adler"
+    },
+    "アドレー": {
+      "displayName": "阿德勒",
+      "canonicalEnName": "Adler"
+    },
+    "黑羽": {
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
     },
     "blackbird": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "Black Bird"
-    },
-    "black bird": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "Black Bird"
-    },
-    "Black Bird": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "Black Bird"
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
     },
     "黑鸟": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "Black Bird"
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
     },
-    "chaos": {
-      "displayName": "卡厄斯",
-      "canonicalEnName": "Chaos"
+    "black bird": {
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
     },
-    "Chaos": {
-      "displayName": "卡厄斯",
-      "canonicalEnName": "Chaos"
+    "クロバネ": {
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
+    },
+    "black-bird": {
+      "displayName": "黑羽",
+      "canonicalEnName": "Blackbird"
     },
     "卡厄斯": {
       "displayName": "卡厄斯",
       "canonicalEnName": "Chaos"
     },
+    "chaos": {
+      "displayName": "卡厄斯",
+      "canonicalEnName": "Chaos"
+    },
+    "カオス": {
+      "displayName": "卡厄斯",
+      "canonicalEnName": "Chaos"
+    },
+    "明音凛": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "akane rin": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "akane-rin": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "akane": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "明音": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "赤音": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "明音凜": {
+      "displayName": "明音凛",
+      "canonicalEnName": "Akane Rin"
+    },
+    "残虹": {
+      "displayName": "残虹",
+      "canonicalEnName": "Zankou"
+    },
+    "zankou": {
+      "displayName": "残虹",
+      "canonicalEnName": "Zankou"
+    },
+    "殘虹": {
+      "displayName": "残虹",
+      "canonicalEnName": "Zankou"
+    },
+    "曳尔沐": {
+      "displayName": "曳尔沐",
+      "canonicalEnName": "Elyms"
+    },
+    "elyms": {
+      "displayName": "曳尔沐",
+      "canonicalEnName": "Elyms"
+    },
+    "曳爾沐": {
+      "displayName": "曳尔沐",
+      "canonicalEnName": "Elyms"
+    },
+    "イェルム": {
+      "displayName": "曳尔沐",
+      "canonicalEnName": "Elyms"
+    },
+    "exe": {
+      "displayName": "Exe",
+      "canonicalEnName": "Exe"
+    },
     "npc": {
       "displayName": "NPC",
       "canonicalEnName": "NPC"
     },
-    "NPC": {
+    "npcs": {
       "displayName": "NPC",
       "canonicalEnName": "NPC"
     },
-    "vehicles": {
+    "npcs and entities": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "openworld": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "open world": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "ui": {
+      "displayName": "UI",
+      "canonicalEnName": "UI"
+    },
+    "function": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "functions": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "gameplay": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "scripts": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "weapon": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    },
+    "weapons": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    },
+    "载具": {
       "displayName": "载具",
       "canonicalEnName": "Vehicles"
     },
@@ -450,266 +613,314 @@
       "displayName": "载具",
       "canonicalEnName": "Vehicles"
     },
-    "载具": {
+    "vehicles": {
       "displayName": "载具",
       "canonicalEnName": "Vehicles"
-    },
-    "iroi": {
-      "displayName": "伊洛伊",
-      "canonicalEnName": "Iroi"
-    },
-    "Iroi": {
-      "displayName": "伊洛伊",
-      "canonicalEnName": "Iroi"
-    },
-    "伊洛伊": {
-      "displayName": "伊洛伊",
-      "canonicalEnName": "Iroi"
-    },
-    "真红": {
-      "displayName": "真红",
-      "canonicalEnName": "Shinku"
-    },
-    "qinhong": {
-      "displayName": "真红",
-      "canonicalEnName": "Shinku"
-    },
-    "Qinhong": {
-      "displayName": "真红",
-      "canonicalEnName": "Shinku"
-    },
-    "qin hong": {
-      "displayName": "真红",
-      "canonicalEnName": "Shinku"
-    },
-    "Qin Hong": {
-      "displayName": "真红",
-      "canonicalEnName": "Shinku"
-    },
-    "埃德嘉": {
-      "displayName": "埃德加",
-      "canonicalEnName": "埃德加"
-    },
-    "塔吉多": {
-      "displayName": "塔吉多",
-      "canonicalEnName": "塔吉多"
-    },
-    "明音凛": {
-      "displayName": "明音凛",
-      "canonicalEnName": "明音凛"
-    },
-    "残虹": {
-      "displayName": "残虹",
-      "canonicalEnName": "残虹"
-    },
-    "法帝娅": {
-      "displayName": "法蒂亚",
-      "canonicalEnName": "法蒂亚"
-    },
-    "灵可": {
-      "displayName": "凛子",
-      "canonicalEnName": "凛子"
-    },
-    "达芙蒂尔": {
-      "displayName": "达芙迪尔",
-      "canonicalEnName": "达芙迪尔"
-    },
-    "黑羽": {
-      "displayName": "黑鸟",
-      "canonicalEnName": "黑鸟"
     }
   },
   "characterNameMap": {
+    "gameId": "neverness-to-everness",
+    "updatedAt": "2026-12-25",
+    "scope": "Characters released up to version 1.6 first half (2026-12-23); names from the client text",
     "pairs": [
       {
-        "cn": "九原",
+        "zh": "九原",
         "en": "Jiuyuan",
         "jasmName": "jiuyuan"
       },
       {
-        "cn": "伊洛伊",
+        "zh": "伊洛伊",
         "en": "Iroi",
-        "jasmName": "iroi"
+        "jasmName": "iroi",
+        "aliases": [
+          "イロヒ"
+        ]
       },
       {
-        "cn": "凛子",
-        "en": "Lingko",
-        "jasmName": "lingko"
+        "zh": "灵可",
+        "en": "Linko",
+        "jasmName": "linko",
+        "aliases": [
+          "凛子",
+          "Lingko",
+          "リンコ",
+          "靈可"
+        ]
       },
       {
-        "cn": "哈尼娅",
+        "zh": "哈尼娅",
         "en": "Haniel",
-        "jasmName": "haniel"
+        "jasmName": "haniel",
+        "aliases": [
+          "哈尼尔",
+          "哈尼婭",
+          "ハニア"
+        ]
       },
       {
-        "cn": "哈索尔",
+        "zh": "哈索尔",
         "en": "Hathor",
-        "jasmName": "hathor"
+        "jasmName": "hathor",
+        "aliases": [
+          "哈索爾",
+          "ハソール"
+        ]
       },
       {
-        "cn": "埃德加",
+        "zh": "埃德嘉",
         "en": "Edgar",
-        "jasmName": "edgar"
+        "jasmName": "edgar",
+        "aliases": [
+          "埃德加",
+          "エドガー"
+        ]
       },
       {
-        "cn": "女主",
+        "zh": "女主",
         "en": "Zero (Female)",
-        "jasmName": "zero-female"
+        "jasmName": "zero-female",
+        "aliases": [
+          "Zero (F)",
+          "Zero F",
+          "零（女）",
+          "零女",
+          "女零",
+          "zerofemale",
+          "zero female",
+          "Female Protagonist",
+          "Heroine"
+        ]
       },
       {
-        "cn": "娜娜莉",
+        "zh": "娜娜莉",
         "en": "Nanally",
-        "jasmName": "nanally"
+        "jasmName": "nanally",
+        "aliases": [
+          "ナナリ"
+        ]
       },
       {
-        "cn": "安魂曲",
-        "en": "Requiem",
-        "jasmName": "requiem"
-      },
-      {
-        "cn": "安魂曲",
+        "zh": "安魂曲",
         "en": "Lacrimosa",
-        "jasmName": "lacrimosa"
+        "jasmName": "lacrimosa",
+        "aliases": [
+          "Requiem",
+          "レクイエム"
+        ]
       },
       {
-        "cn": "小吱",
-        "en": "Xiaozhi",
-        "jasmName": "xiaozhi"
+        "zh": "小吱",
+        "en": "Chiz",
+        "jasmName": "chiz",
+        "aliases": [
+          "Xiaozhi",
+          "赤子",
+          "ちぃちゃん"
+        ]
       },
       {
-        "cn": "尼察",
+        "zh": "妮夏",
         "en": "Nitsa",
-        "jasmName": "nitsa"
+        "jasmName": "nitsa",
+        "aliases": [
+          "尼察"
+        ]
       },
       {
-        "cn": "早雾",
-        "en": "Sayuri",
-        "jasmName": "sayuri"
+        "zh": "早雾",
+        "en": "Sakiri",
+        "jasmName": "sakiri",
+        "aliases": [
+          "Sayuri",
+          "Sagiri",
+          "早霧"
+        ]
       },
       {
-        "cn": "真红",
+        "zh": "真红",
         "en": "Shinku",
         "jasmName": "shinku",
         "aliases": [
           "沁红",
+          "真紅",
           "qinhong",
-          "Qinhong",
-          "qin hong",
-          "Qin Hong"
+          "qin hong"
         ]
       },
       {
-        "cn": "法蒂亚",
+        "zh": "法帝娅",
         "en": "Fadia",
-        "jasmName": "fadia"
+        "jasmName": "fadia",
+        "aliases": [
+          "法蒂亚",
+          "法帝婭",
+          "ファルディーヤ"
+        ]
       },
       {
-        "cn": "浔",
-        "en": "Xun",
-        "jasmName": "xun"
+        "zh": "浔",
+        "en": "Hotori",
+        "jasmName": "hotori",
+        "aliases": [
+          "Xun",
+          "月退浔",
+          "Tsukinoki Hotori",
+          "Hotori Tsukinoki",
+          "潯"
+        ]
       },
       {
-        "cn": "海月",
-        "en": "Mitsuki",
-        "jasmName": "mitsuki"
+        "zh": "海月",
+        "en": "Aurelia",
+        "jasmName": "aurelia",
+        "aliases": [
+          "Mitsuki"
+        ]
       },
       {
-        "cn": "男主",
+        "zh": "男主",
         "en": "Zero (Male)",
-        "jasmName": "zero-male"
+        "jasmName": "zero-male",
+        "aliases": [
+          "Zero (M)",
+          "Zero M",
+          "零（男）",
+          "零男",
+          "男零",
+          "zeromale",
+          "zero male",
+          "Male Protagonist",
+          "Hero"
+        ]
       },
       {
-        "cn": "白藏",
+        "zh": "白藏",
         "en": "Baicang",
-        "jasmName": "baicang"
+        "jasmName": "baicang",
+        "aliases": [
+          "白蔵"
+        ]
       },
       {
-        "cn": "翳",
+        "zh": "翳",
         "en": "Skia",
         "jasmName": "skia"
       },
       {
-        "cn": "薄荷",
+        "zh": "薄荷",
         "en": "Mint",
-        "jasmName": "mint"
+        "jasmName": "mint",
+        "aliases": [
+          "ミント"
+        ]
       },
       {
-        "cn": "小吱",
-        "en": "Chiz",
-        "jasmName": "chiz"
+        "zh": "达芙蒂尔",
+        "en": "Daffodill",
+        "jasmName": "daffodill",
+        "aliases": [
+          "达芙迪尔",
+          "Daffodil",
+          "達芙蒂爾",
+          "ダフォディール"
+        ]
       },
       {
-        "cn": "赤音",
-        "en": "Akane",
-        "jasmName": "akane"
-      },
-      {
-        "cn": "达芙迪尔",
-        "en": "Daffodil",
-        "jasmName": "daffodil"
-      },
-      {
-        "cn": "阿尔法德",
-        "en": "Alphard",
-        "jasmName": "alphard"
-      },
-      {
-        "cn": "阿德勒",
+        "zh": "阿德勒",
         "en": "Adler",
-        "jasmName": "adler"
+        "jasmName": "adler",
+        "aliases": [
+          "アドレー"
+        ]
       },
       {
-        "cn": "黑鸟",
-        "en": "Black Bird",
-        "jasmName": "black-bird"
+        "zh": "黑羽",
+        "en": "Blackbird",
+        "jasmName": "blackbird",
+        "aliases": [
+          "黑鸟",
+          "Black Bird",
+          "クロバネ",
+          "black-bird"
+        ]
       },
       {
-        "cn": "卡厄斯",
+        "zh": "卡厄斯",
         "en": "Chaos",
-        "jasmName": "chaos"
+        "jasmName": "chaos",
+        "aliases": [
+          "カオス"
+        ]
       },
       {
-        "cn": "NPC",
-        "en": "NPC",
-        "jasmName": "npc"
+        "zh": "明音凛",
+        "en": "Akane Rin",
+        "jasmName": "akane-rin",
+        "aliases": [
+          "Akane",
+          "明音",
+          "赤音",
+          "明音凜"
+        ]
       },
       {
-        "cn": "载具",
-        "en": "Vehicles",
-        "jasmName": "vehicles"
+        "zh": "残虹",
+        "en": "Zankou",
+        "jasmName": "zankou",
+        "aliases": [
+          "殘虹"
+        ]
+      },
+      {
+        "zh": "曳尔沐",
+        "en": "Elyms",
+        "jasmName": "elyms",
+        "aliases": [
+          "曳爾沐",
+          "イェルム"
+        ]
+      },
+      {
+        "zh": "Exe",
+        "en": "Exe",
+        "jasmName": "exe"
       }
     ]
   },
   "characterImages": {
-    "哈尼娅": "https://wiki.mysqil.com/images/characters/haniya-icon.webp",
-    "埃德加": "https://wiki.mysqil.com/images/characters/edjia-icon.webp",
-    "海月": "https://wiki.mysqil.com/images/characters/haiyue-icon.webp",
-    "翳": "https://wiki.mysqil.com/images/characters/yi-icon.webp",
-    "薄荷": "https://wiki.mysqil.com/images/characters/bohe-icon.webp",
-    "阿德勒": "https://wiki.mysqil.com/images/characters/adeler-icon.webp",
-    "九原": "https://wiki.mysqil.com/images/characters/jiuyuan-icon.webp",
-    "伊洛伊": "https://wiki.mysqil.com/images/characters/yiluoyi-icon.webp",
-    "卡厄斯": "https://wiki.mysqil.com/images/characters/kaesi-icon.webp",
-    "哈索尔": "https://wiki.mysqil.com/images/characters/hasuoer-icon.webp",
-    "塔吉多": "https://wiki.mysqil.com/images/characters/tajiduo-icon.png",
-    "娜娜莉": "https://wiki.mysqil.com/images/characters/nanali-icon.webp",
-    "安魂曲": "https://wiki.mysqil.com/images/characters/anhunqu-icon.webp",
-    "小吱": "https://wiki.mysqil.com/images/characters/xiaozhi-icon.webp",
-    "早雾": "https://wiki.mysqil.com/images/characters/zaowu-icon.webp",
-    "明音凛": "https://wiki.mysqil.com/images/characters/mingyin-icon.webp",
-    "残虹": "https://wiki.mysqil.com/images/characters/canhong-icon.webp",
-    "法蒂亚": "https://wiki.mysqil.com/images/characters/fadiya-icon.webp",
-    "浔": "https://wiki.mysqil.com/images/characters/xun-icon.webp",
-    "凛子": "https://wiki.mysqil.com/images/characters/lingke-icon.webp",
-    "白藏": "https://wiki.mysqil.com/images/characters/baizang-icon.webp",
-    "真红": "https://wiki.mysqil.com/images/characters/zhenhong-icon.webp",
-    "达芙迪尔": "https://wiki.mysqil.com/images/characters/dafutier-icon.webp",
-    "黑鸟": "https://wiki.mysqil.com/images/characters/heiyu-icon.webp"
+    "九原": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_104.png",
+    "伊洛伊": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_yiluoyi.png",
+    "灵可": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_lingke.png",
+    "哈尼娅": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_020.png",
+    "哈索尔": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_012.png",
+    "埃德嘉": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_021.png",
+    "女主": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_009.png",
+    "娜娜莉": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_010.png",
+    "安魂曲": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_004.png",
+    "小吱": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_073.png",
+    "妮夏": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1078/Fashion_1078_0/200_Fashion_1078_0.png",
+    "早雾": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_003.png",
+    "真红": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_zhenhong.png",
+    "法帝娅": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_027.png",
+    "浔": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_013.png",
+    "海月": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_haiyue.png",
+    "男主": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_046.png",
+    "白藏": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_028.png",
+    "翳": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_008.png",
+    "薄荷": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_019.png",
+    "达芙蒂尔": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_005.png",
+    "阿德勒": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/player_015.png",
+    "黑羽": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_heiyu.png",
+    "卡厄斯": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_kaesi1.png",
+    "明音凛": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_mingyin.png",
+    "残虹": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/AvatarImage/200/player_canhong.png",
+    "曳尔沐": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1090/Fashion_1090_0/200_Fashion_1090_0.png",
+    "Exe": "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/UI_Icon/Appearance/1074/Fashion_1074_0/200_Fashion_1074_0.png"
   },
   "onlineSource": {
     "urls": [
-      "https://wiki.mysqil.com/characters/"
+      "https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/main/DataTable/Character/DT_Character.json"
     ],
-    "checkedAt": "2026-10-06"
+    "checkedAt": "2026-12-25"
   }
 }

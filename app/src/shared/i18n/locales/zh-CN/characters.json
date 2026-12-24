@@ -175,22 +175,7 @@
     "refreshHint": "重新读取本地角色和 Mod"
   },
   "mode": {
-    "title": "Mod 模式",
-    "dx11Hint": "使用当前角色目录的 Mod 文件夹",
-    "pakHint": "Mod 安装到 Paks\\{{pakDirName}}\\角色名",
-    "openPakDirectory": "打开 {{pakDirName}}",
-    "pakDirectoryHint": "打开 Client\\WindowsNoEditor\\HT\\Content\\Paks\\{{pakDirName}}",
-    "confirmPakTitle": "切换到 Pak Mod",
-    "confirmPakDescription": "切换后使用 Pak 目录管理 Mod，可随时切回",
-    "pakPathPrefix": "Pak 目录：",
-    "pakPathExample": "Client\\WindowsNoEditor\\HT\\Content\\Paks\\{{pakDirName}}\\角色名",
-    "confirmPak": "确认使用",
-    "detectedPak": "已识别 Pak Mod 并切换到 Pak 模式",
-    "readPakException": "读取 Pak 状态失败: {{message}}",
-    "dx11Enabled": "已切回 NEMI / DX11 Mod 模式",
-    "readPakFailed": "读取 Pak 状态失败",
-    "pakEnabled": "已切换到 Pak Mod 模式",
-    "openPakFolderFailed": "打开 Pak 文件夹失败"
+    "title": "Mod 模式"
   },
   "filter": {
     "withContentHint": "只看有 Mod 的角色",
