@@ -17,10 +17,13 @@ mod window_handles;
 /// Call once when the manager is up: takes the hotkey, lets loaders read keys without the game in
 /// front when the settings ask for it, and gives back the Mods a pause left switched off.
 pub fn start() {
-    todo!()
+    window::start_hotkey();
+    keypress::set_background_keypress(keypress::wants_background_keypress());
+    crate::task::detach("quick restore", quick_actions::restore_pending);
 }
 
 /// Call when the manager quits: loaders go back to reading keys only from the game's window.
 pub fn stop() {
-    todo!()
+    keypress::set_background_keypress(false);
+    window::stop_hotkey();
 }

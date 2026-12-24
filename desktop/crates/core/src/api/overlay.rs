@@ -1,14 +1,35 @@
-//! The in-game window and what is set for it.
+//! The in-game window and what is set for it. DLSS 5 in the window is
+//! [`graphics::get_dlss5`](super::graphics::get_dlss5) and `set_dlss5`.
 
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use crate::{
+    characters::directories,
+    developer::marked,
+    games::{definitions, settings},
+    mods::library,
+    overlay::{activity, helper, hotkey_translation, keypress, mod_controls, quick_actions, window},
+    persist,
+    prelude::*,
+    presets::service as presets,
+};
 
-pub use crate::overlay::{
-    activity::{ActiveMod, Activity, ActivityStatus},
-    helper::{Reload, ReloadReport},
-    hotkey_expression::HotkeyPayload,
-    quick_actions::{PauseMode, QuickOutcome, QuickStatus},
-    window::{HotkeyState, ManagerTarget, OPEN_MANAGER_TARGET, SCALE_CHANGED},
+pub use crate::{
+    characters::directories::CharacterSummary,
+    games::endfield::controls::{
+        ControlGroup, ControlItem, ControlKind, ControlSource, ControlTarget, ControlUse, KeyTrigger, UseKind,
+    },
+    mods::{
+        library::ModList,
+        selection::{Confirmed, Toggled},
+    },
+    overlay::{
+        activity::{ActiveMod, Activity, ActivityStatus},
+        helper::{Reload, ReloadReport},
+        hotkey_expression::HotkeyPayload,
+        mod_controls::{ModControls, UsedControl},
+        quick_actions::{PauseMode, QuickOutcome, QuickStatus},
+        window::{HotkeyState, ManagerTarget, OPEN_MANAGER_TARGET, SCALE_CHANGED},
+    },
+    presets::service::{PresetResults, PresetScope},
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,71 +58,215 @@ pub struct OverlaySettingsUpdate {
     pub persist_bridge_enabled: Option<bool>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayCharacters {
+    pub game_id: String,
+    pub characters: Vec<CharacterSummary>,
+}
+
+/// A preset that was used from the in-game window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivatedPreset {
+    pub results: PresetResults,
+    /// Nothing while the setting for it is off.
+    pub reload: Option<Reload>,
+}
+
 pub fn get_overlay_hotkey() -> HotkeyState {
-    crate::overlay::window::hotkey()
+    window::hotkey()
 }
 
 /// Returns the key as it is stored.
 pub fn set_overlay_hotkey(hotkey: &str) -> Result<String> {
-    crate::overlay::window::set_hotkey(hotkey)
+    window::set_hotkey(hotkey)
 }
 
 /// Opens or closes the in-game window. The manager's own window minimizes itself first.
 pub fn toggle_overlay_from_ui() {
-    crate::overlay::window::toggle();
+    window::toggle();
+}
+
+/// Closes the in-game window and takes the pin out.
+pub fn hide_overlay() {
+    window::hide();
+}
+
+/// Keeps the in-game window open while another one is used.
+pub fn toggle_pin(pinned: bool) {
+    window::set_pinned(pinned);
 }
 
 pub fn get_settings() -> OverlaySettings {
-    todo!()
+    let persist_bridge_enabled = persist::tracking::is_persist_bridge_enabled(&settings::active_game_id());
+    config::read(|config| OverlaySettings {
+        auto_reload_enabled: config.flag("overlayAutoReloadEnabled", false),
+        preset_auto_reload_enabled: config.flag("overlayPresetAutoReloadEnabled", false),
+        clickable_hotkeys_enabled: config.flag("overlayClickableHotkeysEnabled", false),
+        activity_enabled: config.flag("overlayActivityEnabled", true),
+        auto_locate_enabled: config.flag("overlayAutoLocateEnabled", true),
+        overlay_scale: window::scale(),
+        compatibility_level: config::compatibility_level(),
+        persist_bridge_enabled,
+    })
 }
 
-pub fn update_settings(_updates: OverlaySettingsUpdate) -> Result<OverlaySettings> {
-    todo!()
-}
-
-pub fn get_activity() -> Activity {
-    crate::overlay::activity::read()
-}
-
-/// Marks a Mod for publishing, or takes the mark away.
-pub fn set_mod_marked(_character_name: &str, _mod_name: &str, _marked: bool) -> Result<()> {
-    todo!()
-}
-
-/// Reloads the Mods of the running game.
-pub fn trigger_reload() -> Result<Reload> {
-    crate::overlay::helper::trigger_reload(None)
-}
-
-/// Presses a Mod's hotkey in the game.
-pub fn apply_hotkey(_hotkey: &HotkeyPayload) -> Result<()> {
-    todo!()
-}
-
-/// Shows a Mod in the manager's main window and hides the in-game one.
-pub fn open_manager_view(target: ManagerTarget) {
-    crate::overlay::window::open_manager(target);
-}
-
-pub fn get_quick_status() -> Result<QuickStatus> {
-    crate::overlay::quick_actions::status()
-}
-
-/// Hides every Mod of the game, or shows them again.
-pub fn toggle_quick_pause_all() -> Result<QuickOutcome> {
-    crate::overlay::quick_actions::toggle_all()
-}
-
-/// Puts a character back in its original look, or gives it its Mods again.
-pub fn toggle_quick_character(character_name: &str) -> Result<QuickOutcome> {
-    crate::overlay::quick_actions::toggle_character(character_name)
-}
-
-pub fn translate_hotkey_names(names: &[String]) -> Result<Vec<String>> {
-    crate::overlay::hotkey_translation::translate_names(names)
+pub fn update_settings(updates: OverlaySettingsUpdate) -> Result<OverlaySettings> {
+    // The one change that can be refused comes first.
+    if let Some(enabled) = updates.persist_bridge_enabled {
+        super::presets::persist_bridge_set_enabled(&settings::active_game_id(), enabled)?;
+    }
+    let background_keys = keypress::wants_background_keypress();
+    config::update(|config| {
+        for (name, value) in [
+            ("overlayAutoReloadEnabled", updates.auto_reload_enabled),
+            ("overlayPresetAutoReloadEnabled", updates.preset_auto_reload_enabled),
+            ("overlayClickableHotkeysEnabled", updates.clickable_hotkeys_enabled),
+            ("overlayActivityEnabled", updates.activity_enabled),
+            ("overlayAutoLocateEnabled", updates.auto_locate_enabled),
+        ] {
+            if let Some(value) = value {
+                config.set(name, value);
+            }
+        }
+        Ok(())
+    })?;
+    match updates.activity_enabled {
+        Some(true) => activity::prepare(None),
+        Some(false) => activity::disable(),
+        None => {}
+    }
+    if keypress::wants_background_keypress() != background_keys {
+        keypress::set_background_keypress(!background_keys);
+    }
+    Ok(get_settings())
 }
 
 /// Changes the size of the in-game window. Returns the scale that is used.
 pub fn resize_overlay(scale: f64) -> Result<f64> {
-    crate::overlay::window::set_scale(scale)
+    window::set_scale(scale)
+}
+
+/// The characters of the current game with their Mods counted. Also gets
+/// [`get_activity`] ready to tell which of them are on screen.
+pub fn get_characters() -> Result<OverlayCharacters> {
+    let game_id = settings::active_game_id();
+    let mods = settings::existing_mods_path(&game_id)?;
+    let list = directories::read_character_list(&mods, &game_id)?;
+    if settings::active_game_id() == game_id && settings::mods_path(&game_id).as_ref() == Some(&mods) {
+        activity::prepare(Some(list.entries));
+    }
+    Ok(OverlayCharacters { game_id, characters: list.characters })
+}
+
+pub fn get_activity() -> Activity {
+    activity::read()
+}
+
+pub fn get_mods(character_name: &str) -> Result<ModList> {
+    library::list_mods(character_name)
+}
+
+/// Switches a Mod and reloads the game when the settings say so. With `displace` the enabled Mods it
+/// overlaps give way.
+pub fn toggle_mod(character_name: &str, mod_name: &str, enabled: bool, displace: bool) -> Result<Toggled> {
+    library::toggle_mod(character_name, mod_name, enabled, true, displace)
+}
+
+/// Enables the Mods that wait for their conflicts to be confirmed.
+pub fn confirm_mod_conflicts(character_name: &str) -> Result<Confirmed> {
+    library::confirm_mod_conflicts(character_name, true)
+}
+
+/// Marks a Mod for publishing, or takes the mark away.
+pub fn set_mod_marked(character_name: &str, mod_name: &str, is_marked: bool) -> Result<()> {
+    let game_id = settings::active_game_id();
+    let folder = directories::resolve_character_path(character_name, &game_id)
+        .with_context(|| t!("backend.overlay.window.characterFolderMissing"))?;
+    let disabled = format!("{}{mod_name}", definitions::DISABLED_PREFIX);
+    let path = [mod_name, &disabled]
+        .map(|name| directories::mod_folder_path(&folder, name, &game_id))
+        .into_iter()
+        .find(|path| path.exists())
+        .with_context(|| t!("backend.developer.export.modFolderMissing"))?;
+    if is_marked {
+        marked::mark(&game_id, character_name, mod_name, &path, true)
+    } else {
+        marked::unmark(&game_id, character_name, mod_name, true)
+    }
+}
+
+/// Reloads the Mods of the running game.
+pub fn trigger_reload() -> Result<Reload> {
+    helper::trigger_reload(None)
+}
+
+/// Presses a Mod's hotkey in the game.
+pub fn apply_hotkey(hotkey: &HotkeyPayload) -> Result<()> {
+    // Without background keys the loader hears nothing while the overlay is in front.
+    ensure!(
+        config::read(|config| config.flag("overlayAutoReloadEnabled", false)),
+        t!("backend.overlay.window.autoReloadRequired")
+    );
+    helper::apply_hotkey(hotkey)
+}
+
+/// Shows a Mod in the manager's main window and hides the in-game one.
+pub fn open_manager_view(target: ManagerTarget) {
+    window::open_manager(target);
+}
+
+/// The presets of the current game, the built-in one first.
+pub fn get_presets() -> PresetScope {
+    let mut scope = presets::load_presets(&settings::active_game_id());
+    scope.presets = presets::with_builtin_presets(scope.presets);
+    scope
+}
+
+/// Uses a preset by its name, and reloads the game when the settings say so.
+pub fn activate_preset(name: &str) -> Result<ActivatedPreset> {
+    let game_id = settings::active_game_id();
+    let scope = presets::load_presets(&game_id);
+    let preset = presets::find_preset_by_name(&scope, name)
+        .with_context(|| t!("backend.overlay.window.presetMissing"))?;
+    let results = presets::apply_preset(&preset, &game_id)?;
+    let reload = config::read(|config| config.flag("overlayPresetAutoReloadEnabled", false))
+        .then(|| helper::trigger_reload(Some(&game_id)))
+        .transpose()?;
+    // Read again: the preset may have been completed while it was applied.
+    let mut scope = presets::load_presets(&game_id);
+    scope.active_preset_id = Some(preset.id);
+    presets::save_presets(&scope, &game_id)?;
+    presets::notify_preset_applied(&game_id);
+    Ok(ActivatedPreset { results, reload })
+}
+
+/// Asks a running EFMR for its state, which takes a moment.
+pub fn get_quick_status() -> Result<QuickStatus> {
+    quick_actions::status()
+}
+
+/// Hides every Mod of the game, or shows them again.
+pub fn toggle_quick_pause_all() -> Result<QuickOutcome> {
+    quick_actions::toggle_all()
+}
+
+/// Puts a character back in its original look, or gives it its Mods again.
+pub fn toggle_quick_character(character_name: &str) -> Result<QuickOutcome> {
+    quick_actions::toggle_character(character_name)
+}
+
+/// The menus and keys of the Mods in the running game. The error of a game that does not run has the
+/// text for the empty panel.
+pub fn get_mod_controls() -> Result<ModControls> {
+    mod_controls::list()
+}
+
+pub fn use_mod_control(action: &ControlUse) -> Result<UsedControl> {
+    mod_controls::use_control(action)
+}
+
+/// Translates the names of hotkeys into Chinese, in their order.
+pub fn translate_hotkey_names(names: &[String]) -> Result<Vec<String>> {
+    hotkey_translation::translate_names(names)
 }
