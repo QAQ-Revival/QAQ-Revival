@@ -17,6 +17,23 @@ pub fn art(source: Source, game_id: &str, url: &str) -> Picture {
     Picture::loaded(("post", source, url.clone()), move || Ok(mod_site_image(source, &game_id, &url)?.bytes.clone()))
 }
 
+/// The portrait of an author, with a figure where there is none.
+pub fn portrait(source: Source, game_id: &str, url: &str, size: Pixels, cx: &App) -> impl IntoElement + use<> {
+    let tokens = cx.tokens();
+    let corner = size * 0.28;
+    div()
+        .relative()
+        .size(size)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(corner)
+        .bg(tokens.control)
+        .child(icon(Lucide::User, size * 0.5, tokens.fg3))
+        .child(div().absolute().inset_0().child(art(source, game_id, url).bare().rounded(corner).focus(0.5, 0.1)))
+}
+
 /// The same with a second address for when the first one gives no picture.
 pub fn art_or(source: Source, game_id: &str, url: &str, fallback: &str) -> Picture {
     if url.is_empty() || fallback.is_empty() || url == fallback {
@@ -52,7 +69,7 @@ impl Look {
                 "3:4" => 4. / 3.,
                 _ => 3. / 4.,
             };
-            Self { min_width: px(212. * scale as f32 / 100.), ratio }
+            Self { min_width: px(190. * scale as f32 / 100.), ratio }
         })
     }
 

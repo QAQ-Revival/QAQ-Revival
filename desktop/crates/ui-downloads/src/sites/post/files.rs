@@ -26,9 +26,13 @@ impl PostSheet {
             return None;
         }
         // One file is what the user came for; among several he chooses.
-        let only = files.len() == 1;
-        let rows: Vec<AnyElement> = files.iter().map(|file| self.render_file(file, only, cx)).collect();
-        Some(div().flex().flex_col().gap(px(8.)).children(rows).children(shares).into_any_element())
+        let only = files.len() == 1 && shares.is_none();
+        let tokens = cx.tokens().clone();
+        let rows = files.iter().map(|file| self.render_file(file, only, cx)).collect::<Vec<_>>();
+        let parts = rows.into_iter().chain(shares).map(|part| {
+            div().py(px(12.)).border_t_1().border_color(tokens.line).child(part)
+        });
+        Some(div().flex().flex_col().border_b_1().border_color(tokens.line).children(parts).into_any_element())
     }
 
     fn render_file(&self, file: &PostFile, only: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -70,12 +74,9 @@ impl PostSheet {
         };
         div()
             .id(ElementId::Name(key.into()))
-            .p(px(12.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            .rounded(radius::CARD)
-            .bg(tokens.control)
             .child(
                 div()
                     .flex()

@@ -298,7 +298,7 @@ impl Render for PostSheet {
             .overflow_hidden()
             .on_key_down(cx.listener(Self::handle_key))
             .when(roomy, |sheet| sheet.child(self.render_neighbours(cx)))
-            .child(self.render_gallery(cx))
+            .child(self.render_gallery(roomy, cx))
             .child(
                 div()
                     .w(if width >= px(960.) { px(404.) } else { px(348.) })

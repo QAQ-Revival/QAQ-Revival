@@ -46,8 +46,12 @@ pub fn directory(
 }
 
 /// The card of a post. Characters stand upright, so the upper part of the picture is kept.
-pub fn cover(title: &str, picture: Picture) -> CoverCard {
-    CoverCard::new("post", title.to_owned()).picture(picture.focus(0.5, 0.12))
+pub fn cover(title: &str, picture: Option<Picture>) -> CoverCard {
+    let card = CoverCard::new("post", title.to_owned());
+    match picture {
+        Some(picture) => card.picture(picture.focus(0.5, 0.12)),
+        None => card,
+    }
 }
 
 /// Takes the place of a card while the first page is read.

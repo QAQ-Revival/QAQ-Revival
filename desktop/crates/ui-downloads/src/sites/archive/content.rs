@@ -8,7 +8,7 @@ use qaqr_ui::{label::Tone, prelude::*};
 
 use super::{ArchiveView, Content, Place, Shelf, author_key, command};
 use crate::sites::{
-    art::art,
+    art::{art, portrait},
     card::{cover, directory, wall},
     feed::Load,
     states,
@@ -144,7 +144,8 @@ impl ArchiveView {
             .into_iter()
             .chain(short_date(post.published))
             .collect();
-        let mut card = cover(&post.title, art(self.source, "", &post.thumbnail)).note(note.join(" · ")).selected(current);
+        let picture = (!post.thumbnail.is_empty()).then(|| art(self.source, "", &post.thumbnail));
+        let mut card = cover(&post.title, picture).note(note.join(" · ")).selected(current);
         if let Some(change) = &post.change {
             // Most posts of the list are new; only the others need a word.
             if change.kind == ChangeKind::Edited {
@@ -272,7 +273,7 @@ impl ArchiveView {
             .bg(tokens.control)
             .cursor_pointer()
             .hover(|style| style.bg(tokens.control_hover))
-            .child(div().size(px(44.)).flex_none().child(art(self.source, "", &creator.avatar).rounded(px(12.))))
+            .child(portrait(self.source, "", &creator.avatar, px(44.), cx))
             .child(
                 div()
                     .flex_1()

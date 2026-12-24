@@ -33,7 +33,7 @@ impl PostSheet {
         cx.notify();
     }
 
-    pub(super) fn render_gallery(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_gallery(&self, roomy: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let pictures = self.pictures();
         let shown = self.picture.min(pictures.len().saturating_sub(1));
@@ -72,7 +72,17 @@ impl PostSheet {
             let strip = pictures.iter().fold(strip, |strip, image| strip.picture(Some(small(self.source, &game, image))));
             div().flex_none().w_full().px(px(12.)).py(px(8.)).border_t_1().border_color(tokens.line).child(strip)
         });
-        div().flex_1().min_w_0().h_full().flex().flex_col().bg(tokens.sunken.opacity(0.6)).child(stage).children(strip)
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            // Without the neighbours this is the left edge of the sheet.
+            .when(!roomy, |gallery| gallery.rounded_l(radius::ISLAND - px(1.)))
+            .bg(tokens.sunken.opacity(0.6))
+            .child(stage)
+            .children(strip)
     }
 
     fn open_lightbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {

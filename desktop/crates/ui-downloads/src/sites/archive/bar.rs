@@ -7,7 +7,10 @@ use qaqr_core::{
 use qaqr_ui::prelude::*;
 
 use super::{ArchiveView, Content, Place, Shelf, rail::{platform_items, sort_orders}};
-use crate::sites::{art::art, bar::{ContentBar, title}};
+use crate::sites::{
+    art::portrait,
+    bar::{ContentBar, title},
+};
 
 impl ArchiveView {
     pub(super) fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -125,7 +128,7 @@ impl ArchiveView {
                 IconButton::new("back", Lucide::ArrowLeft, t!("common.actions.back"))
                     .on_click(cx.listener(|this, _, _, cx| this.go(this.home.clone(), cx))),
             )
-            .child(div().size(px(36.)).flex_none().child(art(self.source, "", &creator.avatar).rounded(px(10.))))
+            .child(portrait(self.source, "", &creator.avatar, px(36.), cx))
             .child(
                 div()
                     .min_w_0()

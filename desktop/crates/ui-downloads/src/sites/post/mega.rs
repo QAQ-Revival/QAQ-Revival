@@ -82,12 +82,9 @@ impl PostSheet {
         };
         Some(
             div()
-                .p(px(12.))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .rounded(radius::CARD)
-                .bg(tokens.control)
                 .child(
                     div()
                         .flex()

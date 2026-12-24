@@ -1,10 +1,10 @@
 //! The right column of a post: who made it and when, the downloads, then the text.
 
-use qaqr_core::view::downloads::{compact_number, date_time};
-use qaqr_ui::{label::Tone, prelude::*, surface::hairline};
+use qaqr_core::view::downloads::{compact_number, date_time, short_date};
+use qaqr_ui::{label::Tone, prelude::*};
 
 use super::{PostEvent, PostSheet, plain::RichTextView};
-use crate::sites::art::art;
+use crate::sites::art::{art, portrait};
 
 /// What stands below the downloads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +26,6 @@ impl PostSheet {
             .child(self.render_facts(cx))
             .children(self.render_notices(cx))
             .children(self.render_downloads(cx))
-            .when(self.detail.is_some() || self.loading, |content| content.child(hairline(cx.tokens())))
             .children(self.render_sections(cx))
             .child(match self.section {
                 Section::Text => self.render_text(cx),
@@ -100,9 +99,8 @@ impl PostSheet {
         } else {
             post.creator.name.clone()
         };
-        let mut dates: Vec<String> = Vec::new();
-        dates.extend(date_time(post.published).map(|date| t!("downloads.archive.publishedDate", date = date)));
-        dates.extend(date_time(post.edited).map(|date| t!("downloads.archive.editedDate", date = date)));
+        let dates = dates_text(post.published, post.edited, short_date);
+        let exact = dates_text(post.published, post.edited, date_time);
         let archive = self.source.is_archive();
         let creator = post.creator.clone();
         let (heart, liked) = (self.heart.clone(), post.creator.clone());
@@ -123,12 +121,7 @@ impl PostSheet {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(
-                        div()
-                            .size(px(34.))
-                            .flex_none()
-                            .child(art(self.source, self.game_id(), &post.creator.avatar).rounded(px(10.))),
-                    )
+                    .child(portrait(self.source, self.game_id(), &post.creator.avatar, px(36.), cx))
                     .child(
                         div()
                             .flex_1()
@@ -152,9 +145,12 @@ impl PostSheet {
                             )
                             .child(
                                 div()
+                                    .id("dates")
+                                    .truncate()
                                     .text_size(text::SMALL)
                                     .text_color(tokens.fg3)
-                                    .child(dates.join(" · ")),
+                                    .child(dates)
+                                    .tooltip(qaqr_ui::label::tooltip(exact)),
                             ),
                     )
                     .when_some(read, |line, post| {
@@ -222,8 +218,7 @@ impl PostSheet {
         self.notes.as_ref()?;
         let banana = self.post().banana.clone().unwrap_or_default();
         let count = |count: u64| SharedString::from(if count > 0 { compact_number(count) } else { String::new() });
-        Some(
-            Segmented::new("section", self.section)
+        let sections = Segmented::new("section", self.section)
                 .option(Section::Text, t!("desktop.downloads.description"))
                 .option(Section::Updates, t!("downloads.gamebanana.updates"))
                 .count(count(banana.updates_count))
@@ -234,9 +229,8 @@ impl PostSheet {
                     this.section = *section;
                     this.read_notes(cx);
                     cx.notify();
-                }))
-                .into_any_element(),
-        )
+                }));
+        Some(div().flex().child(sections).into_any_element())
     }
 
     fn render_text(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -333,4 +327,11 @@ impl PostSheet {
             .tooltip(qaqr_ui::label::tooltip(hint))
             .on_click(cx.listener(move |this, _, _, cx| this.link(target.clone(), cx)))
     }
+}
+
+/// When the post appeared and was changed last. Unknown times are left out.
+fn dates_text(published: i64, edited: i64, format: impl Fn(i64) -> Option<String>) -> String {
+    let published = format(published).map(|date| t!("downloads.archive.publishedDate", date = date));
+    let edited = format(edited).map(|date| t!("downloads.archive.editedDate", date = date));
+    published.into_iter().chain(edited).collect::<Vec<_>>().join(" · ")
 }
