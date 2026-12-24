@@ -171,3 +171,70 @@ pub fn download_to_file(
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{error::{error_code, is_canceled}, net::{errors::is_network_failure, testing::TestServer}};
+
+    fn answer(size: usize, body: &str) -> String {
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\n\r\n{body}")
+    }
+
+    #[test]
+    fn a_download_appears_complete_and_correct_or_not_at_all() {
+        let server = TestServer::start(|request| match request.split(' ').nth(1).unwrap() {
+            "/good" => answer(5, "hello"),
+            "/short" => answer(50, "hello"),
+            "/moved" => "HTTP/1.1 302 Found\r\nLocation: /good\r\nContent-Length: 0\r\n\r\n".into(),
+            _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".into(),
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a/b.bin");
+        let digest = hash::sha256("hello");
+        let get = |path: &str, options: DownloadOptions| {
+            let mut last = (0, None);
+            let url = format!("{}{path}", server.address);
+            let result = download_to_file(&url, &file, options, |done, total| last = (done, total), &CancelToken::new());
+            (result, last)
+        };
+        let (result, last) = get("/moved", DownloadOptions::default().sha256(digest.to_uppercase()).size(5));
+        assert_eq!(result.unwrap(), Downloaded { bytes: 5, sha256: digest.clone() });
+        assert_eq!(last, (5, Some(5)));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "hello");
+        fs::remove_file(&file).unwrap();
+
+        for options in [DownloadOptions::default().sha256("00"), DownloadOptions::default().size(4), DownloadOptions::default().limit(4)] {
+            assert_eq!(error_code(&get("/good", options).0.unwrap_err()), Some(errors::MISMATCH));
+        }
+        let cut = get("/short", DownloadOptions::default()).0.unwrap_err();
+        assert!(is_network_failure(&cut), "{cut:#}");
+        let missing = get("/missing", DownloadOptions::default()).0.unwrap_err();
+        assert_eq!((errors::status_of(&missing), is_network_failure(&missing)), (Some(404), false));
+        assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_transfer_that_stands_still_ends_and_a_request_stops_at_once() {
+        let server = TestServer::start(|request| {
+            if request.starts_with("GET /silent") {
+                std::thread::sleep(Duration::from_secs(20));
+            }
+            // More is promised than sent, and the connection stays open for a while.
+            answer(10, "hello")
+        });
+        let started = Instant::now();
+        let token = CancelToken::new();
+        let stop = token.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            stop.cancel();
+        });
+        let stopped = crate::net::get(format!("{}/silent", server.address)).cancel(&token).send().unwrap_err();
+        assert!(is_canceled(&stopped));
+        let late = crate::net::get(format!("{}/silent", server.address)).timeout(Duration::from_millis(200)).send().unwrap_err();
+        assert_eq!(error_code(&late), Some(errors::TIMED_OUT));
+        assert!(is_network_failure(&late));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+}

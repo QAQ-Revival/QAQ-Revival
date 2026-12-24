@@ -14,9 +14,12 @@ use crate::{
     support::{hash, paths},
 };
 
-/// The folder of a loader: `EFMR`, or `Components/Official` for one inside another.
+/// The folder of a loader: `EFMR`, or `Components/Official` for one inside another. Characters that
+/// could lead out of the data folder are replaced; names may come from the configuration.
 pub fn loader_data_root(name: &str) -> PathBuf {
-    name.split('/').fold(paths::data_root().to_path_buf(), |folder, part| folder.join(part))
+    let is_safe = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
+    let part = |part: &str| part.replace(|letter| !is_safe(letter), "_");
+    name.split('/').fold(paths::data_root().to_path_buf(), |folder, name| folder.join(part(name)))
 }
 
 /// The folder of a game's own loader.
@@ -126,6 +129,9 @@ mod tests {
         assert_eq!(relative("neverness-to-everness"), "NTE/Mods");
         assert_eq!(relative("azur-promilia"), "APMI/Mods");
         assert_eq!(relative("custom"), "custom/Mods");
+        for name in ["../game", "D:\\game", ".."] {
+            assert!(paths::is_inside(loader_data_root(name), paths::data_root()), "{name}");
+        }
     }
 
     #[test]

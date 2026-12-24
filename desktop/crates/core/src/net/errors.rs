@@ -52,6 +52,13 @@ pub fn status_of(error: &Error) -> Option<u16> {
     error.chain().find_map(|cause| cause.downcast_ref::<Status>()).map(|status| status.0.as_u16())
 }
 
+/// An error while reading a body hides the client's own inside an I/O error, which leaves it out
+/// of the chain.
+fn is_from_client(cause: &(dyn std::error::Error + 'static)) -> bool {
+    let hidden = cause.downcast_ref::<io::Error>().and_then(io::Error::get_ref);
+    cause.is::<reqwest::Error>() || hidden.is_some_and(|inner| inner.is::<reqwest::Error>())
+}
+
 /// The transfer failed because of the network, not because of what the server or the disk said.
 pub fn is_network_failure(error: &Error) -> bool {
     static NETWORK: LazyLock<Regex> = LazyLock::new(|| {
@@ -61,6 +68,6 @@ pub fn is_network_failure(error: &Error) -> bool {
         return false;
     }
     matches!(error_code(error), Some(TIMED_OUT | STALLED | "NETWORK_FETCH_FAILED"))
-        || error.chain().any(|cause| cause.is::<reqwest::Error>())
+        || error.chain().any(is_from_client)
         || NETWORK.is_match(&format!("{error:#}"))
 }

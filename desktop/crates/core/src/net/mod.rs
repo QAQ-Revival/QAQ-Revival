@@ -11,6 +11,8 @@ mod download;
 pub mod errors;
 pub mod qaqm;
 pub mod session;
+#[cfg(test)]
+pub mod testing;
 
 pub use client::{Fetch, client, client_without_redirects, fetch, get, post_json, user_agent};
 pub use download::{DownloadOptions, Downloaded, copy_body, download_to_file, save_body};
