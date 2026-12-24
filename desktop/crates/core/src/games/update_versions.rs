@@ -400,7 +400,7 @@ pub fn local_client(files: &ClientFiles, selected: ClientRegion) -> LocalClient 
     let near = folders(program);
     let mut root = near.first().cloned().unwrap_or_default();
     let name = program.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let mut detected = None;
+    let mut detected;
     let mut local = LocalClient::new(ClientState::Unknown);
     let place = root.to_string_lossy().to_lowercase();
     if hoyo(&files.game_id).is_some() {

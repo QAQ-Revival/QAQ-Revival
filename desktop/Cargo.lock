@@ -6145,6 +6145,7 @@ name = "qaqr-ui-settings"
 version = "2.0.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "gpui-kit",
  "log",
  "qaqr-core",

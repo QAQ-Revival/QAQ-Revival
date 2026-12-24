@@ -9,6 +9,8 @@ mod games;
 mod general;
 pub mod nav;
 pub mod registry;
+pub mod status;
+pub mod versions;
 
 use std::collections::HashMap;
 
