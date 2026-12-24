@@ -732,7 +732,7 @@ impl AntiCrash {
             cleaned = false;
             notes.push(format!("{}{error}", text!("recoveryRecordFailed")));
         }
-        if !quiet && !notes.is_empty() {
+        if !quiet && !cleaned && !notes.is_empty() {
             notes.push(text!("cleanupRetryNotice"));
         }
         Cleanup { cleaned, running: false, notes }

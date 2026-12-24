@@ -1,6 +1,7 @@
 //! The Markdown export.
 
 use super::{Region, Snapshot, pool_name, summarize};
+
 /// Text inside a table: no column ends, line breaks or tags.
 fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace(['\r', '\n'], " ").replace(['<', '>'], "")

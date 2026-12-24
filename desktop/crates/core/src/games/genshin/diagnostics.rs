@@ -150,9 +150,8 @@ pub fn same_path(left: &Path, right: &Path) -> bool {
     !empty && key(real(left)) == key(real(right))
 }
 
-/// Known problems in the end of a log. With `scoped` every line belongs to the game; otherwise only
-/// lines that name it count. Nothing when the log cannot be read.
-pub fn read_log_hints(file: &Path, scoped: bool) -> Option<LogReport> {
+/// Known problems in the end of the importer's log. Nothing when it cannot be read.
+pub fn read_log_hints(file: &Path) -> Option<LogReport> {
     const TAIL: u64 = 256 * 1024;
     /// The end of the text's name and what a line of that kind has.
     static RULES: LazyLock<[(&str, &str, Regex); 4]> = LazyLock::new(|| {
@@ -168,8 +167,6 @@ pub fn read_log_hints(file: &Path, scoped: bool) -> Option<LogReport> {
             ),
         ]
     });
-    static OWN: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)GIMI|GenshinImpact|YuanShen|原神|10612|15[-\s]*4001").unwrap());
     let data = fs::metadata(file).ok().filter(fs::Metadata::is_file)?;
     let start = data.len().saturating_sub(TAIL);
     let mut source = File::open(file).ok()?;
@@ -179,7 +176,7 @@ pub fn read_log_hints(file: &Path, scoped: bool) -> Option<LogReport> {
     let text = String::from_utf8_lossy(&bytes);
     let mut hints: Vec<LogHint> = Vec::new();
     // The first line of a tail is cut off.
-    for line in text.lines().skip(usize::from(start > 0)).filter(|line| scoped || OWN.is_match(line)) {
+    for line in text.lines().skip(usize::from(start > 0)) {
         for (id, name, _) in RULES.iter().filter(|(_, _, pattern)| pattern.is_match(line)) {
             match hints.iter_mut().find(|hint| hint.id == *id) {
                 Some(hint) => hint.count += 1,
@@ -318,7 +315,7 @@ pub fn check(game: &GameConfig, include_logs: bool) -> Result<CheckReport> {
         checks.stamp(file);
     }
     let revision = sha256(format!("{program:?}{mods:?}{launch_args:?}{:?}", checks.stamps));
-    let log = importer.filter(|_| include_logs).and_then(|root| read_log_hints(&root.join("d3d11_log.txt"), true));
+    let log = importer.filter(|_| include_logs).and_then(|root| read_log_hints(&root.join("d3d11_log.txt")));
     let summary = CheckSummary {
         errors: checks.count(Error),
         warnings: checks.count(Warning),
@@ -435,15 +432,14 @@ pub(in crate::games) mod tests {
     }
 
     #[test]
-    fn a_shared_log_counts_only_lines_that_name_the_game() {
+    fn lines_are_counted_by_problem_and_a_long_log_is_read_from_its_end() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("log.txt");
-        fs::write(&file, "StarRail: file missing\nGIMI: file missing\n错误10612\n").unwrap();
-        let ids = |scoped| read_log_hints(&file, scoped).unwrap().hints.iter().map(|hint| hint.count).collect::<Vec<_>>();
-        assert_eq!(ids(false), [1, 1]);
-        assert_eq!(ids(true), [2, 1]);
+        fs::write(&file, "file missing\nFile is missing\n错误10612\n").unwrap();
+        let hints = read_log_hints(&file).unwrap().hints;
+        assert_eq!(hints.iter().map(|hint| (hint.id.as_str(), hint.count)).collect::<Vec<_>>(), [("missing-file", 2), ("game-code", 1)]);
         fs::write(&file, format!("GIMI file missing{}\nlast", "x".repeat(300 * 1024))).unwrap();
-        let report = read_log_hints(&file, true).unwrap();
+        let report = read_log_hints(&file).unwrap();
         assert!(report.tail_only && report.hints.is_empty());
     }
 
