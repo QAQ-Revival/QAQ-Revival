@@ -8,11 +8,15 @@ publish.workspace = true
 [features]
 # Lets a script click through the running program and take screenshots; see ARCHITECTURE.md.
 driver = ["gpui-kit/driver"]
+# The program as it is shipped: it asks for administrator rights.
+installed = []
 
 [dependencies]
+async-channel = "2"
 gpui-kit.workspace = true
 log = "0.4"
 qaqr-core = { path = "../core" }
+qaqr-site-browser = { path = "../site-browser" }
 qaqr-ui = { path = "../ui" }
 qaqr-ui-arknights = { path = "../ui-arknights" }
 qaqr-ui-downloads = { path = "../ui-downloads" }
@@ -20,3 +24,18 @@ qaqr-ui-extras = { path = "../ui-extras" }
 qaqr-ui-library = { path = "../ui-library" }
 qaqr-ui-overlay = { path = "../ui-overlay" }
 qaqr-ui-settings = { path = "../ui-settings" }
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-resource = "3"

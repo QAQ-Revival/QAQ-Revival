@@ -295,6 +295,7 @@ pub struct IconButton {
     badge: Option<AnyElement>,
     popup: Option<Content>,
     align_end: bool,
+    request_open: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -314,6 +315,7 @@ impl IconButton {
             badge: None,
             popup: None,
             align_end: false,
+            request_open: false,
             on_click: None,
         }
     }
@@ -368,6 +370,11 @@ impl IconButton {
         self.popup = Some(Content::Panel { render, focus: None });
         self
     }
+    /// Opens the panel from outside: when `true` in a frame and the panel is closed, it opens after that frame.
+    pub fn request_open(mut self, open: bool) -> Self {
+        self.request_open = open;
+        self
+    }
     /// Lines the menu up with the right edge of the button.
     pub fn align_end(mut self) -> Self {
         self.align_end = true;
@@ -386,6 +393,15 @@ impl RenderOnce for IconButton {
         let trigger = self.popup.map(|content| {
             let trigger = PopupTrigger::of(&self.id, window, cx).align_end(self.align_end);
             trigger.content(content);
+            if self.request_open && !trigger.is_open() {
+                let trigger = trigger.clone();
+                // The panel hangs from where the button is, which is known after this frame.
+                window.on_next_frame(move |window, cx| {
+                    if !trigger.is_open() {
+                        trigger.toggle(window, cx);
+                    }
+                });
+            }
             trigger
         });
         let open = trigger.as_ref().is_some_and(PopupTrigger::is_open);

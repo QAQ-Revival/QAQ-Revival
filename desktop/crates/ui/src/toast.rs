@@ -42,6 +42,7 @@ pub struct Toast {
     action: Option<(SharedString, Handler)>,
     progress: Option<Option<f32>>,
     duration: Option<Duration>,
+    on_dismiss: Option<Handler>,
 }
 
 impl Toast {
@@ -54,6 +55,7 @@ impl Toast {
             action: None,
             progress: None,
             duration: Some(Duration::from_millis(4200)),
+            on_dismiss: None,
         }
     }
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -109,6 +111,11 @@ impl Toast {
     /// Stays until it is closed.
     pub fn sticky(mut self) -> Self {
         self.duration = None;
+        self
+    }
+    /// Called when the user closes the message with its cross.
+    pub fn on_dismiss(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_dismiss = Some(Rc::new(handler));
         self
     }
     pub fn duration(mut self, duration: Duration) -> Self {
@@ -262,6 +269,7 @@ impl ToastEntry {
         let color = toast.tone.color(&tokens);
         let running = toast.progress.is_some();
         let (closing, acting, hovering) = (overlay.clone(), overlay.clone(), overlay.clone());
+        let dismissed = toast.on_dismiss.clone();
         let action = toast.action.clone().map(|(label, handler)| {
             Button::new("action", label).small().on_click(move |_, window, cx| {
                 acting.update(cx, |overlay, cx| overlay.leave(id, cx));
@@ -319,7 +327,12 @@ impl ToastEntry {
                         line.child(
                             IconButton::new("close", gpui_kit::assets::IconName::X, t!("common.actions.close"))
                                 .size(px(26.))
-                                .on_click(move |_, _, cx| closing.update(cx, |overlay, cx| overlay.leave(id, cx))),
+                                .on_click(move |_, window, cx| {
+                                    closing.update(cx, |overlay, cx| overlay.leave(id, cx));
+                                    if let Some(dismissed) = &dismissed {
+                                        dismissed(window, cx);
+                                    }
+                                }),
                         )
                     }),
             )

@@ -6185,9 +6185,12 @@ checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 name = "qaqr"
 version = "2.0.0"
 dependencies = [
+ "async-channel",
+ "embed-resource",
  "gpui-kit",
  "log",
  "qaqr-core",
+ "qaqr-site-browser",
  "qaqr-ui",
  "qaqr-ui-arknights",
  "qaqr-ui-downloads",
@@ -6195,6 +6198,8 @@ dependencies = [
  "qaqr-ui-library",
  "qaqr-ui-overlay",
  "qaqr-ui-settings",
+ "raw-window-handle",
+ "windows 0.62.2",
 ]
 
 [[package]]

@@ -35,6 +35,7 @@ pub mod scroll;
 pub mod select;
 pub mod session;
 pub mod settings;
+pub mod split;
 pub mod strip;
 pub mod surface;
 #[cfg(test)]
@@ -74,6 +75,7 @@ pub mod prelude {
         select::{Combobox, FilterMenu, Select, SuggestField, Suggestion},
         session::{self, Route, Session, SessionEvent, SessionExt as _},
         settings::{Disclosure, InfoRow, PageHead, PathRow, PathText, SettingGroup, SettingRow, TitleMenu},
+        split::SplitButton,
         strip::ThumbStrip,
         surface::Surface as _,
         theme::{self, ThemeExt as _, Tokens, height, radius, text},

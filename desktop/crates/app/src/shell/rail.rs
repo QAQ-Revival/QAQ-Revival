@@ -1,9 +1,18 @@
 //! The column at the left: the pages above, the games below.
 
 use qaqr_core::{api::games::GameInfo, prefs};
-use qaqr_ui::{Assets, label::tooltip, motion, prelude::*};
+use qaqr_ui::{
+    Assets,
+    focus::{Focusable as _, focus_handle, focus_ring},
+    label::tooltip,
+    motion,
+    prelude::*,
+};
 
-use super::order::{self, DragPicture, Dragged, Sorting};
+use super::{
+    games::{self, GameList},
+    order::{self, DragPicture, Dragged, Sorting},
+};
 
 pub const WIDTH: Pixels = px(76.);
 const ORDER_KEY: &str = "qaqm.navigationOrder";
@@ -88,6 +97,7 @@ impl Tab {
 }
 
 pub struct Rail {
+    list: Entity<GameList>,
     /// All movable tabs in the user's order, by id.
     order: Vec<SharedString>,
     tabs: Sorting,
@@ -112,7 +122,7 @@ impl Rail {
         let stored: Vec<String> = prefs::json(ORDER_KEY).unwrap_or_default();
         let mut order: Vec<SharedString> = Tab::MOVABLE.map(|tab| tab.id().into()).to_vec();
         order.sort_by_key(|id| stored.iter().position(|other| *other == **id).unwrap_or(usize::MAX));
-        Self { order, tabs: Sorting::default(), games: Sorting::default(), last: Vec::new() }
+        Self { list: cx.new(GameList::new), order, tabs: Sorting::default(), games: Sorting::default(), last: Vec::new() }
     }
 
     fn remember(&mut self, route: Route) {
@@ -147,11 +157,11 @@ impl Rail {
         div().h(px(60.)).w_full().flex().flex_none().items_center().justify_center().window_control_area(WindowControlArea::Drag).child(
             div()
                 .id("home")
-                .size(px(34.))
-                .rounded(px(10.))
+                .occlude()
+                .size(px(36.))
                 .cursor_pointer()
                 .hover(|style| style.opacity(0.86))
-                .child(mark.bare().rounded(px(10.)))
+                .child(mark.bare().contain())
                 .tooltip(tooltip(t!("navigation.charactersOverview")))
                 .on_click(cx.listener(|_, _, _, cx| session::open(Route::default(), cx))),
         )
@@ -181,8 +191,16 @@ impl Rail {
                 let color = if active { tokens.accent_text } else { tokens.fg2 };
                 let tab = *tab;
                 let dragged = Dragged { list: TABS, id: id.clone() };
+                let focus = focus_handle(&ElementId::from(id.clone()), window, cx);
+                let (key_id, ids) = (id.clone(), movable.clone());
                 div()
                     .id(id.clone())
+                    .control(&focus)
+                    .on_key_down(cx.listener(move |rail, event: &KeyDownEvent, _, cx| {
+                        if let Some(order) = order::step_of(event).and_then(|down| order::stepped(&ids, &key_id, down)) {
+                            rail.set_order(order, cx);
+                        }
+                    }))
                     .role(Role::Tab)
                     .aria_label(tab.label())
                     .absolute()
@@ -205,6 +223,7 @@ impl Rail {
                     .when(self.tabs.is_dragged(&id), |item| item.opacity(0.35))
                     .child(icon(tab.icon(), px(20.), color))
                     .child(tab.label())
+                    .child(focus_ring(&focus, px(14.), &tokens))
                     .when_some(tab.hint(game.as_ref()), |item, hint| item.tooltip(tooltip(hint)))
                     .on_click(cx.listener(move |rail, _, _, cx| rail.open(tab, cx)))
                     .when(Tab::MOVABLE.contains(&tab) && movable.len() > 1, |item| {
@@ -244,11 +263,10 @@ impl Rail {
     fn render_games(&mut self, room: Pixels, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.games.settle(cx);
         let session = cx.session();
-        let (games, all, current, switching) = {
+        let (games, current, switching) = {
             let session = session.read(cx);
             let games: Vec<GameInfo> = session.games().cloned().collect();
-            let all: Vec<SharedString> = session.all_games().iter().map(|game| game.id.clone().into()).collect();
-            (games, all, session.game_id().map(str::to_owned), session.switching().map(str::to_owned))
+            (games, session.game_id().map(str::to_owned), session.switching().map(str::to_owned))
         };
         let fitting = (room / GAME_STEP).floor().max(1.) as usize;
         let place = games.iter().position(|game| Some(&game.id) == current.as_ref());
@@ -267,6 +285,7 @@ impl Rail {
                     waiting: switching.is_some(),
                     updates: cx.updates().read(cx).count_of(&game.id),
                     dragged: self.games.is_dragged(&id),
+                    only: games.len() < 2,
                 };
                 div().absolute().top(top).left_0().child(self.render_game(game, state, window, cx))
             })
@@ -281,11 +300,8 @@ impl Rail {
                 let dragged = event.drag(cx).clone();
                 if dragged.list == GAMES {
                     let offset = event.event.position.y - event.bounds.top();
-                    if let Some(order) = rail.games.moved(&shown, &dragged.id, offset, GAME_STEP) {
-                        let order = order::merge(&all, &order);
-                        let order = order.iter().map(|id| id.to_string()).collect();
-                        cx.session().update(cx, |session, cx| session.reorder(order, cx));
-                    }
+                    let moved = rail.games.moved(&shown, &dragged.id, offset, GAME_STEP);
+                    reorder(|ids| moved.map(|moved| order::merge(ids, &moved)), cx);
                     cx.notify();
                 }
             }))
@@ -298,9 +314,18 @@ impl Rail {
         let shown = motion::animate(key("game-shown"), if state.active { 1. } else { 0. }, motion::NORMAL, window, cx);
         let dimmed = if state.waiting && !state.busy { 0.45 } else { 0.74 };
         let dragged = Dragged { list: GAMES, id: id.clone() };
-        let (picture, switch) = (game.clone(), game.id.clone());
+        let (picture, switch, settings) = (game.clone(), game.id.clone(), game.id.clone());
+        let name = game.name.clone();
+        let focus = focus_handle(&ElementId::from(id.clone()), window, cx);
+        let key_id = id.clone();
         div()
             .id(id)
+            .control(&focus)
+            .on_key_down(cx.listener(move |_, event: &KeyDownEvent, _, cx| {
+                if let Some(down) = order::step_of(event) {
+                    reorder(|ids| order::stepped(ids, &key_id, down), cx);
+                }
+            }))
             .role(Role::Button)
             .aria_label(game.name.clone())
             .relative()
@@ -319,6 +344,7 @@ impl Rail {
                     .rounded(px(14.))
                     .border_2()
                     .border_color(tokens.accent.opacity(shown))
+                    .child(focus_ring(&focus, px(14.), &tokens))
                     .child(
                         div()
                             .size_full()
@@ -361,17 +387,54 @@ impl Rail {
             .on_click(cx.listener(move |_, _, _, cx| super::switch(switch.clone(), cx)))
             .on_drag(dragged, move |_, _, _, cx| {
                 let game = picture.clone();
-                cx.new(|_| {
-                    DragPicture::new(move |cx| {
-                        let shadow = cx.tokens().shadow_popover();
-                        let icon = GameIcon::new(&game).rounded(px(10.));
-                        div().size(px(40.)).rounded(px(10.)).shadow(shadow).child(icon).into_any_element()
-                    })
-                })
+                cx.new(|_| game_picture(game))
+            })
+            .context_menu(move |_, _| {
+                let (open, hide) = (settings.clone(), settings.clone());
+                Menu::new()
+                    .title(name.clone())
+                    .item(MenuItem::new(t!("desktop.games.settings")).icon(Lucide::Gamepad2).on_click(move |_, _, cx| {
+                        super::switch_and_open(open.clone(), Route::GameSettings(None), cx);
+                    }))
+                    .item(MenuItem::new(t!("desktop.games.hide")).icon(Lucide::EyeOff).disabled(state.only).on_click(
+                        move |_, _, cx| {
+                            let id = hide.clone();
+                            cx.spawn(async move |cx| {
+                                if let Err(error) = games::set_hidden(id, true).await {
+                                    cx.update(|cx| Toast::error(&error).show(cx));
+                                }
+                            })
+                            .detach();
+                        },
+                    ))
             })
     }
 }
 
+/// Puts the visible games into another order, if `change` has one.
+pub fn reorder(change: impl FnOnce(&[SharedString]) -> Option<Vec<SharedString>>, cx: &mut App) {
+    let session = cx.session();
+    let ids = |hidden: bool, cx: &App| -> Vec<SharedString> {
+        let games = session.read(cx).all_games().iter().filter(|game| hidden || !game.hidden);
+        games.map(|game| game.id.clone().into()).collect()
+    };
+    let (all, visible) = (ids(true, cx), ids(false, cx));
+    if let Some(order) = change(&visible) {
+        let order = order::merge(&all, &order).iter().map(|id| id.to_string()).collect();
+        session.update(cx, |session, cx| session.reorder(order, cx));
+    }
+}
+
+/// The icon of a game while it is dragged.
+pub fn game_picture(game: GameInfo) -> DragPicture {
+    DragPicture::new(move |cx| {
+        let shadow = cx.tokens().shadow_popover();
+        let icon = GameIcon::new(&game).rounded(px(10.));
+        div().size(px(40.)).rounded(px(10.)).shadow(shadow).child(icon).into_any_element()
+    })
+}
+
+#[derive(Clone, Copy)]
 struct GameState {
     active: bool,
     /// It is being switched to.
@@ -380,6 +443,8 @@ struct GameState {
     waiting: bool,
     updates: usize,
     dragged: bool,
+    /// The last one that is shown cannot be hidden.
+    only: bool,
 }
 
 fn tab_picture(tab: Tab, cx: &mut App) -> AnyElement {
@@ -405,8 +470,9 @@ impl Render for Rail {
         let height = window.viewport_size().height;
         let step = if height < COMPACT { px(52.) } else { px(60.) };
         let tabs = self.shown_tabs(cx).len() as f32;
-        // The mark, the tabs, the line with its margins, and the margin at the foot.
-        let room = height - px(60.) - step * tabs - px(27.) - px(14.);
+        // The mark, the tabs, the line with its margins, the list of all games, and the margin at the foot.
+        let room = height - px(60.) - step * tabs - px(27.) - px(36.) - px(10.);
+        let list = self.list.clone();
         div()
             .size_full()
             .flex()
@@ -417,6 +483,13 @@ impl Render for Rail {
             .child(div().flex_1())
             .child(div().w(px(28.)).h(px(1.)).flex_none().mb(px(13.)).bg(tokens.line_strong))
             .child(self.render_games(room, window, cx))
-            .child(div().h(px(8.)).flex_none())
+            .child(
+                div().h(px(36.)).flex_none().flex().items_center().child(
+                    IconButton::new("all-games", Lucide::Ellipsis, t!("desktop.rail.allGames"))
+                        .size(px(32.))
+                        .popover(move |_, _| list.clone()),
+                ),
+            )
+            .child(div().h(px(10.)).flex_none())
     }
 }

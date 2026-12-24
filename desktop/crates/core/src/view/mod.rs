@@ -12,6 +12,7 @@ pub mod downloads;
 pub mod efmr_keys;
 pub mod gacha;
 pub mod installs;
+pub mod launch;
 pub mod loaders;
 pub mod mod_list;
 pub mod names;

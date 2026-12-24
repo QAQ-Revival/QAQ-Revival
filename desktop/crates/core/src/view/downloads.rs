@@ -131,6 +131,22 @@ pub fn file_size(bytes: u64) -> Option<String> {
     }
 }
 
+/// How long something took, `42 秒` up to `3 小时 5 分`.
+pub fn duration(milliseconds: u64) -> String {
+    let seconds = (milliseconds + 500) / 1000;
+    let minutes = seconds / 60;
+    match (minutes, minutes / 60) {
+        (0, _) => t!("downloads.jobs.seconds", value = seconds),
+        (_, 0) => t!("downloads.jobs.minutes", minutes = minutes, seconds = seconds % 60),
+        (_, hours) => t!("downloads.jobs.hours", hours = hours, minutes = minutes % 60),
+    }
+}
+
+/// Milliseconds since 1970, as tasks and jobs keep their times.
+pub fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

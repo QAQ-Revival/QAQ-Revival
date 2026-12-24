@@ -26,6 +26,27 @@ pub fn any_running(names: &[&str]) -> bool {
     running_programs(names).is_ok_and(|programs| !programs.is_empty())
 }
 
+/// Whether a game itself runs, not its launcher.
+pub fn is_game_running(game_id: &str) -> bool {
+    let names: &[&str] = match game_id {
+        "arknights" => &["Arknights.exe"],
+        "genshin-impact" => &["YuanShen.exe", "GenshinImpact.exe"],
+        "endfield" => &["Endfield.exe"],
+        "zzz" => &["ZenlessZoneZero.exe"],
+        "wuthering-waves" => &["Client-Win64-Shipping.exe"],
+        "neverness-to-everness" => &["HTGame.exe"],
+        "honkai-star-rail" => &["StarRail.exe"],
+        "silver-palace" => &["SilverPalaceClient-Win64-Shipping.exe"],
+        "azur-promilia" => &["AzurPromilia.exe", "AzurPromiliaJP.exe"],
+        _ => {
+            let program = super::settings::game(game_id).map(|game| PathBuf::from(game.text("gamePath")));
+            let name = program.as_deref().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned());
+            return name.is_some_and(|name| any_running(&[&name]));
+        }
+    };
+    any_running(names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -292,5 +292,34 @@
       "chosen": "已选 {{count}}/{{total}}",
       "confirmDelete": "从市场删除 {{count}} 个 Mod？"
     }
+  },
+  "start": {
+    "profileUnreadable": "无法读取配置文件夹 {{folder}}：{{reason}}"
+  },
+  "games": {
+    "hidden": "已隐藏",
+    "show": "重新显示",
+    "hide": "隐藏",
+    "settings": "游戏设置",
+    "unreadable": "无法读取游戏列表",
+    "retry": "重试"
+  },
+  "bar": {
+    "loader": "启动时加载 {{loader}}",
+    "noLoader": "不加载 Mod",
+    "running": "运行中",
+    "overlay": "打开悬浮窗"
+  },
+  "tasks": {
+    "empty": "下载和后台任务会显示在这里",
+    "running": "进行中",
+    "ended": "已结束",
+    "open": "打开",
+    "needsAnswer": "等你确认"
+  },
+  "close": {
+    "title": "关闭窗口后要继续运行吗？",
+    "detail": "留在托盘时，悬浮窗快捷键和后台任务照常可用。",
+    "quit": "退出程序"
   }
 }

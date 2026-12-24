@@ -397,6 +397,11 @@ pub fn auto_detect_paths(game_id: Option<&str>) -> Result<String> {
     })
 }
 
+/// Whether the game itself runs, whoever started it.
+pub fn game_is_running(game_id: &str) -> bool {
+    crate::games::running_programs::is_game_running(game_id)
+}
+
 /// Starts the active game. `game_id` is the one the page showed.
 pub fn launch_game(request: LaunchRequest, game_id: Option<&str>) -> Result<LaunchResult> {
     operation_log::run("launch-game", json!({ "gameId": game_id, "mode": request }), || {

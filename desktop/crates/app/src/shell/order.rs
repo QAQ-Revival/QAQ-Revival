@@ -53,6 +53,15 @@ impl Sorting {
     }
 }
 
+/// Whether a key moves a thing, and then whether down: Alt with an arrow.
+pub fn step_of(event: &KeyDownEvent) -> Option<bool> {
+    match event.keystroke.key.as_str() {
+        "up" if event.keystroke.modifiers.alt => Some(false),
+        "down" if event.keystroke.modifiers.alt => Some(true),
+        _ => None,
+    }
+}
+
 /// The order after one step up or down with the keyboard.
 pub fn stepped(ids: &[SharedString], id: &SharedString, down: bool) -> Option<Vec<SharedString>> {
     let from = ids.iter().position(|other| other == id)?;

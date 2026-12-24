@@ -53,12 +53,8 @@ pub struct Stage {
 
 impl Stage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        cx.subscribe(&cx.session(), |_, _, event: &SessionEvent, cx| {
-            if matches!(event, SessionEvent::RouteChanged | SessionEvent::GameSwitched) {
-                cx.notify();
-            }
-        })
-        .detach();
+        // Not only for its events: the first list of games may arrive without any of them.
+        cx.observe(&cx.session(), |_, _, cx| cx.notify()).detach();
         Self { pages: Vec::new(), current: None, leaving: None }
     }
 
@@ -76,12 +72,9 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let session = cx.session();
         let session = session.read(cx);
-        // The library of the first game is not known before the games are read.
-        let wanted = session.is_loaded().then(|| Page::wanted(session));
-        let wanted = wanted.or(self.current).unwrap_or(match session.route() {
-            Route::Library(_) => return div(),
-            _ => Page::wanted(session),
-        });
+        // Which library page it is depends on the game, which is not known before the games are read.
+        let known = session.is_loaded() || !matches!(session.route(), Route::Library(_));
+        let Some(wanted) = known.then(|| Page::wanted(session)).or(self.current) else { return div() };
         if self.current != Some(wanted) {
             self.leaving = self.current.replace(wanted).map(|page| (page, Instant::now()));
         }

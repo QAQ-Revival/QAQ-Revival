@@ -1,4 +1,4 @@
-//! The size of the main window and the game that was open, `window-state.json`.
+//! The place and size of the main window and the game that was open, `window-state.json`.
 
 use std::{
     path::{Path, PathBuf},
@@ -20,6 +20,11 @@ const DELAY: Duration = Duration::from_millis(250);
 pub struct WindowState {
     pub width: u32,
     pub height: u32,
+    /// The upper left corner in physical pixels of the virtual screen. The Electron manager does not write it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
     pub maximized: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub game_id: Option<String>,
@@ -40,9 +45,12 @@ fn read_from(file: &Path, work_area: (u32, u32)) -> WindowState {
         let size = saved.get(name).and_then(Value::as_u64).filter(|size| *size > 0).and_then(|size| u32::try_from(size).ok());
         size.unwrap_or(usual).min(most)
     };
+    let place = |name: &str| saved.get(name).and_then(Value::as_i64).and_then(|place| i32::try_from(place).ok());
     WindowState {
         width: size("width", DEFAULT.0, work_area.0),
         height: size("height", DEFAULT.1, work_area.1),
+        x: place("x"),
+        y: place("y"),
         maximized: saved.get("maximized") == Some(&Value::Bool(true)),
         game_id: saved.get("gameId").and_then(Value::as_str).map(str::to_owned),
     }
@@ -122,7 +130,7 @@ mod tests {
         }
         fs::write(&file, r#"{"width":1500,"height":1000,"maximized":true,"gameId":"arknights"}"#).unwrap();
         let state = read_from(&file, (1280, 720));
-        assert_eq!(state, WindowState { width: 1280, height: 720, maximized: true, game_id: Some("arknights".into()) });
+        assert_eq!(state, WindowState { width: 1280, height: 720, maximized: true, game_id: Some("arknights".into()), ..Default::default() });
     }
 
     #[test]
