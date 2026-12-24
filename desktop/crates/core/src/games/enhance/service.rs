@@ -93,6 +93,12 @@ pub fn panel(_game_id: &str) -> Dlss5Panel {
     todo!()
 }
 
+/// Changes values of DLSS 5 alone, which a running game takes within a fifth of a second. It asks
+/// neither the driver nor the game's folder, so a slider may call it while it moves.
+pub fn set_values(_game_id: &str, _values: &[(Dlss5Parameter, f64)]) -> Result<Dlss5Panel> {
+    todo!()
+}
+
 pub fn overlay_panel() -> Dlss5Panel {
     todo!()
 }

@@ -2,7 +2,7 @@
 
 use crate::{
     games::{
-        endfield::{preview3d, vulkan},
+        endfield::{hdr, preview3d, vulkan},
         enhance::service as enhance,
     },
     install::mi_forks::RuntimeBackend,
@@ -12,6 +12,8 @@ use crate::{
 
 pub use crate::games::{
     endfield::{
+        hdr::{HdrForkUpdate, HdrMode, HdrStatus, VulkanHdrState},
+        native_hdr::{HdrCurve, Level, VulkanHdr, VulkanHdrChange},
         preview3d::{Controls, ModelInfo, Preview, Scene},
         vulkan::{BackendChange, Check, ForkBuild, RuntimeChannel, VulkanForkUpdate, VulkanStatus},
         vulkan_packages::OfficialUpdates,
@@ -26,6 +28,30 @@ pub use crate::games::{
         service::{DriverView, EnhanceView, GameFiles, ModelOffer},
     },
 };
+
+pub fn endfield_hdr_status() -> Result<HdrStatus> {
+    hdr::status()
+}
+
+/// The outputs exclude each other. A change takes effect when the game starts next.
+pub fn endfield_hdr_set_mode(mode: HdrMode) -> Result<HdrStatus> {
+    hdr::set_mode(mode)
+}
+
+/// Tunes EFMR's output and returns its settings. Cheap enough for a slider; a running game reads them
+/// on F10.
+pub fn endfield_hdr_set_vulkan(change: &VulkanHdrChange) -> Result<VulkanHdr> {
+    hdr::set_vulkan(change)
+}
+
+/// Installs or repairs RenoDX.
+pub fn endfield_hdr_install() -> Result<HdrStatus> {
+    hdr::install()
+}
+
+pub fn endfield_hdr_update_fork() -> Result<HdrForkUpdate> {
+    hdr::update_fork()
+}
 
 pub fn efmi_vulkan_status() -> Result<VulkanStatus> {
     vulkan::status()
@@ -65,6 +91,11 @@ pub fn enhance_set_driver(game_id: &str, change: &DriverChange) -> Result<Enhanc
 /// A running game takes everything but another upscaler at once.
 pub fn enhance_set_options(game_id: &str, change: &OptiScalerChange) -> Result<EnhanceView> {
     enhance::set_options(game_id, change)
+}
+
+/// Changes values of DLSS 5 alone. Cheap enough for a slider while it moves.
+pub fn enhance_set_values(game_id: &str, values: &[(Dlss5Parameter, f64)]) -> Result<Dlss5Panel> {
+    enhance::set_values(game_id, values)
 }
 
 /// Asks for the DLSS 5 model file. Nothing when the user picks none.
