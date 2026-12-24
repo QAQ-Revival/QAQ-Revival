@@ -117,6 +117,59 @@ test('sorting that fails puts everything back, and one that was cut off goes on'
   }
 });
 
+test('a process that ends anywhere while sorting leaves nothing undone and nothing done twice', async t => {
+  const { spawn } = require('node:child_process');
+  // The item is called like its tab, so that its new path begins with its old one.
+  const script = 'filename = ..\\..\\..\\Shared\\Lib\\s.dds\r\nrun = CommandList\\Mods\\武器\\剑\\body.ini\\Draw\r\n';
+  const user = '$\\mods\\武器\\剑\\body.ini\\on = 1\r\n$\\mods\\shared\\lib\\lib.ini\\on = 2\r\n';
+  const sorter = `const fs = require('node:fs'), rename = fs.renameSync, [, mods, stop, when] = process.argv; let count = 0;
+    fs.renameSync = (from, to) => { const last = ++count === Number(stop); if (last && when === 'before') process.exit(7); rename(from, to); if (last) process.exit(7); };
+    require('./app/src/main/characters/shelf-migration.cjs').sortLibrary(mods, { gameId: 'wuthering-waves', roster: ['武器'] });
+    require('./app/src/main/mods/store.cjs').close(); fs.writeSync(1, String(count));`;
+  const { root } = library(t, []), base = path.join(root, '../../..');
+  function prepare(name) {
+    const data = path.join(base, name, 'data'), importer = path.join(data, 'XXMI/WWMI'), mods = path.join(importer, 'Mods');
+    for (const [file, text] of [['武器/剑/NPC/mod.ini', script], ['武器/剑/body.ini', '[X]\r\n'], ['Shared/Lib/lib.ini', '[Y]\r\n'], ['NPC/_cover.png', 'x']]) {
+      fs.mkdirSync(path.dirname(path.join(mods, file)), { recursive: true });
+      fs.writeFileSync(path.join(mods, file), text);
+    }
+    fs.writeFileSync(path.join(importer, 'd3dx_user.ini'), user);
+    process.env.QAQR_DATA_DIR = data;
+    const scope = scopeOf('wuthering-waves', mods), owner = store.owner(path.join(mods, '武器/剑'));
+    store.set(owner, 'selection', 'one.png');
+    store.sql('INSERT INTO states(scope,id,kind,name,ns,defaults,modified,removed) VALUES(?,?,?,?,?,?,?,0)').run(scope, 'local:mods\\武器\\剑\\body.ini', 'local', '武器\\剑\\body.ini', 'mods\\武器\\剑\\body.ini', '{}', 1);
+    store.sql('INSERT INTO bindings VALUES(?,?,?,?)').run(scope, owner, 'local:mods\\武器\\剑\\body.ini', '武器/剑/body.ini');
+    store.close();
+    return { data, importer, mods };
+  }
+  const run = ({ data, mods }, stop, when) => new Promise(resolve => {
+    const child = spawn(process.execPath, ['-e', sorter, mods, String(stop), when], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', QAQR_DATA_DIR: data }, windowsHide: true });
+    let output = '';
+    child.stdout.on('data', bytes => { output += bytes; });
+    child.once('exit', code => resolve({ code, count: Number(output) }));
+  });
+  function result({ data, importer, mods }) {
+    process.env.QAQR_DATA_DIR = data;
+    const rows = table => store.sql(`SELECT * FROM ${table}`).all().map(row => JSON.stringify(row)).sort();
+    const seen = { tree: tree(mods), script: fs.readFileSync(path.join(mods, '武器/武器/剑/NPC/mod.ini'), 'utf8'), user: fs.readFileSync(path.join(importer, 'd3dx_user.ini'), 'utf8'),
+      rows: ['preferences', 'states', 'bindings'].flatMap(rows) };
+    store.close();
+    return seen;
+  }
+  const whole = prepare('whole'), { code, count } = await run(whole, 0, 'before'), expected = result(whole);
+  assert.equal(code, 0);
+  assert.equal(expected.script, 'filename = ..\\..\\..\\..\\公用\\Shared\\Lib\\s.dds\r\nrun = CommandList\\Mods\\武器\\武器\\剑\\body.ini\\Draw\r\n');
+  assert.equal(expected.user, '$\\mods\\武器\\武器\\剑\\body.ini\\on = 1\r\n$\\mods\\公用\\shared\\lib\\lib.ini\\on = 2\r\n');
+  assert.ok(!expected.rows.some(row => row.includes('library-sorting')));
+  const results = [], cuts = Array.from({ length: count }, (_, i) => ['before', 'after'].map(when => ({ stop: i + 1, when }))).flat();
+  for (let i = 0; i < cuts.length; i += 6) await Promise.all(cuts.slice(i, i + 6).map(cut => ({ ...cut, at: prepare(`${cut.when}-${cut.stop}`) })).map(async ({ stop, when, at }) => {
+    assert.equal((await run(at, stop, when)).code, 7);
+    assert.equal((await run(at, 0, when)).code, 0);
+    results.push([`${when} rename ${stop} of ${count}`, at]);
+  }));
+  for (const [name, at] of results) assert.deepEqual(result(at), expected, name);
+});
+
 test('every game starts with the same tabs, and only the kinds of scenery it has', () => {
   const { RESOURCE_DIRS } = require('../app/src/main/characters/catalog-source.cjs');
   for (const [game, directory] of Object.entries(RESOURCE_DIRS)) {

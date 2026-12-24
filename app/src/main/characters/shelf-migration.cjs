@@ -7,13 +7,14 @@
 // Folders are only renamed within the library, never copied. They gather in a staging folder first, because an item
 // can have the name of its tab (武器/武器), and the staging folder holds a journal: an interrupted run goes on where it
 // stopped, and one that fails puts everything back, so the flat library goes on working until the next start.
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const shelves = require("./shelves.cjs");
 const itemMoves = require("./item-moves.cjs");
 const scripts = require("./script-paths.cjs");
 const { writeAtomic } = require("../install/mi-forks.cjs");
-const STAGING = shelves.SORTING, JOURNAL = "journal.json", REMOVED = ".removed";
+const STAGING = shelves.SORTING, JOURNAL = "journal.json", REMOVED = ".removed", ORIGINALS = ".originals";
 // What the cleanup of loose files sets aside. It is no item and stays where it is.
 const SET_ASIDE = /^DISABLED_loose-/i;
 const COVER = /\.(?:png|jpe?g|webp|gif|bmp)$|^(?:desktop\.ini|thumbs\.db)$/i;
@@ -39,9 +40,13 @@ function sortLibrary(modsPath, options) {
   const { carryAlong = itemMoves.carryAlong, gameId } = options;
   const staging = path.join(modsPath, STAGING), file = path.join(staging, JOURNAL);
   const inLibrary = relative => path.join(modsPath, relative), staged = relative => path.join(staging, relative);
+  const clear = () => {
+    itemMoves.forget(gameId, modsPath);
+    fs.rmSync(staging, { recursive: true, force: true });
+  };
   // The library was done, only its staging folder was not cleared away.
   if (shelves.isShelved(modsPath)) {
-    if (fs.existsSync(file)) fs.rmSync(staging, { recursive: true, force: true });
+    if (fs.existsSync(staging)) clear();
     return { sorted: false };
   }
   let journal = null;
@@ -52,7 +57,7 @@ function sortLibrary(modsPath, options) {
   }
   const save = step => writeAtomic(file, JSON.stringify(Object.assign(journal, step)));
   if (!journal) {
-    journal = { ...planOf(modsPath, options), found: options.found || scripts.scan(modsPath) };
+    journal = { id: crypto.randomUUID(), ...planOf(modsPath, options), found: options.found || scripts.scan(modsPath) };
     fs.mkdirSync(staging, { recursive: true });
     save();
   }
@@ -70,7 +75,9 @@ function sortLibrary(modsPath, options) {
     }
     for (const tab of tabs) rename(staged(tab), inLibrary(tab));
     if (!journal.carried) {
-      carryAlong(gameId, modsPath, journal.items.map(({ name, to }) => ({ from: inLibrary(name), to: inLibrary(to) })), journal.found);
+      carryAlong(gameId, modsPath, journal.items.map(({ name, to }) => ({ from: inLibrary(name), to: inLibrary(to) })), journal.found,
+        // A journal of the first version has no id.
+        journal.id ? { id: journal.id, originals: path.join(staging, ORIGINALS) } : {});
       save({ carried: true });
     }
     for (const folder of journal.folders) fs.mkdirSync(inLibrary(folder), { recursive: true });
@@ -84,7 +91,7 @@ function sortLibrary(modsPath, options) {
     }
     throw error;
   }
-  fs.rmSync(staging, { recursive: true, force: true });
+  clear();
   return { sorted: true, items: journal.items.length, removed: journal.removed };
 }
 module.exports = { STAGING, planOf, sortLibrary };
