@@ -323,6 +323,35 @@ struct Queue {
     version: u64,
 }
 
+impl Queue {
+    /// Lets the Mod take its next request.
+    fn release(&mut self, scope: &str, mod_name: &str) {
+        let Some(queued) = self.queued.as_mut() else { return };
+        let Some(items) = queued.get_mut(scope) else { return };
+        items.retain(|item| item.mod_name != mod_name);
+        if items.is_empty() {
+            queued.remove(scope);
+        }
+    }
+}
+
+/// Releases the Mods of a batch that ended in a panic, which pages survive.
+struct Held<'a> {
+    queue: &'a Mutex<Queue>,
+    items: Vec<(String, String)>,
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+            for (scope, mod_name) in &self.items {
+                queue.release(scope, mod_name);
+            }
+        }
+    }
+}
+
 struct Controller<H> {
     host: H,
     queue: Mutex<Queue>,
@@ -453,6 +482,8 @@ impl<H: Host> Controller<H> {
 
     /// Applies one batch and answers everyone who waits for it.
     fn run(&self, batch: Vec<Waiting>) {
+        let items = batch.iter().map(|item| (item.scope.clone(), item.request.mod_name.clone())).collect();
+        let _held = Held { queue: &self.queue, items };
         let mut session = Session::default();
         let mut touched: Vec<(String, ToggleContext)> = Vec::new();
         let mut results: Vec<Option<Result<Toggled>>> = batch.iter().map(|_| None).collect();
@@ -486,14 +517,7 @@ impl<H: Host> Controller<H> {
             let mut queue = self.queue();
             for (waiting, result) in batch.iter().zip(&results) {
                 let mod_name = &waiting.request.mod_name;
-                if let Some(queued) = queue.queued.as_mut()
-                    && let Some(items) = queued.get_mut(&waiting.scope)
-                {
-                    items.retain(|item| item.mod_name != *mod_name);
-                    if items.is_empty() {
-                        queued.remove(&waiting.scope);
-                    }
-                }
+                queue.release(&waiting.scope, mod_name);
                 if let Ok(Toggled { state: ToggleState::Applied | ToggleState::AlreadyInState, .. }) = result {
                     let item = QueuedToggle { mod_name: mod_name.clone(), enable: waiting.request.enable };
                     applied.entry(&waiting.scope).or_default().push(item);
@@ -752,6 +776,7 @@ mod tests {
                 entered.wait();
                 leave.wait();
             }
+            assert_ne!(toggle.mod_name, "panics");
             ensure!(!toggle.enable || toggle.mod_name != self.fails, "disk full");
             self.writes.lock().unwrap().push(format!("{}{}", toggle.mod_name, if toggle.enable { '+' } else { '-' }));
             let mut enabled = self.enabled.lock().unwrap();
@@ -913,5 +938,16 @@ mod tests {
         assert_eq!(queue.enabled(), ["hair", "skinA", "voice"]);
         let shown = queue.snapshot(&context(), rows(&[("body", false), ("skinA", true), ("skinB", false)]));
         assert!(!shown[2].pending_enabled);
+    }
+
+    #[test]
+    fn a_panic_in_a_batch_leaves_the_queue_usable() {
+        let queue = Controller::new(fake(&[], |_, _| Vec::new()));
+        let broken = thread::scope(|scope| {
+            scope.spawn(|| queue.request_all(vec![ask("a", true), ask("panics", true)])).join()
+        });
+        assert!(broken.is_err());
+        assert_eq!(queue.queue_state(&context()).items, []);
+        assert!(queue.one("panics-not", true).is_ok());
     }
 }

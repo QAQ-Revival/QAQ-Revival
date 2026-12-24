@@ -342,9 +342,14 @@ fn arrange(mut mods: Vec<Mod>, character_name: &str, game_id: &str) -> Vec<Mod> 
     mods
 }
 
-/// The picture of one Mod of the current game.
+/// The picture of one Mod of the current game, whose row is in view. An Arknights Mod without one
+/// has it drawn soon; the new picture arrives as a change with [`ChangeReason::Preview`].
 pub fn mod_cover(character_name: &str, mod_name: &str) -> Result<Option<ImageSource>> {
-    let found = resolve_preview_mod(character_name, mod_name, &settings::active_game_id())?;
+    let game_id = settings::active_game_id();
+    let found = resolve_preview_mod(character_name, mod_name, &game_id)?;
+    if game_id == ARKNIGHTS {
+        arknights::thumbnails::visible(&found.path, character_name, mod_name);
+    }
     Ok(preview_gallery::find_preview_image(&found.path, &found.options))
 }
 
@@ -644,4 +649,105 @@ fn switch_companion(context: &ToggleContext, switch: &ModSwitch) -> Result<Optio
 /// Enables the pending Mods of a character in spite of their conflicts.
 pub fn confirm_mod_conflicts(character_name: &str, overlay: bool) -> Result<Confirmed> {
     selection::confirm(&toggle_context(character_name, overlay)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mods::actions::{move_mod_to_character, pin_mod, rename_mod, select_mod_preview},
+        support::testing,
+    };
+    use std::{
+        fs,
+        sync::{Arc, Mutex},
+    };
+
+    const GAME: &str = "wuthering-waves";
+    const CHARACTER: &str = "测试角色";
+
+    fn names(list: &ModList) -> Vec<(String, bool, bool)> {
+        list.mods.iter().map(|item| (item.name.clone(), item.enabled, item.pending_enabled)).collect()
+    }
+
+    fn row(name: &str, enabled: bool, pending: bool) -> (String, bool, bool) {
+        (name.to_owned(), enabled, pending)
+    }
+
+    #[test]
+    fn mods_are_listed_switched_named_and_moved_over_their_folders() {
+        let _exclusive = testing::exclusive();
+        let folder = tempfile::tempdir().unwrap();
+        let mods = folder.path().join("Mods");
+        for (name, text) in [
+            ("测试角色/A/mod.ini", "[TextureOverrideBody]\nhash = 11112222\n[KeySwap]\nkey = F6\n$hair = 0,1\n"),
+            ("测试角色/A/preview.png", "a"),
+            ("测试角色/DISABLED_B/b.ini", "hash = 11112222\n"),
+            ("测试角色/DISABLED_B/sub/c.ini", "[KeyMenu]\nkey = ctrl F7\n"),
+            ("测试角色/DISABLED_B/sub/second.jpg", "b"),
+            ("测试角色/C/c.ini", ""),
+            ("另一角色/说明.txt", ""),
+        ] {
+            let file = mods.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        config::update(|config| {
+            config.set("activeGameId", GAME);
+            config.set("games", json!([{ "id": GAME, "name": "鸣潮", "modFolderPath": mods }]));
+            for field in ["pinnedMods", "modOrders", "modAddedAt", "persistBridgeByGame"] {
+                config.set(field, json!({}));
+            }
+            Ok(())
+        })
+        .unwrap();
+        let applied = Arc::new(Mutex::new(Vec::new()));
+        let _listening = selection::TOGGLE_QUEUE_CHANGED.listen({
+            let applied = applied.clone();
+            move |change| applied.lock().unwrap().extend(change.applied.iter().map(|item| item.mod_name.clone()))
+        });
+
+        let list = list_mods(CHARACTER).unwrap();
+        assert_eq!(names(&list), [row("A", true, false), row("C", true, false), row("B", false, false)]);
+        let own = &list.mods[0];
+        assert!(matches!(&own.preview, Some(ImageSource::File { path, .. }) if path.ends_with("preview.png")));
+        assert!(own.added_at > 0 && own.loader.is_none() && !own.companion);
+        assert_eq!((list.sections[0].mod_count, list.enabled_section_ids.as_slice()), (3, &["base".to_owned()][..]));
+
+        // B replaces the same buffer as A, so it waits; giving way lets it in.
+        let waiting = toggle_mod(CHARACTER, "B", true, false, false).unwrap();
+        assert_eq!((waiting.state, waiting.conflicts[0].mods.len()), (ToggleState::Pending, 2));
+        assert!(list_mods(CHARACTER).unwrap().mods.iter().any(|item| item.name == "B" && item.pending_enabled));
+        let switches = vec![
+            ModSwitch { mod_name: "C".into(), enable: false, displace: false },
+            ModSwitch { mod_name: "B".into(), enable: true, displace: true },
+            ModSwitch { mod_name: "../x".into(), enable: true, displace: false },
+        ];
+        let results = toggle_mods(CHARACTER, switches, false);
+        assert_eq!(results[1].as_ref().unwrap().displaced, ["A"]);
+        assert!(results[0].is_ok() && results[2].is_err());
+        assert!(mods.join("测试角色/DISABLED_A").exists() && mods.join("测试角色/B").exists());
+        assert_eq!(*applied.lock().unwrap(), ["C", "B"]);
+        assert_eq!(toggle_mod(CHARACTER, "B", true, false, false).unwrap().state, ToggleState::AlreadyInState);
+        assert!(toggle_mod(CHARACTER, "gone", true, false, false).is_err());
+
+        assert_eq!(rename_mod(CHARACTER, "C", "新的名字").unwrap(), "C", "presets know the folder's name");
+        assert!(pin_mod(CHARACTER, "C", None).unwrap());
+        select_mod_preview(CHARACTER, "B", "sub/second.jpg", None).unwrap();
+        let list = list_mods(CHARACTER).unwrap();
+        assert_eq!((list.mods[0].display_name.as_str(), list.mods[0].custom_display_name, list.mods[0].pinned), ("新的名字", true, true));
+
+        let details = mod_details(CHARACTER, "B", false, None).unwrap();
+        assert_eq!(details.gallery.selected.as_deref(), Some("sub/second.jpg"));
+        let groups: Vec<_> = details.hotkey_groups.iter().map(|group| (group.name.as_str(), group.hotkeys.len())).collect();
+        assert_eq!(groups, [("sub", 1)]);
+        assert!(details.hotkey_groups[0].hotkeys[0].is_menu);
+
+        let moved = move_mod_to_character(CHARACTER, "C", "另一角色", None).unwrap();
+        assert_eq!((moved.path, moved.section_id.as_str()), (mods.join("另一角色").join("DISABLED_C"), "base"));
+        assert!(move_mod_to_character(CHARACTER, "B", CHARACTER, None).is_err());
+        let there = list_mods("另一角色").unwrap();
+        assert_eq!((there.mods[0].display_name.as_str(), there.mods[0].pinned), ("新的名字", false), "the title goes along");
+        assert_eq!(names(&list_mods(CHARACTER).unwrap()).len(), 2);
+    }
 }
