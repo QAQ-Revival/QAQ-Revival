@@ -10,10 +10,7 @@ use std::{
     path::{Component as PathPart, Prefix},
 };
 
-use super::{
-    cache_buckets::{COMPONENTS, component_in_use},
-    capability_query::{CoreChannel, CoreInfo},
-};
+use super::capability_query::{CoreChannel, CoreInfo};
 use crate::{
     games::{
         arknights,
@@ -30,7 +27,7 @@ use crate::{
         wuwa::dx12,
     },
     install::{
-        component_packages::component_package,
+        component_packages::{Component, active_package},
         mi_forks::{
             self, BUNDLE_MISSING, Bundle, EFMR_MARK, FORK_MARK, Manifest, RuntimeBackend, contains_wide, pe_version, runtime_backend,
         },
@@ -187,18 +184,19 @@ type Bundles = BTreeMap<&'static str, Bundle>;
 
 /// The package of every component the manager would install from, verified.
 fn packages() -> (Vec<PackageInfo>, Bundles) {
-    type Load = Box<dyn FnOnce() -> (&'static str, Result<Bundle>) + Send>;
+    type Load = Box<dyn FnOnce() -> (&'static str, Result<(Bundle, bool)>) + Send>;
     let mut work: Vec<Load> =
-        COMPONENTS.map(|(component, name)| Box::new(move || (name, component_package(component).active())) as Load).into();
+        Component::ALL.map(|component| Box::new(move || (component.package_name(), active_package(component))) as Load).into();
     work.push(Box::new(|| {
         let folder = mi_forks::bundle_directory("apmi-core");
-        ("apmi-core", folder.and_then(|folder| mi_forks::load_package(&folder, "https://github.com/myparsleycat/APMI-Package")))
+        let load = |folder: PathBuf| mi_forks::load_package(&folder, "https://github.com/myparsleycat/APMI-Package");
+        ("apmi-core", folder.and_then(load).map(|bundle| (bundle, false)))
     }));
     let (mut infos, mut bundles) = (Vec::new(), Bundles::new());
     let count = work.len();
     for (name, bundle) in task::parallel(work, count) {
-        let bundle = match bundle {
-            Ok(bundle) => bundle,
+        let (bundle, is_downloaded) = match bundle {
+            Ok(found) => found,
             Err(error) => {
                 infos.push(PackageInfo::failed(name, &error));
                 continue;
@@ -212,7 +210,7 @@ fn packages() -> (Vec<PackageInfo>, Bundles) {
         };
         infos.push(PackageInfo {
             name,
-            origin: Some(if component_in_use(&bundle).is_some() { PackageOrigin::Downloaded } else { PackageOrigin::Bundled }),
+            origin: Some(if is_downloaded { PackageOrigin::Downloaded } else { PackageOrigin::Bundled }),
             status: PackageStatus::Ok,
             version: version.as_deref().and_then(version_of),
             build: commit_of(&bundle.manifest.source_commit),

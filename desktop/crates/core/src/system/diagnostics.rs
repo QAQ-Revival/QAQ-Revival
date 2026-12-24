@@ -21,12 +21,12 @@ use zip::write::SimpleFileOptions;
 use crate::{
     dialogs::{self, FileFilter, PickOptions},
     games::definitions::{BUILTIN_GAMES, current_primary_loader, game_loaders},
-    install::component_packages::{Component, component_package},
+    install::component_packages::{Component, active_package, downloads_folder},
     market,
     mods::loaders,
     prelude::*,
     support::{js, logger},
-    system::{cache_buckets::COMPONENTS, windows::is_process_elevated},
+    system::windows::is_process_elevated,
     textures::gpu_memory::{self, AMD, INTEL, NVIDIA},
 };
 
@@ -451,7 +451,7 @@ fn component_sources() -> Vec<Source> {
     for name in names_in(paths::components_dir(), true) {
         add(format!("bundled/{name}"), paths::components_dir().join(&name));
     }
-    let store = paths::data_root().join("Components");
+    let store = downloads_folder();
     for name in names_in(&store, true) {
         for commit in names_in(&store.join(&name), true) {
             add(format!("downloaded/{name}/{commit}"), store.join(&name).join(&commit));
@@ -471,14 +471,18 @@ fn manager_logs() -> Vec<Source> {
 
 /// The package each loader reads now, or why it cannot be read.
 fn active_components() -> Map<String, Value> {
-    let describe = |(component, name): &(Component, &str)| {
-        let state = match component_package(*component).active() {
-            Ok(bundle) => json!({ "version": bundle.manifest.version, "sourceCommit": bundle.manifest.source_commit }),
+    let describe = |component: &Component| {
+        let state = match active_package(*component) {
+            Ok((bundle, is_downloaded)) => json!({
+                "version": bundle.manifest.version,
+                "sourceCommit": bundle.manifest.source_commit,
+                "origin": if is_downloaded { "downloaded" } else { "bundled" },
+            }),
             Err(error) => json!({ "error": error_code(&error).map_or_else(|| format!("{error:#}"), str::to_owned) }),
         };
-        ((*name).to_owned(), state)
+        (component.package_name().to_owned(), state)
     };
-    COMPONENTS.iter().map(describe).collect()
+    Component::ALL.iter().map(describe).collect()
 }
 
 fn graphics_cards() -> Vec<Value> {

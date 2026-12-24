@@ -24,8 +24,7 @@ use crate::{
         wuwa::dx12::{components::Dx12Component, packages},
     },
     install::{
-        component_packages::{Component, component_package},
-        mi_forks::Bundle,
+        component_packages::{Component, active_package, downloads_folder},
         xxmi,
     },
     json_store,
@@ -242,31 +241,12 @@ fn extract_roots(download_folder: &Path, system_temp: &Path) -> Vec<PathBuf> {
     roots
 }
 
-/// The folder names of the components in `data\Components`.
-pub(super) const COMPONENTS: [(Component, &str); 7] = [
-    (Component::XxmiRuntime, "xxmi-runtime"),
-    (Component::EfmiCore, "efmi-core"),
-    (Component::Efmr, "efmr"),
-    (Component::XxmiRuntimeVulkan, "xxmi-runtime-vulkan"),
-    (Component::WwmiDx12, "wwmi-dx12-qaqr"),
-    (Component::Eff, "eff"),
-    (Component::EndfieldHdr, "endfield-hdr"),
-];
 /// The official packages, which keep only what they need by themselves.
 const OFFICIAL_PACKAGES: &str = "Official";
 
 /// What a component reads: the source commit of a downloaded release, or nothing when the copy
 /// shipped with the manager wins.
-pub(super) type InUse = Option<String>;
-
-pub(super) fn component_in_use(bundle: &Bundle) -> InUse {
-    let is_downloaded = bundle.files.values().next().is_some_and(|file| paths::is_inside(file, component_store()));
-    is_downloaded.then(|| bundle.manifest.source_commit.clone())
-}
-
-fn component_store() -> PathBuf {
-    paths::data_root().join("Components")
-}
+type InUse = Option<String>;
 
 /// `Components\<package>\<source commit>`: only the release in use is read. A package missing in
 /// `in_use` could not be settled and keeps all of its folders. A folder of a package the manager
@@ -338,12 +318,12 @@ fn old_dx12_packages(folder: &Path, defaults: &[(&str, String, String)]) -> Vec<
 
 /// Old releases of the loaders.
 fn components() -> Vec<Found> {
-    let active = COMPONENTS.iter().filter_map(|(component, name)| {
-        let bundle = component_package(*component).active().ok()?;
-        Some((*name, component_in_use(&bundle)))
+    let in_use = Component::ALL.iter().filter_map(|component| {
+        let (bundle, is_downloaded) = active_package(*component).ok()?;
+        Some((component.package_name(), is_downloaded.then_some(bundle.manifest.source_commit)))
     });
-    let known = COMPONENTS.map(|item| item.1);
-    let mut found = component_releases(&component_store(), &known, &active.collect());
+    let known = Component::ALL.map(Component::package_name);
+    let mut found = component_releases(&downloads_folder(), &known, &in_use.collect());
     let profile = paths::profile_dir();
     let vulkan = profile.join("efmi-vulkan").join("packages");
     found.extend(old_versions(&vulkan, vulkan_packages::PINNED.0));
