@@ -80,6 +80,8 @@ pub enum SessionEvent {
         task_id: String,
         /// The loader to install to; the one picked for the download when missing.
         loader: Option<String>,
+        /// The character the review starts with, by the manager's name.
+        character: Option<String>,
     },
 }
 
@@ -261,7 +263,12 @@ pub fn show_downloads(cx: &mut App) {
 
 /// Starts the import review of a finished download. The window does it and shows what goes wrong.
 pub fn import_download(task_id: String, loader: Option<String>, cx: &mut App) {
-    cx.session().update(cx, |_, cx| cx.emit(SessionEvent::ImportDownload { task_id, loader }));
+    import_download_for(task_id, loader, None, cx);
+}
+
+/// The same for a download whose character is known.
+pub fn import_download_for(task_id: String, loader: Option<String>, character: Option<String>, cx: &mut App) {
+    cx.session().update(cx, |_, cx| cx.emit(SessionEvent::ImportDownload { task_id, loader, character }));
 }
 
 /// Makes a game current. The error is for the user.
