@@ -144,6 +144,7 @@ impl RenderOnce for ProgressRing {
 pub struct Skeleton {
     width: Option<Pixels>,
     height: Pixels,
+    fill: bool,
     corner: Pixels,
 }
 
@@ -156,7 +157,7 @@ impl Default for Skeleton {
 impl Skeleton {
     /// A line of text. Without a width it fills what it is given.
     pub fn new() -> Self {
-        Self { width: None, height: px(14.), corner: radius::CHIP }
+        Self { width: None, height: px(14.), fill: false, corner: radius::CHIP }
     }
     pub fn width(mut self, width: Pixels) -> Self {
         self.width = Some(width);
@@ -164,6 +165,11 @@ impl Skeleton {
     }
     pub fn height(mut self, height: Pixels) -> Self {
         self.height = height;
+        self
+    }
+    /// As high as what it is put into, such as the cell of a grid.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
     pub fn corner(mut self, corner: Pixels) -> Self {
@@ -177,7 +183,7 @@ impl RenderOnce for Skeleton {
         let tokens = cx.tokens();
         let (low, high) = (tokens.control, tokens.control_hover);
         let block = div()
-            .h(self.height)
+            .map(|block| if self.fill { block.h_full() } else { block.h(self.height) })
             .rounded(self.corner)
             .flex_none()
             .map(|block| match self.width {

@@ -9,6 +9,11 @@ use qaqr_ui::prelude::*;
 use super::{Look, ModsView};
 use crate::mods::menu;
 
+/// Cards are at least this wide, and this much higher than wide.
+const CARD_WIDTH: Pixels = px(184.);
+const CARD_ASPECT: f32 = 1.26;
+const ROW_HEIGHT: Pixels = px(58.);
+
 /// Everything a card or a row shows of a Mod.
 struct Shown {
     name: SharedString,
@@ -27,9 +32,19 @@ struct Shown {
 impl ModsView {
     pub(super) fn content(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let bar = self.bar(cx);
+        let notices = self.notices(cx);
         let mods = self.mods.read(cx);
         let count = mods.cards().len();
         let page = ScrollPage::new("mods-page").corner(radius::ISLAND - px(1.)).bar(bar);
+        // At the lower edge they come and go without moving a card away from the pointer.
+        let page = if notices.is_empty() {
+            page
+        } else {
+            page.footer(div().flex().flex_col().gap(px(8.)).children(notices))
+        };
+        if !mods.is_loaded() && mods.error().is_none() {
+            return self.placeholders(page);
+        }
         if count == 0 {
             let empty = self.empty(cx);
             return page.body(move |insets, _, _| {
@@ -39,15 +54,15 @@ impl ModsView {
         match self.look {
             Look::Pictures => {
                 let grid = VirtualGrid::new("mods", &self.items, count, cx.processor(Self::card))
-                    .min_width(px(184.))
-                    .aspect(1.26);
+                    .min_width(CARD_WIDTH)
+                    .aspect(CARD_ASPECT);
                 let grid = self.with_behaviour(grid, cx);
-                page.body(move |insets, _, _| grid.top(insets.top))
+                page.body(move |insets, _, _| grid.top(insets.top).bottom(insets.bottom + px(16.)))
             }
             Look::Rows => {
-                let rows = VirtualList::new("mods", &self.items, count, cx.processor(Self::row)).item_height(px(58.));
+                let rows = VirtualList::new("mods", &self.items, count, cx.processor(Self::row)).item_height(ROW_HEIGHT);
                 let rows = self.with_behaviour(rows, cx);
-                page.body(move |insets, _, _| rows.top(insets.top))
+                page.body(move |insets, _, _| rows.top(insets.top).bottom(insets.bottom + px(8.)))
             }
         }
     }
@@ -303,9 +318,6 @@ impl ModsView {
                 })
                 .into_any_element();
         }
-        if !mods.is_loaded() {
-            return self.placeholders().into_any_element();
-        }
         if mods.is_filtered() {
             return EmptyState::new(Lucide::SearchX, t!("mods.library.noMatchingMods"))
                 .action(Button::new("clear", t!("mods.library.clearFilters")).on_click(cx.listener(
@@ -328,23 +340,21 @@ impl ModsView {
     }
 
     /// The places of the Mods until the list was read for the first time.
-    fn placeholders(&self) -> impl IntoElement + use<> {
-        let rows = self.look == Look::Rows;
-        div()
-            .size_full()
-            .overflow_hidden()
-            .p(px(16.))
-            .flex()
-            .flex_wrap()
-            .content_start()
-            .gap(if rows { px(10.) } else { px(14.) })
-            .children((0..12).map(|_| {
-                if rows {
-                    div().w_full().child(Skeleton::new().height(px(48.)).corner(radius::CONTROL))
-                } else {
-                    div().w(px(196.)).child(Skeleton::new().height(px(247.)).corner(radius::CARD))
-                }
-            }))
+    fn placeholders(&self, page: ScrollPage) -> ScrollPage {
+        match self.look {
+            Look::Pictures => {
+                let grid = VirtualGrid::new("places", &self.items, 12, |_, _, _| Skeleton::new().fill().corner(radius::CARD))
+                    .min_width(CARD_WIDTH)
+                    .aspect(CARD_ASPECT);
+                page.body(move |insets, _, _| grid.top(insets.top))
+            }
+            Look::Rows => {
+                let rows = VirtualList::new("places", &self.items, 14, |_, _, _| {
+                    div().size_full().p(px(6.)).child(Skeleton::new().height(px(44.)).corner(radius::CONTROL))
+                });
+                page.body(move |insets, _, _| rows.item_height(ROW_HEIGHT).top(insets.top))
+            }
+        }
     }
 }
 

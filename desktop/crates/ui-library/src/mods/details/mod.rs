@@ -4,13 +4,11 @@ mod developer;
 mod info;
 mod keys;
 mod preview;
-mod stand_in;
 
 use std::{cell::Cell, rc::Rc};
 
 use qaqr_core::{api::mods::ModDetails as Read, task};
-use qaqr_ui::{prelude::*, surface::hairline};
-use stand_in::ViewerState;
+use qaqr_ui::{prelude::*, surface::hairline, viewer::ViewerState};
 use qaqr_ui_extras::{
     persist::{PersistSummary, PersistTarget},
     preview3d::ModelPreview,
@@ -223,7 +221,20 @@ impl ModDetails {
 impl Render for ModDetails {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let Some(item) = self.mods.read(cx).selected().cloned() else {
+        let mods = self.mods.read(cx);
+        if !mods.is_loaded() && mods.error().is_none() {
+            return div()
+                .size_full()
+                .p(px(12.))
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(Skeleton::new().height(self.preview_height()).corner(radius::CARD))
+                .child(Skeleton::new().width(px(180.)).height(px(20.)))
+                .child(Skeleton::new().width(px(110.)).height(px(16.)))
+                .into_any_element();
+        }
+        let Some(item) = mods.selected().cloned() else {
             return div()
                 .size_full()
                 .flex()

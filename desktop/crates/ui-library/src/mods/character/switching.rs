@@ -180,13 +180,11 @@ impl CharacterMods {
         if let Some(error) = answers.values().filter_map(|answer| answer.as_ref().ok()?.reload.error.as_ref()).next() {
             return say::error(t!("arknights.reloadToggleFailed", error = error), cx);
         }
-        let is_pending = |answer: &&Result<Toggled>| answer.as_ref().is_ok_and(|toggled| toggled.state == ToggleState::Pending);
         match purpose {
             Purpose::One { name, displaced } => match answers.get(name.as_str()) {
                 Some(Err(_)) => Self::say_queued(false, cx),
-                Some(Ok(toggled)) if toggled.state == ToggleState::Pending => {
-                    say::warning(t!("mods.conflicts.confirmToast"), cx);
-                }
+                // The page shows what waits until it is decided.
+                Some(Ok(toggled)) if toggled.state == ToggleState::Pending => {}
                 Some(Ok(toggled)) => {
                     let mut displaced = displaced.clone();
                     displaced.extend(toggled.displaced.iter().cloned());
@@ -196,9 +194,6 @@ impl CharacterMods {
                 }
                 None => {}
             },
-            Purpose::Several { .. } if answers.values().any(is_pending) => {
-                say::warning(t!("mods.conflicts.confirmToast"), cx);
-            }
             Purpose::Several { enable } if count > 0 => {
                 let status = t!(if *enable { "common.actions.enable" } else { "common.actions.disable" });
                 say::success(t!("mods.status.batchToggled", status = status, count = count), cx);
@@ -215,6 +210,14 @@ impl CharacterMods {
             let _ = this.update(cx, |this, cx| this.undo_displaced(&name, &displaced, cx));
         };
         say::offer(text, t!("mods.library.exclusiveUndo"), undo, cx);
+    }
+
+    /// Enables a waiting Mod and switches those off that it overlaps.
+    pub fn replace_conflicting(&mut self, name: &str, cx: &mut Context<Self>) {
+        if self.switches.request(name, true) {
+            let switch = ModSwitch { mod_name: name.into(), enable: true, displace: true };
+            self.send(vec![switch], Purpose::One { name: name.into(), displaced: Vec::new() }, cx);
+        }
     }
 
     /// Enables every Mod that waits because of a conflict.

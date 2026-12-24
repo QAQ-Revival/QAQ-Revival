@@ -339,6 +339,15 @@
     "pictures": "图片",
     "pending": "待确认",
     "conflict": "有冲突",
-    "on": "已启用"
+    "on": "已启用",
+    "pendingOne": "「{{name}}」和 {{others}} 替换了同样的内容",
+    "replace": "换成这个",
+    "developer": "开发者",
+    "changePreview": "更换预览图",
+    "choosePreview": "选择图片",
+    "cropPreview": "裁剪当前图片",
+    "noPreview": "拖入图片，或按 Ctrl+V 粘贴",
+    "addNotes": "添加备注",
+    "copied": "已复制"
   }
 }

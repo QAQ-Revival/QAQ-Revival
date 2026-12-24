@@ -39,7 +39,6 @@ impl ModsView {
             })
             .children(self.outfits(cx))
             .children(self.tag_row(cx))
-            .children(self.notices(cx))
     }
 
     fn search_field(&self) -> TextField {

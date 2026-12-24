@@ -1,8 +1,10 @@
 //! The large picture of a Mod: its other pictures, choosing a new one, and the model in 3D.
 
 use qaqr_core::api::mods::ShownPreview;
-use qaqr_ui::prelude::*;
-use super::stand_in::{Lightbox, LightboxPage, Viewer};
+use qaqr_ui::{
+    prelude::*,
+    viewer::{Lightbox, LightboxPage, Viewer},
+};
 use qaqr_ui_extras::preview3d;
 
 use super::ModDetails;
@@ -146,7 +148,7 @@ impl ModDetails {
         }
 
         let picture = pictures.swap_remove(shown.min(count - 1));
-        let behind = self.pictures(cx).0.swap_remove(shown.min(count - 1)).focus(0.5, 0.3);
+        let behind = picture.clone().focus(0.5, 0.3);
         let change = menu(
             IconButton::new("preview", Lucide::ImagePlus, t!("desktop.mods.changePreview")).small().on_image(),
             cx,

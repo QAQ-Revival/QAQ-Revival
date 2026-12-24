@@ -250,7 +250,9 @@ impl ModsView {
 
 impl Render for ModsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_selection = self.mods.read(cx).selected().is_some();
+        // The details keep their place while the list is read for the first time.
+        let mods = self.mods.read(cx);
+        let has_details = mods.selected().is_some() || (!mods.is_loaded() && mods.error().is_none());
         let list = self.list.clone();
         let content = self.content(window, cx);
         div().size_full().key_context("Mods").on_key_down(cx.listener(Self::on_key)).child(
@@ -267,7 +269,7 @@ impl Render for ModsView {
                 .content_min(px(340.))
                 .details(self.details.clone())
                 .details_width(px(340.), px(290.), px(620.))
-                .details_open(has_selection && self.details_open),
+                .details_open(has_details && self.details_open),
         )
     }
 }

@@ -1,4 +1,4 @@
-//! What needs the user's decision, below the bar: conflicts, and Mods enabled elsewhere.
+//! What needs the user's decision, at the lower edge: conflicts and marked Mods.
 
 use qaqr_core::view::sections;
 use qaqr_ui::prelude::*;
@@ -19,19 +19,26 @@ impl ModsView {
             );
         }
         let mods = self.mods.read(cx);
-        let pending = mods.pending_count();
-        if pending > 0 {
+        let pending: Vec<_> = mods.mods().iter().filter(|item| item.pending_enabled).collect();
+        if let Some(first) = pending.first() {
+            let text = match pending.as_slice() {
+                [only] => t!("desktop.mods.pendingOne", name = mods.short_title(only), others = mods.overlapped(only)),
+                _ => t!("mods.conflicts.pendingHint"),
+            };
+            let name = SharedString::from(first.name.clone());
+            let replace = (pending.len() == 1).then(|| {
+                Button::new("replace", t!("desktop.mods.replace")).small().on_click(cx.listener(move |this, _, _, cx| {
+                    this.mods.update(cx, |mods, cx| mods.replace_conflicting(&name, cx));
+                }))
+            });
+            let together = Button::new("confirm", t!("mods.conflicts.confirmTogether"))
+                .small()
+                .loading(mods.is_confirming())
+                .on_click(cx.listener(|this, _, _, cx| this.mods.update(cx, |mods, cx| mods.confirm_conflicts(cx))));
             notices.push(
-                Notice::new(Tone::Warning, t!("mods.conflicts.pendingHint"))
-                    .title(t!("mods.conflicts.pendingCount", count = pending))
-                    .action(
-                        Button::new("confirm", t!("mods.conflicts.confirmTogether"))
-                            .small()
-                            .loading(mods.is_confirming())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.mods.update(cx, |mods, cx| mods.confirm_conflicts(cx));
-                            })),
-                    )
+                Notice::new(Tone::Warning, text)
+                    .title(t!("mods.conflicts.pendingCount", count = pending.len()))
+                    .action(div().flex().gap(px(6.)).children(replace).child(together))
                     .into_any_element(),
             );
         }

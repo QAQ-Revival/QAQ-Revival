@@ -238,6 +238,14 @@ impl CharacterMods {
         names::without_character(&item.display_name, &self.character_keys).to_owned().into()
     }
 
+    /// The titles of the Mods this one conflicts with.
+    pub fn overlapped(&self, item: &Mod) -> String {
+        let names = item.conflicts.iter().flat_map(|conflict| &conflict.mods).filter(|name| **name != item.name);
+        let titles: BTreeSet<_> =
+            names.map(|name| self.get(name).map_or_else(|| name.clone().into(), |item| self.short_title(item))).collect();
+        titles.iter().map(SharedString::as_str).collect::<Vec<_>>().join(&t!("common.listSeparator"))
+    }
+
     /// Whether the loader of a listed Mod says something: they have different ones.
     pub fn has_mixed_loaders(&self) -> bool {
         self.mixed_loaders

@@ -1,7 +1,5 @@
 //! What is known about a Mod: its title and state, outfit, versions, tags, notes, where it is from.
 
-use std::collections::BTreeSet;
-
 use qaqr_core::{
     api::mods::{EffMod, Mod},
     view::sections,
@@ -110,14 +108,7 @@ impl ModDetails {
         if !item.has_conflict() || !(state.on || state.pending) {
             return None;
         }
-        let others: BTreeSet<SharedString> = item
-            .conflicts
-            .iter()
-            .flat_map(|conflict| &conflict.mods)
-            .filter(|name| **name != item.name)
-            .map(|name| mods.title(name))
-            .collect();
-        let others = others.iter().map(SharedString::as_str).collect::<Vec<_>>().join(&t!("common.listSeparator"));
+        let others = mods.overlapped(item);
         let assets: usize = item.conflicts.iter().filter_map(|conflict| conflict.assets).sum();
         let text = if assets > 0 {
             t!("mods.conflicts.sharedAssets", mods = others, count = assets)
@@ -125,15 +116,7 @@ impl ModDetails {
             t!("mods.conflicts.hashConflictHint", map = others)
         };
         let notice = Notice::new(Tone::Warning, text);
-        Some(if state.pending {
-            notice.title(t!("mods.conflicts.awaitingConfirmation")).action(
-                Button::new("confirm", t!("mods.conflicts.confirmTogether")).small().loading(mods.is_confirming()).on_click(
-                    cx.listener(|this, _, _, cx| this.mods.update(cx, |mods, cx| mods.confirm_conflicts(cx))),
-                ),
-            )
-        } else {
-            notice.title(t!("desktop.mods.conflict"))
-        })
+        Some(notice.title(t!(if state.pending { "mods.conflicts.awaitingConfirmation" } else { "desktop.mods.conflict" })))
     }
 
     /// The outfit a Mod is sorted under, and its versions.
