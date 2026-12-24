@@ -4,7 +4,7 @@ use qaqr_core::view::presets as view;
 use qaqr_ui::prelude::*;
 
 use super::{
-    Load, Preset, character_count, create, mod_count,
+    Load, Preset, character_count, mod_count,
     model::entries,
     name,
     page::{PresetsPage, Shown},
@@ -268,10 +268,6 @@ impl PresetsPage {
                             .text_size(text::TITLE)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(t!("navigation.presetSettings")),
-                    )
-                    .child(
-                        IconButton::new("create", Lucide::Plus, t!("mods.presets.create"))
-                            .on_click(|_, window, cx| create(window, cx)),
                     )
                     .child(
                         IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more")).loading(self.busy).menu(

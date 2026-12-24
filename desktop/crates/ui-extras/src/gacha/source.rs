@@ -138,7 +138,6 @@ impl GachaPage {
                 Button::new("cancel", t!("gacha.cancel")).on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
             } else {
                 Button::new("fetch", t!("gacha.fetch"))
-                    .primary()
                     .icon(Lucide::RefreshCw)
                     .loading(busy)
                     .tooltip(t!("gacha.instructions"))

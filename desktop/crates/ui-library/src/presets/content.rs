@@ -59,7 +59,6 @@ impl PresetsPage {
         let nothing = preset.is_none() && self.contents.characters.is_empty();
         let action = match preset {
             None => Button::new("save", t!("desktop.presets.saveCurrent"))
-                .primary()
                 .icon(Lucide::Plus)
                 .disabled(nothing)
                 .on_click(|_, window, cx| create(window, cx)),
@@ -67,7 +66,6 @@ impl PresetsPage {
                 let id = preset.id.clone();
                 let label = if applying { t!("settings.presets.applying") } else { t!("common.actions.apply") };
                 Button::new("apply", label)
-                    .primary()
                     .icon(Lucide::Check)
                     .loading(applying)
                     .disabled(blocked || other.is_some())
