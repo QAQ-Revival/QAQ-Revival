@@ -405,7 +405,7 @@ pub(super) mod tests {
 
     #[test]
     fn file_names_are_made_safe() {
-        assert_eq!(safe_file_name(" a<b>:\"c\"/\\|?*\u{1}.zip "), "a_b___c______.zip");
+        assert_eq!(safe_file_name(" a<b>:\"c\"/\\|?*\u{1}.zip "), "a_b___c_______.zip");
         assert_eq!(safe_file_name("  "), "market-mod.7z");
         assert_eq!(safe_file_name(&"中".repeat(300)).chars().count(), 180);
     }
