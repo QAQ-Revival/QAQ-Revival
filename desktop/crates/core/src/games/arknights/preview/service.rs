@@ -100,6 +100,8 @@ struct Kept {
     shown: Vec<String>,
     lists: IndexMap<String, Held>,
     bytes: usize,
+    /// Removed results another program still had open.
+    leftovers: Vec<PathBuf>,
 }
 
 /// What a page saw of the game with its Mods.
@@ -317,7 +319,7 @@ impl<H: Host> Previews<H> {
         let held: HashSet<String> = kept.readers.values().chain(&kept.shown).cloned().chain(busy).collect();
         let mut oldest: Vec<_> = kept.recent.iter().filter(|(key, _)| !held.contains(*key)).map(|(key, used)| (*used, key.clone())).collect();
         oldest.sort();
-        let mut removed = Vec::new();
+        let mut removed = std::mem::take(&mut kept.leftovers);
         for (_, key) in oldest.into_iter().take(excess) {
             // Renamed, the results are gone at once for whoever asks next.
             let gone = folder.join(format!(".removing-{key}-{}", uuid::Uuid::new_v4().simple()));
@@ -330,9 +332,8 @@ impl<H: Host> Previews<H> {
             kept.forget(&key);
         }
         drop(kept);
-        for folder in removed {
-            let _ = fs::remove_dir_all(folder);
-        }
+        removed.retain(|folder| fs::remove_dir_all(folder).is_err() && folder.exists());
+        self.kept(folder).leftovers.extend(removed);
     }
 
     /// The list of a source from memory, from disk or from the tools.

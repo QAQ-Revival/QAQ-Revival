@@ -50,6 +50,7 @@ pub(super) fn mod_source(folder: &Path, library: &Path, game: Option<&Path>, ver
         ["[alpha].png", "[alphe].png", "_alpha.png"].iter().any(|mark| name.ends_with(mark))
     };
     // One listing of the folders serves both the name and the bindings.
+    let (folder, library) = (&*paths::resolve(folder), &*paths::resolve(library));
     let walked = files::walk(folder, WalkOptions::default(), None)?;
     let read = files::read_bindings(folder, ReadOptions { listing: Some(&walked.listing), ..Default::default() })?;
     let root = format!("{}\\", folder.to_string_lossy().to_lowercase().trim_end_matches('\\'));

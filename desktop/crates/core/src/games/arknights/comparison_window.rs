@@ -71,6 +71,38 @@ pub struct ComparedItem {
     pub plate: Option<Plate>,
 }
 
+impl ComparedItem {
+    /// The item of the other side that shows the same: the model of the same role, the picture of
+    /// the same name, or the only one that is the same kind of copy.
+    pub fn counterpart(&self, others: &[Self]) -> Option<usize> {
+        let same = |other: &Self| match self.kind {
+            ItemKind::Spine => other.role == self.role,
+            _ => other.name == self.name,
+        };
+        let same = others.iter().position(|other| other.kind == self.kind && same(other));
+        same.or_else(|| {
+            let plate = self.plate?;
+            let mut copies = others.iter().enumerate().filter(|(_, other)| other.kind == self.kind && other.plate == Some(plate));
+            copies.next().filter(|_| copies.next().is_none()).map(|(at, _)| at)
+        })
+    }
+
+    /// The items two sides open with: the first pair, small figures before artwork.
+    pub fn first_pair(left: &[Self], right: &[Self]) -> [usize; 2] {
+        let rank = |item: &Self| match item.role {
+            Some(Role::Front) => 0,
+            Some(Role::Build) => 1,
+            Some(Role::Dynamic) => 2,
+            Some(Role::Back) => 4,
+            _ if item.plate == Some(Plate::Companion) => 5,
+            _ => 3,
+        };
+        let mut order: Vec<usize> = (0..left.len()).collect();
+        order.sort_by_key(|at| rank(&left[*at]));
+        order.into_iter().find_map(|at| Some([at, left[at].counterpart(right)?])).unwrap_or_default()
+    }
+}
+
 /// Files of one side.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ComparedContent {
@@ -377,6 +409,27 @@ mod tests {
         assert_eq!(comparison.0.sides[2].source, PreviewSource::Bundle { bundle, effective: false });
         assert!(Comparison::open(request(Some([0, 3]), false)).is_err());
         assert!(comparison.items(3).is_err() && comparison.load(0, 0).is_err());
+    }
+
+    #[test]
+    fn sides_open_with_what_both_show() {
+        let item = |name: &str, role, plate| ComparedItem {
+            name: name.into(),
+            role,
+            kind: if role.is_some() { ItemKind::Spine } else { ItemKind::Image },
+            plate,
+        };
+        let left = [
+            item("a", None, Some(Plate::Main)),
+            item("ab", None, Some(Plate::Companion)),
+            item("back_a", Some(Role::Back), None),
+            item("build_a", Some(Role::Build), None),
+        ];
+        let right = [item("b", None, Some(Plate::Main)), item("bb", None, Some(Plate::Companion)), item("back_b", Some(Role::Back), None)];
+        assert_eq!(ComparedItem::first_pair(&left, &right), [0, 0]);
+        assert_eq!(left[1].counterpart(&right), Some(1));
+        assert_eq!(left[3].counterpart(&right), None);
+        assert_eq!(ComparedItem::first_pair(&left[2..], &right), [0, 2]);
     }
 
     #[test]

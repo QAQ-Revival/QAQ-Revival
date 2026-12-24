@@ -537,7 +537,6 @@ pub(super) struct Pose {
 }
 
 pub(super) struct SlotData {
-    pub name: String,
     pub bone: usize,
     pub color: [f64; 4],
     pub dark: Option<[f64; 3]>,
@@ -1375,7 +1374,6 @@ impl SkeletonData {
         };
         for (at, slot) in file.slots.iter().enumerate() {
             data.slots.push(SlotData {
-                name: slot.name.clone(),
                 bone: reader.bone(&slot.bone)?,
                 color: color(slot.color.as_deref()),
                 dark: slot.dark.as_deref().filter(|text| !text.is_empty()).map(|text| dark(Some(text))),

@@ -388,6 +388,11 @@ impl SpinePlayer {
         self.camera
     }
 
+    /// Frames the stage from outside, as when two players show the same view.
+    pub fn set_camera(&mut self, camera: Camera) {
+        self.camera = Camera { zoom: camera.zoom.clamp(ZOOM.0, ZOOM.1), ..camera };
+    }
+
     fn fit(&self) -> f64 {
         let margin = if self.model.view.is_some() { 1. } else { 0.92 };
         (self.size.0 / self.bounds.width.max(1.)).min(self.size.1 / self.bounds.height.max(1.)) * margin

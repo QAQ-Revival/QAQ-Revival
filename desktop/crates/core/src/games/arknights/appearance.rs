@@ -384,11 +384,15 @@ fn read_resources(folder: &Path) -> Result<(Vec<Resource>, Listing)> {
 }
 
 fn contents(resources: &[Resource]) -> Vec<ContentResource<'_>> {
-    let content = |own| {
-        let Resource { name, bundle, relative, aliases, .. } = own;
-        ContentResource { resource: name, bundle, relative, aliases }
-    };
-    resources.iter().map(content).collect()
+    resources
+        .iter()
+        .map(|Resource { name, bundle, relative, aliases, .. }| ContentResource {
+            resource: name,
+            bundle,
+            relative,
+            aliases,
+        })
+        .collect()
 }
 
 fn parts(resources: &[Resource], enabled: bool) -> Vec<BundlePart> {

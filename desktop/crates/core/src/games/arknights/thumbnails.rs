@@ -400,3 +400,81 @@ impl Queue {
         self.cards.push_front(card);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listing(value: Value) -> PreviewListing {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn only_a_missing_cover_a_guess_or_an_earlier_drawing_is_replaced() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("Art");
+        fs::create_dir_all(root.join("resources")).unwrap();
+        for name in ["page.png", "other.png"] {
+            fs::write(root.join("resources").join(name), name).unwrap();
+        }
+        let owner = store::owner(&root);
+        let pages = listing(json!({ "atlasFiles": ["resources/page.png"], "cardItems": [] }));
+        let replaceable = || is_replaceable(&root, &pages, false).unwrap();
+        let set = |field: &str, value: &str| store::set(&owner, field, value).unwrap();
+        assert!(replaceable(), "no picture yet");
+        set("selection", "resources/page.png");
+        assert!(replaceable(), "an import picked a page of a model");
+        set("selection", "resources/other.png");
+        assert!(!replaceable(), "another picture was picked");
+        set("selection", "resources/gone.png");
+        assert!(replaceable(), "the picture is gone");
+        set("selection", gallery::CUSTOM);
+        assert!(!replaceable(), "the user set a picture");
+        store::set(&owner, MARK, VERSION - 1.).unwrap();
+        assert!(replaceable(), "an earlier drawing of ours");
+        store::set(&owner, MARK, VERSION).unwrap();
+        assert!(!replaceable(), "already drawn");
+        assert!(is_pending(&root, true).unwrap(), "an import under the name of a deleted Mod is drawn anew");
+        store::set(&owner, MARK, KEPT).unwrap();
+        store::set(&owner, "selection", None::<&str>).unwrap();
+        assert!(!replaceable(), "looked at and left alone");
+        store::set(&owner, MARK, "kept:1").unwrap();
+        assert!(replaceable(), "older marks are looked at again");
+        // Version 5 only draws old separate masks differently.
+        store::set(&owner, MARK, 4.).unwrap();
+        set(files::BINDING_FIELD, r#"{"target":"illust_char_1_a_1.png"}"#);
+        assert!(!replaceable());
+        set(files::BINDING_FIELD, r#"{"target":"char_1_a__texture_char_1_a_1[alpha].png"}"#);
+        assert!(replaceable());
+    }
+
+    #[test]
+    fn covers_come_from_the_ranked_list_or_the_moving_artwork() {
+        let items = json!([
+            { "id": "art", "kind": "image", "category": "illustration" }, { "id": "front", "kind": "spine", "role": "front" },
+            { "id": "moving", "kind": "spine", "role": "dynamic" }, { "id": "entrance", "kind": "spine", "role": "entrance" },
+            { "id": "sound", "kind": "audio" }, { "id": "mask", "kind": "image", "category": "illustration", "name": "a[alpha].png" }
+        ]);
+        let ids = |listing: &PreviewListing| candidates(listing).iter().map(|item| item.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&listing(json!({ "items": items }))), ["moving", "art"]);
+        assert_eq!(ids(&listing(json!({ "items": items, "cardItems": ["sound", "gone", "front", "art"] }))), ["front", "art"]);
+        let still = json!([{ "id": "front", "kind": "spine", "role": "front" }, { "id": "art", "kind": "image", "category": "illustration" }]);
+        assert_eq!(ids(&listing(json!({ "items": still }))), ["art", "front"]);
+    }
+
+    #[test]
+    fn cards_on_screen_go_first_and_imports_are_never_given_up() {
+        let card = |name: String, visible| Card {
+            folder: PathBuf::from(&name),
+            character_name: String::new(),
+            mod_name: name,
+            imported: !visible,
+            visible,
+        };
+        let mut queue = Queue::default();
+        queue.cards.extend(["import".to_owned(), "a".to_owned()].map(|name| card(name, false)));
+        queue.put_first(card("a".into(), true));
+        assert_eq!(queue.cards.iter().map(|card| card.mod_name.as_str()).collect::<Vec<_>>(), ["a", "import"]);
+        assert!(queue.cards[0].imported, "the card that waited keeps what it was asked for");
+    }
+}
