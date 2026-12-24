@@ -253,14 +253,18 @@ pub fn unavailable(efmr: &Entity<Efmr>, supported: impl FnOnce(&EfmrStatus) -> b
         let install = Button::new("install", t!("settings.efmr.installAction"))
             .primary()
             .on_click(|_, _, cx| session::open(Route::GameSettings(Some("efmr".into())), cx));
-        return Some(EmptyState::new(Lucide::Box, t!("settings.efmr.native.notInstalled")).action(install).into_any_element());
+        return Some(
+            EmptyState::new(Lucide::Box, t!("settings.efmr.native.notInstalled")).action(install).into_any_element(),
+        );
     }
     let update = || {
         Button::new("update", t!("settings.mi.update"))
             .on_click(|_, _, cx| session::open(Route::GameSettings(Some("efmr".into())), cx))
     };
     (!supported(value)).then(|| {
-        EmptyState::new(Lucide::CircleArrowUp, t!("settings.efmr.native.unsupported")).action(update()).into_any_element()
+        EmptyState::new(Lucide::CircleArrowUp, t!("settings.efmr.native.unsupported"))
+            .action(update())
+            .into_any_element()
     })
 }
 

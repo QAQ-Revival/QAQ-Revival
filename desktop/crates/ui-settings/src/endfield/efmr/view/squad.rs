@@ -112,10 +112,14 @@ impl RenderOnce for Squad {
                                 if let Some(outline) = outline {
                                     // Half of the line lies beneath the figure.
                                     let width = (outline.width * PIXELS).clamp(0.6, 44.) as f32 * 2.;
-                                    let style = PathStyle::Stroke(
-                                        StrokeOptions { line_width: width, line_join: LineJoin::Round, ..Default::default() },
-                                    );
-                                    if let Ok(path) = figure(bounds.origin, PathBuilder::default().with_style(style)).build() {
+                                    let style = PathStyle::Stroke(StrokeOptions {
+                                        line_width: width,
+                                        line_join: LineJoin::Round,
+                                        ..Default::default()
+                                    });
+                                    if let Ok(path) =
+                                        figure(bounds.origin, PathBuilder::default().with_style(style)).build()
+                                    {
                                         window.paint_path(path, outline.color);
                                     }
                                 }
@@ -127,13 +131,7 @@ impl RenderOnce for Squad {
                         .w(px(FIGURE))
                         .h_full(),
                     )
-                    .child(
-                        div()
-                            .absolute()
-                            .bottom(px(8.))
-                            .left(px(8.))
-                            .child(Badge::new(slot.to_string()).on_image()),
-                    )
+                    .child(div().absolute().bottom(px(8.)).left(px(8.)).child(Badge::new(slot.to_string()).on_image()))
                     .when_some(pick, |place, pick| {
                         place
                             .cursor_pointer()

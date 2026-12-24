@@ -19,6 +19,12 @@ fn shortcut_of(shortcut: Shortcut, chord: &Chord) -> Option<String> {
     recorded(shortcut, key_by_code(&chord.code)?, held)
 }
 
+/// The field that takes a new key, empty while there is none.
+fn recorder(id: &'static str, value: &str) -> KeyCapture {
+    let shown = if value == "off" { String::new() } else { value_name(value) };
+    KeyCapture::new(id, shown).placeholder(text("off"))
+}
+
 impl KeysPage {
     /// Nothing for a key that cannot be changed here.
     pub(super) fn editor(&self, list: &Arc<KeyList>, row: &KeyRow, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -70,22 +76,20 @@ impl KeysPage {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let changed = value != default_key;
-        let capture = KeyCapture::new(field.name(), value_name(&value))
+        let capture = recorder(field.name(), &value)
             .disabled(locked)
-            .accept(|chord: &Chord| {
-                camera_key(&chord.code).map(|_| ()).ok_or_else(|| text("recordHint").into())
-            })
+            .accept(|chord: &Chord| camera_key(&chord.code).map(|_| ()).ok_or_else(|| text("recordHint").into()))
             .on_change(cx.listener(move |page, chord: &Chord, _, cx| {
                 if let Some(key) = camera_key(&chord.code) {
                     page.bind(field, key.to_owned(), cx);
                 }
             }))
-            .on_clear(handler(cx, move |page, _, cx| page.bind(field, "off".into(), cx)));
-        if changed {
+            .when(value != "off", |capture| {
+                capture.on_clear(handler(cx, move |page, _, cx| page.bind(field, "off".into(), cx)))
+            });
+        capture.when(changed, |capture| {
             capture.on_restore(handler(cx, move |page, _, cx| page.bind(field, default_key.into(), cx)))
-        } else {
-            capture
-        }
+        })
     }
 
     fn set_shortcut(&mut self, shortcut: Shortcut, value: String, cx: &mut Context<Self>) {
@@ -104,7 +108,7 @@ impl KeysPage {
         let changed = value != standard;
         let free = !is_taken(list.shortcuts(), shortcut, standard);
         let known = list.clone();
-        let mut capture = KeyCapture::new(shortcut.name(), value_name(&value))
+        let mut capture = recorder(shortcut.name(), &value)
             .disabled(locked)
             .accept(move |chord: &Chord| match shortcut_of(shortcut, chord) {
                 None => Err(text("invalidShortcut").into()),
@@ -117,7 +121,7 @@ impl KeysPage {
                 }
             }));
         // Without a reload key nothing could be reloaded any more.
-        if shortcut != Shortcut::ReloadKey {
+        if shortcut != Shortcut::ReloadKey && value != "off" {
             capture = capture.on_clear(handler(cx, move |page, _, cx| {
                 page.set_shortcut(shortcut, "off".into(), cx);
             }));

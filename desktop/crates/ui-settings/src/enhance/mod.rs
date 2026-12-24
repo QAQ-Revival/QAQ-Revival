@@ -10,7 +10,7 @@ use qaqr_core::{
     api::{
         games::GameInfo,
         graphics::{
-            self, DlssFrames, DlssModel, DlssQuality, Dlss5Panel, Dlss5Parameter, DriverChange, EnhanceView, HostKind,
+            self, Dlss5Panel, Dlss5Parameter, DlssFrames, DlssModel, DlssQuality, DriverChange, EnhanceView, HostKind,
             OptiScalerChange, Upscaler,
         },
     },
@@ -31,24 +31,22 @@ use crate::{
 const LOOK: Duration = Duration::from_millis(1500);
 
 pub fn pages() -> Vec<PageDef> {
-    vec![
-        PageDef::game("enhance", |game, window, cx| cx.new(|cx| EnhancePage::new(game, window, cx)).into()).finds(
-            "",
-            &[
-                "settings.enhance.upscalerTitle",
-                "settings.enhance.modelTitle",
-                "settings.enhance.qualityTitle",
-                "settings.enhance.frameGenerationTitle",
-                "settings.enhance.neuralTitle",
-                "settings.enhance.modelFileTitle",
-                "settings.enhance.hotkeyTitle",
-                "settings.enhance.parameters.strength.title",
-                "settings.enhance.parameters.colour.title",
-                "settings.enhance.parameters.scale.title",
-                "settings.enhance.parameters.style.title",
-            ],
-        ),
-    ]
+    vec![PageDef::game("enhance", |game, window, cx| cx.new(|cx| EnhancePage::new(game, window, cx)).into()).finds(
+        "",
+        &[
+            "settings.enhance.upscalerTitle",
+            "settings.enhance.modelTitle",
+            "settings.enhance.qualityTitle",
+            "settings.enhance.frameGenerationTitle",
+            "settings.enhance.neuralTitle",
+            "settings.enhance.modelFileTitle",
+            "settings.enhance.hotkeyTitle",
+            "settings.enhance.parameters.strength.title",
+            "settings.enhance.parameters.colour.title",
+            "settings.enhance.parameters.scale.title",
+            "settings.enhance.parameters.style.title",
+        ],
+    )]
 }
 
 fn text(key: &str) -> String {

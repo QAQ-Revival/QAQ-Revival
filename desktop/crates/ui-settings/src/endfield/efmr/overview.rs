@@ -108,11 +108,13 @@ impl OverviewPage {
                 let text = t!("settings.loaders.exclusive", loader = loader.label, other = other.label);
                 row = row.note(Tone::Neutral, text);
             }
-            group = group.child(row.control(
-                Switch::new("loader", loader.enabled)
-                    .disabled(busy)
-                    .on_change(cx.listener(|page, enabled: &bool, _, cx| page.switch(*enabled, cx))),
-            ));
+            group = group.child(
+                row.control(
+                    Switch::new("loader", loader.enabled)
+                        .disabled(busy)
+                        .on_change(cx.listener(|page, enabled: &bool, _, cx| page.switch(*enabled, cx))),
+                ),
+            );
         }
         if !status.installed || status.outdated {
             let [title, description, action] = if status.installed {
@@ -164,7 +166,6 @@ impl OverviewPage {
         let update = (release.released && status.installed).then(|| {
             Button::new("update", t!("settings.mi.update"))
                 .small()
-                .primary()
                 .tooltip(text("updateHint"))
                 .loading(self.acting.is("update"))
                 .disabled(busy)
@@ -189,12 +190,16 @@ impl OverviewPage {
         let field = OptionField::BlockLogUpload;
         let options = status.options.as_ref();
         SettingGroup::new(text("options.groups.diagnostics"))
-            .children(options.filter(|options| options.read_only).map(|_| {
-                Notice::new(Tone::Warning, t!("backend.efmr.optionsProtected"))
-            }))
-            .children(options.filter(|options| options.has(field)).map(|options| {
-                super::switch_row(&self.efmr, field, options, cx)
-            }))
+            .children(
+                options
+                    .filter(|options| options.read_only)
+                    .map(|_| Notice::new(Tone::Warning, t!("backend.efmr.optionsProtected"))),
+            )
+            .children(
+                options
+                    .filter(|options| options.has(field))
+                    .map(|options| super::switch_row(&self.efmr, field, options, cx)),
+            )
             .child(self.record.clone())
     }
 }

@@ -122,14 +122,24 @@ impl CameraPage {
             .child(self.switch(CameraField::Follow, camera, locked, cx))
             .children(camera.number(CameraField::MoveSpeed).map(|speed| {
                 let unit = text("metresPerSecond");
-                Self::row(CameraField::MoveSpeed)
-                    .disabled(locked)
-                    .control(self.slider(CameraField::MoveSpeed, speed, [0.5, 50., 0.5], unit, locked, cx))
+                Self::row(CameraField::MoveSpeed).disabled(locked).control(self.slider(
+                    CameraField::MoveSpeed,
+                    speed,
+                    [0.5, 50., 0.5],
+                    unit,
+                    locked,
+                    cx,
+                ))
             }))
             .children(camera.number(CameraField::MouseTurn).map(|turn| {
-                Self::row(CameraField::MouseTurn)
-                    .disabled(locked)
-                    .control(self.slider(CameraField::MouseTurn, turn, [0.01, 1., 0.01], "°", locked, cx))
+                Self::row(CameraField::MouseTurn).disabled(locked).control(self.slider(
+                    CameraField::MouseTurn,
+                    turn,
+                    [0.01, 1., 0.01],
+                    "°",
+                    locked,
+                    cx,
+                ))
             }))
     }
 
@@ -150,18 +160,18 @@ impl CameraPage {
             page.set(CameraField::Fov, value, cx);
         });
         let mut group = SettingGroup::new(text("groups.lens")).child(div().py(px(10.)).child(picture)).child(
-            Self::row(CameraField::Fov)
-                .disabled(locked)
-                .control(
-                    line().children(own.map(|fov| self.slider(CameraField::Fov, fov, [11., 150., 1.], "°", locked, cx))).child(
-                    Segmented::new("fov-source", own.is_some())
-                        .option(false, text("fovGame"))
-                        .disabled(locked)
-                        .option(true, text("fovCustom"))
-                        .disabled(locked)
-                        .on_change(choose),
+            Self::row(CameraField::Fov).disabled(locked).control(
+                line()
+                    .children(own.map(|fov| self.slider(CameraField::Fov, fov, [11., 150., 1.], "°", locked, cx)))
+                    .child(
+                        Segmented::new("fov-source", own.is_some())
+                            .option(false, text("fovGame"))
+                            .disabled(locked)
+                            .option(true, text("fovCustom"))
+                            .disabled(locked)
+                            .on_change(choose),
                     ),
-                ),
+            ),
         );
         if !blurs {
             return group;
@@ -177,16 +187,24 @@ impl CameraPage {
                 .map(|metres| self.slider(CameraField::DofFocus, metres, [0.5, 200., 0.5], text("metres"), locked, cx));
             group = group
                 .child(
-                    Self::row(CameraField::DofFocus).control(line().children(distance).child(
-                        Segmented::new("focus-source", fixed.is_some())
-                            .option(false, text("focusAuto"))
-                            .option(true, text("focusFixed"))
-                            .on_change(choose),
-                    )),
+                    Self::row(CameraField::DofFocus).control(
+                        line().children(distance).child(
+                            Segmented::new("focus-source", fixed.is_some())
+                                .option(false, text("focusAuto"))
+                                .option(true, text("focusFixed"))
+                                .on_change(choose),
+                        ),
+                    ),
                 )
                 .children(camera.number(CameraField::DofFar).map(|far| {
-                    Self::row(CameraField::DofFar)
-                        .control(self.slider(CameraField::DofFar, far, [0., 10., 0.5], "", locked, cx))
+                    Self::row(CameraField::DofFar).control(self.slider(
+                        CameraField::DofFar,
+                        far,
+                        [0., 10., 0.5],
+                        "",
+                        locked,
+                        cx,
+                    ))
                 }));
         }
         group
@@ -241,7 +259,9 @@ impl Render for CameraPage {
         if let Some(instead) = unavailable(&self.efmr, |status| status.camera.is_some(), cx) {
             return groups().child(instead);
         }
-        let Some(camera) = self.efmr.read(cx).read(cx).and_then(|status| status.camera.clone()) else { return groups() };
+        let Some(camera) = self.efmr.read(cx).read(cx).and_then(|status| status.camera.clone()) else {
+            return groups();
+        };
         if camera.read_only {
             return groups().child(Notice::new(Tone::Warning, t!("backend.efmr.cameraProtected")));
         }

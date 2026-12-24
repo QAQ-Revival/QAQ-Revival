@@ -14,7 +14,10 @@ use qaqr_ui::prelude::*;
 
 use super::efmr::state::Efmr;
 use crate::{
-    games::{client::{check_button, last_checked}, open_path, placeholder_rows, source_button},
+    games::{
+        client::{check_button, last_checked},
+        open_path, placeholder_rows, source_button,
+    },
     outbox::{Delivery, Outbox, Sends, send},
     registry::{Head, PageDef, SettingsPart, groups},
     status::{Acting, Acts, Status, act, say},
@@ -280,9 +283,9 @@ impl HdrPage {
                     send(page, [(field, Value::Level(level))], cx);
                 }))
         });
-        SettingRow::new(id, text(name)).description(text(&format!("{name}Hint"))).control(
-            div().flex().flex_wrap().items_center().gap(px(10.)).children(slider).children(source),
-        )
+        SettingRow::new(id, text(name))
+            .description(text(&format!("{name}Hint")))
+            .control(div().flex().flex_wrap().items_center().gap(px(10.)).children(slider).children(source))
     }
 
     fn tuning(&self, settings: &VulkanHdr, cx: &mut Context<Self>) -> SettingGroup {
@@ -342,7 +345,6 @@ impl HdrPage {
             .action(release.released.then(|| {
                 Button::new("update", t!("settings.mi.update"))
                     .small()
-                    .primary()
                     .tooltip(text("updateHint"))
                     .loading(self.acting.is("update"))
                     .disabled(busy)
@@ -411,7 +413,13 @@ impl Render for HdrPage {
                 .child(self.modes(&status, cx))
                 .when(self.acting.is("mode"), |modes| {
                     modes.child(
-                        div().px(px(12.)).flex().items_center().gap(px(8.)).child(Spinner::new()).child(text("processing")),
+                        div()
+                            .px(px(12.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(Spinner::new())
+                            .child(text("processing")),
                     )
                 })
                 .children(self.notes(&status, cx)),

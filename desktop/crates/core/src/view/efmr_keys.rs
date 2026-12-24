@@ -10,8 +10,8 @@ use crate::{
     games::endfield::{
         efmr_camera_pad::{CameraPad, PadField},
         efmr_keys::{
-            EfmrHotkeys, FixedBy, FrameworkAction, Inactive, KeyConflict, KeyEdit, KeyGroup, KeyRow, KeySource, KeySubject,
-            ModKeyKind,
+            EfmrHotkeys, FixedBy, FrameworkAction, Inactive, KeyConflict, KeyEdit, KeyGroup, KeyRow, KeySource,
+            KeySubject, ModKeyKind,
         },
         efmr_shortcuts::{Shortcut, key_by_code},
         native_camera::CameraAction,
@@ -353,9 +353,9 @@ impl KeyList {
                 words.hint = if crate::i18n::exists(&key) { t!(key) } else { text("types.activate") };
                 if let Some(state) = state {
                     match (state.current, state.steps) {
-                        (Some(current), Some(steps)) if steps > 0 => words
-                            .state
-                            .push(t!("settings.efmrKeys.state.step", current = current + 1, steps = steps)),
+                        (Some(current), Some(steps)) if steps > 0 => {
+                            words.state.push(t!("settings.efmrKeys.state.step", current = current + 1, steps = steps))
+                        }
                         _ if trigger.name() == "toggle" => {
                             words.state.push(text(if state.on { "state.on" } else { "state.off" }));
                         }
@@ -403,8 +403,11 @@ impl KeyList {
 
     fn names(&self, ids: &[String]) -> String {
         const SHOWN: usize = 4;
-        let names: Vec<_> =
-            ids.iter().take(SHOWN).map(|id| self.row(id).map_or_else(|| id.clone(), |row| self.item_name(row))).collect();
+        let names: Vec<_> = ids
+            .iter()
+            .take(SHOWN)
+            .map(|id| self.row(id).map_or_else(|| id.clone(), |row| self.item_name(row)))
+            .collect();
         let names = names.join(&t!("common.listSeparator"));
         if ids.len() > SHOWN { t!("settings.efmrKeys.conflict.more", names = names, count = ids.len()) } else { names }
     }

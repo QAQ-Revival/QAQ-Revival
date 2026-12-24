@@ -34,7 +34,10 @@ impl ViewPage {
 fn supported(status: &EfmrStatus) -> bool {
     let fields = [OptionField::RadialBlur, OptionField::Outline, OptionField::SquadSnow];
     status.uid.is_some()
-        || status.options.as_ref().is_some_and(|options| options.read_only || fields.iter().any(|field| options.has(*field)))
+        || status
+            .options
+            .as_ref()
+            .is_some_and(|options| options.read_only || fields.iter().any(|field| options.has(*field)))
 }
 
 impl SettingsPart for ViewPage {
@@ -60,7 +63,8 @@ impl Render for ViewPage {
                 .control(Key::new(value_name(key)))
                 .control(keys_button("framework"))
         });
-        let blur = options.has(OptionField::RadialBlur).then(|| switch_row(&self.efmr, OptionField::RadialBlur, &options, cx));
+        let blur =
+            options.has(OptionField::RadialBlur).then(|| switch_row(&self.efmr, OptionField::RadialBlur, &options, cx));
         let hdr = SettingRow::new("hdr", t!("settings.endfieldHdr.vulkanTitle"))
             .description(t!("settings.endfieldHdr.vulkanDescription"))
             .control(
@@ -70,9 +74,7 @@ impl Render for ViewPage {
                     .on_click(|_, _, cx| session::open(Route::GameSettings(Some("endfield-hdr".into())), cx)),
             );
         groups()
-            .when(options.read_only, |page| {
-                page.child(Notice::new(Tone::Warning, t!("backend.efmr.optionsProtected")))
-            })
+            .when(options.read_only, |page| page.child(Notice::new(Tone::Warning, t!("backend.efmr.optionsProtected"))))
             .when(options.has(OptionField::Outline), |page| page.child(self.outline.clone()))
             .children(weather::weather(&self.efmr, &options, cx))
             .children(profile::profile(&self.efmr, &status, cx))

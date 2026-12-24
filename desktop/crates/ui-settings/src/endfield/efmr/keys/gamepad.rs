@@ -101,8 +101,11 @@ impl RenderOnce for Gamepad {
         let (scale, margin) = if window.viewport_size().width >= px(1180.) { (1., 40.) } else { (0.74, 18.) };
         let pointed = window.use_keyed_state("gamepad-pointed", cx, |_, _| None::<Input>);
         let current = *pointed.read(cx);
-        let chord: Vec<String> =
-            if self.chord { self.pad.get(PadField::PadChord).split('+').map(str::to_owned).collect() } else { Vec::new() };
+        let chord: Vec<String> = if self.chord {
+            self.pad.get(PadField::PadChord).split('+').map(str::to_owned).collect()
+        } else {
+            Vec::new()
+        };
         let look = {
             let pad = self.pad.clone();
             move |input| Look {
@@ -148,7 +151,8 @@ impl RenderOnce for Gamepad {
                         let level = (end.y - start.y).abs().min((end.x - start.x).abs());
                         let turn = point(end.x + level * side, start.y);
                         let lit = groups.iter().any(|group| {
-                            current.is_some_and(|input| group.contains(&input)) && group.iter().any(|input| *input == target)
+                            current.is_some_and(|input| group.contains(&input))
+                                && group.iter().any(|input| *input == target)
                         });
                         let color = if lit { strong } else { line };
                         let mut path = PathBuilder::stroke(px(1.));

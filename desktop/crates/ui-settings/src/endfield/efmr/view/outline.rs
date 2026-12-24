@@ -1,7 +1,10 @@
 //! The outline of the squad: one for all four, or an own one for a place.
 
 use qaqr_core::api::endfield::{NativeOptions, OptionField};
-use qaqr_ui::{prelude::*, theme::{parse_hex, to_hex}};
+use qaqr_ui::{
+    prelude::*,
+    theme::{parse_hex, to_hex},
+};
 
 use super::{
     super::{keys_button, state::Efmr, switch_row},
@@ -45,7 +48,9 @@ impl OutlineGroup {
 
     fn outline(&self, options: &NativeOptions, slot: usize) -> Option<Outline> {
         let own = |base| {
-            OptionField::outline_slot(base, slot).and_then(|field| options.get(field)).filter(|value| *value != "inherit")
+            OptionField::outline_slot(base, slot)
+                .and_then(|field| options.get(field))
+                .filter(|value| *value != "inherit")
         };
         let color = own(COLOR).or_else(|| options.get(COLOR))?;
         let width: f64 = own(WIDTH).or_else(|| options.get(WIDTH))?.parse().ok()?;
@@ -89,16 +94,14 @@ impl OutlineGroup {
             group.set(field, to_hex(*color).trim_start_matches('#').to_uppercase(), cx);
         };
         Some(
-            SettingRow::new(field.name(), text(COLOR.name()))
-                .description(text("hints.outline_color"))
-                .control(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .children(self.source(COLOR, options, cx))
-                        .child(ColorField::new(field.name(), color).disabled(!editable).on_commit(cx.listener(commit))),
-                ),
+            SettingRow::new(field.name(), text(COLOR.name())).description(text("hints.outline_color")).control(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(self.source(COLOR, options, cx))
+                    .child(ColorField::new(field.name(), color).disabled(!editable).on_commit(cx.listener(commit))),
+            ),
         )
     }
 

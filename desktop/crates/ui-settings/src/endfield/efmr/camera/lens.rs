@@ -70,10 +70,7 @@ impl RenderOnce for Lens {
                     }
                 });
                 // The ground and three things on it, farther ones softer when the background blurs.
-                window.paint_quad(fill(
-                    Bounds::new(point(eye.x, ground), size(room, px(1.))),
-                    tokens.line_strong,
-                ));
+                window.paint_quad(fill(Bounds::new(point(eye.x, ground), size(room, px(1.))), tokens.line_strong));
                 for (metres, height) in [(CHARACTER, 44.), (24., 56.), (90., 40.)] {
                     let x = place(depth(metres));
                     let character = metres == CHARACTER;

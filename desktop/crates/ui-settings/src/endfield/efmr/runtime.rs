@@ -152,12 +152,22 @@ impl Render for RuntimeRecord {
                 cx.notify();
             }))
             .child(
-                div().pb(px(10.)).flex().flex_col().items_start().gap(px(10.)).child(div().w_full().child(content)).child(
-                    Button::new("look-again", if partial { text("continue") } else { t!("settings.efmr.detectAgain") })
+                div()
+                    .pb(px(10.))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(10.))
+                    .child(div().w_full().child(content))
+                    .child(
+                        Button::new(
+                            "look-again",
+                            if partial { text("continue") } else { t!("settings.efmr.detectAgain") },
+                        )
                         .small()
                         .loading(running)
                         .on_click(cx.listener(|this, _, _, cx| this.look(cx))),
-                ),
+                    ),
             )
     }
 }

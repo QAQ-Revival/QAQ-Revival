@@ -63,7 +63,13 @@ impl EnhancePage {
         self.change("hotkey", move |game| graphics::enhance_set_hotkey(game, hotkey), said, cx);
     }
 
-    fn model_row(&self, view: &EnhanceView, status: &OptiScalerStatus, live: bool, cx: &mut Context<Self>) -> SettingRow {
+    fn model_row(
+        &self,
+        view: &EnhanceView,
+        status: &OptiScalerStatus,
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> SettingRow {
         let offer = &view.download;
         let version = status.model.as_ref().map(|model| model.version.clone().unwrap_or_else(|| "—".into()));
         let current = version.as_ref().is_some_and(|version| version.starts_with(&offer.version));
@@ -72,11 +78,9 @@ impl EnhancePage {
             let percent = self.progress.map_or_else(|| "…".into(), |done| format!("{:.0} %", done * 100.));
             return row
                 .description(t!("settings.enhance.modelDownloading", progress = percent))
-                .control(
-                    Button::new("cancel-download", t!("common.actions.cancel")).on_click(|_, _, cx| {
-                        cx.background_spawn(async { graphics::enhance_cancel_download() }).detach();
-                    }),
-                )
+                .control(Button::new("cancel-download", t!("common.actions.cancel")).on_click(|_, _, cx| {
+                    cx.background_spawn(async { graphics::enhance_cancel_download() }).detach();
+                }))
                 .child(ProgressBar::new(self.progress).thin());
         }
         // The game holds the file while it runs.
@@ -110,11 +114,10 @@ impl EnhancePage {
     }
 
     fn hotkey_row(&self, hotkey: Dlss5Hotkey, locked: bool, cx: &mut Context<Self>) -> SettingRow {
-        let label = hotkey.label();
-        let shown = if label.is_empty() { text("hotkeyUnset") } else { label };
         let read = |chord: &Chord| Dlss5Hotkey::from_press(chord.vk.into(), chord.ctrl, chord.alt, chord.shift);
         SettingRow::new("hotkey", text("hotkeyTitle")).description(text("hotkeyHint")).control(
-            KeyCapture::new("dlss5-hotkey", shown)
+            KeyCapture::new("dlss5-hotkey", hotkey.label())
+                .placeholder(text("hotkeyUnset"))
                 .disabled(locked)
                 .accept(move |chord: &Chord| read(chord).map(|_| ()).ok_or_else(|| text("hotkeyRecord").into()))
                 .on_change(cx.listener(move |page, chord: &Chord, _, cx| {
@@ -122,7 +125,9 @@ impl EnhancePage {
                         page.set_hotkey(hotkey, cx);
                     }
                 }))
-                .on_clear(handler(cx, |page, _, cx| page.set_hotkey(Dlss5Hotkey::NONE, cx))),
+                .when(hotkey != Dlss5Hotkey::NONE, |capture| {
+                    capture.on_clear(handler(cx, |page, _, cx| page.set_hotkey(Dlss5Hotkey::NONE, cx)))
+                }),
         )
     }
 
@@ -150,14 +155,20 @@ impl EnhancePage {
         let mut switch = SettingRow::new("neural", text("neuralTitle")).description(text("neuralHint"));
         if let Some(reason) = &reason {
             switch = switch.note(Tone::Warning, reason.clone());
-        } else if live.is_none() && status.enabled && on && let Some(last) = last_run(status) {
+        } else if live.is_none()
+            && status.enabled
+            && on
+            && let Some(last) = last_run(status)
+        {
             switch = switch.note(Tone::Neutral, last);
         }
-        group = group.child(switch.control(Switch::new("neural", on).disabled(busy || (!on && reason.is_some())).on_change(
-            cx.listener(|page, on: &bool, window, cx| {
-                page.set_options(OptiScalerChange { neural: Some(*on), ..Default::default() }, window, cx);
-            }),
-        )));
+        group = group.child(switch.control(
+            Switch::new("neural", on).disabled(busy || (!on && reason.is_some())).on_change(cx.listener(
+                |page, on: &bool, window, cx| {
+                    page.set_options(OptiScalerChange { neural: Some(*on), ..Default::default() }, window, cx);
+                },
+            )),
+        ));
         if let Some(live) = live {
             group = group.child(
                 SettingRow::new("live", text("live.title")).description(text("live.hint")).control(
@@ -187,14 +198,16 @@ impl EnhancePage {
             group
                 .child(self.hotkey_row(status.hotkey, locked, cx))
                 .children(self.parameters(values, locked, cx))
-                .child(more.control(
-                    Button::new("all-values", text(if all { "less" } else { "more" }))
-                        .trailing(if all { Lucide::ChevronUp } else { Lucide::ChevronDown })
-                        .on_click(cx.listener(|page, _, _, cx| {
-                            page.all = !page.all;
-                            cx.notify();
-                        })),
-                )),
+                .child(
+                    more.control(
+                        Button::new("all-values", text(if all { "less" } else { "more" }))
+                            .trailing(if all { Lucide::ChevronUp } else { Lucide::ChevronDown })
+                            .on_click(cx.listener(|page, _, _, cx| {
+                                page.all = !page.all;
+                                cx.notify();
+                            })),
+                    ),
+                ),
         )
     }
 }

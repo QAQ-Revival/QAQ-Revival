@@ -3,16 +3,14 @@
 use std::sync::Arc;
 
 use qaqr_core::{
-    api::endfield::{
-        CameraField, CameraPad, KeyRow, KeySubject, PadField,
-        efmr_camera_pad::BUTTONS,
-    },
+    api::endfield::{CameraField, CameraPad, KeyRow, KeySubject, PadField, efmr_camera_pad::BUTTONS},
     view::efmr_keys::{KeyList, VisibleKeys, pad_button_name},
 };
 use qaqr_ui::prelude::*;
 
 use super::{
-    KeysPage, controller::Input,
+    KeysPage,
+    controller::Input,
     gamepad::{Gamepad, action_name, action_of, input_name},
     text,
 };
@@ -31,7 +29,8 @@ impl KeysPage {
             Input::Stick(name) => (name, true),
         };
         let current = action_of(pad, input);
-        let fields = PadField::ALL.into_iter().filter(|field| *field != PadField::PadChord && field.is_stick() == stick);
+        let fields =
+            PadField::ALL.into_iter().filter(|field| *field != PadField::PadChord && field.is_stick() == stick);
         let mut menu = Menu::new().title(input_name(input));
         for field in fields {
             let value = pad.get(field);
@@ -53,9 +52,11 @@ impl KeysPage {
             );
         }
         if let Some(field) = current {
-            menu = menu.separator().item(MenuItem::new(text("unbind")).icon(Lucide::CircleOff).on_click(cx.listener(
-                move |page, _, _, cx| page.rebind(vec![(field, "off".into())], cx),
-            )));
+            menu = menu.separator().item(
+                MenuItem::new(text("unbind"))
+                    .icon(Lucide::CircleOff)
+                    .on_click(cx.listener(move |page, _, _, cx| page.rebind(vec![(field, "off".into())], cx))),
+            );
         }
         menu
     }
@@ -64,7 +65,8 @@ impl KeysPage {
     fn chord_part(pad: &CameraPad, index: usize, locked: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let chord = pad.get(PadField::PadChord).to_owned();
         let parts: Vec<String> = chord.split('+').map(str::to_owned).collect();
-        let (own, other) = (parts.get(index).cloned().unwrap_or_default(), parts.get(1 - index).cloned().unwrap_or_default());
+        let (own, other) =
+            (parts.get(index).cloned().unwrap_or_default(), parts.get(1 - index).cloned().unwrap_or_default());
         BUTTONS
             .into_iter()
             .fold(Select::new(("chord", index), own).small().width(px(96.)).locked(locked), |select, button| {
@@ -94,7 +96,8 @@ impl KeysPage {
         // A runtime with fixed bindings still shows which they are.
         let shown = saved.clone().unwrap_or_else(|| {
             let value = |field: PadField| {
-                let row = rows.iter().find(|row| matches!(row.subject, KeySubject::Pad { field: own, .. } if own == field));
+                let row =
+                    rows.iter().find(|row| matches!(row.subject, KeySubject::Pad { field: own, .. } if own == field));
                 row.and_then(|row| row.key.clone()).unwrap_or_else(|| field.default_value().to_owned())
             };
             CameraPad::new(|field| Some(value(field))).unwrap_or_default()
@@ -115,14 +118,13 @@ impl KeysPage {
             group = group.description(text("pad.hint"));
         }
         if saved.as_ref().is_some_and(|pad| !pad.is_default()) && !locked {
-            group = group.action(
-                Button::new("reset-pad", text("pad.reset")).small().ghost().icon(Lucide::Undo2).on_click(cx.listener(
-                    |page, _, _, cx| {
+            group =
+                group.action(Button::new("reset-pad", text("pad.reset")).small().ghost().icon(Lucide::Undo2).on_click(
+                    cx.listener(|page, _, _, cx| {
                         let all = PadField::ALL.into_iter().map(|field| (field, field.default_value().to_owned()));
                         page.rebind(all.collect(), cx);
-                    },
-                )),
-            );
+                    }),
+                ));
         }
         // What the running game does otherwise, once for all buttons that say so.
         let mut attention: Vec<String> = Vec::new();
@@ -156,11 +158,8 @@ impl KeysPage {
                 },
             )))
         });
-        let unbound: Vec<String> = PadField::ALL
-            .into_iter()
-            .filter(|field| shown.get(*field) == "off")
-            .map(action_name)
-            .collect();
+        let unbound: Vec<String> =
+            PadField::ALL.into_iter().filter(|field| shown.get(*field) == "off").map(action_name).collect();
         Some(
             group
                 .child(div().py(px(14.)).child(picture))

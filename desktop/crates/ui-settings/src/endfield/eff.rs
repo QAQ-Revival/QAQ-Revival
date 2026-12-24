@@ -8,7 +8,7 @@ use qaqr_core::{
     },
     error::Result,
 };
-use qaqr_ui::{button::ButtonKind, prelude::*};
+use qaqr_ui::prelude::*;
 
 use crate::{
     games::{
@@ -61,7 +61,10 @@ impl EffPage {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let updates = cx.updates();
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
-        Self { status: Status::new(&[ComponentSource::Eff], endfield::eff_status, window, cx), acting: Acting::default() }
+        Self {
+            status: Status::new(&[ComponentSource::Eff], endfield::eff_status, window, cx),
+            acting: Acting::default(),
+        }
     }
 
     fn busy(&self, cx: &App) -> bool {
@@ -116,11 +119,13 @@ impl EffPage {
         let busy = self.busy(cx);
         let row = if status.installed {
             SettingRow::new("loader", text("toggle")).description(text("description")).control(
-                Switch::new("loader", status.enabled).disabled(busy).on_change(cx.listener(|page, on: &bool, _, cx| {
-                    let on = *on;
-                    let said = text(if on { "enabled" } else { "disabled" });
-                    page.change("switch", move || endfield::eff_set_enabled(on), said, cx);
-                })),
+                Switch::new("loader", status.enabled).disabled(busy).on_change(cx.listener(
+                    |page, on: &bool, _, cx| {
+                        let on = *on;
+                        let said = text(if on { "enabled" } else { "disabled" });
+                        page.change("switch", move || endfield::eff_set_enabled(on), said, cx);
+                    },
+                )),
             )
         } else {
             SettingRow::new("install", text("install")).description(text("installDescription")).control(
@@ -202,11 +207,8 @@ impl EffPage {
                 .latest(release.latest.clone(), release.state)
                 .action((status.installed && !fork_in_use).then(|| self.use_button(RuntimeChannel::Fork, cx)))
                 .action(release.released.then(|| {
-                    // Until EFF is installed, installing it is the page's main action.
-                    let kind = if status.installed { ButtonKind::Primary } else { ButtonKind::Quiet };
                     Button::new("update-fork", t!("settings.mi.update"))
                         .small()
-                        .kind(kind)
                         .tooltip(t!("settings.versions.downloadForkHint"))
                         .loading(self.acting.is("update-fork"))
                         .disabled(busy)
@@ -236,42 +238,46 @@ impl SettingsPart for EffPage {
         let installed = status.is_some_and(|status| status.installed);
         let plugin = status.map(|status| status.paths.plugin.clone());
         let busy = self.busy(cx);
-        let more = IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more")).menu(view_menu(cx, move |_, _, cx| {
-            let plugin = plugin.clone();
-            Menu::new()
-                .item(MenuItem::new(text("detectAgain")).icon(Lucide::RefreshCw).on_click(
-                    cx.listener(|page: &mut Self, _, _, cx| page.status.update(cx, |status, cx| status.refresh(cx))),
-                ))
-                .item(
-                    MenuItem::new(text("openGameDirectory"))
-                        .icon(Lucide::FolderOpen)
-                        .disabled(plugin.is_none())
-                        .on_click(move |_, _, cx| {
-                            if let Some(plugin) = &plugin {
-                                open_path(plugin, cx);
-                            }
-                        }),
-                )
-                .separator()
-                .item(
-                    MenuItem::new(text("upstreamInfo"))
-                        .icon(Lucide::ExternalLink)
-                        .on_click(|_, _, cx| cx.open_url(UPSTREAM)),
-                )
-                .item(
-                    MenuItem::new(text("modManager"))
-                        .icon(Lucide::ExternalLink)
-                        .on_click(|_, _, cx| cx.open_url(MOD_MANAGER)),
-                )
-                .separator()
-                .item(
-                    MenuItem::new(text("uninstall"))
-                        .icon(Lucide::Trash)
-                        .danger()
-                        .disabled(busy || !installed)
-                        .on_click(cx.listener(|page: &mut Self, _, window, cx| page.uninstall(window, cx))),
-                )
-        }));
+        let more =
+            IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more")).menu(view_menu(
+                cx,
+                move |_, _, cx| {
+                    let plugin = plugin.clone();
+                    Menu::new()
+                        .item(MenuItem::new(text("detectAgain")).icon(Lucide::RefreshCw).on_click(cx.listener(
+                            |page: &mut Self, _, _, cx| page.status.update(cx, |status, cx| status.refresh(cx)),
+                        )))
+                        .item(
+                            MenuItem::new(text("openGameDirectory"))
+                                .icon(Lucide::FolderOpen)
+                                .disabled(plugin.is_none())
+                                .on_click(move |_, _, cx| {
+                                    if let Some(plugin) = &plugin {
+                                        open_path(plugin, cx);
+                                    }
+                                }),
+                        )
+                        .separator()
+                        .item(
+                            MenuItem::new(text("upstreamInfo"))
+                                .icon(Lucide::ExternalLink)
+                                .on_click(|_, _, cx| cx.open_url(UPSTREAM)),
+                        )
+                        .item(
+                            MenuItem::new(text("modManager"))
+                                .icon(Lucide::ExternalLink)
+                                .on_click(|_, _, cx| cx.open_url(MOD_MANAGER)),
+                        )
+                        .separator()
+                        .item(
+                            MenuItem::new(text("uninstall"))
+                                .icon(Lucide::Trash)
+                                .danger()
+                                .disabled(busy || !installed)
+                                .on_click(cx.listener(|page: &mut Self, _, window, cx| page.uninstall(window, cx))),
+                        )
+                },
+            ));
         head.description(text("summary")).action(check_button(cx).tooltip(last_checked(cx))).action(more)
     }
 
@@ -307,17 +313,14 @@ impl Render for EffPage {
             let names = astray.join(&t!("common.listSeparator"));
             Notice::new(Tone::Warning, t!("settings.eff.unassigned", count = astray.len(), names = names))
         });
-        page.child(self.state(&status, cx))
-            .child(self.component(&status, cx))
-            .children(menu_only)
-            .child(
-                SettingGroup::new(text("pathsTitle"))
-                    .child(
-                        PathRow::new("mods", text("modsFolder"), Some(&status.paths.mods))
-                            .description(text("modsFolderHint"))
-                            .on_open(move |_, cx| open_path(&mods, cx)),
-                    )
-                    .children(astray),
-            )
+        page.child(self.state(&status, cx)).child(self.component(&status, cx)).children(menu_only).child(
+            SettingGroup::new(text("pathsTitle"))
+                .child(
+                    PathRow::new("mods", text("modsFolder"), Some(&status.paths.mods))
+                        .description(text("modsFolderHint"))
+                        .on_open(move |_, cx| open_path(&mods, cx)),
+                )
+                .children(astray),
+        )
     }
 }

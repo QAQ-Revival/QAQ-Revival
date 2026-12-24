@@ -28,9 +28,9 @@ impl CameraPage {
         let mut group = SettingGroup::new(text("groups.path"));
         if on && changed {
             group = group.action(
-                Button::new("reset-path", text("resetPreset")).small().ghost().icon(Lucide::Undo2).on_click(cx.listener(
-                    |page, _, _, cx| page.efmr.update(cx, |efmr, cx| efmr.set_camera(defaults(), cx)),
-                )),
+                Button::new("reset-path", text("resetPreset")).small().ghost().icon(Lucide::Undo2).on_click(
+                    cx.listener(|page, _, _, cx| page.efmr.update(cx, |efmr, cx| efmr.set_camera(defaults(), cx))),
+                ),
             );
         }
         group = group.child(self.feature(CameraField::Path, CameraFeature::Path, camera, cx));
@@ -45,9 +45,8 @@ impl CameraPage {
                 .on_change(cx.listener(|page, zoom: &bool, _, cx| {
                     page.set(CameraField::PathMode, if *zoom { DOLLY } else { "normal" }, cx);
                 }));
-            group = group.child(
-                SettingRow::new("path-mode", text("path_mode")).description(text(hint)).control(choices),
-            );
+            group =
+                group.child(SettingRow::new("path-mode", text("path_mode")).description(text(hint)).control(choices));
         }
         if zooming {
             let rows = [
@@ -56,7 +55,9 @@ impl CameraPage {
             ];
             for (field, range, unit) in rows {
                 group = group.children(
-                    camera.number(field).map(|value| Self::row(field).control(self.slider(field, value, range, unit, locked, cx))),
+                    camera
+                        .number(field)
+                        .map(|value| Self::row(field).control(self.slider(field, value, range, unit, locked, cx))),
                 );
             }
         }
@@ -64,9 +65,14 @@ impl CameraPage {
         let hint = if zooming { "hints.dollyDuration" } else { "hints.path_segment" };
         group
             .children(camera.number(field).map(|seconds| {
-                SettingRow::new(field.name(), text(field.name()))
-                    .description(text(hint))
-                    .control(self.slider(field, seconds, [0.2, 60., 0.1], text("seconds"), locked, cx))
+                SettingRow::new(field.name(), text(field.name())).description(text(hint)).control(self.slider(
+                    field,
+                    seconds,
+                    [0.2, 60., 0.1],
+                    text("seconds"),
+                    locked,
+                    cx,
+                ))
             }))
             .child(self.switch(CameraField::PathLoop, camera, locked, cx))
     }

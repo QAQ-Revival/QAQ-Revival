@@ -33,8 +33,8 @@ impl EnhancePage {
         }
         // Without a game nobody reads the steps in between.
         if live {
-            slider =
-                slider.on_change(cx.listener(move |page, value: &f64, _, cx| page.put(info.parameter, *value / shown, cx)));
+            slider = slider
+                .on_change(cx.listener(move |page, value: &f64, _, cx| page.put(info.parameter, *value / shown, cx)));
         }
         div().w(px(280.)).child(slider)
     }
@@ -43,11 +43,11 @@ impl EnhancePage {
         let (parameter, value) = (info.parameter, values.get(info.parameter));
         let line = || div().flex().flex_wrap().items_center().justify_end().gap(px(10.));
         match info.kind {
-            ParameterKind::Toggle => line().child(
-                Switch::new(info.name, values.on(parameter))
-                    .disabled(locked)
-                    .on_change(cx.listener(move |page, on: &bool, _, cx| page.put(parameter, f64::from(u8::from(*on)), cx))),
-            ),
+            ParameterKind::Toggle => {
+                line().child(Switch::new(info.name, values.on(parameter)).disabled(locked).on_change(
+                    cx.listener(move |page, on: &bool, _, cx| page.put(parameter, f64::from(u8::from(*on)), cx)),
+                ))
+            }
             ParameterKind::Choices(choices) => {
                 let label = |index: usize, choice: f64| match info.named {
                     [] => format!("{:.0} %", choice * 100.),
@@ -56,10 +56,13 @@ impl EnhancePage {
                         |name| text(&format!("parameters.{}.options.{name}", info.name)),
                     ),
                 };
-                let options = choices.iter().enumerate().fold(Segmented::new(info.name, value), |options, (index, choice)| {
-                    options.option(*choice, label(index, *choice)).disabled(locked)
-                });
-                line().child(options.on_change(cx.listener(move |page, value: &f64, _, cx| page.put(parameter, *value, cx))))
+                let options =
+                    choices.iter().enumerate().fold(Segmented::new(info.name, value), |options, (index, choice)| {
+                        options.option(*choice, label(index, *choice)).disabled(locked)
+                    });
+                line().child(
+                    options.on_change(cx.listener(move |page, value: &f64, _, cx| page.put(parameter, *value, cx))),
+                )
             }
             ParameterKind::Range { .. } => {
                 let Some(follow) = info.follow else { return line().child(self.slider(info, value, locked, cx)) };

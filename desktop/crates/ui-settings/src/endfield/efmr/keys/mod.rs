@@ -124,17 +124,15 @@ impl KeysPage {
             .items_center()
             .gap(px(10.))
             .child(filters.on_change(cx.listener(|page, filter: &KeyFilter, _, cx| page.choose(*filter, cx))))
-            .child(
-                div().flex_1().min_w(px(200.)).child(
-                    SearchField::new("key-search", self.query.clone()).placeholder(text("search")).on_change(cx.listener(
-                        |page, query: &SharedString, _, cx| {
-                            page.query = query.clone();
-                            page.visible = None;
-                            cx.notify();
-                        },
-                    )),
-                ),
-            )
+            .child(div().flex_1().min_w(px(200.)).child(
+                SearchField::new("key-search", self.query.clone()).placeholder(text("search")).on_change(cx.listener(
+                    |page, query: &SharedString, _, cx| {
+                        page.query = query.clone();
+                        page.visible = None;
+                        cx.notify();
+                    },
+                )),
+            ))
     }
 
     fn conflicts(&self, list: &KeyList, visible: &VisibleKeys, cx: &App) -> Option<SettingGroup> {
@@ -215,12 +213,12 @@ impl KeysPage {
                         if shown < rows.len() {
                             let id = owner.id.clone();
                             let label = t!("desktop.efmr.showAll", count = rows.len());
-                            entry = entry.child(
-                                Button::new("show-all", label).small().ghost().on_click(cx.listener(move |page, _, _, cx| {
+                            entry = entry.child(Button::new("show-all", label).small().ghost().on_click(cx.listener(
+                                move |page, _, _, cx| {
                                     page.whole.insert(id.clone());
                                     cx.notify();
-                                })),
-                            );
+                                },
+                            )));
                         }
                     }
                     entry

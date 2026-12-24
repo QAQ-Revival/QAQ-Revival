@@ -1,11 +1,9 @@
 //! Upscaling and frame generation. DLSS and XeSS do the same job, so they are one choice. What the driver can tune
 //! belongs to DLSS alone: with XeSS the game's own DLSS mode decides the resolution it renders in.
 
-use qaqr_core::{
-    api::graphics::{
-        DlssFrames, DlssModel, DlssQuality, DriverChange, EnhanceView, GlobalModel, OptiScalerChange, OptiScalerStatus,
-        Upscaler,
-    },
+use qaqr_core::api::graphics::{
+    DlssFrames, DlssModel, DlssQuality, DriverChange, EnhanceView, GlobalModel, OptiScalerChange, OptiScalerStatus,
+    Upscaler,
 };
 use qaqr_ui::prelude::*;
 
@@ -120,24 +118,29 @@ impl EnhancePage {
         }
         if let Some(injection) = injection {
             let busy = self.acting.is_busy();
-            let mut row = SettingRow::new("upscaler", text("upscalerTitle"))
-                .description(text(if xess { "upscalerXess" } else { "upscalerHint" }));
+            let mut row = SettingRow::new("upscaler", text("upscalerTitle")).description(text(if xess {
+                "upscalerXess"
+            } else {
+                "upscalerHint"
+            }));
             if let Some(blocked) = injection.blocked {
                 row = row.note(Tone::Warning, blocked.message());
             } else if let Some(last) = last_upscaler(injection).filter(|_| injection.enabled) {
                 row = row.note(Tone::Neutral, last);
             }
-            group = group.child(row.control(
-                Segmented::new("upscaler", injection.settings.upscaler)
-                    .option(Upscaler::Dlss, "DLSS")
-                    .disabled(busy)
-                    .option(Upscaler::Xess, "XeSS")
-                    .disabled(busy || injection.blocked.is_some())
-                    .on_change(cx.listener(|page, upscaler: &Upscaler, window, cx| {
-                        let change = OptiScalerChange { upscaler: Some(*upscaler), ..Default::default() };
-                        page.set_options(change, window, cx);
-                    })),
-            ));
+            group = group.child(
+                row.control(
+                    Segmented::new("upscaler", injection.settings.upscaler)
+                        .option(Upscaler::Dlss, "DLSS")
+                        .disabled(busy)
+                        .option(Upscaler::Xess, "XeSS")
+                        .disabled(busy || injection.blocked.is_some())
+                        .on_change(cx.listener(|page, upscaler: &Upscaler, window, cx| {
+                            let change = OptiScalerChange { upscaler: Some(*upscaler), ..Default::default() };
+                            page.set_options(change, window, cx);
+                        })),
+                ),
+            );
         }
         if xess {
             return group;

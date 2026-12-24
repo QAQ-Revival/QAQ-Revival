@@ -28,7 +28,12 @@ fn nickname(names: &NameSettings, place: Place) -> Option<Visibility> {
     }
 }
 
-fn choice(id: String, value: Visibility, change: impl Fn(Visibility) -> ProfileChange + 'static, efmr: &Entity<Efmr>) -> impl IntoElement {
+fn choice(
+    id: String,
+    value: Visibility,
+    change: impl Fn(Visibility) -> ProfileChange + 'static,
+    efmr: &Entity<Efmr>,
+) -> impl IntoElement {
     let efmr = efmr.downgrade();
     Visibility::ALL
         .into_iter()
@@ -59,12 +64,13 @@ pub fn profile(efmr: &Entity<Efmr>, status: &EfmrStatus, cx: &App) -> Option<Set
     let mut group = SettingGroup::new(text("title")).description(text("privacy"));
     if !back.is_empty() {
         let efmr = efmr.downgrade();
-        group = group.action(Button::new("inherit-all", text("inheritAll")).small().ghost().icon(Lucide::Undo2).on_click(
-            move |_, _, cx| {
-                let back = back.clone();
-                let _ = efmr.update(cx, |efmr, cx| efmr.set_profile(back, cx));
-            },
-        ));
+        group =
+            group.action(Button::new("inherit-all", text("inheritAll")).small().ghost().icon(Lucide::Undo2).on_click(
+                move |_, _, cx| {
+                    let back = back.clone();
+                    let _ = efmr.update(cx, |efmr, cx| efmr.set_profile(back, cx));
+                },
+            ));
     }
 
     let column = || div().w(px(150.)).flex().flex_none();
