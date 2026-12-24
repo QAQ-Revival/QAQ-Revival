@@ -3,8 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { prepareExecutable, readIdentity, releaseExecutable, cleanupExecutables, launchRandomExecutable, startRandomManager } = require('../app/src/main/runtime/random-executable.cjs');
-const { readRandomLaunchSettings } = require('../app/src/main/runtime/random-executable.cjs');
+const { prepareExecutable, readIdentity, releaseExecutable, cleanupExecutables, startRandomManager, readRandomLaunchSettings } = require('../app/src/main/runtime/random-executable.cjs');
 const { executableNameFields } = require('../app/src/main/runtime/executable-name.cjs');
 function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qaq-runtime-'));
@@ -27,16 +26,6 @@ test('random copies preserve exact bytes, use distinct names and leave original 
   assert.equal(fs.readFileSync(userFile, 'utf8'), 'user-owned');
   assert.equal(fs.readFileSync(source, 'utf8'), 'original executable bytes');
 });
-test('random launch preserves cwd and arguments, propagates cancellation and removes failed copies', async t => {
-  const { source, directory } = fixture(t); let launched;
-  const args = ['--nogui', '--xxmi', 'GIMI', 'with spaces'];
-  const result = await launchRandomExecutable(source, directory, args, async (file, cwd, argv) => {
-    launched = file; assert.notEqual(file, source); assert.equal(cwd, directory); assert.deepEqual(argv, args);
-    return { success: false, error: 'UAC cancelled' };
-  });
-  assert.deepEqual(result, { success: false, error: 'UAC cancelled' }); assert.equal(fs.existsSync(launched), false);
-  assert.equal((await launchRandomExecutable(path.join(directory, 'missing.exe'), directory, [], () => assert.fail('Must not launch'))).success, false);
-});
 test('manager handoff runs one random image, changes name again on a fresh launch, and honors replaced originals', t => {
   const { source, directory } = fixture(t);
   const manifestPath = path.join(directory, 'package.json'); fs.writeFileSync(manifestPath, JSON.stringify({ main: './out/main/index.js' }));
@@ -51,6 +40,9 @@ test('manager handoff runs one random image, changes name again on a fresh launc
   fs.writeFileSync(source, 'updated executable bytes');
   assert.equal(startRandomManager(app, { execPath: second, args, manifestPath }).relaunched, true);
   assert.equal(fs.readFileSync(relaunches.at(-1).execPath, 'utf8'), 'updated executable bytes');
+  const copies = () => fs.readdirSync(directory).filter(name => /^r.+\.exe$/.test(name)).sort(), before = copies();
+  assert.throws(() => startRandomManager({ ...app, relaunch: () => { throw Error('cancelled'); } }, { execPath: source, args, manifestPath }), /cancelled/);
+  assert.deepEqual(copies(), before, 'a copy that was not started does not stay');
   fs.writeFileSync(manifestPath, JSON.stringify({ main: './smoke-entry.cjs' }));
   assert.equal(startRandomManager(app, { execPath: source, manifestPath }).name, null);
 });
@@ -58,7 +50,7 @@ test('global opt-out reads the existing profile, recovers its backup, and return
   const { source, directory } = fixture(t);
   fs.writeFileSync(path.join(directory, 'config.json.bak'), JSON.stringify({ randomLaunch: { manager: false, xxmi: true } }));
   fs.writeFileSync(path.join(directory, 'config.json'), '{broken');
-  assert.deepEqual(readRandomLaunchSettings(directory), { manager: false, xxmi: true });
+  assert.deepEqual(readRandomLaunchSettings(directory), { manager: false });
   const manifestPath = path.join(directory, 'package.json'); fs.writeFileSync(manifestPath, JSON.stringify({ main: './out/main/index.js' }));
   let requested;
   const app = { isPackaged: true, relaunch: value => { requested = value; }, exit: () => {} };
@@ -69,10 +61,11 @@ test('global opt-out reads the existing profile, recovers its backup, and return
   assert.equal(requested.execPath, source);
 });
 
-test('QAQ and XXMI copies randomize Windows display names without changing code, version or appended launcher data', t => {
+test('a random copy randomizes the Windows display names without changing code, version or appended data', t => {
   const { source } = fixture(t);
-  for (const product of ['QAQ-Revival', 'XXMI Launcher']) {
-    const resource = require('../tools/version-resource.cjs').versionResource(product, '1.2.3');
+  // Some builds count the length of a string in bytes instead of characters.
+  for (const inBytes of [false, true]) {
+    const resource = require('../tools/version-resource.cjs').versionResource('QAQ-Revival', '1.2.3');
     const original = Buffer.alloc(2048 + 29, 0);
     original.write('MZ'); original.writeUInt32LE(128, 60); original.write('PE\0\0', 128);
     original.writeUInt16LE(0x8664, 132); original.writeUInt16LE(1, 134); original.writeUInt16LE(240, 148);
@@ -83,8 +76,8 @@ test('QAQ and XXMI copies randomize Windows display names without changing code,
       original.writeUInt32LE((target + (offset === 560 ? 0 : 0x80000000)) >>> 0, offset + 20);
     }
     original.writeUInt32LE(0x1000 + 96, 584); original.writeUInt32LE(resource.length, 588);
-    resource.copy(original, 608); original.write('launcher payload must survive', 2048);
-    if (product === 'XXMI Launcher') for (const field of executableNameFields(original)) {
+    resource.copy(original, 608); original.write('appended payload must survive', 2048);
+    if (inBytes) for (const field of executableNameFields(original)) {
       original.writeUInt16LE(original.readUInt16LE(field.header + 2) * 2, field.header + 2);
     }
     fs.writeFileSync(source, original);

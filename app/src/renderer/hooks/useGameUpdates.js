@@ -93,7 +93,7 @@ export function GameUpdatesProvider({ game, children }) {
     const offChanged = window.api.onXxmiChanged((event) => {
       if (lock.current || event?.gameId !== gameId) return;
       // EFF also announces changes to its Mods. They do not invalidate the
-      // Launcher, GPU or Windows HDR inspection.
+      // importer, GPU or Windows HDR inspection.
       if (event.source && event.source !== "vulkan") {
         refresh(event.source);
         // The native HDR settings are EFMR's files.
@@ -114,7 +114,7 @@ export function GameUpdatesProvider({ game, children }) {
       offChanged();
       clearInterval(timer);
     };
-  }, [gameId, game?.gamePath, game?.modLoaderPath, game?.modFolderPath, sources, check, refresh, ensure, publish]);
+  }, [gameId, game?.gamePath, game?.modFolderPath, sources, check, refresh, ensure, publish]);
   // Switching a loader, here or from the launch menu, decides which loader is current and so what EFMR and HDR
   // report. Only views already read are refreshed.
   const loaderState = (game?.modLoaders || []).map(loader => `${loader.id}:${loader.primary}:${loader.enabled}`).join();

@@ -52,7 +52,7 @@
       "arknightsCheck": "Arknights Mod binding check",
       "arknightsPreviews": "Arknights Mod previews",
       "componentUpdate": "Update {{name}} to {{version}}",
-      "xxmiInstall": "Install XXMI Launcher",
+      "xxmiInstall": "Install {{name}}",
       "officialUpdate": "Update official {{name}} components",
       "textureConvert": "Texture conversion",
       "textureRestore": "Restore textures from before conversion",

@@ -58,27 +58,19 @@ function loaderSources() {
   const eff = getLoaderDataRoot("EFF");
   add("loaders/EFF/eff_log.txt", path.join(eff, "eff_log.txt"));
   for (const file of ["eff_log.previous.txt", "loader-status.json", "eff.ini", "state.json"]) add(`loaders/EFF/${file}`, path.join(eff, file), true);
-  // XXMI: the launcher's log and each importer's 3DMigoto log, wherever the configured launcher keeps them.
+  // Each importer's own log, in the folder of the game's Mods and in the default one.
   const same = file => path.resolve(file).toLowerCase();
-  const dataXxmi = getLoaderDataRoot("XXMI");
-  const xxmiRoots = new Map([[same(dataXxmi), { launcherRoot: dataXxmi, importers: Object.values(IMPORTERS).map(name => [name, path.join(dataXxmi, name)]) }]]);
-  for (const gameId of Object.keys(IMPORTERS)) {
+  for (const [gameId, name] of Object.entries(IMPORTERS)) {
+    const folders = [getLoaderDataRoot(`XXMI/${name}`)];
     try {
-      const found = require("../install/xxmi.cjs").resolveInstallation(gameId);
-      if (!found?.launcherRoot || !found.miRoot) continue;
-      const known = xxmiRoots.get(same(found.launcherRoot)) || { launcherRoot: found.launcherRoot, importers: [] };
-      if (!known.importers.some(([, dir]) => same(dir) === same(found.miRoot))) known.importers.push([IMPORTERS[gameId], found.miRoot]);
-      xxmiRoots.set(same(found.launcherRoot), known);
+      const root = require("../install/xxmi.cjs").importerRoot(gameId);
+      if (same(root) !== same(folders[0])) folders.push(root);
     } catch { /* The data folder copy is still read. */ }
+    folders.forEach((folder, index) => {
+      const base = `loaders/${name}${index ? "-2" : ""}`;
+      for (const file of ["d3d11_log.txt", "loader-status.json"]) add(`${base}/${file}`, path.join(folder, file), true);
+    });
   }
-  [...xxmiRoots.values()].forEach(({ launcherRoot, importers }, index) => {
-    const base = index ? `loaders/XXMI-${index + 1}` : "loaders/XXMI";
-    add(`${base}/XXMI Launcher Log.txt`, path.join(launcherRoot, "XXMI Launcher Log.txt"), true);
-    for (const [name, dir] of importers) {
-      add(`${base}/${name}/d3d11_log.txt`, path.join(dir, "d3d11_log.txt"), true);
-      add(`${base}/${name}/ef-vulkan.log`, path.join(dir, "ef-vulkan.log"), true);
-    }
-  });
   const renodx = getLoaderDataRoot("RenoDX");
   for (const entry of readDir(renodx)) if (entry.isDirectory()) add(`loaders/RenoDX/${entry.name}/ReShade.log`, path.join(renodx, entry.name, "ReShade.log"), true);
   add("loaders/Arknights/binding-check.json", path.join(getLoaderDataRoot("Arknights"), "Runtime", "binding-check.json"), true);

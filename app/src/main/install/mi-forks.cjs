@@ -3,7 +3,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const os = require("node:os");
 const i18n = require("../../shared/i18n/core.cjs");
 const SUPPORTED = { endfield: "EFMI", "wuthering-waves": "WWMI", "genshin-impact": "GIMI", zzz: "ZZMI", "honkai-star-rail": "SRMI" };
 const RUNTIME_FILE = "d3d11.dll";
@@ -58,27 +57,14 @@ function loadBundleAt(directory, repository) {
   }
   return { manifest, files };
 }
-function hasUnsafeApproval(launcherRoot, importer, userName = os.userInfo().username) {
-  try {
-    const config = JSON.parse(fs.readFileSync(path.join(launcherRoot, "XXMI Launcher Config.json"), "utf8").replace(/^﻿/, ""));
-    const settings = config.Importers?.[importer]?.Migoto;
-    if (settings?.unsafe_mode !== true || typeof settings.unsafe_mode_signature !== "string") return false;
-    // Verify the Launcher's saved consent with its public key; never read its private key.
-    const publicKey = Buffer.from(fs.readFileSync(path.join(launcherRoot, "Resources/Security/public_key.der"), "utf8").trim(), "base64");
-    return crypto.verify("sha256", Buffer.from(userName), { key: publicKey, type: "spki", format: "der" }, Buffer.from(settings.unsafe_mode_signature, "base64"));
-  } catch { return false; }
-}
-function launcherVersion(launcherRoot, name) {
-  try { return JSON.parse(fs.readFileSync(path.join(launcherRoot, "Resources/Packages", name, "Manifest.json"), "utf8").replace(/^﻿/, "")).version || null; }
-  catch { return null; }
-}
 function coreVersion(ctx) {
   try {
     const main = fs.readFileSync(path.join(ctx.root, "Core", ctx.importer, ctx.importer === "WWMI" ? "WuWa-Model-Importer.ini" : "main.ini"), "utf8");
     const match = /^global\s+\$(?:wwmi_)?version\s*=\s*(\d+)\.(\d)(\d*)/m.exec(main);
-    if (match) return `${match[1]}.${match[2]}.${match[3] || 0}`;
-  } catch { /* Older packages can still report their manifest version. */ }
-  return launcherVersion(ctx.launcherRoot, ctx.importer);
+    return match ? `${match[1]}.${match[2]}.${match[3] || 0}` : null;
+  } catch {
+    return null;
+  }
 }
 function peVersion(bytes) {
   const fixedInfo = bytes.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]));
@@ -123,39 +109,42 @@ const runtimePackage = {
   }
 };
 
+// The official runtime numbers its builds 1.4.6; the version resource adds a zero.
+const officialVersion = bytes => peVersion(bytes)?.replace(/\.0$/, "") || null;
+
 // `runtimeBundle` and `coreBundle` hand over the package to use when a newer one than the bundled copy may be on disk.
-function createMiForksService({ bundleRoots, resolveInstallation, userName, runtimeBundle, coreBundle } = {}) {
+// `officialRuntime` gives the official runtime QAQR has downloaded, { version, file }, or null.
+function createMiForksService({ bundleRoots, resolveInstallation, officialRuntime = () => null, runtimeBundle, coreBundle } = {}) {
   const roots = () => typeof bundleRoots === "function" ? bundleRoots() : bundleRoots;
   function context(gameId) {
     const importer = SUPPORTED[gameId];
     if (!Object.hasOwn(SUPPORTED, gameId)) throw error("unsupported");
     const installation = resolveInstallation(gameId);
-    if (!installation?.miRoot || !installation.launcherRoot) throw error("notInitialized");
+    if (!installation?.miRoot) throw error("notInitialized");
     const root = path.resolve(installation.miRoot);
     plain(root);
     if (!fs.existsSync(path.join(root, "d3dx.ini")) || !fs.existsSync(path.join(root, RUNTIME_FILE))) throw error("notInitialized");
-    return { importer, root, launcherRoot: installation.launcherRoot, approval: hasUnsafeApproval(installation.launcherRoot, importer, userName) };
+    return { importer, root };
   }
   // `unrecognized`: the files on disk are in no version QAQR holds, so a switch cannot bring them back.
   // `note`: something to say once after a switch that went through.
-  function item({ id, name, source, local, official, fork, needsApproval, plans, blocked, unrecognized = local.kind === "other", note = null }) {
+  function item({ id, name, source, local, official, fork, plans, blocked, unrecognized = local.kind === "other", note = null }) {
     const kind = local.kind;
     return {
       plans, blocked,
       view: {
-        id, name, source, local, official, fork, needsApproval, note, canUpdateOfficial: true,
+        id, name, source, local, official, fork, note, canUpdateOfficial: true,
         canUseOfficial: kind !== "official" && !blocked.official,
-        canUseFork: kind !== "fork" && !blocked.fork && !needsApproval,
+        canUseFork: kind !== "fork" && !blocked.fork,
         confirmReplace: unrecognized,
         reason: [kind !== "fork" && blocked.fork, kind !== "official" && blocked.official].find(Boolean)?.message || null
       }
     };
   }
-  function runtimeSources(ctx) {
-    const packaged = path.join(ctx.launcherRoot, "Resources/Packages/XXMI", RUNTIME_FILE);
-    plain(packaged);
-    const officialBytes = fs.existsSync(packaged) ? fs.readFileSync(packaged) : null;
-    const official = officialBytes && { version: launcherVersion(ctx.launcherRoot, "XXMI") };
+  function runtimeSources() {
+    const downloaded = officialRuntime();
+    const officialBytes = downloaded ? fs.readFileSync(downloaded.file) : null;
+    const official = downloaded && { version: downloaded.version };
     let bundle = null, bundleFailure = null;
     try {
       bundle = runtimeBundle ? runtimeBundle() : loadBundle(roots(), "xxmi-runtime", "XXMI-Libs-Package");
@@ -165,35 +154,36 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
     const fork = bundle && { version: peVersion(forkBytes), build: bundle.manifest.sourceCommit.slice(0, 12) };
     return { officialBytes, official, bundle, bundleFailure, forkBytes, fork };
   }
-  // The Launcher keeps the official DLL in its package cache, and the file in the MI folder identifies itself.
+  // The file in the importer's folder identifies itself: as a download of QAQR's, as an official build the fork's
+  // package lists, or by the fork's mark in it.
   function readRuntime(ctx) {
     const bytes = fs.readFileSync(path.join(ctx.root, RUNTIME_FILE)), current = hash(bytes);
-    const { officialBytes, official, bundle, bundleFailure, forkBytes, fork } = runtimeSources(ctx);
-    // The Vulkan runtime belongs to the Vulkan switch, which also moves the Launcher's renderer argument.
+    const { officialBytes, official, bundle, bundleFailure, forkBytes, fork } = runtimeSources();
+    // The Vulkan runtime belongs to the Vulkan switch.
     if (runtimeBackend(bytes) !== "dx11") {
       const active = error("vulkanActive");
       return item({
         id: "runtime", name: "XXMI-Libs", source: "https://github.com/QAQ-Revival/XXMI-Libs-Package",
-        local: { kind: "vulkan", version: peVersion(bytes) }, official, fork, needsApproval: !ctx.approval,
+        local: { kind: "vulkan", version: peVersion(bytes) }, official, fork,
         plans: {}, blocked: { official: active, fork: active }
       });
     }
     const local = officialBytes && hash(officialBytes) === current ? { kind: "official", version: official.version }
       : forkBytes && hash(forkBytes) === current ? { kind: "fork", ...fork }
       : bytes.includes(FORK_MARK) ? { kind: "outdated", version: peVersion(bytes) }
+      : bundle?.manifest.compatibleRuntimeHashes.includes(current) ? { kind: "official", version: officialVersion(bytes) }
       : { kind: "other", version: peVersion(bytes) };
-    const compatible = local.kind === "outdated" || !!bundle?.manifest.compatibleRuntimeHashes.includes(current);
-    const blockedFork = bundleFailure || (compatible ? null : local.kind === "official" ? error("runtimeNotAdapted", { version: official.version }) : error("unknownRuntime"));
     return item({
       id: "runtime", name: "XXMI-Libs", source: "https://github.com/QAQ-Revival/XXMI-Libs-Package",
-      local, official, fork, needsApproval: !ctx.approval,
+      local, official, fork,
       plans: { official: [{ relative: RUNTIME_FILE, bytes: officialBytes }], fork: [{ relative: RUNTIME_FILE, bytes: forkBytes }] },
-      blocked: { official: officialBytes ? null : error("officialMissing"), fork: blockedFork }
+      // Without a download the switch to the official build fetches one first.
+      blocked: { official: null, fork: bundleFailure }
     });
   }
-  // The Launcher unpacks EFMI straight into the MI folder, so the official files travel with the fork's bundle.
+  // The files the repair replaces travel with its package in their official form as well.
   function readCore(ctx) {
-    const base = { id: "core", name: "EFMI-Package", source: "https://github.com/QAQ-Revival/EFMI-Package", needsApproval: false };
+    const base = { id: "core", name: "EFMI-Package", source: "https://github.com/QAQ-Revival/EFMI-Package" };
     const installed = coreVersion(ctx);
     let bundle;
     try {
@@ -237,7 +227,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
   function read(ctx) {
     const runtime = readRuntime(ctx);
     if (!["EFMI", "WWMI", "GIMI"].includes(ctx.importer)) {
-      Object.assign(runtime.view, { switchable: false, canUseOfficial: false, canUseFork: false, fork: null, reason: null, needsApproval: false });
+      Object.assign(runtime.view, { switchable: false, canUseOfficial: false, canUseFork: false, fork: null, reason: null });
     }
     const core = ctx.importer === "EFMI" ? readCore(ctx) : { view: {
       id: "core", name: `${ctx.importer}-Package`, source: `https://github.com/SpectrumQT/${ctx.importer}-Package`,
@@ -251,7 +241,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
     const importer = SUPPORTED[gameId];
     try {
       const ctx = context(gameId);
-      return { supported: true, ready: true, importer, root: ctx.root, approval: ctx.approval, components: read(ctx).map(entry => entry.view) };
+      return { supported: true, ready: true, importer, root: ctx.root, components: read(ctx).map(entry => entry.view) };
     } catch (failure) { return { supported: true, ready: false, importer, error: failure.message }; }
   }
   function change(gameId, component, target, { confirmed = false } = {}) {
@@ -259,20 +249,20 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
     const entry = read(ctx).find(entry => entry.view.id === component);
     if (!entry || entry.view.switchable === false || !["official", "fork"].includes(target)) throw error("unsupported");
     if (entry.view.local.kind === target) return { success: true, restartRequired: false };
-    if (target === "fork" && entry.view.needsApproval) throw error("approvalRequired");
     if (entry.blocked[target]) throw entry.blocked[target];
+    if (component === "runtime" && target === "official" && !entry.view.official) throw error("officialMissing");
     if (entry.view.confirmReplace && !confirmed) throw error("confirmRequired");
     return replaceFiles(ctx.root, entry.plans[target]);
   }
-  // What the DX11 runtime of a channel is right now. A fork the Launcher's official DLL has moved past falls back.
+  // The DX11 runtime of a channel, or of the other one where there is none.
   function dx11Runtime(gameId, channel) {
-    const { officialBytes, bundle, forkBytes } = runtimeSources(context(gameId));
-    const adapted = forkBytes && officialBytes && bundle.manifest.compatibleRuntimeHashes.includes(hash(officialBytes));
-    if (channel === "fork" && adapted) return { channel: "fork", bytes: forkBytes };
+    context(gameId);
+    const { officialBytes, forkBytes } = runtimeSources();
+    if (forkBytes && (channel === "fork" || !officialBytes)) return { channel: "fork", bytes: forkBytes };
     if (officialBytes) return { channel: "official", bytes: officialBytes };
     throw error("officialMissing");
   }
-  // New installations prefer compatible QAQR builds. Consent and unknown local edits still apply.
+  // New installations prefer QAQR's builds. Unknown local edits stay.
   function preferForks(gameId, { runtimeEnabled = true } = {}) {
     const state = status(gameId), changed = [], pending = [];
     for (const entry of state.components || []) {
@@ -280,11 +270,11 @@ function createMiForksService({ bundleRoots, resolveInstallation, userName, runt
       if (entry.canUseFork && !entry.confirmReplace) {
         change(gameId, entry.id, "fork");
         changed.push(entry.id);
-      } else pending.push({ component: entry.id, reason: entry.needsApproval ? error("approvalRequired").message : entry.reason });
+      } else pending.push({ component: entry.id, reason: entry.reason });
     }
     return { changed, pending };
   }
   return { status, change, dx11Runtime, preferForks };
 }
 
-module.exports = { createMiForksService, hasUnsafeApproval, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK, runtimeBackend, peVersion, writeAtomic };
+module.exports = { createMiForksService, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK, runtimeBackend, peVersion, writeAtomic, plain };

@@ -49,37 +49,26 @@
     "filter": "筛选结果"
   },
   "mi": {
-    "directory": "安装目录",
-    "directoryHint": "默认在 QAQR 的 data 目录，更新时保留 Mod 和配置",
+    "directory": "{{importer}} 目录",
+    "directoryHint": "Mod 文件夹的上一级。更新时保留 Mod 和配置",
     "loading": "正在读取版本…",
     "check": "检查更新",
     "working": "处理中…",
     "notInstalled": "未安装",
     "install": "安装",
-    "open": "打开 Launcher",
     "update": "更新",
     "source": "官方来源",
-    "completed": "已安装并校验，路径已同步",
-    "componentMissing": "内置 XXMI 安装组件缺失，请重新构建或安装 QAQR",
-    "invalidComponent": "内置 XXMI 安装组件校验失败",
-    "unsupported": "此游戏或组件不支持 XXMI 安装",
-    "timeout": "安装组件响应超时，请检查网络后重试",
-    "failed": "XXMI 安装组件执行失败",
-    "busy": "另一项 XXMI 操作正在进行，请稍后重试",
-    "closeForUpdate": "请先关闭游戏和 XXMI Launcher，再更新本地原版组件",
-    "saveFailed": "组件已安装，但 QAQR 路径保存失败，请重新选择路径",
-    "recoveryRequired": "自动回滚未完成，恢复文件已保留在 {{path}}。请关闭占用程序并恢复后再更新。",
+    "completed": "{{name}} 已安装",
+    "unsupported": "这个游戏或组件不支持这项操作",
+    "busy": "另一项加载器操作正在进行，请稍后重试",
+    "closeForUpdate": "请先关闭 {{name}}，再安装或更新加载器",
     "legacyMigrationDeferred": "旧目录迁移未完成，暂时继续使用原有目录；处理后重新启动可重试。{{error}}",
     "progress": {
-      "check": "正在检查 {{name}} 官方版本",
       "download": "正在下载 {{name}}",
-      "install": "正在安装 {{name}}",
-      "verify": "正在校验 {{name}}"
+      "install": "正在安装 {{name}}"
     },
     "fork": {
-      "title": "{{importer}} 组件",
-      "scope": "切换和更新只替换组件自身的文件，不动 Launcher、Mod 和配置；重启游戏生效",
-      "directory": "{{importer}} 目录",
+      "scope": "切换和更新只替换组件自身的文件，不动 Mod 和配置；重启游戏生效",
       "official": "原版",
       "fork": "QAQR 修复版",
       "source": "源码",
@@ -101,32 +90,27 @@
       "core": {
         "officialUpdateHint": "更新官方 Core 和 ShaderFixes，保留 Mod 和配置",
         "officialDescription": "官方 Core 与 ShaderFixes",
-        "updateHint": "更新官方 Core 并改用原版，之后可再切回修复版；保留 Mod 和配置",
+        "updateHint": "更新官方 Core。修复版适配新版本时继续用修复版，否则改用原版；保留 Mod 和配置",
         "tag": "Core",
         "description": "替换 MergedSkeleton 的 INI、HLSL 和着色器缓存，修复版兼容结构化骨骼缓冲区"
       },
       "switched": "{{name}} 已切换到{{target}}，重启游戏生效",
-      "approvalHint": "修复版 DLL 需要 Unsafe Mode：在 Launcher 里选中这个游戏，到高级设置打开并保存。它允许这个 MI 使用自定义 DLL，并跳过上游 DLL 签名校验",
       "confirmTitle": "替换未识别的文件",
       "confirmDescription": "{{name}} 的本地文件不在 QAQR 认识的版本里，换成{{target}}后无法找回",
       "confirmAction": "替换",
       "confirmRequired": "这个文件替换后无法找回，确认后再替换",
       "unsupported": "这个游戏没有 QAQR 修复版",
-      "notInitialized": "先在 Launcher 里安装并配置这个游戏的 MI",
+      "notInitialized": "还没有安装",
       "bundleMissing": "缺少 QAQR 修复版组件，更新或重新构建 QAQR",
       "invalidBundle": "QAQR 修复版组件校验失败",
-      "approvalRequired": "先在 Launcher 里为这个游戏打开 Unsafe Mode 并保存",
-      "officialMissing": "Launcher 里没有官方 DLL，先在 Launcher 更新一次",
-      "runtimeNotAdapted": "修复版还没适配官方 {{version}}",
-      "unknownRuntime": "本地 DLL 来源不明，切回原版后才能启用修复版",
+      "officialMissing": "还没有下载官方版本",
       "unknownCore": "本地文件不是已知版本，切回原版后才能启用修复版",
       "coreMismatch": "切换用的文件来自 EFMI {{fork}}，本地是 {{version}}，兼容性需自行确认",
       "writeFailed": "文件替换失败，已还原。关闭游戏后再试",
       "vulkanActive": "现在用的是 Vulkan 运行库，先把渲染后端切回 DX11"
     },
-    "section": "加载器",
-    "launcherDescription": "安装并启动各游戏的 Mod 加载器",
-    "directories": "目录"
+    "modsFolderRequired": "先选择 Mod 文件夹，它的名字必须是 Mods",
+    "notInstalledHint": "{{name}} 还没有安装。启动游戏时会自动下载，也可以现在安装"
   },
   "language": {
     "unsupported": "暂不支持此语言",
@@ -176,10 +160,7 @@
     "title": "随机名启动",
     "manager": "管理器随机名",
     "managerHint": "每次用新名称和窗口标题，重启后生效",
-    "xxmi": "XXMI 随机名",
-    "xxmiHint": "每次启动 XXMI 用新名称",
-    "managerRestart": "已保存，重启后生效",
-    "xxmiRestart": "已保存，下次启动 XXMI 生效"
+    "managerRestart": "已保存，重启后生效"
   },
   "persist": {
     "toggle": "记录 Mod 状态",
@@ -350,20 +331,7 @@
     "showOrHide": "切换"
   },
   "maintenance": {
-    "loaderUpdates": "从本地文件更新",
     "troubleshooting": "故障排查",
-    "gameComponents": "游戏加载组件",
-    "chooseUpdateSource": "选择新版 {{name}} ZIP 或已解压文件夹",
-    "noUpdateSelected": "未选择更新文件",
-    "selectExistingXxmi": "选择现有 XXMI 安装目录",
-    "selectExistingGamePackage": "选择现有组件目录，例如 GIMI、WWMI",
-    "updatedPath": "{{name}}已更新：{{path}}",
-    "updateXxmi": "更新 XXMI 启动器",
-    "updateXxmiHint": "选择新版包和现有目录，保留 Mods",
-    "chooseUpdatePackage": "选择更新包",
-    "updateGameComponents": "更新游戏加载组件",
-    "updateGameComponentsHint": "更新 Core、ShaderFixes，保留 Mods",
-    "chooseComponentPackage": "选择组件包",
     "modTroubleshooting": "Mod 失效自查",
     "helpHint": "检查加载器、路径与 Mod 的常见问题",
     "openHelp": "查看帮助",
@@ -412,7 +380,6 @@
     "detectPaths": "自动检测",
     "modsFolder": "Mods 文件夹",
     "executable": "游戏程序",
-    "xxmiLauncher": "XXMI 启动器",
     "officialLauncher": "官方启动器",
     "officialLauncherHint": "仅打开官方启动器，不加载 Mod。识别有误时手动选择 launcher.exe 或 NTELauncher.exe",
     "fixer": "独立修复器",
@@ -427,10 +394,6 @@
     "nteExecutableHint": "选择根目录的 NTELauncher.exe",
     "executableHint": "选择 {{executableHint}}",
     "mainExecutable": "游戏主程序",
-    "xxmiHint": "选择 XXMI Launcher.exe",
-    "xxmiUnconfigured": "无法读取 XXMI 游戏包目录，到 XXMI 检查配置",
-    "xxmiPathMismatch": "Mods 与 XXMI 游戏包目录不一致",
-    "xxmiImporterPath": "XXMI 游戏包目录：{{importerPath}}",
     "fixerHint": "角色与 Mod 页共用",
     "pathAndUpdate": "路径与更新",
     "paths": "路径",
@@ -443,7 +406,7 @@
     "components": "组件",
     "componentsTitle": "{{name}} 组件",
     "hotkeys": "按键",
-    "loaderSummary": "Mod 加载器的位置和它读取的 Mods 文件夹"
+    "loaderSummary": "它读取的 Mods 文件夹和启动选项"
   },
   "hotkeys": {
     "title": "{{name}} 按键",
@@ -587,21 +550,21 @@
   },
   "genshin": {
     "injection": {
-      "followXxmi": "跟随 XXMI",
+      "followXxmi": "默认",
       "unchanged": "不改写注入方式",
       "globalHook": "全局钩子加载",
       "direct": "直接写入加载",
       "fixedByPlan": "Direct（随主方案）",
       "title": "注入方式",
       "customFixedHint": "定制组件固定 Direct",
-      "description": "默认跟随 XXMI，出问题时再试 Hook 或 Direct",
+      "description": "默认是 Hook，出问题时再试 Direct",
       "label": "原神注入方式",
       "customFixedLabel": "外部定制组件固定使用 Direct"
     },
     "plan": {
       "twin": "双生启动",
       "randomCopy": "随机副本",
-      "twinDescription": "生成随机名副本由 XXMI 启动，退出后删除",
+      "twinDescription": "用随机名副本启动，退出后删除",
       "customComponent": "外部定制组件",
       "fixedDirect": "固定 Direct",
       "customDescription": "临时替换 GIMI 组件，退出后还原",
@@ -617,7 +580,7 @@
     "manual": {
       "waiting": "等待手动启动",
       "title": "排障选项",
-      "description": "XXMI 就绪后手动启动游戏；双生模式需启动随机名副本",
+      "description": "QAQR 就绪后手动启动游戏；双生模式需启动随机名副本",
       "label": "原神等待手动启动"
     },
     "network": {
@@ -639,8 +602,6 @@
       "cleanNow": "立即清理",
       "startedAt": "启动于 {{value}}，修改下次生效",
       "planSummary": "主方案：{{status}} · 注入方式：{{label}}{{otherStatus}}",
-      "randomLauncherPrefix": "随机名 XXMI：",
-      "hookNameSynced": "（已同步 Hook 加载器名称）",
       "randomCopyPrefix": "随机名副本：",
       "readySuffix": "（已就绪）",
       "fileChangedSuffix": "（文件缺失或已变化）",
@@ -681,20 +642,14 @@
       "recheck": "重新检查",
       "exportReport": "导出报告",
       "summary": "检查结果：{{errors}} 项需处理，{{warnings}} 项待核对，{{passed}} 项通过",
-      "repairablePaths": "可修复的路径",
-      "syncPathsHint": "退出原神与 XXMI 后备份并同步",
-      "backupAndSync": "备份并同步",
-      "restorePaths": "恢复上次路径修复",
-      "restoreAction": "恢复",
-      "restoreHint": "恢复前核对后续改动，避免覆盖新配置",
       "beforeLaunch": "启动前检查",
       "beforeLaunchHint": "配置或文件错误时阻止直接启动",
       "beforeLaunchLabel": "原神启动前检查",
       "launchArguments": "启动附加参数",
-      "argumentsHint": "传给 XXMI，--xxmi / -x 会覆盖游戏选择",
+      "argumentsHint": "直接传给游戏",
       "argumentsLabel": "原神启动附加参数",
       "logClues": "最近日志线索",
-      "noLogs": "没有可读取的 XXMI / GIMI 日志",
+      "noLogs": "没有可读取的 GIMI 日志",
       "logModified": "最后修改：{{value}}{{status}}",
       "logTailSuffix": "（仅检查末尾）",
       "logFinding": "{{title}}（{{count}} 条）。{{advice}}",
@@ -766,7 +721,7 @@
     "bundledSource": "内置 · {{status}}",
     "missingSource": "未安装",
     "backendLabel": "鸣潮渲染后端",
-    "dx11Hint": "由 XXMI 的 d3d11.dll 在 DX11 下加载 Mod",
+    "dx11Hint": "由 WWMI 的 d3d11.dll 在 DX11 下加载 Mod",
     "dx12Hint": "通过 ReShade 和 wwmi-dx12 在 DX12 下加载 Mod，缺少时自动安装内置组件",
     "runtimeTag": "DX12 运行库",
     "userComponentHint": "现有文件",
@@ -779,7 +734,7 @@
     "addonDescription": "在 DX12 下加载 WWMI Mod 的 ReShade 插件"
   },
   "efmr": {
-    "summary": "终末地的原生 Vulkan Mod 加载器。由 QAQR 直接启动游戏，不经过 XXMI；仅支持 NVIDIA 显卡",
+    "summary": "终末地的原生 Vulkan Mod 加载器，仅支持 NVIDIA 显卡",
     "toggleDescription": "关掉后启动游戏不加载 EFMR。Mod 和设置保留，重启游戏生效",
     "detectAgain": "重新检测",
     "install": "安装 EFMR",
@@ -1040,7 +995,7 @@
     "customConfiguration": "自定义配置",
     "title": "远景与纹理",
     "planLabel": "鸣潮远景方案",
-    "currentParameters": "现为 {{current}} · 模型参数 {{launcherFov}} · 纹理倍率 {{hidden}}",
+    "currentParameters": "现为 {{current}} · 模型参数 {{fov}} · 纹理倍率 {{hidden}}",
     "unconfigured": "未设置",
     "backupAndApply": "备份并应用",
     "restorePrevious": "恢复上次",
@@ -1048,7 +1003,7 @@
     "profilesPlan": "3.1 · DeviceProfiles 文件",
     "profilesDescription": "导入已有配置，自动备份并清除其他方案参数",
     "selectAndApply": "选择文件",
-    "restartHint": "应用前关闭鸣潮与 XXMI，保存后重启游戏；DX12 请用「DX12 启动」"
+    "restartHint": "应用前关闭鸣潮，保存后重启游戏；DX12 请用「DX12 启动」"
   },
   "versions": {
     "variant": "版本",
@@ -1153,13 +1108,12 @@
       "other": "详见 efmr.log"
     },
     "nativeTitle": "RenoDX HDR（EFMI DX11）",
-    "nativeDescription": "通过 RenoDX 与 ReShade 输出 HDR，用于经 XXMI 启动的 EFMI（DX11）。",
+    "nativeDescription": "通过 RenoDX 与 ReShade 输出 HDR，用于 EFMI（DX11）。",
     "renodxNeedsDx11": "需要 EFMI 使用 DX11 后端。",
     "renodxIdle": "当前加载器是 EFMR，切到 EFMI（DX11）后才生效。",
     "exclusive": "两种方式互斥：开启其中一种会关闭另一种；关闭当前开关则停用两者。",
     "displayHint": "请先在 Windows 显示设置中开启“使用 HDR”。使用这两种模式时，请关闭终末地的 NVIDIA RTX HDR 滤镜。",
     "conflict": "检测到多种 HDR 方式同时开启，请重新选择一种。",
-    "approval": "首次启动时，XXMI 会提示新增的 Extra Libraries 设置。核对路径后选择“保留 / Keep”，由启动器保存授权。",
     "autoHint": "已允许 Auto HDR。是否实际触发仍取决于 Windows 的游戏兼容性与呈现方式。",
     "saved": "设置已保存，请重新启动游戏。",
     "processing": "正在应用…",
@@ -1180,7 +1134,7 @@
   },
   "loaders": {
     "toggle": "启用 {{loader}}",
-    "description": "关掉后启动游戏不加载 {{loader}}，也不经过 XXMI。Mod 和设置保留，重启游戏生效",
+    "description": "关掉后启动游戏不加载 {{loader}}。Mod 和设置保留，重启游戏生效",
     "exclusive": "{{loader}} 和 {{other}} 同一时间只开一个，打开 {{loader}} 会关掉 {{other}}",
     "enabled": "已启用 {{loader}}，重启游戏生效",
     "disabled": "已停用 {{loader}}，重启游戏生效",
@@ -1697,5 +1651,11 @@
         "hint": "画面整体偏暗或偏亮时，微调模型看到的亮度"
       }
     }
+  },
+  "adjustGame": {
+    "title": "启动前调整游戏画质设置",
+    "wutheringWaves": "关闭光线追踪和受伤贴图，并让角色在远处也用完整模型。不改的话 Mod 可能显示不对",
+    "genshin": "关闭动态角色分辨率。不改的话 Mod 可能显示不对",
+    "zenless": "角色画质设为高，关闭高精度角色动画。不改的话 Mod 可能显示不对"
   }
 }

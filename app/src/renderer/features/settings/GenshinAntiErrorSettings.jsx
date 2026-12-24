@@ -253,13 +253,6 @@ function GenshinAntiErrorSettings({ onPathsChanged }) {
                         : "",
                   })}
                 </p>
-                {session.launcherName && (
-                  <p>
-                    {t("settings.genshin.session.randomLauncherPrefix")}
-                    <code>{session.launcherName}</code>
-                    {t("settings.genshin.session.hookNameSynced")}
-                  </p>
-                )}
                 {session.twinName && (
                   <p>
                     {t("settings.genshin.session.randomCopyPrefix")}

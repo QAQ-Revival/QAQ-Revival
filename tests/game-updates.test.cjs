@@ -277,7 +277,7 @@ test('unknown regions, unsupported channels, invalid replies and offline checks 
 
 test('checks coalesce, cache for one hour, persist preferences and isolate MI failures', async t => {
   const { root, write } = fixture(t);
-  const game = { id: 'genshin-impact', gamePath: write('game/YuanShen.exe', 'synthetic'), modLoaderPath: 'XXMI Launcher.exe' };
+  const game = { id: 'genshin-impact', gamePath: write('game/YuanShen.exe', 'synthetic') };
   write('game/config.ini', '[General]\ngame_version=7.1.0\n');
   let requests = 0, miRequests = 0, time = 10000000;
   const options = { userData: root, getGame: id => id === game.id ? game : null, supportsMi: () => true, now: () => time,
@@ -309,7 +309,7 @@ test('checks coalesce, cache for one hour, persist preferences and isolate MI fa
 
 test('a local MI change keeps what the last check found and reads the installed side again', async t => {
   const { root, write } = fixture(t);
-  const game = { id: 'genshin-impact', gamePath: write('game/YuanShen.exe', 'synthetic'), modLoaderPath: 'XXMI Launcher.exe' };
+  const game = { id: 'genshin-impact', gamePath: write('game/YuanShen.exe', 'synthetic') };
   write('game/config.ini', '[General]\ngame_version=7.1.0\n');
   let installed = '1.5.0', requests = 0, reads = 0, time = 10000000;
   const components = () => [{ id: 'GIMI', installed, latest: '1.5.1', updateAvailable: installed !== '1.5.1' }];
@@ -339,9 +339,9 @@ test('a local MI change keeps what the last check found and reads the installed 
   assert.deepEqual(createGameUpdates(options).state(game.id).components, state.components);
 });
 
-test('automatic and manual checks include independent sources without a configured MI and isolate failures', async t => {
+test('automatic and manual checks include independent sources without an installed MI and isolate failures', async t => {
   const { root } = fixture(t);
-  const game = { id: 'endfield', modLoaderPath: '' };
+  const game = { id: 'endfield' };
   const calls = [], events = [];
   const extraSources = () => Object.fromEntries(['eff', 'vulkan', 'hdr'].map(key => [key, {
     async checkUpdates({ force }) {
@@ -366,8 +366,8 @@ test('automatic and manual checks include independent sources without a configur
 
 test('installing one update retains other checked versions even after a partial disk read and restart', async t => {
   const { root } = fixture(t);
-  const game = { id: 'endfield', modLoaderPath: 'XXMI Launcher.exe' };
-  const rows = ['Launcher', 'XXMI', 'EFMI'].map(id => ({ id, installed: '1.0', latest: '2.0', updateAvailable: true }));
+  const game = { id: 'endfield' };
+  const rows = ['XXMI', 'EFMI'].map(id => ({ id, installed: '1.0', latest: '2.0', updateAvailable: true }));
   const options = {
     userData: root, getGame: () => game, supportsMi: () => true,
     checkMi: async () => ({ success: true, components: rows }),
@@ -379,8 +379,8 @@ test('installing one update retains other checked versions even after a partial 
   await service.refreshMi(game.id);
   const saved = createGameUpdates(options).state(game.id);
   assert.equal(saved.lastCheckedAt, checked.lastCheckedAt);
-  assert.deepEqual(saved.components.map(row => row.latest), ['2.0', '2.0', '2.0']);
-  assert.deepEqual(saved.components.filter(row => row.updateAvailable).map(row => row.id), ['Launcher', 'EFMI']);
+  assert.deepEqual(saved.components.map(row => row.latest), ['2.0', '2.0']);
+  assert.deepEqual(saved.components.filter(row => row.updateAvailable).map(row => row.id), ['EFMI']);
 });
 
 test('a region change during a check cannot publish the former server result', async t => {

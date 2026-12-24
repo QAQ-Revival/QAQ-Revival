@@ -14,7 +14,6 @@ function buildElevationScript(executablePath, workingDir, args) {
 function getDirectLaunchMode(game) {
   if (game?.id === 'arknights') return 'ARKNIGHTS';
   if (game?.id === 'wuthering-waves' && game.wuwaDx12Enabled === true) return 'WWMI-DX12';
-  // EFMR starts the game itself; EFMI goes through the XXMI Launcher.
   if (game?.id === 'endfield' && require('../games/definitions.cjs').currentPrimaryLoader(game)?.id === 'efmr') return 'EFMR';
   const importer = { 'genshin-impact': 'GIMI', endfield: 'EFMI', 'wuthering-waves': 'WWMI', zzz: 'ZZMI', 'honkai-star-rail': 'SRMI' }[game?.id];
   if (importer) return importer;

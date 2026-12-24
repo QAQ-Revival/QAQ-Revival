@@ -49,37 +49,26 @@
     "filter": "Filtered entries"
   },
   "mi": {
-    "directory": "Loader installation directory",
-    "directoryHint": "Stored in data beside QAQR by default. Updates preserve Mods and existing settings.",
+    "directory": "{{importer}} folder",
+    "directoryHint": "The folder above your Mods. Updates keep Mods and configuration",
     "loading": "Reading component versions…",
     "check": "Check for updates",
     "working": "Working…",
     "notInstalled": "Not installed",
     "install": "Install",
-    "open": "Open Launcher",
     "update": "Update",
     "source": "Official source",
-    "completed": "Components installed and verified; paths updated",
-    "componentMissing": "The embedded XXMI installer is missing. Rebuild or reinstall QAQR.",
-    "invalidComponent": "The embedded XXMI installer failed verification",
-    "unsupported": "This game or component does not support XXMI installation",
-    "timeout": "The installer timed out. Check the connection and try again.",
-    "failed": "The XXMI installer failed",
-    "busy": "Another XXMI operation is in progress. Try again later.",
-    "closeForUpdate": "Close the game and XXMI Launcher before updating official components.",
-    "saveFailed": "Components were installed, but QAQR could not save the paths. Select them again.",
-    "recoveryRequired": "Automatic rollback is incomplete. Recovery files are preserved at {{path}}. Close the locking program and restore the files before updating again.",
+    "completed": "{{name}} is installed",
+    "unsupported": "This game or component does not support this",
+    "busy": "Another loader operation is running. Try again shortly",
+    "closeForUpdate": "Close {{name}} before installing or updating the loader",
     "legacyMigrationDeferred": "Migration could not finish. The original directory remains in use; restart after resolving the issue to retry. {{error}}",
     "progress": {
-      "check": "Checking the official {{name}} version",
       "download": "Downloading {{name}}",
-      "install": "Installing {{name}}",
-      "verify": "Verifying {{name}}"
+      "install": "Installing {{name}}"
     },
     "fork": {
-      "title": "{{importer}} components",
-      "scope": "Switching or updating replaces only the component’s own files; the Launcher, Mods and settings stay as they are. Restart the game to apply.",
-      "directory": "{{importer}} folder",
+      "scope": "Switching and updating only replace the component's own files. Mods and configuration stay; restart the game to apply",
       "official": "Official",
       "fork": "QAQR fix",
       "source": "Source",
@@ -101,32 +90,27 @@
       "core": {
         "officialUpdateHint": "Update the official Core and ShaderFixes while preserving Mods and settings.",
         "officialDescription": "Official Core and ShaderFixes",
-        "updateHint": "Updating Core applies the official version; you can select the fix again afterwards. Mods and settings are preserved.",
+        "updateHint": "Update the official Core. A repaired build made for the new version stays in use, otherwise the original is used. Mods and configuration stay",
         "tag": "Core",
         "description": "Replaces the MergedSkeleton INI, HLSL and shader cache · the fix supports structured skeleton buffers"
       },
       "switched": "{{name}} switched to {{target}}. Restart the game to apply.",
-      "approvalHint": "The fixed DLL needs Unsafe Mode: select this game in the Launcher, turn it on in Advanced Settings, and save. This permits custom DLLs for this MI and skips the upstream DLL signature check.",
       "confirmTitle": "Replace unrecognized files",
       "confirmDescription": "QAQR does not recognise the installed {{name}} files. They cannot be recovered after switching to {{target}}.",
       "confirmAction": "Replace",
       "confirmRequired": "These files cannot be recovered after replacing them. Confirm first.",
       "unsupported": "This game has no QAQR fix.",
-      "notInitialized": "First install and configure this game’s MI in the Launcher.",
+      "notInitialized": "Not installed yet",
       "bundleMissing": "The QAQR fix component is missing. Update or rebuild QAQR.",
       "invalidBundle": "The QAQR fix component failed verification.",
-      "approvalRequired": "Turn on and save Unsafe Mode for this game in the Launcher first.",
-      "officialMissing": "The Launcher has no official DLL. Update once in the Launcher first.",
-      "runtimeNotAdapted": "The fix does not cover official {{version}} yet.",
-      "unknownRuntime": "The installed DLL has an unknown origin. Switch to official before enabling the fix.",
+      "officialMissing": "The official version has not been downloaded",
       "unknownCore": "The installed files are not a known version. Switch to official before enabling the fix.",
       "coreMismatch": "The files switched in come from EFMI {{fork}}, and {{version}} is installed. Whether they work together is yours to check.",
       "writeFailed": "Replacing the files failed and they were rolled back. Close the game and try again.",
       "vulkanActive": "The Vulkan runtime is in use. Switch the backend back to DX11 first"
     },
-    "section": "Loader",
-    "launcherDescription": "Installs and starts the Mod loader of each game",
-    "directories": "Folders"
+    "modsFolderRequired": "Select the Mod folder first. It has to be named Mods",
+    "notInstalledHint": "{{name}} is not installed. Starting the game downloads it, or install it now"
   },
   "language": {
     "unsupported": "This language is not available yet",
@@ -234,7 +218,6 @@
     "title": "Download storage"
   },
   "maintenance": {
-    "loaderUpdates": "Update from a local file",
     "troubleshooting": "Troubleshooting",
     "diagnostics": "Diagnostics",
     "exportDiagnostics": "Export diagnostic package",
@@ -281,7 +264,6 @@
     "detectPaths": "Detect paths",
     "modsFolder": "Mods folder",
     "executable": "Game executable",
-    "xxmiLauncher": "XXMI launcher",
     "officialLauncher": "Official launcher",
     "officialLauncherHint": "Official launch opens this program without loading Mods. Select launcher.exe or NTELauncher.exe if automatic detection is incorrect.",
     "fixer": "Standalone fixer",
@@ -293,7 +275,7 @@
     "components": "Components",
     "componentsTitle": "{{name}} components",
     "hotkeys": "Keys",
-    "loaderSummary": "Where the Mod loader is and the Mods folder it reads",
+    "loaderSummary": "The Mods folder it reads and its start options",
     "pathAndUpdate": "Paths and updates",
     "paths": "Paths",
     "clientVersion": "Game version"
@@ -431,12 +413,12 @@
   },
   "wuwaDx12": {
     "backendLabel": "Wuthering Waves rendering backend",
-    "dx11Hint": "Loads Mods on DX11 through the d3d11.dll of XXMI",
+    "dx11Hint": "WWMI's d3d11.dll loads Mods on DX11",
     "dx12Hint": "Loads Mods on DX12 through ReShade and wwmi-dx12, installing the bundled components when they are missing",
     "runtimeTag": "DX12 runtime"
   },
   "efmr": {
-    "summary": "The native Vulkan Mod loader for Endfield. QAQR launches the game with it directly, without XXMI. NVIDIA GPUs only",
+    "summary": "Native Vulkan Mod loader for Endfield. NVIDIA GPUs only",
     "toggleDescription": "When off, the game launches without EFMR. Mods and settings are kept. Restart the game to apply.",
     "detectAgain": "Detect again",
     "install": "Install EFMR",
@@ -795,13 +777,12 @@
       "other": "see efmr.log"
     },
     "nativeTitle": "RenoDX HDR (EFMI DX11)",
-    "nativeDescription": "Outputs HDR through RenoDX and ReShade, for EFMI on DX11 launched through XXMI.",
+    "nativeDescription": "HDR output through RenoDX and ReShade, for EFMI (DX11).",
     "renodxNeedsDx11": "Requires EFMI on the DX11 backend.",
     "renodxIdle": "EFMR is the current loader. Applies once you switch to EFMI on DX11.",
     "exclusive": "Enabling either mode disables the other. Turning off the active switch disables both.",
     "displayHint": "Enable “Use HDR” in Windows display settings first. Disable Endfield’s NVIDIA RTX HDR filter when using either mode.",
     "conflict": "More than one HDR method is on. Choose one again.",
-    "approval": "On first launch, XXMI asks you to confirm the new Extra Libraries setting. Check the paths and select Keep to save approval in the launcher.",
     "autoHint": "Auto HDR is allowed. Activation still depends on Windows game compatibility and presentation support.",
     "saved": "Settings saved. Restart the game to apply them.",
     "processing": "Applying…",
@@ -822,7 +803,7 @@
   },
   "loaders": {
     "toggle": "Enable {{loader}}",
-    "description": "When off, the game launches without {{loader}} and without XXMI. Mods and settings are kept. Restart the game to apply.",
+    "description": "When off, the game starts without {{loader}}. Mods and settings stay; restart the game to apply",
     "exclusive": "{{loader}} and {{other}} take turns: switching {{loader}} on switches {{other}} off",
     "enabled": "{{loader}} enabled. Restart the game to apply.",
     "disabled": "{{loader}} disabled. Restart the game to apply.",
@@ -1362,5 +1343,30 @@
   },
   "scope": {
     "upkeep": "Data and upkeep"
+  },
+  "adjustGame": {
+    "title": "Adjust graphics settings before starting",
+    "wutheringWaves": "Turns ray tracing and the wounded effect off and keeps the full character mesh at a distance. Mods may look wrong without it",
+    "genshin": "Turns Dynamic Character Resolution off. Mods may look wrong without it",
+    "zenless": "Sets character quality to High and turns high-precision character animation off. Mods may look wrong without it"
+  },
+  "genshin": {
+    "injection": {
+      "followXxmi": "Default",
+      "description": "The default is Hook. Try Direct if it causes trouble"
+    },
+    "plan": {
+      "twinDescription": "Starts a copy with a random name and deletes it afterwards"
+    },
+    "manual": {
+      "description": "Start the game yourself once QAQR is ready. In twin mode start the copy with the random name"
+    },
+    "check": {
+      "argumentsHint": "Passed to the game",
+      "noLogs": "No GIMI log to read"
+    }
+  },
+  "wuwaTuning": {
+    "restartHint": "Close Wuthering Waves before applying and restart it afterwards. For DX12 use \"Start with DX12\""
   }
 }

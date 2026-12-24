@@ -23,7 +23,7 @@ function createGameUpdates({ userData, getGame, checkMi, readMi, supportsMi, ext
     const region = REGIONS.has(record.region) ? record.region : "auto";
     const local = localClient(game, region);
     // Keep the old zero in the fingerprint for existing profiles. Toggling the timer does not change the installation.
-    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([game.gamePath, game.modLoaderPath, game.officialLauncherPath, region, local, 0])).digest("hex");
+    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([game.gamePath, game.officialLauncherPath, region, local, 0])).digest("hex");
     return { game, record, region, local, fingerprint };
   }
   function state(gameId) {

@@ -84,7 +84,7 @@
       "arknightsCheck": "明日方舟 Mod 绑定自检",
       "arknightsPreviews": "明日方舟 Mod 预览图",
       "componentUpdate": "更新 {{name}} 到 {{version}}",
-      "xxmiInstall": "安装 XXMI 启动器",
+      "xxmiInstall": "安装 {{name}}",
       "officialUpdate": "更新 {{name}} 官方组件",
       "textureConvert": "贴图转换",
       "textureRestore": "恢复转换前的贴图",

@@ -4,7 +4,6 @@ import { Icon } from "./Icon.jsx";
 import { Menu, MenuItem } from "./Menu.jsx";
 import { getLaunchLoaders } from "../lib/modLoaders.js";
 import { usesPak } from "../lib/pakMods.js";
-import { usesXxmi } from "../features/settings/gamePages.js";
 
 const LAST_LAUNCH_MODE_PREFIX = "qaqm.lastLaunchMode.";
 const BINDING_CHECK_SHOWN = "qaqm.arknights.bindingCheckShown";
@@ -108,10 +107,7 @@ function LaunchControls({ activeGame }) {
   const inFlight = React.useRef(false);
   const gameId = React.useRef(activeGame?.id);
   gameId.current = activeGame?.id;
-  const { switches, primaryOff, severalLabels } = getLaunchLoaders(activeGame);
-  // XXMI opens only for a loader it starts: EFMR is started by the manager itself.
-  const supportsXxmi =
-    !primaryOff && activeGame?.primaryLoader !== "efmr" && usesXxmi(activeGame?.id);
+  const { switches, severalLabels } = getLaunchLoaders(activeGame);
   React.useEffect(() => {
     setError("");
     setNotice("");
@@ -147,16 +143,6 @@ function LaunchControls({ activeGame }) {
         : direct.hint,
       icon: "play",
     },
-    ...(supportsXxmi
-      ? [
-          {
-            mode: "XXMI",
-            label: t("games.launch.xxmi"),
-            hint: t("games.launch.xxmiHint"),
-            icon: "layers",
-          },
-        ]
-      : []),
     {
       mode: "OFFICIAL",
       label: t("games.launch.official"),

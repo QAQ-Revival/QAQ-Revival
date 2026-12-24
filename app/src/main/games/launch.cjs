@@ -5,23 +5,19 @@ const electron = require("electron");
 const path = require("path");
 const fs = require("fs");
 const {
-  launchRandomExecutable,
-  getRandomLaunchSettings
-} = require("../runtime/random-executable.cjs");
-const {
   getDirectLaunchMode
 } = require("../system/launch.cjs");
-const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const gamesEndfieldServices = require("./endfield/service.cjs");
 const gamesEnhance = require("./enhance/service.cjs");
 const gamesGenshinServices = require("./genshin/service.cjs");
+const gamesImporters = require("./importers/service.cjs");
 const gamesPak = require("./pak/index.cjs");
 const gamesSettings = require("./settings.cjs");
 const { resolveOfficialLauncherPath, resolveEndfieldLaunchParent } = require("./official-launcher.cjs");
 const gamesWuwaServices = require("./wuwa/service.cjs");
-const installAdvice = require("../install/advice.cjs");
 const installPaths = require("../install/paths.cjs");
+const installXxmi = require("../install/xxmi.cjs");
 const modLoaders = require("../mods/loaders.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const systemWindows = require("../system/windows.cjs");
@@ -36,9 +32,9 @@ function withHdrNotice(game, result, launcher) {
 function withNotice(result, notice) {
   return result?.success && notice ? { ...result, notice: [result.notice, notice].filter(Boolean).join(" ") } : result;
 }
-// Starts the game when no XXMI launcher does. The GRYPHLINK build of Endfield refuses a direct start ("open the
-// game through the official launcher"), so a loader that is on starts it under the launcher's Games.exe, as the
-// XXMI Launcher does; with no such loader the official launcher is opened instead and the loaders keep watching.
+// Starts the game without the loader of its own launch mode. The GRYPHLINK build of Endfield refuses a direct start
+// ("open the game through the official launcher"), so a loader that is on starts it under the launcher's Games.exe;
+// with no such loader the official launcher is opened instead and the loaders keep watching.
 async function startWithoutPrimaryLoader(activeGame, gamePath, startDirectly, onPrepared = () => {}) {
   const launchParent = resolveEndfieldLaunchParent(activeGame, { gamePath });
   const prepared = await modLoaders.prepareLaunch(activeGame?.id, launchParent ? { launchParent } : null);
@@ -70,10 +66,7 @@ function registerIpc() {
     let loadersPrepared = null, loadersLaunched = false;
     try {
       const activeGame = gamesSettings.getActiveGame();
-      const {
-        gamePath,
-        modLoaderPath
-      } = gamesSettings.getResolvedActiveGamePaths();
+      const { gamePath } = gamesSettings.getResolvedActiveGamePaths();
       if (gameId && gameId !== activeGame?.id) return {
         success: false,
         error: i18n.t("backend.games.launch.gameChanged")
@@ -95,8 +88,8 @@ function registerIpc() {
           success: false,
           error: i18n.t("backend.games.launch.gamePathNotSetOrInvalid")
         };
-        // The loader the game's own launcher mode starts is off, so XXMI, its bridges and its HDR add-on stay out and
-        // keep their settings. The game starts by itself with the loaders that are on.
+        // The loader of the game's own launch mode is off, so its bridges and its HDR add-on stay out and keep their
+        // settings. The game starts by itself with the loaders that are on.
         const result = await startWithoutPrimaryLoader(activeGame, gamePath, () =>
           systemWindows.windowsLauncher.launch(gamePath, path.dirname(gamePath), [], { windowsHide: false }), () => { loadersPrepared = activeGame.id; });
         loadersLaunched = !!result?.success;
@@ -109,6 +102,10 @@ function registerIpc() {
         error: i18n.t("backend.games.launch.quickLaunchUnsupported")
       };
       if (activeGame?.id === "endfield") await gamesEndfieldServices.hdrService.prepareLaunch(resolvedLaunchMode);
+      // Genshin's check and its custom runtime, and the DX12 add-on, look into the importer's folder.
+      if ((activeGame?.id === "genshin-impact" && resolvedLaunchMode === "GIMI" || resolvedLaunchMode === "WWMI-DX12" && activeGame?.id === "wuthering-waves") && !installXxmi.resolveInstallation(activeGame.id)) {
+        await installXxmi.install({ gameId: activeGame.id });
+      }
       if (activeGame?.id === "genshin-impact" && resolvedLaunchMode === "GIMI" && activeGame.genshinPreflightEnabled === true) {
         const report = gamesGenshinServices.genshinDiagnostics.check({
           includeLogs: false
@@ -122,9 +119,7 @@ function registerIpc() {
       }
       let genshinLaunchNotice = "";
       if (activeGame?.id === "genshin-impact" && resolvedLaunchMode === "GIMI") {
-        const prepared = await gamesGenshinServices.genshinAntiCrash.prepareLaunch(activeGame.genshinAntiError, {
-          randomLauncher: getRandomLaunchSettings(configStore.currentConfig).xxmi
-        });
+        const prepared = await gamesGenshinServices.genshinAntiCrash.prepareLaunch(activeGame.genshinAntiError);
         if (prepared.prepared) {
           genshinPreparation = prepared;
           genshinLaunchNotice = prepared.notice || "";
@@ -189,9 +184,8 @@ function registerIpc() {
         coreLogger.logger.info("Launching Game through APMI:", gamePath);
         return await apmiService.launch({ gamePath, args: systemWindows.parseLaunchArgs(customLaunchArgs) });
       }
-      // The XXMI launcher GUI starts the same game root, so it needs the bridges too.
-      await overlayKeypress.ensureKeypressBridgeForActiveGame();
       if (resolvedLaunchMode === "VANILLA") {
+        await overlayKeypress.ensureKeypressBridgeForActiveGame();
         if (!gamePath || !fs.existsSync(gamePath)) {
           return {
             error: i18n.t("backend.games.launch.gamePathNotSetOrInvalid")
@@ -203,8 +197,8 @@ function registerIpc() {
           return { success: true };
         });
       }
-      if ([...installPaths.BUNDLED_GAME_IMPORTERS, "XXMI"].includes(resolvedLaunchMode)) {
-        if (resolvedLaunchMode !== "XXMI" && getDirectLaunchMode(activeGame) !== resolvedLaunchMode) {
+      if (installPaths.BUNDLED_GAME_IMPORTERS.includes(resolvedLaunchMode)) {
+        if (getDirectLaunchMode(activeGame) !== resolvedLaunchMode) {
           return {
             success: false,
             error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", {
@@ -213,44 +207,29 @@ function registerIpc() {
             })
           };
         }
-        // The XXMI Launcher runs EFMI; with EFMR as the current loader it has nothing to start.
-        if (resolvedLaunchMode === "XXMI" && getDirectLaunchMode(activeGame) === "EFMR") {
-          return {
-            success: false,
-            error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame.name, resolvedLaunchMode })
-          };
-        }
-        if (resolvedLaunchMode === "XXMI" && ["neverness-to-everness", "silver-palace", "azur-promilia"].includes(activeGame?.id)) {
-          return {
-            success: false,
-            error: i18n.t("backend.games.launch.xxmiNotUsed", { name: activeGame.shortName || activeGame.name })
-          };
-        }
-        if (!modLoaderPath || !fs.existsSync(modLoaderPath)) {
-          return {
-            success: false,
-            error: installAdvice.buildMissingXxmiLauncherLaunchError(resolvedLaunchMode, modLoaderPath)
-          };
-        }
-        if (activeGame?.id === "endfield") await gamesEndfieldServices.efmiVulkanService.prepareLaunch();
+        const importer = gamesImporters.service;
+        // Installed first: the bridges below write into its folder and need its d3dx.ini.
+        const plan = await importer.prepareLaunch(activeGame, {
+          gamePath,
+          args: systemWindows.parseLaunchArgs(customLaunchArgs),
+          launchParent: resolveEndfieldLaunchParent(activeGame, { gamePath }),
+          ...genshinPreparation?.launch
+        });
+        await overlayKeypress.ensureKeypressBridgeForActiveGame();
         // The other loaders watch the game's executable and load from their own data folders.
-        await modLoaders.prepareLaunch(activeGame?.id);
-        loadersPrepared = activeGame?.id;
+        await modLoaders.prepareLaunch(activeGame.id);
+        loadersPrepared = activeGame.id;
         // OptiScaler sits beside Wuthering Waves itself, whichever loader starts it.
-        const enhanced = activeGame?.id === "wuthering-waves" ? gamesEnhance.prepareLaunch(activeGame.id) : null;
-        const args = resolvedLaunchMode === "XXMI" ? [] : ["--nogui", "--xxmi", resolvedLaunchMode];
-        args.push(...systemWindows.parseLaunchArgs(customLaunchArgs));
-        coreLogger.logger.info("Launching Mod loader:", modLoaderPath, resolvedLaunchMode);
-        const launchResult = await (genshinPreparation?.launcherPath ? systemWindows.launchElevated(genshinPreparation.launcherPath, path.dirname(modLoaderPath), args) : getRandomLaunchSettings(configStore.currentConfig).xxmi ? launchRandomExecutable(modLoaderPath, path.dirname(modLoaderPath), args, systemWindows.launchElevated) : systemWindows.launchElevated(modLoaderPath, path.dirname(modLoaderPath), args));
-        loadersLaunched = !!launchResult?.success;
-        if (launchResult?.success && genshinPreparation) {
+        const enhanced = activeGame.id === "wuthering-waves" ? gamesEnhance.prepareLaunch(activeGame.id) : null;
+        coreLogger.logger.info("Launching Game through its importer:", resolvedLaunchMode, plan.program);
+        const result = await importer.launch(plan, { earlier: activeGame.id === "endfield" ? gamesEndfieldServices.hdrService.libraries() : [] });
+        loadersLaunched = true;
+        if (genshinPreparation) {
           genshinLaunched = true;
           gamesGenshinServices.genshinAntiCrash.watchGameExit(genshinPreparation);
         }
-        return launchResult?.success && genshinLaunchNotice ? {
-          ...launchResult,
-          notice: genshinLaunchNotice
-        } : withNotice(withHdrNotice(activeGame, launchResult, "EFMI"), enhanced?.notice);
+        const skipped = result.skipped && i18n.t("backend.importers.libraryNotLoaded", { code: result.skipped });
+        return [plan.notice, genshinLaunchNotice, enhanced?.notice, skipped].reduce(withNotice, withHdrNotice(activeGame, result, "EFMI"));
       }
       return {
         error: i18n.t("backend.games.launch.unknownLaunchMode")

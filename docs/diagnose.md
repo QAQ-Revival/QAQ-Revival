@@ -46,8 +46,8 @@ try {
 ## 如何读报告
 
 - `manager` 读取安装版应用清单版本并检查程序和主进程文件。`games` 只列内置游戏、主加载器和按本地配置推导的启动方式。旧的终末地配置沿用 EFMI，关闭主加载器时显示 `DIRECT`，EFF 开关独立。
-- `components` 列本地选中的组件包。注册表中的包沿用管理器的校验和选择规则，在可用包中取较新版本，同版本优先内置。明日方舟工具和 XXMI 安装器只校验清单和入口文件。未编号的组件只显示可确认的短提交号。
-- `loaders` 分开报告安装证据 `installed`、配置开关 `enabled` 和磁盘版本 `version`。只有一个主加载器的游戏按管理器规则始终选中它。XXMI 优先看启动器配置的导入器目录，未配置时同时给出默认目录的文件状态和 `configured`。鸣潮 DX12 单独检查 ReShade 和插件。
+- `components` 列本地选中的组件包。注册表中的包沿用管理器的校验和选择规则，在可用包中取较新版本，同版本优先内置。明日方舟工具只校验清单和入口文件。未编号的组件只显示可确认的短提交号。
+- `loaders` 分开报告安装证据 `installed`、配置开关 `enabled` 和磁盘版本 `version`。只有一个主加载器的游戏按管理器规则始终选中它。EFMI、WWMI 等导入器看 Mod 文件夹的上一级目录。鸣潮 DX12 单独检查 ReShade 和插件。
 - `loaders.efmr` 的 `packageVersion` 来自选中的包，`version` 来自活动目录的 EFMR DLL。`versionMatchesPackage` 比较版本号，`runtimeMatchesPackage` 和 `loaderMatchesPackage` 分别校验 DLL 和启动器。两份文件及版本都相符时才给磁盘构建标注包的短提交号。`lastLog` 和 `lastLaunch` 仅代表历史记录。
 - `findings` 每项有问题代码 `code`、对象 `target` 和排查建议 `advice`。例如包比磁盘 DLL 新时，先按磁盘版本判断功能，再根据建议在关闭游戏后同步组件。更换 DLL 后要重启游戏。
 - `offline: true` 表示未查询在线更新、显卡、游戏进程或控制管道。`null` 表示证据不足。文件存在、版本满足和开关开启都不能证明功能已在游戏内生效。
@@ -56,6 +56,6 @@ try {
 
 ## 能力矩阵复用
 
-主进程可直接调用 `app/src/main/system/diagnostic-capabilities.cjs` 的 `loaderCapabilities(id, evidence)`。该函数不读磁盘。EFMR 和 EFF 传入实际运行库的 `{ version }`，明日方舟传入工具清单的 `{ protocols: manifest.capabilities }`，XXMI 各导入器传入 `{ activityChannel }`。返回的每行包含功能 `id`、`minimumVersion` 或 `protocol`，以及三态的 `supported`。例如 EFMR 1.1.0.253 满足控制管道要求，景深从 1.1.0.254 开始支持。
+主进程可直接调用 `app/src/main/system/diagnostic-capabilities.cjs` 的 `loaderCapabilities(id, evidence)`。该函数不读磁盘。EFMR 和 EFF 传入实际运行库的 `{ version }`，明日方舟传入工具清单的 `{ protocols: manifest.capabilities }`，各导入器传入 `{ activityChannel }`。返回的每行包含功能 `id`、`minimumVersion` 或 `protocol`，以及三态的 `supported`。例如 EFMR 1.1.0.253 满足控制管道要求，景深从 1.1.0.254 开始支持。
 
 需要完整离线快照时，用 `app/src/main/system/diagnostic-report.cjs` 的 `inspectInstallation({ installRoot, dataRoot, userData })`，传入本地绝对目录。返回 `schemaVersion: 1` 的可序列化对象，`loaders[id].capabilities` 使用同一行结构。该接口会同步校验组件包，应按需调用。主进程返回的 `findings` 只有代码和对象，中文建议由 CLI 添加。

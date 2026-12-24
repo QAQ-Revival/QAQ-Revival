@@ -55,11 +55,10 @@ function createBuiltInGameConfig(definition, overrides = {}) {
     description: definition.description,
     gamePath: "",
     officialLauncherPath: "",
-    modLoaderPath: "",
     pakLoaderPath: "",
     modFolderPath: definition.id === "arknights" && configStore.currentConfig.arknightsLegacyDataRoot ? path.join(configStore.currentConfig.arknightsLegacyDataRoot, "Mods") : dataPaths.getDefaultModsPath(definition.id),
     launchMode: definition.defaultLaunchMode,
-    supportedLaunchModes: definition.supportedLaunchModes || ["XXMI"],
+    supportedLaunchModes: definition.supportedLaunchModes || ["VANILLA"],
     launchArgs: definition.defaultLaunchArgs || "",
     icon: definition.imageFile,
     marketGameId: definition.marketGameId,
@@ -98,8 +97,7 @@ function ensureBuiltInGamesConfigured() {
   }
   const legacyEndfieldOverrides = {
     modFolderPath: configStore.currentConfig.modsPath || "",
-    gamePath: configStore.currentConfig.gamePath || "",
-    modLoaderPath: configStore.currentConfig.xxmiPath || configStore.currentConfig.efmiPath || configStore.currentConfig.loaderPath || ""
+    gamePath: configStore.currentConfig.gamePath || ""
   };
   for (const definition of gamesDefinitions.BUILTIN_GAMES) {
     let game = configStore.currentConfig.games.find(item => item.id === definition.id || item.name === definition.name);
@@ -118,7 +116,7 @@ function ensureBuiltInGamesConfigured() {
     }
     if (definition.id === "neverness-to-everness" && ["NEMI", "DX12"].includes(game.launchMode)) {
       // NEMI is gone. Its Mods stay in their folder; the library starts in the Pak loader's own.
-      Object.assign(game, { launchMode: "PAK", modFolderPath: dataPaths.getDefaultModsPath(definition.id), modLoaderPath: "", launchArgs: "" });
+      Object.assign(game, { launchMode: "PAK", modFolderPath: dataPaths.getDefaultModsPath(definition.id), launchArgs: "" });
       changed = true;
     }
     const normalizedGame = createBuiltInGameConfig(definition, game);
@@ -129,7 +127,7 @@ function ensureBuiltInGamesConfigured() {
         changed = true;
       }
     }
-    const expectedSupportedLaunchModes = definition.supportedLaunchModes || ["XXMI"];
+    const expectedSupportedLaunchModes = definition.supportedLaunchModes || ["VANILLA"];
     if (JSON.stringify(game.supportedLaunchModes || []) !== JSON.stringify(expectedSupportedLaunchModes)) {
       game.supportedLaunchModes = [...expectedSupportedLaunchModes];
       changed = true;
@@ -155,30 +153,20 @@ function ensureBuiltInGamesConfigured() {
         game.gamePath = legacyEndfieldOverrides.gamePath;
         changed = true;
       }
-      if (!game.modLoaderPath && legacyEndfieldOverrides.modLoaderPath) {
-        game.modLoaderPath = legacyEndfieldOverrides.modLoaderPath;
-        changed = true;
-      }
     }
     if (!game.modFolderPath) {
-      const info = readXxmiImporterPathInfo(game.modLoaderPath, game.id);
-      game.modFolderPath = info.importerPath ? path.join(info.importerPath, "Mods") : dataPaths.getDefaultModsPath(game.id);
+      game.modFolderPath = dataPaths.getDefaultModsPath(game.id);
       changed = true;
     }
     const defaultModsPath = dataPaths.getDefaultModsPath(game.id);
     if (systemPaths.isSameResolvedPath(game.modFolderPath, defaultModsPath)) fs.mkdirSync(defaultModsPath, { recursive: true });
     const current = gamesDefinitions.currentPrimaryLoader(game);
     if (current?.dataRoot) fs.mkdirSync(path.join(dataPaths.getLoaderDataRoot(current.dataRoot), "Mods"), { recursive: true });
-    const importer = dataPaths.IMPORTERS[game.id];
-    const managedRoot = configStore.currentConfig.managedXxmiRoot || path.join(dataPaths.getDataRoot(), "XXMI");
-    if (importer && !game.modLoaderPath && systemPaths.isSameResolvedPath(game.modFolderPath, path.join(managedRoot, importer, "Mods"))) {
-      const launcher = path.join(managedRoot, "Resources/Bin/XXMI Launcher.exe");
-      if (fs.existsSync(launcher)) {
-        game.modLoaderPath = launcher;
-        changed = true;
-      }
-    }
   }
+  // Every game has its entry by now, also in a configuration from before there were several.
+  if (require("./importers/migration.cjs").migrateLauncherSettings(configStore.currentConfig, {
+    isUnusedDefault: dataPaths.isUnusedDefaultModsPath, log: (...words) => coreLogger.logger.warn("[Importer]", ...words)
+  })) changed = true;
   if (migratePersistSettings(configStore.currentConfig)) changed = true;
   // Always retain an accessible selection, including after loading older backups.
   let visibleGames = configStore.currentConfig.games.filter(game => game.hidden !== true);
@@ -200,8 +188,7 @@ const efmiVulkanCache = { file: "", mtimeMs: 0, size: 0, value: "dx11" };
 function endfieldBackend(game) {
   try {
     const { runtimeBackend } = require("../install/mi-forks.cjs");
-    const info = readXxmiImporterPathInfo(game.modLoaderPath, "endfield");
-    const root = info.importerPath || (game.modFolderPath ? path.dirname(game.modFolderPath) : "");
+    const root = game.modFolderPath ? path.dirname(game.modFolderPath) : "";
     if (!root) return "dx11";
     const file = path.join(root, "d3d11.dll");
     const stat = fs.statSync(file);
@@ -237,7 +224,7 @@ function serializeGameForRenderer(game) {
     description: game.description || definition?.description || "",
     shortName: game.shortName || definition?.shortName || game.name,
     marketGameId: game.marketGameId || definition?.marketGameId || game.id,
-    supportedLaunchModes: definition?.supportedLaunchModes || game.supportedLaunchModes || ["XXMI"],
+    supportedLaunchModes: definition?.supportedLaunchModes || game.supportedLaunchModes || ["VANILLA"],
     modLoaderLabel: definition?.modLoaderLabel || i18n.t("backend.games.settings.modLoader"),
     executableHint: definition?.executableHint || i18n.t("backend.games.settings.gameExecutable"),
     iconUrl: getBuiltInGameIconUrl(definition),
@@ -259,8 +246,7 @@ function getResolvedGamePaths(gameId2 = getActiveGameScopeId()) {
       // dataRoot, which the settings page edits.
       modsPath: primary?.dataRoot ? path.join(dataPaths.getLoaderDataRoot(primary.dataRoot), "Mods") : folderModsPath,
       folderModsPath,
-      gamePath: targetGame.gamePath || (allowLegacyFallback ? configStore.currentConfig.gamePath || "" : ""),
-      modLoaderPath: targetGame.modLoaderPath || (allowLegacyFallback ? configStore.currentConfig.xxmiPath || configStore.currentConfig.efmiPath || configStore.currentConfig.loaderPath || "" : "")
+      gamePath: targetGame.gamePath || (allowLegacyFallback ? configStore.currentConfig.gamePath || "" : "")
     };
   }
   const activeGame = getActiveGame();
@@ -268,15 +254,13 @@ function getResolvedGamePaths(gameId2 = getActiveGameScopeId()) {
     return {
       activeGame: null,
       modsPath: "",
-      gamePath: "",
-      modLoaderPath: ""
+      gamePath: ""
     };
   }
   return {
     activeGame,
     modsPath: configStore.currentConfig.modsPath || "",
-    gamePath: configStore.currentConfig.gamePath || "",
-    modLoaderPath: configStore.currentConfig.xxmiPath || configStore.currentConfig.efmiPath || configStore.currentConfig.loaderPath || ""
+    gamePath: configStore.currentConfig.gamePath || ""
   };
 }
 function getSettingsGame(gameId) {
@@ -294,11 +278,6 @@ function updateActiveGameConfig(updates, gameId) {
     if (activeGame.id === "endfield") {
       if (updates.modFolderPath !== void 0) configStore.currentConfig.modsPath = updates.modFolderPath;
       if (updates.gamePath !== void 0) configStore.currentConfig.gamePath = updates.gamePath;
-      if (updates.modLoaderPath !== void 0) {
-        configStore.currentConfig.xxmiPath = updates.modLoaderPath;
-        configStore.currentConfig.efmiPath = updates.modLoaderPath;
-        configStore.currentConfig.loaderPath = updates.modLoaderPath;
-      }
     }
     configStore.saveConfig(configStore.currentConfig);
     notifyGamesChanged();
@@ -306,11 +285,6 @@ function updateActiveGameConfig(updates, gameId) {
   }
   if (updates.modFolderPath !== void 0) configStore.currentConfig.modsPath = updates.modFolderPath;
   if (updates.gamePath !== void 0) configStore.currentConfig.gamePath = updates.gamePath;
-  if (updates.modLoaderPath !== void 0) {
-    configStore.currentConfig.xxmiPath = updates.modLoaderPath;
-    configStore.currentConfig.efmiPath = updates.modLoaderPath;
-    configStore.currentConfig.loaderPath = updates.modLoaderPath;
-  }
   configStore.saveConfig(configStore.currentConfig);
   notifyGamesChanged();
   return null;
@@ -450,80 +424,13 @@ function shouldResolveFolderSelectionAsMods(title, options = {}) {
   if (options?.modsFolder) return true;
   return /\bmods\b/i.test(String(title || ""));
 }
-function readXxmiImporterPathInfo(modLoaderPath, gameId2) {
-  const importerName = getBuiltInGameDefinition(gameId2)?.defaultLaunchMode || "";
-  const supported = installPaths.BUNDLED_GAME_IMPORTERS.includes(importerName);
-  if (!supported) {
-    return {
-      supported: false,
-      importerName,
-      status: "unsupported",
-      importerPath: ""
-    };
-  }
-  const xxmiRootDir = installPaths.resolveXxmiRootFromLauncherPath(modLoaderPath);
-  if (!xxmiRootDir) {
-    return {
-      supported: true,
-      importerName,
-      status: "launcher-path-invalid",
-      importerPath: ""
-    };
-  }
-  const configPath = path.join(xxmiRootDir, "XXMI Launcher Config.json");
-  if (!fs.existsSync(configPath)) {
-    return {
-      supported: true,
-      importerName,
-      status: "config-missing",
-      xxmiRootDir,
-      configPath,
-      importerPath: ""
-    };
-  }
-  try {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    const configuredPath = String(config?.Importers?.[importerName]?.Importer?.importer_folder || "").trim();
-    if (!configuredPath) {
-      return {
-        supported: true,
-        importerName,
-        status: "importer-unconfigured",
-        xxmiRootDir,
-        configPath,
-        importerPath: ""
-      };
-    }
-    return {
-      supported: true,
-      importerName,
-      status: "configured",
-      xxmiRootDir,
-      configPath,
-      gameFolder: String(config?.Importers?.[importerName]?.Importer?.game_folder || "").trim(),
-      importerPath: path.resolve(xxmiRootDir, configuredPath)
-    };
-  } catch (error) {
-    coreLogger.logger.warn(`Failed to read XXMI importer path from ${configPath}:`, error?.message || error);
-    return {
-      supported: true,
-      importerName,
-      status: "config-invalid",
-      xxmiRootDir,
-      configPath,
-      importerPath: ""
-    };
-  }
-}
 function buildRendererConfig() {
   ensureBuiltInGamesConfigured();
   const {
     activeGame,
     modsPath,
-    gamePath,
-    modLoaderPath
+    gamePath
   } = getResolvedActiveGamePaths();
-  const xxmiImporterInfo = readXxmiImporterPathInfo(modLoaderPath, activeGame?.id);
   return {
     ...configStore.currentConfig,
     randomLaunch: getRandomLaunchSettings(configStore.currentConfig),
@@ -532,9 +439,6 @@ function buildRendererConfig() {
     activeGame: activeGame ? serializeGameForRenderer(activeGame) : null,
     modsPath,
     gamePath,
-    xxmiPath: modLoaderPath,
-    modLoaderPath,
-    xxmiImporterInfo,
     games: (configStore.currentConfig.games || []).map(serializeGameForRenderer)
   };
 }
@@ -719,7 +623,6 @@ module.exports = {
   isExistingDirectory,
   resolveSelectedModsFolder,
   shouldResolveFolderSelectionAsMods,
-  readXxmiImporterPathInfo,
   buildRendererConfig,
   notifyGamesChanged,
   getResolvedActiveGamePaths,

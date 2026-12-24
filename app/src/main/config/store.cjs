@@ -17,9 +17,6 @@ const BASE_DEFAULT_CONFIG = {
   language: "zh-CN",
   modsPath: "",
   gamePath: "",
-  loaderPath: "",
-  efmiPath: "",
-  xxmiPath: "",
   serverUrl: netQaqm.DEFAULT_SERVER_URL,
   characterUsage: {},
   // Map of characterName -> timestamp

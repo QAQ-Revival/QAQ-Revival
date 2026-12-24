@@ -1,7 +1,6 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
-import { LocalPackageUpdate } from "./LocalPackageUpdate.jsx";
-import { XxmiSettings } from "./XxmiSettings.jsx";
+import { ImporterSettings } from "./ImporterSettings.jsx";
 import { loaderName } from "./gamePages.js";
 import {
   Button,
@@ -22,7 +21,7 @@ const CLIENT_STATUS = { current: "current", available: "update", error: "error" 
 // States that need the user to do something read as warnings; the rest are plain notes.
 const CLIENT_WARNINGS = ["available", "incomplete", "verify", "regionRequired", "unconfigured"];
 
-// The components of a game's XXMI loader: what is installed, what is available, and an update from a file. One check
+// The components of a game's importer: what is installed and what is available. One check
 // reads the client and the components together, so its button is the same as on the client's version.
 function LoaderComponents({ gameId, updates, notify, onPathsChanged }) {
   const { state } = updates;
@@ -33,13 +32,12 @@ function LoaderComponents({ gameId, updates, notify, onPathsChanged }) {
         description={lastChecked(state)}
         actions={<UpdateCheckButton />}
       />
-      <XxmiSettings
+      <ImporterSettings
         gameId={gameId}
         notify={notify}
         onPathsChanged={onPathsChanged}
         checkFailed={!!state?.miError}
       />
-      <LocalPackageUpdate notify={notify} />
     </React.Fragment>
   );
 }

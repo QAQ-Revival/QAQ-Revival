@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { createMiForksService } = require('../app/src/main/install/mi-forks.cjs');
-const { createEfmiVulkanService, rendererArgument } = require('../app/src/main/games/endfield/vulkan.cjs');
+const { createEfmiVulkanService, assertEndfieldStopped } = require('../app/src/main/games/endfield/vulkan.cjs');
 const { releaseFiles } = require('../app/src/main/games/endfield/vulkan-packages.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const vulkanMark = Buffer.from('extended_rendering', 'utf16le');
@@ -19,27 +19,16 @@ function nativeBuild(revision) {
   info.writeUInt32LE(revision, 12);
   return dll('native', Buffer.from('QAQ-Revival/EF-Vulkan-Libs', 'utf16le'), info);
 }
-function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-force-d3d11' } = {}) {
+function fixture(t, { present = { vendor: 'nvidia', value: null } } = {}) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-efmi-vulkan-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(root)), temporary); fs.rmSync(root, { recursive: true, force: true }); });
-  const launcherRoot = path.join(root, 'launcher'), miRoot = path.join(launcherRoot, 'EFMI'), app = path.join(root, 'app');
+  const miRoot = path.join(root, 'EFMI'), app = path.join(root, 'app');
   const write = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, value); return file; };
   const official = dll('official'), dx11Fork = dll('dx11 fork', forkMark);
   write(path.join(miRoot, 'd3dx.ini'), '[Constants]\n');
   write(path.join(miRoot, 'd3d11.dll'), official);
   write(path.join(miRoot, 'Mods/kept.ini'), 'keep mod');
-  write(path.join(launcherRoot, 'Resources/Packages/XXMI/d3d11.dll'), official);
-  write(path.join(launcherRoot, 'Resources/Packages/XXMI/Manifest.json'), JSON.stringify({ version: '1.2.2' }));
-  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
-  const userName = 'qaqr-fixture', signature = crypto.sign('sha256', Buffer.from(userName), privateKey).toString('base64');
-  const configFile = write(path.join(launcherRoot, 'XXMI Launcher Config.json'), JSON.stringify({
-    Launcher: { customPreference: 'keep' },
-    Importers: {
-      EFMI: { Importer: { d3d11_mode_cmd_args: argument, launch_count: 7 }, Migoto: { unsafe_mode: true, unsafe_mode_signature: signature } },
-      WWMI: { Importer: { d3d11_mode_cmd_args: '-dx11' } }
-    }
-  }));
-  write(path.join(launcherRoot, 'Resources/Security/public_key.der'), publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+  const download = write(path.join(root, 'download/d3d11.dll'), official);
   const gamePath = write(path.join(root, 'game/Endfield.exe'), 'Synthetic game, never executed');
   function bundle(name, contents, extra) {
     const directory = path.join(app, 'local-components', name), files = {};
@@ -62,23 +51,21 @@ function fixture(t, { present = { vendor: 'nvidia', value: null }, argument = '-
     state: () => ({ version: selected.version, available: pending?.version || null, updateAvailable: !!pending, error: null })
   };
   let running = false, presentState = present;
-  const resolveInstallation = () => ({ launcherRoot, miRoot, gamePath });
-  const miForks = createMiForksService({ bundleRoots: [app], resolveInstallation, userName });
+  const resolveInstallation = () => ({ miRoot, gamePath });
+  const miForks = createMiForksService({ bundleRoots: [app], resolveInstallation, officialRuntime: () => ({ version: '1.2.2', file: download }) });
   const service = createEfmiVulkanService({
-    resolveInstallation, packages, miForks, userName, bundleRoots: [app],
+    resolveInstallation, packages, miForks, bundleRoots: [app],
     readPresent: async () => presentState,
     assertStopped: async () => { if (running) throw Error('game running'); }
   });
   const runtime = () => miForks.status('endfield').components.find(item => item.id === 'runtime');
   const onDisk = () => fs.readFileSync(path.join(miRoot, 'd3d11.dll'));
-  const launcher = () => JSON.parse(fs.readFileSync(configFile, 'utf8'));
-  const argumentNow = () => launcher().Importers.EFMI.Importer.d3d11_mode_cmd_args;
-  return { root, miRoot, launcherRoot, configFile, service, miForks, packages, write, runtime, onDisk, launcher, argumentNow, official, dx11Fork, forkDll, upstreamDll, info,
+  return { root, miRoot, gamePath, service, miForks, packages, write, runtime, onDisk, official, dx11Fork, forkDll, upstreamDll, info,
     downloads: () => downloads, setRunning: value => { running = value; }, setPresent: value => { presentState = value; }, setPending: value => { pending = value; } };
 }
 
 test('a native runtime left in EFMI from before EFMR is reported as such and goes back to DX11 like any Vulkan runtime', async t => {
-  const f = fixture(t, { argument: '-popupwindow' });
+  const f = fixture(t);
   f.write(path.join(f.miRoot, 'd3d11.dll'), nativeBuild(230));
   const state = await f.service.status();
   assert.deepEqual([state.backend, state.channel, state.legacyNative], ['vulkan-native', 'native', true]);
@@ -88,15 +75,6 @@ test('a native runtime left in EFMI from before EFMR is reported as such and goe
   for (const name of ['runtime', 'setUid', 'setOption', 'updateNative']) assert.equal(f.service[name], undefined, name);
   await f.service.setBackend('dx11');
   assert.deepEqual(f.onDisk(), f.dx11Fork);
-  assert.equal(f.argumentNow(), '-force-d3d11 -popupwindow');
-});
-
-test('the renderer argument moves alone and keeps whatever else the field holds', () => {
-  assert.equal(rendererArgument('-force-d3d11', true), '');
-  assert.equal(rendererArgument('', false), '-force-d3d11');
-  assert.equal(rendererArgument('-force-d3d11 -popupwindow', true), '-popupwindow');
-  assert.equal(rendererArgument('-popupwindow', false), '-force-d3d11 -popupwindow');
-  assert.equal(rendererArgument(undefined, false), '-force-d3d11');
 });
 
 test('turning Vulkan on and off follows the channel, touches only its files, and keeps settings and Mods', async t => {
@@ -106,13 +84,9 @@ test('turning Vulkan on and off follows the channel, touches only its files, and
 
   await f.service.setEnabled(true);
   assert.deepEqual(f.onDisk(), f.forkDll, 'enabling Vulkan prefers the available QAQR build');
-  assert.equal(f.argumentNow(), '');
-  let state = await f.service.status();
+  const state = await f.service.status();
   assert.equal(state.enabled, true); assert.equal(state.channel, 'fork');
   assert.equal(fs.readFileSync(path.join(f.miRoot, 'dxcompiler.dll'), 'utf8'), 'fork dxc');
-  assert.equal(f.launcher().Launcher.customPreference, 'keep');
-  assert.equal(f.launcher().Importers.EFMI.Importer.launch_count, 7);
-  assert.equal(f.launcher().Importers.WWMI.Importer.d3d11_mode_cmd_args, '-dx11');
 
   await f.service.setChannel('official');
   assert.deepEqual(f.onDisk(), f.upstreamDll, 'an explicit official selection remains available');
@@ -124,7 +98,6 @@ test('turning Vulkan on and off follows the channel, touches only its files, and
 
   await f.service.setEnabled(false);
   assert.deepEqual(f.onDisk(), f.dx11Fork, 'the fixed channel survives the backend change');
-  assert.equal(f.argumentNow(), '-force-d3d11');
   assert.equal(fs.existsSync(path.join(f.miRoot, 'dxcompiler.dll')), false);
   assert.equal(fs.existsSync(path.join(f.miRoot, 'SPIRV-Tools-shared.dll')), false);
   assert.equal(fs.readFileSync(path.join(f.miRoot, 'Mods/kept.ini'), 'utf8'), 'keep mod');
@@ -132,12 +105,11 @@ test('turning Vulkan on and off follows the channel, touches only its files, and
 
   await f.service.setEnabled(true);
   assert.deepEqual(f.onDisk(), f.forkDll, 'and the way back too');
-  assert.deepEqual(fs.readdirSync(f.root).sort(), ['app', 'game', 'launcher']);
+  assert.deepEqual(fs.readdirSync(f.root).sort(), ['EFMI', 'app', 'download', 'game']);
   assert(!fs.readdirSync(f.miRoot, { recursive: true }).some(name => name.includes('.qaqr-update-')));
-  assert(!fs.readdirSync(f.launcherRoot).some(name => name.includes('.qaqr-update-')));
 });
 
-test('the DX11 switch hands over to the Vulkan switch instead of leaving the argument behind', async t => {
+test('the DX11 switch leaves a Vulkan runtime to the Vulkan switch', async t => {
   const f = fixture(t);
   await f.service.setEnabled(true);
   assert.equal(f.runtime().local.kind, 'vulkan');
@@ -147,11 +119,11 @@ test('the DX11 switch hands over to the Vulkan switch instead of leaving the arg
   assert.deepEqual(f.onDisk(), f.forkDll);
 });
 
-test('Unsafe Mode, a running game and an unknown DLL all stop the switch before anything changes', async t => {
+test('a running game and an unknown DLL both stop the switch before anything changes', async t => {
   const f = fixture(t);
   f.setRunning(true);
   await assert.rejects(f.service.setEnabled(true), /game running/);
-  assert.deepEqual(f.onDisk(), f.official); assert.equal(f.argumentNow(), '-force-d3d11');
+  assert.deepEqual(f.onDisk(), f.official);
   f.setRunning(false);
 
   const custom = f.write(path.join(f.miRoot, 'd3d11.dll'), dll('hand placed'));
@@ -160,38 +132,18 @@ test('Unsafe Mode, a running game and an unknown DLL all stop the switch before 
   assert.equal(fs.readFileSync(custom, 'utf8'), 'hand placed');
   await f.service.setEnabled(true, { confirmed: true });
   assert.deepEqual(f.onDisk(), f.forkDll);
-  await f.service.setEnabled(false);
 
-  const config = f.launcher();
-  config.Importers.EFMI.Migoto.unsafe_mode = false;
-  f.write(f.configFile, JSON.stringify(config));
-  await assert.rejects(f.service.setEnabled(true), /Unsafe Mode/);
-  assert.deepEqual(f.onDisk(), f.dx11Fork);
-  assert.equal((await f.service.status()).checks.find(item => item.id === 'approval').ok, false);
-});
-
-test('a launch corrects the renderer from the DLL on disk, and refuses Vulkan without consent', async t => {
-  const f = fixture(t);
-  f.write(f.configFile, JSON.stringify({ ...f.launcher(), Importers: { ...f.launcher().Importers, EFMI: { ...f.launcher().Importers.EFMI, Importer: { d3d11_mode_cmd_args: '' } } } }));
-  assert.deepEqual(await f.service.prepareLaunch(), { vulkan: false });
-  assert.equal(f.argumentNow(), '-force-d3d11', 'a DX11 DLL must not run under the game default renderer');
-
-  await f.service.setEnabled(true);
-  const config = f.launcher();
-  config.Importers.EFMI.Importer.d3d11_mode_cmd_args = '-force-d3d11';
-  f.write(f.configFile, JSON.stringify(config));
-  assert.deepEqual(await f.service.prepareLaunch(), { vulkan: true });
-  assert.equal(f.argumentNow(), '');
-
-  const revoked = f.launcher();
-  revoked.Importers.EFMI.Migoto.unsafe_mode = false;
-  f.write(f.configFile, JSON.stringify(revoked));
-  await assert.rejects(f.service.prepareLaunch(), /Unsafe Mode/);
+  // The game counts as running while the launcher that shares its folder is open, too.
+  let script;
+  await assert.rejects(assertEndfieldStopped(async text => { script = text; return 'XXMI Launcher\r\n'; }), /XXMI Launcher/);
+  assert.match(script, /'Endfield','XXMI Launcher'/);
+  await assertEndfieldStopped(async () => '\r\n');
 });
 
 test('the driver check explains itself and never blocks the switch', async t => {
   const f = fixture(t, { present: { vendor: 'nvidia', value: 0 } });
-  let state = await f.service.status();
+  const state = await f.service.status();
+  assert.deepEqual(state.checks.map(item => item.id), ['game', 'mi', 'present']);
   assert.equal(state.checks.find(item => item.id === 'present').ok, false);
   assert.equal(state.ready, false);
   await f.service.setEnabled(true);
@@ -229,7 +181,7 @@ test('a release is read per the runtime dependency contract', () => {
   assert.throws(() => releaseFiles(release, { schema: 1, files: [{ name: 'missing.dll' }] }));
   assert.throws(() => releaseFiles(release, { schema: 1, files: [{ name: '..\\evil.dll' }] }));
   // From 2.0.0 a release is tagged with its own number and also carries the loader and the compiler,
-  // which stay the Launcher's: they are not installed, and a manifest that lists one is refused.
+  // which are not the runtime's: they are not installed, and a manifest that lists one is refused.
   const whole = { tag_name: 'v2.0.0', assets: [...assets, ...['3dmloader.dll', 'd3dcompiler_47.dll', 'd3dx.ini'].map(name => ({ name, size: 10, digest: 'sha256:' + digest }))] };
   assert.deepEqual(releaseFiles(whole, manifest), { version: '2.0.0', files: { 'd3d11.dll': digest, 'SPIRV-Tools-shared.dll': digest } });
   for (const name of ['3dmloader.dll', 'd3dcompiler_47.dll', 'D3DCompiler_47.dll']) assert.throws(() => releaseFiles({ ...whole, assets: [...whole.assets, { name, size: 10, digest: 'sha256:' + digest }] }, { schema: 1, files: [{ name }] }), name);
@@ -286,8 +238,8 @@ function withRelease(t) {
     update: async () => { state.downloads++; state.directory = released; return { version, sourceCommit: 'b'.repeat(40) }; }
   };
   const service = createEfmiVulkanService({
-    resolveInstallation: () => ({ launcherRoot: f.launcherRoot, miRoot: f.miRoot, gamePath: path.join(f.root, 'game/Endfield.exe') }),
-    packages: f.packages, miForks: f.miForks, userName: 'qaqr-fixture', forkPackage,
+    resolveInstallation: () => ({ miRoot: f.miRoot, gamePath: f.gamePath }),
+    packages: f.packages, miForks: f.miForks, forkPackage,
     readPresent: async () => ({ vendor: 'nvidia', value: null }), assertStopped: async () => { if (state.running) throw Error('game running'); }
   });
   return { f, service, state, version, next: contents['d3d11.dll'] };
@@ -300,7 +252,6 @@ test('a released Vulkan fix is only kept ready while the game runs on another ru
   const result = await service.updateFork();
   assert.deepEqual([result.updated, result.applied, result.restartRequired, state.downloads], [version, false, false, 1]);
   assert.deepEqual(f.onDisk(), f.official);
-  assert.equal(f.argumentNow(), '-force-d3d11');
   assert.deepEqual([result.sources.fork.version, result.forkUpdates.updateAvailable], [version, false]);
 });
 
@@ -317,6 +268,5 @@ test('a released Vulkan fix replaces the one in use, and nothing is downloaded w
   assert.deepEqual([result.updated, result.applied, result.restartRequired, result.channel], [version, true, true, 'fork']);
   assert.deepEqual(f.onDisk(), next);
   assert.equal(fs.readFileSync(path.join(f.miRoot, 'dxcompiler.dll'), 'utf8'), 'next dxc');
-  assert.equal(f.argumentNow(), '');
   assert.equal(fs.readFileSync(path.join(f.miRoot, 'Mods/kept.ini'), 'utf8'), 'keep mod');
 });

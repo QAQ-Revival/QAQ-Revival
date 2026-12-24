@@ -5,7 +5,6 @@
     { "name": "Arknights-Mod-Tools", "branch": "main", "path": "native/arknights-tools" }
   ],
   "forks": [
-    { "name": "XXMI-Launcher", "upstream": "SpectrumQT/XXMI-Launcher", "branch": "main", "path": "native/xxmi-launcher" },
     { "name": "UnityPy", "upstream": "K0lb3/UnityPy", "branch": "master", "path": "native/arknights-tools/vendor/UnityPy", "lfs": true },
     { "name": "XXMI-Libs-Package", "upstream": "SpectrumQT/XXMI-Libs-Package", "branch": "master", "versionTags": "upstream", "path": "native/xxmi-runtime", "copies": ["native/wwmi-dx12/third_party/3Dmigoto"], "officialRuntime": "^XXMI-PACKAGE-v[\\d.]+\\.zip$", "verify": ["qaqr/build.cjs", "--verify-only"] },
     { "name": "EFMI-Package", "upstream": "SpectrumQT/EFMI-Package", "branch": "main", "path": "native/efmi-package", "verify": ["qaqr/build.cjs", "--verify-only"] },

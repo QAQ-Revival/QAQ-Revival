@@ -53,7 +53,7 @@ function initialize() {
     const installation = installXxmi.resolveInstallation("endfield");
     return { ...installation, gamePath: game.gamePath };
   };
-  const assertStopped = paths => assertEndfieldStopped(paths, runPowerShell);
+  const assertStopped = () => assertEndfieldStopped(runPowerShell);
   const efmrRoot = getLoaderDataRoot(gamesDefinitions.getGameLoader("endfield", "efmr").dataRoot);
   hdrService = createEndfieldHdrService({
     storageRoot: getLoaderDataRoot("RenoDX/Endfield"),
@@ -62,9 +62,14 @@ function initialize() {
     forkPackage: installXxmi.componentPackages("endfield-hdr"),
     resolveInstallation,
     preferences: createWindowsHdrPreferences(),
-    assertStopped: paths => assertStopped({ launcher: paths.launcherRoot }),
+    assertStopped,
     notifyChanged: notify("hdr")
   });
+  try {
+    hdrService.leaveLauncher();
+  } catch (error) {
+    logger.warn("[HDR] Leaving the XXMI Launcher's settings is left for the next start:", error.message);
+  }
   efmiVulkanService = createEfmiVulkanService({
     packages: createEfmiVulkanPackages({
       bundledDir: path.join(installRoot, "local-components", "efmi-vulkan"),
@@ -100,7 +105,7 @@ function initialize() {
         return false;
       }
     },
-    assertStopped: () => assertStopped({ launcher: resolveInstallation().launcherRoot }),
+    assertStopped,
     stateFile: path.join(effRoot, "state.json"),
     backupDir: path.join(effRoot, "backup"),
     legacyStateFile: path.join(legacyEffRoot, "state.json"),
@@ -133,7 +138,7 @@ function initialize() {
     componentPackage: installXxmi.componentPackages("efmr"),
     resolveGame: resolveInstallation,
     readPresent: readVendor,
-    assertStopped: () => assertStopped({ launcher: "" }),
+    assertStopped,
     startLoader: (executable, cwd, args) => systemWindows.launchElevated(executable, cwd, args),
     isCurrent: efmrCurrent,
     isEnabled: () => modLoaders.primaryEnabled("endfield"),
@@ -154,7 +159,7 @@ async function initializeEfmr() {
     efmiRoot: miRoot || (efmiMods ? path.dirname(efmiMods) : ""),
     efmiMods,
     efmrRoot: efmrService.root,
-    assertStopped: () => assertEndfieldStopped({ launcher: "" }, runPowerShell),
+    assertStopped: () => assertEndfieldStopped(runPowerShell),
     install: () => efmrService.prepareLaunch(),
     restoreDx11: () => efmiVulkanService.setBackend("dx11"),
     isDone: () => game.efmrMigrated === true,

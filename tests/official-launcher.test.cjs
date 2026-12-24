@@ -31,8 +31,6 @@ test('official launcher detection uses the game installation and preserves expli
   assert.equal(resolveOfficialLauncherPath(game, { roots: [root] }), '', 'a removed selection must not open another installation');
   assert.equal(isOfficialLauncherPath(game, game.gamePath), false, 'the game client is not the official launcher');
   assert.equal(isOfficialLauncherPath(game, write('XXMI Launcher.exe')), false);
-  game.modLoaderPath = nearby;
-  assert.equal(isOfficialLauncherPath(game, nearby), false, 'never open the configured Mod loader');
 });
 
 test('official detection handles a separate launcher and the nested NTE client', t => {
@@ -65,7 +63,6 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
   const dependencies = {
     electron: { ipcMain: { handle: (channel, callback) => { assert.equal(channel, 'launch-game'); handler = callback; } } },
     '../../shared/i18n/core.cjs': { t: key => key },
-    '../runtime/random-executable.cjs': { launchRandomExecutable: unexpected, getRandomLaunchSettings: unexpected },
     '../system/launch.cjs': { getDirectLaunchMode: unexpected },
     '../core/logger.cjs': { logger: { error() {}, warn() {}, info() {} } },
     './official-launcher.cjs': { resolveOfficialLauncherPath },

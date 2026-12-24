@@ -81,8 +81,8 @@ function redactValue(value, redact) {
 const CONFIG_FIELDS = ["language", "activeGameId", "closeBehavior", "uiZoom", "modMarketCardSize", "modDownloadImageRatio", "compatibilityMode", "compatibilityLevel",
   "overlayAutoReloadEnabled", "overlayPresetAutoReloadEnabled", "overlayClickableHotkeysEnabled", "overlayHotkey", "overlayWindowScale",
   "persistBridgeEnabled", "persistBridgeByGame", "persistBridgeSettingsVersion", "persistBridgeCacheSize", "randomLaunch",
-  "modsPath", "gamePath", "loaderPath", "efmiPath", "xxmiPath", "managedXxmiRoot", "arknightsLegacyDataRoot"];
-const GAME_FIELDS = ["id", "name", "isBuiltIn", "hidden", "gamePath", "modLoaderPath", "pakLoaderPath", "modFolderPath", "officialLauncherPath",
+  "modsPath", "gamePath", "arknightsLegacyDataRoot"];
+const GAME_FIELDS = ["id", "name", "isBuiltIn", "hidden", "gamePath", "pakLoaderPath", "modFolderPath", "officialLauncherPath",
   "launchMode", "supportedLaunchModes", "primaryLoader", "disabledLoaders", "loaderPicked", "efmrMigrated", "marketGameId"];
 // Large maps are reduced to how many entries they hold.
 const COUNTED_FIELDS = ["characterUsage", "pinnedMods", "hiddenCharactersByGame", "modAddedAt", "persistBridgeTracking"];
