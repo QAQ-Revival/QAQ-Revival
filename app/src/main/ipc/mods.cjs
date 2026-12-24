@@ -24,7 +24,7 @@ const modsSourceLinks = require("../mods/source-links.cjs");
 const modPreviews = require("../mods/preview-gallery.cjs");
 const clipboardPreview = require("../mods/clipboard-preview.cjs");
 const modLoaders = require("../mods/loaders.cjs");
-const arknightsLayout = require("../games/arknights/layout.cjs");
+const { libraryOf } = require("../characters/library.cjs");
 // The Mod of another loader an action on the Mods page addresses, if that is what it names.
 const loaderRoute = (gameId, characterName, modName) => modLoaders.route(gameId, characterName, modName, charactersDirectories.resolveCharacterPath(characterName, gameId));
 const overlayWindow = require("../overlay/window.cjs");
@@ -63,7 +63,7 @@ function notifyPreviewChanged(characterName, modName, gameId, file, imageId, gal
 async function listMods(characterName, { overlay = false } = {}) {
     try {
       const gameId2 = gamesSettings.getActiveGameScopeId();
-      if (gameId2 === "arknights") await require("../games/arknights/service.cjs").ready();
+      await libraryOf(gameId2).ready?.();
       charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
       const charPath = charactersDirectories.resolveCharacterPath(characterName, gameId2);
       if (!charPath || !fs.existsSync(charPath)) {
@@ -130,7 +130,7 @@ async function listMods(characterName, { overlay = false } = {}) {
         }
         return {
           name: displayName,
-          displayName: modMeta.displayName || (gameId2 === "arknights" ? arknightsLayout.versionLabel(displayName) : displayName),
+          displayName: modMeta.displayName || (libraryOf(gameId2).modLabel?.(displayName) ?? displayName),
           originalName,
           enabled: !isDisabled,
           path: modPath,
@@ -686,7 +686,7 @@ function registerIpc() {
       }
       if (persistTracking.isPersistBridgeEnabled(gameId2)) await persistService.prepare(gameId2, { publish: false });
       await systemFiles.movePathToRecycleBin(modPath, "delete mod");
-      if (gameId2 === "arknights") arknightsLayout.prune(gamesSettings.getModsPath(gameId2), path.dirname(modPath));
+      libraryOf(gameId2).modRemoved?.(gamesSettings.getModsPath(gameId2), modPath);
       const currentPinned = modsMetadata.getPinnedModsForCharacter(characterName);
       if (currentPinned.includes(modName)) {
         modsMetadata.setPinnedModsForCharacter(characterName, currentPinned.filter(name => name !== modName));

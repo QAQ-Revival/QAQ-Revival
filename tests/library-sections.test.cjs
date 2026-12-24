@@ -178,3 +178,24 @@ test('bytes that are no renamed path stay as they are', () => {
   const content = Buffer.from([0xef, 0xbb, 0xbf, 0x24, 0x5c, 0xff, 0xfe, 0x0a, 0x0d, 0x0a, 0x20]).toString('latin1') + '$\\mods\\ab\\m\\x.ini\\v = 1\n';
   assert.equal(scripts.rewrite(content, places), content);
 });
+
+test('Arknights is the one library whose folders do not decide its tabs, and it stays behind the same questions', t => {
+  const { libraryOf } = require('../app/src/main/characters/library.cjs');
+  const { RESOURCE_DIRS } = require('../app/src/main/characters/catalog-source.cjs');
+  const exceptions = Object.keys(RESOURCE_DIRS).filter(game => !libraryOf(game).foldersDecide);
+  assert.deepEqual(exceptions, ['arknights']);
+  const common = libraryOf('zzz'), own = libraryOf('arknights');
+  assert.ok(Object.keys(RESOURCE_DIRS).every(game => game === 'arknights' || libraryOf(game) === common));
+  // Whatever every library is asked has an answer in both. Only the common one has tabs to show.
+  assert.deepEqual(Object.keys(common).filter(name => !Object.hasOwn(own, name)), ['overview']);
+  // The code around the libraries never asks which game it is: what differs is answered here.
+  const folder = path.resolve(__dirname, '../app/src/main/characters');
+  for (const file of ['directories', 'libraries', 'organization', 'cleanup', 'shelves', 'shelf-migration', 'item-moves']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(folder, file + '.cjs'), 'utf8'), /["']arknights["']/, file);
+  }
+  // Its folders keep their own form: an operator's parts, and categories at the top, with nothing sorted or renamed.
+  const { mods } = library(t, ['干员/阿米娅/原皮 · 立绘 · 默认/A版/x.png', '干员/阿米娅/原皮 · 立绘 · 默认/DISABLED_B版/x.png', '剧情图集/图集 40/CG 01/本地导入/x.png']);
+  assert.deepEqual(own.mods(own.finder(mods)('阿米娅')).map(mod => [mod.modName, mod.enabled]), [['原皮 · 立绘 · 默认›A版', true], ['原皮 · 立绘 · 默认›B版', false]]);
+  assert.equal(own.findMod(own.finder(mods)('剧情图集'), '图集 40›CG 01›本地导入').modPath, path.join(mods, '剧情图集/图集 40/CG 01/本地导入'));
+  assert.equal(own.findMod(own.finder(mods)('阿米娅'), '没有›这个'), null);
+});
