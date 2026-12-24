@@ -1,0 +1,66 @@
+# Builds the release program and lays out a portable folder: the program, its resources and the loader packages.
+# -Assets names the checkout whose built helper programs and local-components are taken; the default is this one.
+param(
+    [string]$Output = (Join-Path $PSScriptRoot '..\..\build\QAQ-Revival-portable'),
+    [string]$Assets = (Join-Path $PSScriptRoot '..\..'),
+    [switch]$SkipBuild
+)
+$ErrorActionPreference = 'Stop'
+$desktop = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repository = (Resolve-Path (Join-Path $desktop '..')).Path
+$Assets = (Resolve-Path $Assets).Path
+$Output = [System.IO.Path]::GetFullPath($Output)
+
+if (-not $SkipBuild) {
+    Push-Location $desktop
+    try {
+        cargo build --release -p qaqr --features installed
+        if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
+    } finally { Pop-Location }
+}
+
+# A folder in use holds the user's data; never build into one.
+foreach ($name in 'data', 'QAQR_DownloadCache') {
+    if (Test-Path (Join-Path $Output $name)) { throw "$Output contains user data" }
+}
+if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
+New-Item -ItemType Directory -Force (Join-Path $Output 'resources') | Out-Null
+
+function Copy-Tree([string]$From, [string]$To, [string[]]$Except = @()) {
+    if (-not (Test-Path $From)) { throw "Missing: $From" }
+    robocopy $From $To /E /XJ /MT:16 /NFL /NDL /NJH /NJS /NP $(if ($Except) { @('/XF') + $Except + @('/XD') + $Except }) | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Copying $From failed" }
+    $global:LASTEXITCODE = 0
+}
+
+Copy-Item (Join-Path $desktop 'target\release\qaqr.exe') (Join-Path $Output 'QAQ-Revival.exe')
+Copy-Item (Join-Path $repository 'LICENSE') $Output
+$resources = Join-Path $Output 'resources'
+Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps1', 'press_f10.py', 'press_hotkey.ps1', 'press_hotkey.py', 'README.md')
+foreach ($name in 'mega-worker', 'steam-bridge', 'images') {
+    $source = Join-Path $Assets "app\resources\$name"
+    if (Test-Path $source) { Copy-Tree $source (Join-Path $resources $name) }
+}
+Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $resources
+Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor')
+
+$version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
+Set-Content -Encoding utf8 (Join-Path $Output 'README.txt') @"
+QAQ-Revival v$version
+
+Windows x64 portable edition
+Extract the entire archive into a folder, then run QAQ-Revival.exe.
+The executable requests administrator consent when required.
+User settings: %APPDATA%\QAQ-Revival
+Close the application before replacing its files.
+"@
+
+$files = [ordered]@{}
+foreach ($file in Get-ChildItem -Recurse -File $Output | Sort-Object FullName) {
+    $name = $file.FullName.Substring($Output.Length + 1).Replace('\', '/')
+    $files[$name] = [ordered]@{ size = $file.Length; sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash.ToLowerInvariant() }
+}
+[ordered]@{ product = 'QAQ-Revival'; version = $version; architecture = 'x64'; files = $files } |
+    ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Output 'release-manifest.json')
+$size = [math]::Round((Get-ChildItem -Recurse -File $Output | Measure-Object Length -Sum).Sum / 1MB)
+Write-Output "$Output ($size MB, version $version)"
