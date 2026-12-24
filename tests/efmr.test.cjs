@@ -244,6 +244,9 @@ test('the squad outline options show and write only for runtimes that read them,
   }
   assert.match(fs.readFileSync(file, 'utf8'), /\r\noutline=on\r\noutline_color=ff8800\r\noutline_width=0\.125\r\n$/);
   assert.deepEqual([nativeOptions(root, '1.1.0.300').outline_color, nativeOptions(root, '1.1.0.300').outline_width], ['ff8800', '0.125']);
+  // The runtime itself saves the switch from 1.1.0.278. That is a trait of the runtime, not an option to write.
+  assert.deepEqual([nativeOptions(root, '1.1.0.277').outline_saved, nativeOptions(root, '1.1.0.278').outline_saved], [undefined, true]);
+  assert.throws(() => setNativeOption(root, { field: 'outline_saved', value: 'on' }, '1.1.0.278'));
   // An older runtime keeps the keys already in the file untouched while other options change.
   setNativeOption(root, { field: 'rain', value: 'off' }, '1.1.0.255');
   assert.match(fs.readFileSync(file, 'utf8'), /\r\nrain=off\r\n[^]*\r\noutline=on\r\noutline_color=ff8800\r\noutline_width=0\.125\r\n$/);

@@ -31,6 +31,8 @@ const optionValues = {
 const since = {
   reload_key: [1, 1, 0, 260], capture_key: [1, 1, 0, 260], skip_key: [1, 1, 0, 260],
   outline: [1, 1, 0, 256], outline_key: [1, 1, 0, 256], outline_color: [1, 1, 0, 256], outline_width: [1, 1, 0, 256],
+  // From here outline_key flips the outline option and saves it, so the key acts with the outline off too.
+  outline_saved: [1, 1, 0, 278],
   squad_rain: [1, 1, 0, 257], squad_wet: [1, 1, 0, 257], squad_wet_global: [1, 1, 0, 263], squad_snow: [1, 1, 0, 257]
 };
 // Each position inherits colour and width separately. Leave that link intact when the global style changes.
@@ -97,7 +99,9 @@ function settings(root, group, extended) {
 // The options the runtime `version` reads; a newer option already in the file stays there unseen.
 function nativeOptions(root, version) {
   const values = settings(root, options, supports(version, 'reload_key'));
-  return values.readOnly ? values : Object.fromEntries(Object.entries(values).filter(([field]) => supports(version, field)));
+  if (values.readOnly) return values;
+  const known = Object.fromEntries(Object.entries(values).filter(([field]) => supports(version, field)));
+  return supports(version, 'outline_saved') ? { ...known, outline_saved: true } : known;
 }
 
 const uidSettings = (root, nicknames = false) => settings(root, nicknames ? names : ids);
