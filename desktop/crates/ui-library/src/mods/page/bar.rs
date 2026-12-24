@@ -86,9 +86,14 @@ impl ModsView {
             })
             .children(self.tools(cx))
             .child(look)
+            .child(
+                IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
+                    .align_end()
+                    .menu(view_menu(cx, |this, _, cx| this.more_menu(cx))),
+            )
     }
 
-    fn tools(&mut self, cx: &mut Context<Self>) -> [IconButton; 4] {
+    fn tools(&mut self, cx: &mut Context<Self>) -> [IconButton; 3] {
         let mods = self.mods.read(cx);
         let filters = usize::from(!mods.loaders().filter.is_empty()) + mods.tag_filter().len();
         let can_filter = mods.loaders().loaders.len() > 1 || !mods.tags().is_empty();
@@ -102,8 +107,6 @@ impl ModsView {
                 .menu(view_menu(cx, |this, _, cx| this.sort_menu(cx))),
             IconButton::new("add", Lucide::Plus, t!("desktop.mods.add"))
                 .on_click(cx.listener(|this, _, _, cx| this.import(cx))),
-            IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
-                .menu(view_menu(cx, |this, _, cx| this.more_menu(cx))),
         ]
     }
 

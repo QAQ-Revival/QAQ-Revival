@@ -10,7 +10,6 @@ impl SettingsPage {
     pub(crate) fn navigation(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let searching = !self.query.is_empty();
-        let game_name = cx.session().read(cx).game().map(|game| SharedString::from(&game.name));
         let list = div()
             .id("settings-nav")
             .track_focus(&self.focus)
@@ -35,13 +34,11 @@ impl SettingsPage {
             list.child(self.hits(&tokens, cx))
         } else {
             // The groups are direct children, so that the page can scroll to one of them.
-            let (game, general) = (self.game_modules.clone(), self.general_modules.clone());
-            list.when_some(game_name.filter(|_| !game.is_empty()), |list, name| {
-                list.child(heading(&tokens, name))
-                    .children(game.iter().map(|module| self.module(Scope::Game, module, &tokens, cx)))
-                    .child(div().h(px(1.)).mx(px(10.)).mt(px(12.)).mb(px(6.)).flex_none().bg(tokens.line))
-            })
-            .children(general.iter().map(|module| self.module(Scope::General, module, &tokens, cx)))
+            let modules = match self.scope {
+                Scope::Game => self.game_modules.clone(),
+                Scope::General => self.general_modules.clone(),
+            };
+            list.children(modules.iter().map(|module| self.module(self.scope, module, &tokens, cx)))
         };
         div()
             .size_full()
@@ -201,18 +198,6 @@ impl SettingsPage {
                     .on_click(cx.listener(move |this, _, window, cx| this.take(index, window, cx)))
             }))
     }
-}
-
-fn heading(tokens: &Tokens, name: SharedString) -> impl IntoElement {
-    div()
-        .flex_none()
-        .px(px(10.))
-        .pt(px(6.))
-        .text_size(text::LARGE)
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(tokens.fg)
-        .truncate()
-        .child(name)
 }
 
 /// How many updates wait on a page.

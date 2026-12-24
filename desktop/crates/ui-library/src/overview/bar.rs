@@ -73,15 +73,15 @@ impl Overview {
             )
             .child(self.filters(cx))
             .child(
+                Button::new("import", t!("characters.import.title"))
+                    .icon(Lucide::Plus)
+                    .on_click(|_, window, cx| imports::open(ImportTarget::default(), window, cx)),
+            )
+            .child(
                 IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
                     .loading(self.tools.read(cx).is_busy())
                     .align_end()
                     .menu(view_menu(cx, |this, _, cx| this.tools.update(cx, |tools, cx| tools.library_menu(cx)))),
-            )
-            .child(
-                Button::new("import", t!("characters.import.title"))
-                    .icon(Lucide::Plus)
-                    .on_click(|_, window, cx| imports::open(ImportTarget::default(), window, cx)),
             )
     }
 

@@ -1,4 +1,4 @@
-//! Settings of the program and of each game: one frame with two scopes.
+//! Settings of the program and of each game: two pages with one frame. The search finds the settings of both.
 //!
 //! The frame keeps the navigation, the title bar and the scrolling. Pages come from the areas'
 //! `pages()`, see [`registry`].
@@ -209,7 +209,9 @@ impl SettingsPage {
                 self.chosen.insert(scope, id.to_owned().into());
             }
         }
-        self.scope = scope;
+        if std::mem::replace(&mut self.scope, scope) != scope {
+            self.clear_search(window, cx);
+        }
         self.visit(part.clone(), window, cx);
         if part.is_some() {
             // The part is taken; the same link has to work again later.
@@ -223,13 +225,7 @@ impl SettingsPage {
         let page = self.page(self.scope);
         let holds = |module: &Module| module.pages.iter().any(|item| item.id == page);
         let Some(index) = self.modules(self.scope).iter().position(holds) else { return };
-        // The game's name stands above its groups, a line below them.
-        let before = match self.scope {
-            Scope::Game => 1,
-            Scope::General if self.game_modules.is_empty() => 0,
-            Scope::General => self.game_modules.len() + 2,
-        };
-        self.nav_scroll.scroll_to_item(before + index);
+        self.nav_scroll.scroll_to_item(index);
     }
 
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -274,24 +270,22 @@ impl SettingsPage {
         cx.defer(move |cx| session::open(scope.route(section), cx));
     }
 
-    /// Opens the page above or below the open one, over both scopes and past folded groups.
+    /// Opens the page above or below the open one, past folded groups.
     pub(crate) fn turn(&mut self, down: bool, cx: &mut Context<Self>) {
         let session = cx.session();
         let game = session.read(cx).game();
-        let open = (self.scope, self.page(self.scope));
+        let open = self.page(self.scope);
         let mut pages = Vec::new();
-        for scope in [Scope::Game, Scope::General] {
-            for module in self.modules(scope) {
-                let holds_open = scope == open.0 && module.pages.iter().any(|page| page.id == open.1);
-                if holds_open || self.is_open(module, LoaderState::of(game, module)) {
-                    pages.extend(module.pages.iter().map(|page| (scope, page.id)));
-                }
+        for module in self.modules(self.scope) {
+            let holds_open = module.pages.iter().any(|page| page.id == open);
+            if holds_open || self.is_open(module, LoaderState::of(game, module)) {
+                pages.extend(module.pages.iter().map(|page| page.id));
             }
         }
         let Some(index) = pages.iter().position(|page| *page == open) else { return };
         let next = if down { index + 1 } else { index.wrapping_sub(1) };
-        if let Some((scope, id)) = pages.get(next) {
-            self.choose(*scope, id, "", Asked::Keys, cx);
+        if let Some(id) = pages.get(next) {
+            self.choose(self.scope, id, "", Asked::Keys, cx);
         }
     }
 
@@ -304,7 +298,9 @@ impl SettingsPage {
     }
 
     fn look_up(&mut self) {
-        let scopes = [(Scope::Game, &*self.game_modules), (Scope::General, &*self.general_modules)];
+        let mut scopes = [(Scope::Game, &*self.game_modules), (Scope::General, &*self.general_modules)];
+        // What is on this page comes first.
+        scopes.sort_by_key(|(scope, _)| *scope != self.scope);
         self.hits = nav::find(&self.query, scopes, &self.defs);
         self.selected_hit = 0;
     }
@@ -320,11 +316,15 @@ impl SettingsPage {
     }
 
     fn end_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_search(window, cx);
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.set_value("", window, cx));
         self.query = SharedString::default();
         self.hits.clear();
-        self.focus.focus(window, cx);
-        cx.notify();
     }
 
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {

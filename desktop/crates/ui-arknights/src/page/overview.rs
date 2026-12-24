@@ -763,13 +763,13 @@ impl Overview {
                     )
                 }
             })
+            .child(import_button())
             .child(
                 IconButton::new("more", Lucide::Ellipsis, t!("common.actions.more"))
                     .loading(busy)
                     .align_end()
                     .menu(view_menu(cx, Self::tools_menu)),
             )
-            .child(import_button())
     }
 
     /// The header of the narrow window: the kind's name opens the others.
