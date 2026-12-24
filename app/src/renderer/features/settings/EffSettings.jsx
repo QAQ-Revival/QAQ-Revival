@@ -18,16 +18,15 @@ import {
   forkRelease,
   ForkUpdateButton,
   forkUpdateNotice,
-  UpdateCheckButton,
-  lastChecked,
+  UpdateCheckActions,
 } from "./SettingsControls.jsx";
 const UPSTREAM = "https://github.com/ssice-a/EFF";
 const QAQR_FORK = "https://github.com/QAQ-Revival/EFF";
 const MOD_MANAGER = "https://github.com/ssice-a/EFF-Mod-Manager";
-// The EFF module of Endfield's settings. `overview` installs and switches it, `components` holds its versions;
-// its Mods are on the Mods page with the character they belong to.
-function EffSettings({ part = "overview" }) {
-  const { data, error, run, busy, notice, updates: controller } = useUpdateSource("eff");
+// The EFF module of Endfield's settings: install and switch it, its version, its options and folder. Its Mods are on
+// the Mods page with the character they belong to.
+function EffSettings() {
+  const { data, error, run, busy, notice } = useUpdateSource("eff");
   const [uninstalling, setUninstalling] = React.useState(false);
   const loading = !data && !error;
   const open = (url) => window.api.openExternalUrl(url);
@@ -45,155 +44,32 @@ function EffSettings({ part = "overview" }) {
       )}
     </React.Fragment>
   );
-  if (part === "components") {
-    const updates = data?.updates;
-    const channel = data?.installed ? data.channel : "off";
-    const fork = data?.sources.fork;
-    const release = forkRelease(data?.forkUpdates, fork?.version || fork?.build);
-    const choose = (target) =>
-      run(
-        () => window.api.effSetChannel(target),
-        t("settings.eff.switched", { target: t(`settings.mi.fork.kinds.${target}`) }),
-      );
-    const useButton = (target) =>
-      data?.installed &&
-      (target !== "official" || data.sources.official.externalData) &&
-      channel !== target && (
-        <Button
-          small={true}
-          data-action="use"
-          disabled={busy}
-          aria-label={t("settings.versions.useNamed", {
-            name: "EFF",
-            target: t(`settings.mi.fork.kinds.${target}`),
-          })}
-          onClick={() => choose(target)}
-        >
-          {t("settings.versions.use")}
-        </Button>
-      );
-    return (
-      <React.Fragment>
-        <PageHead
-          title={t("settings.game.componentsTitle", { name: "EFF" })}
-          description={lastChecked(controller.state)}
-          actions={<UpdateCheckButton />}
-        />
-          <Section id="eff-components" plain>
-            <ComponentCard
-              data-eff-component="runtime"
-              name="EFF"
-              tag={t("settings.eff.runtimeTag")}
-              description={t("settings.eff.runtimeDescription")}
-              badge={
-                data && <span className={`badge ${data.enabled ? "badge-success" : ""}`.trim()}>
-                  {t(
-                    !data.installed
-                      ? "settings.mi.notInstalled"
-                      : data.enabled
-                        ? "common.status.enabled"
-                        : "settings.eff.kinds.off",
-                  )}
-                </span>
-              }
-              actions={
-                <Button ghost={true} small={true} onClick={() => open(fork ? QAQR_FORK : UPSTREAM)}>
-                  <Icon name="external" size={13} />
-                  {t("settings.mi.fork.source")}
-                </Button>
-              }
-              rows={
-                <React.Fragment>
-                  {channel === "other" && (
-                    <VersionRow
-                      channel="other"
-                      name={t("settings.eff.kinds.other")}
-                      inUse={true}
-                      local={data.version}
-                      latest="—"
-                    />
-                  )}
-                  <VersionRow
-                    updateId="eff-official"
-                    loading={loading}
-                    channel="official"
-                    name={t("settings.mi.fork.kinds.official")}
-                    inUse={channel === "official"}
-                    local={channel === "official" ? data.version : data?.sources.official.version}
-                    latest={updates?.available}
-                    status={
-                      updates?.error
-                        ? "error"
-                        : updates?.updateAvailable
-                          ? "update"
-                          : updates?.available
-                            ? "current"
-                            : undefined
-                    }
-                    actions={
-                      <React.Fragment>
-                        {useButton("official")}
-                        {updates?.updateAvailable && (
-                          <Button
-                            small={true}
-                            data-action="update"
-                            primary={!!updates?.updateAvailable}
-                            disabled={busy}
-                            aria-label={t("settings.eff.updateAria")}
-                            onClick={() => run(() => window.api.effUpdate())}
-                          >
-                            {t("settings.mi.update")}
-                          </Button>
-                        )}
-                      </React.Fragment>
-                    }
-                  />
-                  {(fork || loading || release.released) && (
-                    <VersionRow
-                      updateId="eff-fork"
-                      loading={loading}
-                      channel="fork"
-                      name={t("settings.mi.fork.kinds.fork")}
-                      inUse={channel === "fork"}
-                      local={fork?.version || fork?.build}
-                      build={fork?.version ? fork.build : undefined}
-                      latest={release.latest}
-                      status={release.status}
-                      actions={
-                        <React.Fragment>
-                          {useButton("fork")}
-                          {release.released && (
-                            <ForkUpdateButton
-                              name="EFF"
-                              disabled={busy}
-                              onClick={() =>
-                                run(
-                                  () => window.api.effUpdateFork(),
-                                  (result) => forkUpdateNotice("EFF", result),
-                                )
-                              }
-                            />
-                          )}
-                        </React.Fragment>
-                      }
-                    />
-                  )}
-                </React.Fragment>
-              }
-            >
-              {data && !data.sources.official.externalData && <p className="settings-footnote">{t("settings.eff.externalRequired")}</p>}
-              {data && !fork && <p className="settings-warning-text">{t("settings.eff.forkMissing")}</p>}
-              {updates?.error && (
-                <p className="settings-error" role="status">
-                  {updates.error}
-                </p>
-              )}
-            </ComponentCard>
-            {messages}
-          </Section>
-      </React.Fragment>
+  const updates = data?.updates;
+  const channel = data?.installed ? data.channel : "off";
+  const fork = data?.sources.fork;
+  const release = forkRelease(data?.forkUpdates, fork?.version || fork?.build);
+  const choose = (target) =>
+    run(
+      () => window.api.effSetChannel(target),
+      t("settings.eff.switched", { target: t(`settings.mi.fork.kinds.${target}`) }),
     );
-  }
+  const useButton = (target) =>
+    data?.installed &&
+    (target !== "official" || data.sources.official.externalData) &&
+    channel !== target && (
+      <Button
+        small={true}
+        data-action="use"
+        disabled={busy}
+        aria-label={t("settings.versions.useNamed", {
+          name: "EFF",
+          target: t(`settings.mi.fork.kinds.${target}`),
+        })}
+        onClick={() => choose(target)}
+      >
+        {t("settings.versions.use")}
+      </Button>
+    );
   const unassigned = data?.unassignedMods || [];
   const issues = (data?.checks || []).filter(
     (item) => !item.ok && item.id !== "backend",
@@ -287,6 +163,122 @@ function EffSettings({ part = "overview" }) {
           />
         )}
         {messages}
+      </Section>
+      <Section
+        id="eff-components"
+        title={t("settings.efmr.components")}
+        actions={<UpdateCheckActions />}
+        plain
+      >
+        <ComponentCard
+          data-eff-component="runtime"
+          name="EFF"
+          tag={t("settings.eff.runtimeTag")}
+          description={t("settings.eff.runtimeDescription")}
+          badge={
+            data && <span className={`badge ${data.enabled ? "badge-success" : ""}`.trim()}>
+              {t(
+                !data.installed
+                  ? "settings.mi.notInstalled"
+                  : data.enabled
+                    ? "common.status.enabled"
+                    : "settings.eff.kinds.off",
+              )}
+            </span>
+          }
+          actions={
+            <Button ghost={true} small={true} onClick={() => open(fork ? QAQR_FORK : UPSTREAM)}>
+              <Icon name="external" size={13} />
+              {t("settings.mi.fork.source")}
+            </Button>
+          }
+          rows={
+            <React.Fragment>
+              {channel === "other" && (
+                <VersionRow
+                  channel="other"
+                  name={t("settings.eff.kinds.other")}
+                  inUse={true}
+                  local={data.version}
+                  latest="—"
+                />
+              )}
+              <VersionRow
+                updateId="eff-official"
+                loading={loading}
+                channel="official"
+                name={t("settings.mi.fork.kinds.official")}
+                inUse={channel === "official"}
+                local={channel === "official" ? data.version : data?.sources.official.version}
+                latest={updates?.available}
+                status={
+                  updates?.error
+                    ? "error"
+                    : updates?.updateAvailable
+                      ? "update"
+                      : updates?.available
+                        ? "current"
+                        : undefined
+                }
+                actions={
+                  <React.Fragment>
+                    {useButton("official")}
+                    {updates?.updateAvailable && (
+                      <Button
+                        small={true}
+                        data-action="update"
+                        primary={!!updates?.updateAvailable}
+                        disabled={busy}
+                        aria-label={t("settings.eff.updateAria")}
+                        onClick={() => run(() => window.api.effUpdate())}
+                      >
+                        {t("settings.mi.update")}
+                      </Button>
+                    )}
+                  </React.Fragment>
+                }
+              />
+              {(fork || loading || release.released) && (
+                <VersionRow
+                  updateId="eff-fork"
+                  loading={loading}
+                  channel="fork"
+                  name={t("settings.mi.fork.kinds.fork")}
+                  inUse={channel === "fork"}
+                  local={fork?.version || fork?.build}
+                  build={fork?.version ? fork.build : undefined}
+                  latest={release.latest}
+                  status={release.status}
+                  actions={
+                    <React.Fragment>
+                      {useButton("fork")}
+                      {release.released && (
+                        <ForkUpdateButton
+                          name="EFF"
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              () => window.api.effUpdateFork(),
+                              (result) => forkUpdateNotice("EFF", result),
+                            )
+                          }
+                        />
+                      )}
+                    </React.Fragment>
+                  }
+                />
+              )}
+            </React.Fragment>
+          }
+        >
+          {data && !data.sources.official.externalData && <p className="settings-footnote">{t("settings.eff.externalRequired")}</p>}
+          {data && !fork && <p className="settings-warning-text">{t("settings.eff.forkMissing")}</p>}
+          {updates?.error && (
+            <p className="settings-error" role="status">
+              {updates.error}
+            </p>
+          )}
+        </ComponentCard>
       </Section>
       {data?.installed && (
         <Section id="eff-options" title={t("settings.eff.optionsTitle")}>

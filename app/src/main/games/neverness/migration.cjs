@@ -4,6 +4,7 @@
 // disabled ones in a folder beside NEMI. Both move into the library, where enabled is a matter of the name.
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { hasPackages } = require("../pak/files.cjs");
 const PREFIX = "DISABLED_";
 const folders = directory => {
@@ -63,4 +64,15 @@ function legacyFolders(game, client, nemiRoot) {
       .filter(Boolean).map(folder => ({ folder, enabled: false }))
   ].filter(source => source && fs.existsSync(source.folder));
 }
-module.exports = { migratePakMods, legacyFolders };
+// The plugin earlier versions left beside the client. Only that very file is removed.
+const PLUGIN_SHA256 = "1374ac9e894e45e802f983958599b7c396b11d2cf8fac9b4556bac73d453798b";
+function removeLegacyPlugin(win64) {
+  const file = path.join(win64, "plugins", "UniversalSigBypasser.asi");
+  try {
+    if (crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") !== PLUGIN_SHA256) return false;
+    fs.rmSync(file);
+    fs.rmdirSync(path.dirname(file));
+  } catch { /* Not there, or its folder holds other plugins. */ }
+  return !fs.existsSync(file);
+}
+module.exports = { migratePakMods, legacyFolders, removeLegacyPlugin };

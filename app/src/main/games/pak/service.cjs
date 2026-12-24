@@ -24,8 +24,8 @@ function folders(directory) {
     return [];
   }
 }
-// profile: { gameId, engine, folder, launcherProcesses, describe(gamePath), loader }
-//   loader: { find() => file, defaultName, silent, prepare({ file, client, stateRoot }) => { file, args, extras } }
+// profile: { gameId, folder, launcherProcesses, describe(gamePath), loader }
+//   loader: { find() => file, defaultName, silent, prepare({ file, client }) => { file, args } }
 function createPakService({ profile, stateRoot, modsRoot, game, saveGame, processes, startLoader, isHidden = () => false, notifyChanged = () => {}, sessionOptions = {}, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   const deployment = createPakDeployment({ stateRoot, folder: profile.folder });
   const client = () => profile.describe(game()?.gamePath || "");
@@ -50,14 +50,14 @@ function createPakService({ profile, stateRoot, modsRoot, game, saveGame, proces
     const running = await gameRunning().catch(() => false);
     const loaderReady = isFile(file);
     return {
-      success: true, gameId: profile.gameId, engine: profile.engine,
+      success: true, gameId: profile.gameId,
       client: { found: found.found, root: found.root, region: found.region, version: found.version, paks: found.paks },
       loader: { found: loaderReady, path: file || "", custom: !!customLoader(), version: "" },
       mods: { root: modsRoot(), total: listed.length, enabled: listed.filter(mod => mod.enabled).length },
       session: { running, deployed: deployment.read()?.files || 0 },
       checks: [
         { id: "client", title: i18n.t("backend.pak.clientTitle"), ok: found.found, message: found.found ? found.root : i18n.t("backend.pak.clientMissing") },
-        { id: "loader", title: i18n.t("backend.pak.loaderTitle"), ok: loaderReady, message: loaderReady ? file : i18n.t(`backend.pak.loaderMissing.${profile.engine}`) }
+        { id: "loader", title: i18n.t("backend.pak.loaderTitle"), ok: loaderReady, message: loaderReady ? file : i18n.t("backend.pak.loaderMissing") }
       ]
     };
   }
@@ -87,14 +87,14 @@ function createPakService({ profile, stateRoot, modsRoot, game, saveGame, proces
   const launch = () => locked(async () => {
     const found = client(), file = loaderFile();
     if (!found.found) throw fail("clientMissing");
-    if (!isFile(file)) throw fail(`loaderMissing.${profile.engine}`);
+    if (!isFile(file)) throw fail("loaderMissing");
     if (await gameRunning()) throw fail("gameRunning");
     session.stop();
     const enabled = mods().filter(mod => mod.enabled && !isHidden(mod.character) && hasPackages(mod.path));
-    const prepared = await profile.loader.prepare({ file, client: found, stateRoot });
+    const prepared = await profile.loader.prepare({ file, client: found });
     let deployed;
     try {
-      deployed = await deployment.deploy({ paks: found.paks, mods: enabled, extras: prepared.extras });
+      deployed = await deployment.deploy({ paks: found.paks, mods: enabled });
       const result = await startLoader(prepared.file, path.dirname(prepared.file), prepared.args || []);
       if (!result?.success) throw fail("loaderFailed", { reason: result?.error || prepared.file });
       if (profile.loader.silent) await officialLauncherOpen(path.basename(prepared.file));

@@ -148,7 +148,7 @@ export function GameUpdateButton({ game }) {
           </div>
           <div className="update-panel-foot">
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => visit()}>
-              {t("settings.game.gameUpdate")} <Icon name="chevron-right" size={13} />
+              {t("settings.game.pathAndUpdate")} <Icon name="chevron-right" size={13} />
             </button>
             {available.length > 0 && (
               <button type="button" className="btn btn-sm btn-primary" data-action="update-all"

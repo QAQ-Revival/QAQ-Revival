@@ -172,7 +172,6 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await click('.topbar-settings');
   await category('general');
   assert.equal((await evaluate('window.api.getCloseBehavior()')).closeBehavior, 'ask');
-  await category('downloads');
   await waitFor(`!!document.querySelector('[aria-label="下载目录"]')?.value`, 'shared download path loaded');
   assert.equal(await evaluate(`!!document.querySelector('#settings-server')`), false);
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="服务地址"]')`), false);
@@ -182,11 +181,11 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await click('[aria-label="选择 下载目录"]');
   await waitFor(`document.querySelector('[aria-label="下载目录"]')?.value === ${JSON.stringify(cache)}`, 'shared download folder saved');
   assert.equal((await evaluate('window.api.marketGetDownloadSettings()')).cacheDir, cache);
-  await category('general');
+  await category('about');
   await click('.topbar-download-button');
   await waitFor(`!!document.querySelector('[aria-label="下载设置"]')`, 'download settings shortcut');
   await click('[aria-label="下载设置"]');
-  await waitFor(`!!document.querySelector('[data-category="downloads"][aria-current="page"]')`, 'central download settings shortcut');
+  await waitFor(`!!document.querySelector('[data-category="general"][aria-current="page"]') && !!document.querySelector('[aria-label="下载目录"]')`, 'central download settings shortcut');
   await window.loadFile(path.join(process.resourcesPath, 'app/out/renderer/index.html'));
   await waitFor(`!!document.querySelector('.topbar-settings')`, 'settings persistence reload');
   await click('.topbar-settings');
@@ -202,13 +201,16 @@ module.exports = async function testSettings({ evaluate, waitFor, captureUI, win
   await waitFor(`document.activeElement?.getAttribute('aria-label') === '录制快捷键'`, 'hotkey recording autofocus');
   await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="录制快捷键"]')`), false);
-  await category('maintenance');
-  assert.ok(await evaluate(`document.querySelector('#settings-updates').textContent.includes('更新 XXMI 启动器')`));
-  assert.equal(await evaluate(`document.querySelector('.settings-view').textContent.includes('安装向导')`), false);
+  // Updating a loader from a package belongs to the components it updates.
+  await click('[data-section="loader-components"]');
+  await waitFor(`document.querySelector('#settings-updates')?.textContent.includes('更新 XXMI 启动器')`, 'package updates on the components page');
   setSelection({ canceled: true, filePaths: [] });
-  await evaluate(`Array.from(document.querySelectorAll('.system-button')).find(b => b.textContent === '选择更新包').click()`);
-  await waitFor(`!document.querySelector('[data-category="general"]').disabled`, 'cancel maintenance picker');
+  const packageUpdate = `[...document.querySelectorAll('#settings-updates .system-button')][0]`;
+  await evaluate(`${packageUpdate}.click()`);
+  await waitFor(`!${packageUpdate}.disabled && ${packageUpdate}.textContent === '选择更新包'`, 'cancel the package picker');
   assert.equal(await evaluate(`!!document.querySelector('.toast.toast-error')`), false);
+  await category('maintenance');
+  assert.equal(await evaluate(`document.querySelector('.settings-view').textContent.includes('安装向导')`), false);
   await waitFor(`document.querySelectorAll('[data-cache-bucket]').length >= 3`, 'storage buckets listed');
   await evaluate(`document.querySelector('[data-cache-bucket]').scrollIntoView({ block: 'center' })`);
   await captureUI('settings-maintenance.png');

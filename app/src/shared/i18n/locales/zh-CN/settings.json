@@ -133,7 +133,8 @@
     "saveFailed": "语言设置保存失败"
   },
   "scope": {
-    "general": "通用"
+    "general": "通用",
+    "upkeep": "数据与维护"
   },
   "presets": {
     "active": "使用中",
@@ -153,10 +154,9 @@
     "basics": "常规",
     "persist": "Mod 状态",
     "appearance": "外观",
-    "downloads": "下载与网络",
-    "shortcuts": "快捷键",
-    "maintenance": "维护",
-    "about": "关于"
+    "overlay": "悬浮窗",
+    "maintenance": "诊断与清理",
+    "about": "关于与更新"
   },
   "gameVisibility": {
     "title": "显示的游戏",
@@ -332,8 +332,7 @@
     "description": "所有下载共用，修改后不移动已有文件"
   },
   "overlay": {
-    "title": "局内面板",
-    "toggle": "显示 / 隐藏面板",
+    "toggle": "显示 / 隐藏悬浮窗",
     "toggleHint": "在游戏中查看和切换 Mod，对所有游戏生效",
     "changeHotkey": "修改快捷键",
     "recordHotkey": "录制快捷键",
@@ -341,17 +340,17 @@
     "pressHotkey": "按下组合键…",
     "hotkeySaved": "快捷键已保存",
     "reloadAfterToggle": "切换 Mod 后自动重载",
-    "reloadAfterToggleHint": "向游戏发送重载",
+    "reloadAfterToggleHint": "切换后向游戏发送重载",
     "reloadAfterPreset": "应用预设后自动重载",
-    "reloadAfterPresetHint": "重载游戏 Mod",
+    "reloadAfterPresetHint": "应用后向游戏发送重载",
     "clickModHotkeys": "点击 Mod 快捷键",
-    "clickModHotkeysHint": "在面板中点击执行，需开启自动重载",
-    "preview": "预览面板",
-    "previewHint": "最小化主窗口并显示面板",
+    "clickModHotkeysHint": "在悬浮窗中点击执行，需开启自动重载",
+    "preview": "预览悬浮窗",
+    "previewHint": "最小化主窗口并显示悬浮窗",
     "showOrHide": "切换"
   },
   "maintenance": {
-    "loaderUpdates": "加载器更新",
+    "loaderUpdates": "从本地文件更新",
     "troubleshooting": "故障排查",
     "gameComponents": "游戏加载组件",
     "chooseUpdateSource": "选择新版 {{name}} ZIP 或已解压文件夹",
@@ -418,7 +417,6 @@
     "officialLauncherHint": "仅打开官方启动器，不加载 Mod。识别有误时手动选择 launcher.exe 或 NTELauncher.exe",
     "fixer": "独立修复器",
     "fixerExecutable": "修复器程序",
-    "pathAndLaunch": "路径与启动",
     "antiError": "防报错",
     "compatibility": "兼容检查",
     "rendering": "远景与纹理",
@@ -434,15 +432,15 @@
     "xxmiPathMismatch": "Mods 与 XXMI 游戏包目录不一致",
     "xxmiImporterPath": "XXMI 游戏包目录：{{importerPath}}",
     "fixerHint": "角色与 Mod 页共用",
-    "versions": "版本与组件",
-    "gameUpdate": "游戏更新",
-    "gameSection": "游戏",
+    "pathAndUpdate": "路径与更新",
+    "paths": "路径",
+    "clientVersion": "游戏版本",
     "updateOptions": "更新检查",
     "gameModule": "游戏",
+    "pictureModule": "画质",
     "loaderModule": "Mod 加载器",
     "overview": "概览",
     "components": "组件",
-    "nativeVulkan": "原生功能",
     "componentsTitle": "{{name}} 组件",
     "hotkeys": "按键",
     "loaderSummary": "Mod 加载器的位置和它读取的 Mods 文件夹"
@@ -809,20 +807,18 @@
     "modsFolder": "Mods 文件夹",
     "modsFolderHint": "按角色存放：data\\EFMR\\Mods\\<角色>\\<Mod>。Mod 页和导入功能都使用这里",
     "native": {
-      "title": "原生功能",
-      "summary": "重载 Mod 或重新启动游戏后生效",
       "unsupported": "当前 EFMR 不提供这些设置，请先更新",
       "notInstalled": "EFMR 还没安装，先到 EFMR 概览安装"
     },
+    "openKeys": "更改按键",
     "options": {
-      "title": "原生功能",
       "groups": {
-        "mod": "Mod",
         "material": "材质",
-        "screen": "画面",
+        "screen": "镜头特效",
         "outline": "队伍描边",
-        "weather": "队伍天气效果",
-        "shortcuts": "重载与抓帧"
+        "weather": "队伍天气",
+        "model": "模型与菜单",
+        "diagnostics": "运行与日志"
       },
       "menu": "换装菜单",
       "menu_only": "只用菜单操作 Mod",
@@ -834,11 +830,8 @@
       "rain": "雨水贴图",
       "translucency": "半透明合成",
       "radial_blur": "技能径向模糊",
-      "hud_key": "隐藏游戏界面",
-      "mods_key": "临时隐藏全部 Mod",
       "texture_max_size": "Mod 贴图尺寸上限",
-      "outline": "队伍描边",
-      "outline_key": "描边显示切换键",
+      "outline": "启用描边",
       "outline_color": "描边颜色",
       "outline_width": "描边宽度",
       "hints": {
@@ -849,24 +842,16 @@
         "no_fade": "镜头贴近或角色淡出时，Mod 部件不变成网点",
         "block_log_upload": "屏蔽游戏内 CrashSight 异常与崩溃日志上报，避免 Mod 调试异常误报官方",
         "glow": "Mod 材质的自发光效果",
-        "rain": "雨天时 Mod 使用自带的雨水贴图。它只决定 Mod 的雨水贴图是否参与；角色身上显示多少雨水由游戏决定，也可以在“队伍天气效果”里指定",
+        "rain": "雨天时 Mod 使用自带的雨水贴图。它只决定 Mod 的雨水贴图是否参与；角色身上显示多少雨水由游戏决定，也可以在“画面效果”的队伍天气里指定",
         "translucency": "关闭后半透明部件按不透明绘制，镂空不受影响",
         "radial_blur": "技能和冲刺时画面四周的模糊",
-        "hud_key": "按一次隐藏界面，再按一次或按 Esc 恢复",
-        "mods_key": "按一次回到游戏原版画面，Mod、换装菜单和 Mod 快捷键都暂停；再按一次或重载 Mod 恢复。Mod 单独占用的键在这里不生效",
-        "texture_max_size": "限制 Mod 材质贴图的最大尺寸以节省显存，只对带多级纹理的 DDS 贴图生效，菜单图标和特效贴图不受影响。设得越小越模糊，重载 Mod 或下次启动后生效",
-        "outline": "用游戏拍照模式自带的白边效果描出队伍里的四名角色，不改着色器。默认关闭，重载 Mod 或下次启动后生效",
-        "outline_key": "按一次隐藏描边，再按一次显示；重载 Mod 也会重新显示。Mod 单独占用的键、隐藏游戏界面和临时隐藏全部 Mod 的键优先",
-        "outline_key_saved": "按一次关闭描边，再按一次打开。选择会保存，重载 Mod 或重启游戏后保持不变。Mod 单独占用的键、隐藏游戏界面和临时隐藏全部 Mod 的键优先",
+        "texture_max_size": "限制 Mod 材质贴图的最大尺寸以节省显存，只对带多级纹理的 DDS 贴图生效，菜单图标和特效贴图不受影响。设得越小越模糊",
+        "outline": "用游戏拍照模式自带的白边效果描出队伍里的四名角色，不改着色器。默认关闭",
         "outline_color": "全队默认描边颜色，透明度由游戏效果决定",
-        "outline_width": "0.06 是游戏原值，数值越大描边越粗。0.02 在 1440p 渲染下约一个像素宽",
-        "reload_key": "默认用 F10。改键后，先用当前生效的键重载一次，新键才会生效",
-        "capture_key": "开启 efmr-hunting.ini 中的抓帧功能后可用。可用单键或 Ctrl 组合键",
-        "skip_key": "抓帧功能开启且配置了精确筛选时，按住此键暂时跳过匹配的绘制"
+        "outline_width": "0.06 是游戏原值，数值越大描边越粗。0.02 在 1440p 渲染下约一个像素宽"
       },
-      "off": "关闭",
       "unlimited": "不限制",
-      "weatherSummary": "只影响队伍里的四名角色，不改变地图天气。重载 Mod 或下次启动后生效。交还游戏后，要等游戏下次更新天气才会恢复",
+      "weatherSummary": "只影响队伍里的四名角色，不改变地图天气。交还游戏后，要等游戏下次更新天气才会恢复",
       "weather": {
         "water": {
           "title": "水",
@@ -896,19 +881,10 @@
       "slotHint": "颜色和宽度可分别跟随全局。圆点表示该位置有自定设置，换人后仍按位置生效",
       "inherit": "跟随全局",
       "slotCustom": "自定",
-      "cameraKey": "自由镜头的{{name}}会让出 {{key}}。如需同时使用，请给其中一项换键",
-      "saved": "已保存，重载 Mod 或重新启动游戏后生效",
-      "reload_key": "重载 Mod",
-      "capture_key": "抓帧",
-      "skip_key": "跳过匹配的绘制"
+      "saved": "已保存，重载 Mod 或重新启动游戏后生效"
     },
     "camera": {
-      "title": "自由镜头",
-      "summary": "改动在游戏中重载 Mod 或下次启动后生效。自由镜头开启时，用游戏原本的移动、鼠标、滚轮和手柄操作来飞",
-      "enabled": "自由镜头",
-      "toggle": "开关键",
-      "pad_toggle": "手柄开关",
-      "hold": "定住键",
+      "enabled": "启用自由镜头",
       "follow": "跟随角色",
       "fov": "全局视角",
       "move_speed": "移动速度",
@@ -926,18 +902,15 @@
       "path_segment": "关键帧间隔",
       "path_loop": "循环回放",
       "hints": {
-        "enabled": "关闭后视角也交还游戏",
-        "toggle": "游戏中按下开启或关闭自由镜头",
-        "pad_toggle": "同时按下手柄两个摇杆开启或关闭自由镜头",
-        "hold": "镜头留在原处，操作交还角色；再按一次继续飞",
+        "enabled": "开启后在游戏里按开关键起飞；关闭后全局视角也交还游戏",
         "follow": "镜头随当前操控的角色移动，转向不受影响",
         "fov": "游戏镜头的垂直视角，不开自由镜头时也生效；过场、视频和拍照模式保持游戏原值",
         "move_speed": "每秒移动的米数。按住键盘或手柄的加速键时，速度为四倍",
         "mouse_turn": "鼠标每移动一格转动的度数，不受系统指针速度和游戏灵敏度影响",
-        "dof": "仅在自由镜头中生效。虚化对焦距离前后的画面；飞行时按住 Page Up / Page Down 拉近或推远对焦，按住小键盘 − / + 减弱或加强虚化",
+        "dof": "仅在自由镜头中生效，虚化对焦距离前后的画面。飞行时可以用按键调整对焦和虚化",
         "dof_focus": "自动时始终对准当前操控的角色；固定时对准离镜头指定米数的位置",
         "dof_far": "对焦点之后的背景模糊程度，0 不模糊，10 为游戏允许的最大值",
-        "path": "在自由镜头中最多记录 64 帧。默认按 Insert 记录、End 播放或停止、Delete 清空。可在按键页改键，退出游戏后记录清空",
+        "path": "在自由镜头中最多记录 64 帧，用按键记录、播放和清空，退出游戏后记录清空",
         "normal": "记录至少两帧，按播放键依次回放各帧的位置、朝向和视野",
         "dollyZoom": "将主体放在画面中央。清空旧关键帧，只录一帧就能按播放键自动推拉，让主体大小保持稳定、背景透视发生变化。录两帧以上时沿原轨迹移动，自动调整视野",
         "path_subject_distance": "首帧镜头到正前方主体的距离。参照点固定在场景中，不跟随移动的角色",
@@ -946,7 +919,6 @@
         "path_segment": "相邻两个关键帧之间飞行的秒数",
         "path_loop": "飞到最后一帧后从第一帧重新开始"
       },
-      "off": "关闭",
       "fovGame": "游戏默认",
       "fovCustom": "自定义",
       "metresPerSecond": "米/秒",
@@ -954,8 +926,13 @@
       "seconds": "秒",
       "focusAuto": "自动对准角色",
       "focusFixed": "固定距离",
-      "noSwitch": "没有开关键且手柄开关关闭时，自由镜头无法开启。",
-      "saved": "已保存，重载 Mod 或重新启动游戏后生效"
+      "noSwitch": "没有开关键，手柄开关也关着，自由镜头无法开启。先设一个开关键",
+      "saved": "已保存，重载 Mod 或重新启动游戏后生效",
+      "groups": {
+        "flight": "飞行",
+        "lens": "视角与景深",
+        "path": "运镜"
+      }
     },
     "runtime": {
       "title": "运行状态",
@@ -1024,6 +1001,14 @@
       "privacy": "截图或直播前，请在游戏里打开对应页面确认已隐藏",
       "saved": "已保存 UID 设置",
       "namesSaved": "已保存昵称设置"
+    },
+    "pages": {
+      "mods": "Mod 效果",
+      "modsSummary": "Mod 的模型、材质和换装菜单。改动在重载 Mod 或重启游戏后生效",
+      "view": "画面效果",
+      "viewSummary": "队伍角色和屏幕上显示的内容，没有 Mod 也生效。改动在重载 Mod 或重启游戏后生效",
+      "camera": "自由镜头",
+      "cameraSummary": "用游戏原本的移动、鼠标、滚轮和手柄操作来飞。改动在重载 Mod 或重启游戏后生效"
     }
   },
   "efmiVulkan": {
@@ -1201,7 +1186,12 @@
     "disabled": "已停用 {{loader}}，重启游戏生效",
     "detectAgain": "重新检测",
     "ready": "{{loader}} 已就绪",
-    "needsCheck": "{{loader}} 待检查"
+    "needsCheck": "{{loader}} 待检查",
+    "states": {
+      "enabled": "使用中",
+      "disabled": "未使用",
+      "missing": "未安装"
+    }
   },
   "pak": {
     "summary": "启动时把启用的 Pak Mod 放进游戏目录，退出游戏后取出",
@@ -1209,15 +1199,11 @@
     "client": "游戏客户端",
     "found": "已找到",
     "missing": "没有找到",
-    "loader": "加载器",
     "modCount": "已启用 {{enabled}} 个，共 {{total}} 个",
     "getAurora": "安装 Aurora",
-    "getAuroraHint": "加载白银之城 Pak Mod 的第三方工具，装一次即可，便携版在下面选择。QAQR 会在后台启动它，不用打开",
+    "getAuroraHint": "加载 Pak Mod 的第三方工具，装一次即可，便携版在下面选择。QAQR 会在后台启动它，不用打开",
     "openReleases": "打开发布页",
-    "program": "加载器程序",
-    "programHint": "默认用 QAQR 自带的加载器",
-    "auroraProgramHint": "安装版会自动找到",
-    "useBundled": "用自带的",
+    "programHint": "安装版会自动找到",
     "useDetected": "自动查找",
     "folders": "目录",
     "modsFolderHint": "按角色存放：Mods\\<角色>\\<Mod>",
@@ -1360,24 +1346,25 @@
   },
   "efmrKeys": {
     "title": "EFMR 按键",
-    "description": "查看运行库、自由镜头和 Mod 的按键。右侧显示已保存的设置，重载 Mod 或下次启动游戏后生效",
+    "description": "EFMR、自由镜头和 Mod 在游戏里用的按键，都在这里查看和更改。改动在重载 Mod 或重启游戏后生效",
     "search": "搜索按键、名称、Mod 或文件",
     "filter": "按来源筛选",
     "filters": {
       "all": "全部",
-      "framework": "运行库",
+      "framework": "EFMR",
       "camera": "自由镜头",
       "mod": "Mod",
       "conflict": "只看冲突"
     },
     "sources": {
-      "framework": "运行库快捷键",
-      "camera": "自由镜头",
+      "framework": "EFMR 快捷键",
+      "camera": "自由镜头 · 键盘",
+      "cameraPad": "自由镜头 · 手柄",
       "mod": "Mod 按键"
     },
     "fromGame": "Mod 按键、原生菜单、来源文件和快捷键让位情况来自游戏。重载 Mod 后可点“刷新”查看变化",
     "fromDisk": "未取得游戏的按键清单。按键、来源文件和让位情况均按磁盘文件推算，实际加载结果可能不同",
-    "readOnly": "efmr-options.ini 或 efmr-camera.ini 的内容无法识别，相关按键只能查看。请到“原生功能”页查看提示",
+    "readOnly": "相关按键只能查看。",
     "fromList": "脚本按键和当前状态来自游戏。文件归属、原生菜单按键和快捷键让位情况按磁盘文件推算",
     "tooLarge": "运行库返回的清单超过 1 MiB，无法完整读取",
     "partialControls": "EFMR 控件清单过大，仅列出部分控件",
@@ -1410,11 +1397,9 @@
     "estimatedDisabledBy": "预计会让位给「{{name}}」",
     "disabledBy": "游戏中已让位给「{{name}}」",
     "frameworkHint": "重载键始终可用。F10 专用于重载，同时按住修饰键也能触发。自定义单键须单独按下，Ctrl 组合可以与单键共用主键",
-    "cameraHint": "自由镜头的开关、定住、景深和关键帧按键会让给单独使用同一个键的 Mod、原生菜单和运行库快捷键。移动、翻滚、加速和复位键可能与 Mod 同时响应",
+    "cameraHint": "自由镜头的开关、定住、景深和关键帧按键会让给单独使用同一个键的 Mod、原生菜单和 EFMR 快捷键。移动、翻滚、加速和复位键可能与 Mod 同时响应",
     "pad": {
-      "title": "手柄按键与摇杆",
       "hint": "按 Xbox 的物理位置选键。选择已占用的按钮或摇杆会交换两项绑定。用扳机升降时，按得越深，速度越快",
-      "toggle": "同时按下 {{key}} 切换自由镜头。关闭后保留组合键设置",
       "chord": "两个不同的按钮可同时用于单键动作。触发组合后，松开按钮才能再次触发各自的动作",
       "part": "切换组合的第 {{index}} 个按钮",
       "left": "左摇杆",
@@ -1423,8 +1408,10 @@
       "legacy": "当前游戏使用旧版固定键位 {{key}}",
       "reset": "恢复手柄默认键位"
     },
-    "cameraMissing": "自由镜头还没打开，没有它的按键。在“原生功能”页打开自由镜头后可在这里更改",
-    "modHint": "Mod 作者在 Mod 文件里定义的按键，按 Mod 分组。手柄按键以 PS 手柄为准，Xbox 和 Switch 手柄没有单独写时按位置自动对应",
+    "cameraMissing": "自由镜头还没启用",
+    "cameraMissingHint": "启用后可以在这里更改它的按键",
+    "openCamera": "去启用",
+    "modHint": "Mod 作者在 Mod 文件里定义的按键，按 Mod 分组，这里只能查看。手柄按键以 PS 手柄为准，Xbox 和 Switch 手柄没有单独写时按位置自动对应",
     "noModKeys": "当前没有找到 Mod 按键",
     "off": "关闭",
     "change": "更改",
@@ -1449,8 +1436,12 @@
       "hud_escape": "界面被隐藏时按 Esc 也会恢复",
       "mods_key": "按一次回到原版画面，再按一次或重载 Mod 恢复",
       "outline_key": "按一次隐藏队伍描边，再按一次显示",
+      "outline_key_saved": "按一次关闭队伍描边，再按一次打开。选择会保存，重载或重启后不变",
       "capture": "记录接下来一至四帧的绘制",
-      "skip": "配置了精确筛选时，按住此键暂时跳过匹配的绘制"
+      "skip": "配置了精确筛选时，按住此键暂时跳过匹配的绘制",
+      "toggle": "在游戏里开启或关闭自由镜头",
+      "hold": "镜头留在原处，操作交还角色；再按一次继续飞",
+      "pad_pad_toggle": "用下面的组合开启或关闭自由镜头。关闭后保留组合键设置"
     },
     "camera": {
       "toggle": "开关键",
@@ -1525,9 +1516,8 @@
       "huntingOff": "efmr-hunting.ini 中的抓帧功能未开启"
     },
     "fixed": {
-      "runtime": "运行库固定，不能更改",
-      "game": "由游戏读取，不能更改",
-      "mod": "由 Mod 作者在 Mod 文件里定义，这里不能更改"
+      "runtime": "EFMR 固定，不能更改",
+      "game": "由游戏读取，不能更改"
     },
     "mouse": {
       "lbutton": "鼠标左键",
@@ -1543,7 +1533,7 @@
     "shortcutRecord": "按字母、数字、功能键、导航键或小键盘上的键。Esc 取消",
     "captureRecord": "按一个键，也可同时按住 Ctrl。Esc 取消",
     "invalidShortcut": "不支持这个键或组合。F10 只用于重载",
-    "taken": "另一个运行库快捷键已使用此绑定",
+    "taken": "另一个 EFMR 快捷键已使用此绑定",
     "manualEnter": "当前无法通过控制通道操作。请在游戏里手动按小键盘回车键"
   },
   "enhance": {

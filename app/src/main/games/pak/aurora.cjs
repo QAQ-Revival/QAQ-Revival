@@ -1,6 +1,6 @@
 "use strict";
 
-// Aurora (https://github.com/Daturaxoxo/Aurora), the loader Silver Palace's Pak Mods run on. Its licence allows
+// Aurora (https://github.com/Daturaxoxo/Aurora), the loader Pak Mods run on. Its licence allows
 // neither repackaging nor taking the engine out of it, so QAQR starts the copy the player installed and ships none.
 const fs = require("node:fs");
 const path = require("node:path");

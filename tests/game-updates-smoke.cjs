@@ -48,7 +48,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   const text = await evaluate(`document.querySelector('#settings-game-updates').textContent`);
   assert.match(text, /3\.7\.0/);
   assert.match(text, /3\.8\.0/);
-  assert.equal(await evaluate(`document.querySelector('[data-section="game-updates"][aria-current="page"] .settings-category-count')?.textContent`), '1', 'the game page link carries the client update');
+  assert.equal(await evaluate(`document.querySelector('[data-section="game-paths"][aria-current="page"] .settings-category-count')?.textContent`), '1', 'the game page link carries the client update');
   assert.equal(await evaluate(`document.querySelector('[data-section="loader-components"] .settings-category-count')?.textContent`), '1', 'the loader components link carries the MI update');
   assert.equal(await evaluate(`document.querySelector('#settings-game-updates [data-channel="client"]').dataset.status`), 'update');
   assert.equal(requests, 1, 'opening details reuses the completed check');
@@ -58,7 +58,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   await waitFor(`document.querySelector('[aria-label="自动检查更新"]').checked === false`, 'disable automatic checks');
   assert.equal(service.state(gameId).enabled, false);
   assert.equal(service.state(gameId).components[0].updateAvailable, true, 'changing the timer preserves checked versions');
-  const checkButton = `document.querySelector('.settings-page[data-page="game-updates"] [data-action="check-updates"]')`;
+  const checkButton = `document.querySelector('.settings-page[data-page="game-paths"] [data-action="check-updates"]')`;
   await evaluate(`${checkButton}.click()`);
   await waitFor(`${checkButton} && !${checkButton}.disabled && document.querySelector('.topbar-update-button')?.getAttribute('aria-label')?.includes('2 项更新')`, 'manual check while automatic checks are disabled');
   assert.equal(requests, 2);

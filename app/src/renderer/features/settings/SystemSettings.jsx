@@ -20,59 +20,9 @@ import {
   Range,
   PathControl,
   Switch,
-  Notice,
   PageHead,
 } from "./SettingsControls.jsx";
 const CARD_IMAGE_RATIOS = ["4:3", "16:9", "16:10", "1:1", "3:4"];
-function getCategories() {
-  return [
-    {
-      id: "general",
-      icon: "sliders",
-      label: t("settings.categories.basics"),
-    },
-    {
-      id: "persist",
-      icon: "database",
-      label: t("settings.categories.persist"),
-    },
-    {
-      id: "appearance",
-      icon: "palette",
-      label: t("settings.categories.appearance"),
-    },
-    {
-      id: "downloads",
-      icon: "download",
-      label: t("settings.categories.downloads"),
-    },
-    {
-      id: "shortcuts",
-      icon: "keyboard",
-      label: t("settings.categories.shortcuts"),
-    },
-    {
-      id: "capabilities",
-      icon: "grid",
-      label: t("capabilities.title"),
-    },
-    {
-      id: "logs",
-      icon: "history",
-      label: t("settings.logs.title"),
-    },
-    {
-      id: "maintenance",
-      icon: "wrench",
-      label: t("settings.categories.maintenance"),
-    },
-    {
-      id: "about",
-      icon: "info",
-      label: t("settings.categories.about"),
-    },
-  ];
-}
 // The pages that apply to every game. The shell owns which one is showing.
 function GeneralSettings({
   category,
@@ -93,7 +43,6 @@ function GeneralSettings({
   const busyRef = React.useRef(false);
   const [recording, setRecording] = React.useState(false);
   const [draftHotkey, setDraftHotkey] = React.useState("");
-  const [updateResult, setUpdateResult] = React.useState(null);
   const [loadTick, setLoadTick] = React.useState(0);
   const theme = React.useContext(ThemeContext);
   React.useEffect(() => {
@@ -184,49 +133,6 @@ function GeneralSettings({
         : undefined,
     );
   }
-  async function updateLoader(kind) {
-    await run(async () => {
-      setUpdateResult(null);
-      const name =
-        kind === "xxmi"
-          ? t("settings.game.xxmiLauncher")
-          : t("settings.maintenance.gameComponents");
-      const source = await window.api.autoinstallSelectUpdateSource(
-        t("settings.maintenance.chooseUpdateSource", {
-          name,
-        }),
-      );
-      if (source.canceled) return;
-      if (!source.path || source.error)
-        throw new Error(
-          source.error || t("settings.maintenance.noUpdateSelected"),
-        );
-      const target = await window.api.autoinstallSelectFolder(
-        kind === "xxmi"
-          ? t("settings.maintenance.selectExistingXxmi")
-          : t("settings.maintenance.selectExistingGamePackage"),
-      );
-      if (target.canceled) return;
-      check(target);
-      check(
-        kind === "xxmi"
-          ? await window.api.autoinstallUpdateXxmi({
-              xxmiRootDir: target.path,
-              updateSourcePath: source.path,
-            })
-          : await window.api.autoinstallUpdateGamePackage({
-              packageDir: target.path,
-              updateSourcePath: source.path,
-            }),
-      );
-      setUpdateResult(
-        t("settings.maintenance.updatedPath", {
-          name,
-          path: target.path,
-        }),
-      );
-    });
-  }
   const levelValue = Number(config?.compatibilityLevel);
   const level = Number.isFinite(levelValue)
     ? Math.max(0, Math.min(3, levelValue))
@@ -291,6 +197,41 @@ function GeneralSettings({
                 },
               ]}
             />
+          </Row>
+        </Section>
+        <Section id="cache" title={t("settings.downloadStorage.title")}>
+          <Row
+            title={t("settings.downloadStorage.directory")}
+            hint={t("settings.downloadStorage.description")}
+            path={true}
+          >
+            <PathControl
+              label={t("settings.downloadStorage.directory")}
+              value={download?.cacheDir}
+              disabled={busy}
+              onSelect={() =>
+                run(async () => {
+                  const r = await window.api.marketSelectDownloadCacheDir();
+                  if (r.canceled) return;
+                  check(r);
+                  setDownload(r);
+                })
+              }
+            >
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = check(
+                      await window.api.marketResetDownloadCacheDir(),
+                    );
+                    setDownload(r);
+                  })
+                }
+              >
+                {t("common.actions.restoreDefault")}
+              </Button>
+            </PathControl>
           </Row>
         </Section>
         <Section id="random-launch" title={t("settings.randomLaunch.title")}>
@@ -555,52 +496,12 @@ function GeneralSettings({
         <ThemeShareSection gameId={config.activeGameId} notify={notify} />
       </React.Fragment>
     );
-  else if (category.id === "downloads")
-    content = (
-      <React.Fragment>
-        <Section id="cache" title={t("settings.downloadStorage.title")}>
-          <Row
-            title={t("settings.downloadStorage.directory")}
-            hint={t("settings.downloadStorage.description")}
-            path={true}
-          >
-            <PathControl
-              label={t("settings.downloadStorage.directory")}
-              value={download?.cacheDir}
-              disabled={busy}
-              onSelect={() =>
-                run(async () => {
-                  const r = await window.api.marketSelectDownloadCacheDir();
-                  if (r.canceled) return;
-                  check(r);
-                  setDownload(r);
-                })
-              }
-            >
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const r = check(
-                      await window.api.marketResetDownloadCacheDir(),
-                    );
-                    setDownload(r);
-                  })
-                }
-              >
-                {t("common.actions.restoreDefault")}
-              </Button>
-            </PathControl>
-          </Row>
-        </Section>
-      </React.Fragment>
-    );
   else if (category.id === "shortcuts")
     content = (
-      <Section id="overlay" title={t("settings.overlay.title")}>
+      <Section id="overlay">
         <Row
           title={t("settings.overlay.toggle")}
-          hint={t("settings.overlay.toggleHint")}
+          description={t("settings.overlay.toggleHint")}
         >
           <kbd className="kbd-key">{hotkey}</kbd>
           <Button
@@ -692,7 +593,7 @@ function GeneralSettings({
             t("settings.overlay.clickModHotkeysHint"),
           ],
         ].map(([key, title, hint]) => (
-          <Row key={key} title={title} hint={hint}>
+          <Row key={key} title={title} description={hint}>
             <Switch
               label={title}
               checked={!!overlay[key]}
@@ -703,7 +604,7 @@ function GeneralSettings({
         ))}
         <Row
           title={t("settings.overlay.preview")}
-          hint={t("settings.overlay.previewHint")}
+          description={t("settings.overlay.previewHint")}
         >
           <Button
             onClick={() =>
@@ -720,33 +621,6 @@ function GeneralSettings({
   else if (category.id === "maintenance")
     content = (
       <React.Fragment>
-        <Section id="updates" title={t("settings.maintenance.loaderUpdates")}>
-          <Row
-            title={t("settings.maintenance.updateXxmi")}
-            description={t("settings.maintenance.updateXxmiHint")}
-          >
-            <Button disabled={busy} onClick={() => updateLoader("xxmi")}>
-              {busy
-                ? t("common.status.processing")
-                : t("settings.maintenance.chooseUpdatePackage")}
-            </Button>
-          </Row>
-          <Row
-            title={t("settings.maintenance.updateGameComponents")}
-            description={t("settings.maintenance.updateGameComponentsHint")}
-          >
-            <Button disabled={busy} onClick={() => updateLoader("game")}>
-              {busy
-                ? t("common.status.processing")
-                : t("settings.maintenance.chooseComponentPackage")}
-            </Button>
-          </Row>
-          {updateResult && (
-            <Notice kind="success" role="status">
-              {updateResult}
-            </Notice>
-          )}
-        </Section>
         <MaintenanceTools notify={notify} disabled={busy} />
         <Section id="help" title={t("settings.maintenance.troubleshooting")}>
           <Row
@@ -787,4 +661,4 @@ function GeneralSettings({
     </div>
   );
 }
-export { GeneralSettings, getCategories };
+export { GeneralSettings };

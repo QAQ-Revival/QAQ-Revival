@@ -4,7 +4,7 @@ import { useUpdateSource } from "../../hooks/useGameUpdates.js";
 import { Icon } from "../../components/Icon.jsx";
 import { Menu, MenuItem } from "../../components/Menu.jsx";
 import { NativeCamera } from "./NativeCamera.jsx";
-import { NativeOptions } from "./NativeOptions.jsx";
+import { NativeOptions, hasNativeOptions } from "./NativeOptions.jsx";
 import { NativeRuntimeStatus } from "./NativeRuntimeStatus.jsx";
 import { NativeUidSettings } from "./NativeUidSettings.jsx";
 import {
@@ -18,6 +18,7 @@ import {
   Row,
   Section,
   Switch,
+  UpdateCheckActions,
   VersionRow,
   forkRelease,
 } from "./SettingsControls.jsx";
@@ -26,20 +27,29 @@ const SOURCE = "https://github.com/QAQ-Revival/EFMR";
 const text = (key, values) => t("settings.efmr." + key, values);
 
 // EFMR, Endfield's native Vulkan Mod loader. The manager starts the game with it itself, without XXMI.
-// `overview` switches, installs and updates it; `native` holds what the runtime reads at start and on F10.
+// `overview` switches, installs and updates it; the other parts are what the runtime reads at start and on a reload:
+// `mods` how it draws Mods, `view` the squad and what the screen shows, `camera` the free camera. Keys have a page of
+// their own (EfmrHotkeysSettings.jsx).
 function EfmrSettings({ part = "overview", game, notify }) {
   const source = useUpdateSource("efmr");
-  return part === "native"
-    ? <EfmrNative {...source} notify={notify} />
-    : <EfmrOverview {...source} game={game} />;
+  return part === "overview"
+    ? <EfmrOverview {...source} game={game} notify={notify} />
+    : <EfmrNative {...source} part={part} notify={notify} />;
 }
 
-function EfmrOverview({ data, busy, error, notice, run, updates, game }) {
+function EfmrOverview({ data, busy, error, notice, run, updates, game, notify }) {
   const loader = game?.modLoaders?.find((item) => item.id === "efmr");
   const other = game?.modLoaders?.find((item) => item.id === "efmi");
   const loading = !data && !error;
   const release = forkRelease(data?.nativeUpdates, data?.sources?.native?.version, data?.outdated ? "update" : "current");
   const open = (url) => window.api.openExternalUrl(url);
+  // A saved option says so in the toast, as on the pages that hold the other ones.
+  const runOption = (action, done) =>
+    run(async () => {
+      const result = await action();
+      if (result?.success) notify("success", done);
+      return result;
+    }, () => "");
   return (
     <React.Fragment>
       <PageHead
@@ -122,7 +132,7 @@ function EfmrOverview({ data, busy, error, notice, run, updates, game }) {
         {notice && <Notice kind="success" role="status">{notice}</Notice>}
         {error && <Notice kind="danger" role="alert">{error}</Notice>}
       </Section>
-      <Section id="efmr-components" title={text("components")} plain>
+      <Section id="efmr-components" title={text("components")} actions={<UpdateCheckActions />} plain>
         <ComponentCard
           data-component="efmr"
           name="EFMR"
@@ -170,6 +180,11 @@ function EfmrOverview({ data, busy, error, notice, run, updates, game }) {
           )}
         </ComponentCard>
       </Section>
+      {data?.installed && (
+        <NativeOptions page="overview" settings={data.options || {}} disabled={busy} run={runOption}>
+          <NativeRuntimeStatus key={data.version} disabled={busy} />
+        </NativeOptions>
+      )}
       {data?.paths && (
         <Section id="efmr-paths" title={text("pathsTitle")}>
           <Row title={text("dataFolder")} hint={text("dataFolderHint")} path={true}>
@@ -184,25 +199,25 @@ function EfmrOverview({ data, busy, error, notice, run, updates, game }) {
   );
 }
 
-// What the native runtime reads at start and on F10. Saving is frequent and changes no layout, so results go to
-// the toast.
-function EfmrNative({ data, busy, error, notice, run, updates, notify }) {
+// Saving is frequent and changes no layout, so results go to the toast.
+function EfmrNative({ part, data, busy, error, notice, run, updates, notify }) {
   const loadError = updates.errors.efmr;
   React.useEffect(() => { if (notice) notify("success", notice); }, [notice, notify]);
   React.useEffect(() => { if (error && error !== loadError) notify("error", error); }, [error, loadError, notify]);
   const installed = !!data?.installed;
+  const options = installed && part !== "camera" && hasNativeOptions(data.options, part);
+  const supported = part === "camera" ? !!data?.camera : options || (part === "view" && !!data?.uid);
   return (
     <React.Fragment>
-      <PageHead title={text("native.title")} description={text("native.summary")} />
+      <PageHead title={text("pages." + part)} description={text("pages." + part + "Summary")} />
       {!data && (loadError
         ? <Notice kind="danger" role="alert">{loadError}</Notice>
         : <div className="settings-state" role="status"><span className="spinner" />{t("settings.status.loading")}</div>)}
       {data && !installed && <Notice role="status">{text("native.notInstalled")}</Notice>}
-      {installed && data.options && <NativeOptions settings={data.options} camera={data.camera} disabled={busy} run={run} />}
-      {installed && data.camera && <NativeCamera settings={data.camera} disabled={busy} run={run} />}
-      {installed && data.uid && <NativeUidSettings settings={data.uid} names={data.names} disabled={busy} run={run} />}
-      {installed && !data.options && !data.uid && <Notice role="status">{text("native.unsupported")}</Notice>}
-      {installed && <NativeRuntimeStatus key={data.version} disabled={busy} />}
+      {installed && !supported && <Notice role="status">{text("native.unsupported")}</Notice>}
+      {options && <NativeOptions page={part} settings={data.options} disabled={busy} run={run} />}
+      {part === "view" && installed && data.uid && <NativeUidSettings settings={data.uid} names={data.names} disabled={busy} run={run} />}
+      {part === "camera" && installed && data.camera && <NativeCamera settings={data.camera} disabled={busy} run={run} />}
     </React.Fragment>
   );
 }

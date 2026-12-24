@@ -215,7 +215,7 @@
     "enabled": "状态保存已开启，重启管理器和游戏后生效",
     "disabled": "状态保存已关闭，已保存内容保留。重启管理器和游戏后生效",
     "restoredSuffix": " · 已恢复配件状态",
-    "manageHint": "在系统设置 → Mod 状态管理中查看或删除",
+    "manageHint": "在设置 → Mod 状态中查看或删除",
     "toggleTitle": "保存此游戏的 Mod 状态",
     "restartHint": "修改后重启管理器和游戏"
   },
@@ -308,7 +308,7 @@
     "interrupted": "上次暂停的 Mod 还有 {{count}} 个没恢复，点暂停按钮重试",
     "errors": {
       "notRunning": "游戏没有运行",
-      "keyOff": "“临时隐藏全部 Mod”快捷键已关闭，在 EFMR 设置的“原生功能”里打开",
+      "keyOff": "“临时隐藏全部 Mod”快捷键已关闭，在 EFMR 设置的“按键”里打开",
       "keyUnknown": "读不到 EFMR 的快捷键设置，在 EFMR 设置里检查",
       "needsPersist": "先在悬浮窗设置里打开“保存此游戏的 Mod 状态”并重启管理器和游戏，否则暂停会丢掉 Mod 里的选择",
       "nothing": "没有已启用的 Mod",

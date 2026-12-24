@@ -12,13 +12,14 @@ function remember(key, value) {
     sessionStorage.setItem(key, value);
   } catch {}
 }
-// Opens settings on one page: `category` for a general page, `section` for a page of the current game.
-function openSettings({ category, section } = {}) {
+// Opens settings on one page: `category` for a general page, `section` for a page of the current game. `focus` names the
+// part of that page to show, for pages that take one.
+function openSettings({ category, section, focus } = {}) {
   if (category) remember(CATEGORY_KEY, category);
   if (section) remember(GAME_PAGE_KEY, section);
   window.dispatchEvent(
     new CustomEvent("qaqm:settings-section", {
-      detail: { category, section },
+      detail: { category, section, focus },
     }),
   );
   window.dispatchEvent(

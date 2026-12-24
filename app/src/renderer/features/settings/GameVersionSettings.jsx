@@ -1,7 +1,8 @@
 import React from "react";
 import { t } from "../../../shared/i18n/index.mjs";
+import { LocalPackageUpdate } from "./LocalPackageUpdate.jsx";
 import { XxmiSettings } from "./XxmiSettings.jsx";
-import { usesXxmi } from "./gamePages.js";
+import { loaderName } from "./gamePages.js";
 import {
   Button,
   ComponentCard,
@@ -11,6 +12,7 @@ import {
   Section,
   Switch,
   VersionRow,
+  UpdateCheckActions,
   UpdateCheckButton,
   lastChecked,
   check as checkResult,
@@ -20,20 +22,32 @@ const CLIENT_STATUS = { current: "current", available: "update", error: "error" 
 // States that need the user to do something read as warnings; the rest are plain notes.
 const CLIENT_WARNINGS = ["available", "incomplete", "verify", "regionRequired", "unconfigured"];
 
-// Versions of one module: `game` is the client and its update checks, `loader` the Launcher and the MI components.
-// Both share one check, which reads the client and the components together.
-export function GameVersionSettings({
-  part = "game",
-  gameId,
-  gameName,
-  updates,
-  notify,
-  onPathsChanged,
-}) {
+// The components of a game's XXMI loader: what is installed, what is available, and an update from a file. One check
+// reads the client and the components together, so its button is the same as on the client's version.
+function LoaderComponents({ gameId, updates, notify, onPathsChanged }) {
+  const { state } = updates;
+  return (
+    <React.Fragment>
+      <PageHead
+        title={t("settings.game.componentsTitle", { name: loaderName(gameId) })}
+        description={lastChecked(state)}
+        actions={<UpdateCheckButton />}
+      />
+      <XxmiSettings
+        gameId={gameId}
+        notify={notify}
+        onPathsChanged={onPathsChanged}
+        checkFailed={!!state?.miError}
+      />
+      <LocalPackageUpdate notify={notify} />
+    </React.Fragment>
+  );
+}
+
+// The game client's version and how its updates are checked, below the paths it is read from.
+function GameClientSettings({ gameId, gameName, updates, notify }) {
   const { state, error, configure } = updates;
   const [opening, setOpening] = React.useState(false);
-  const loader = part === "loader";
-  const hasXxmi = usesXxmi(gameId) && loader;
   const client = state?.client;
   const clientState = client?.state || "unchecked";
   async function openOfficial() {
@@ -50,16 +64,12 @@ export function GameVersionSettings({
   }
   return (
     <React.Fragment>
-      <PageHead
-        title={
-          loader
-            ? t("settings.game.componentsTitle", { name: gameName })
-            : t("settings.game.gameUpdate")
-        }
-        description={lastChecked(state)}
-        actions={<UpdateCheckButton />}
-      />
-      {!loader && <Section id="game-updates" title={t("settings.game.gameSection")} plain>
+      <Section
+        id="game-updates"
+        title={t("settings.game.clientVersion")}
+        actions={<UpdateCheckActions />}
+        plain
+      >
         {(error || state?.storageError) && (
           <Notice kind="danger" role="alert">
             {error || t("games.updates.storageError")}
@@ -113,16 +123,8 @@ export function GameVersionSettings({
             </p>
           )}
         </ComponentCard>
-      </Section>}
-      {hasXxmi && (
-        <XxmiSettings
-          gameId={gameId}
-          notify={notify}
-          onPathsChanged={onPathsChanged}
-          checkFailed={!!state?.miError}
-        />
-      )}
-      {!loader && <Section id="update-options" title={t("settings.game.updateOptions")}>
+      </Section>
+      <Section id="update-options" title={t("settings.game.updateOptions")}>
         <Row
           title={t("games.updates.automatic")}
           description={t("games.updates.automaticHint")}
@@ -152,7 +154,9 @@ export function GameVersionSettings({
             ))}
           </select>
         </Row>
-      </Section>}
+      </Section>
     </React.Fragment>
   );
 }
+
+export { GameClientSettings, LoaderComponents };

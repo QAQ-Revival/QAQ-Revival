@@ -18,10 +18,10 @@ const { createOptiScalerService } = require("./optiscaler.cjs");
 const { downloadModel, MODEL } = require("./model-download.cjs");
 const { jobs } = require("../../core/jobs.cjs");
 // The executable each NVIDIA profile names. Wuthering Waves' profile lists its launcher next to the generic name of
-// the game process, which alone finds no profile.
+// the game process, which alone finds no profile. Azur Promilia is left out: NVIDIA has no profile of it.
 const EXECUTABLES = {
   endfield: "Endfield.exe", "wuthering-waves": "Wuthering Waves.exe", zzz: "ZenlessZoneZero.exe",
-  "honkai-star-rail": "StarRail.exe", "neverness-to-everness": "HTGame.exe", "genshin-impact": "GenshinImpact.exe"
+  "honkai-star-rail": "StarRail.exe", "neverness-to-everness": "HTGame.exe", "silver-palace": "SilverPalaceClient-Win64-Shipping.exe", "genshin-impact": "GenshinImpact.exe"
 };
 const driver = createDriverProfile();
 let optiScaler, downloading = null;

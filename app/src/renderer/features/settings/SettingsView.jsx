@@ -1,13 +1,14 @@
 import { t } from "../../../shared/i18n/index.mjs";
 import React from "react";
-import { Icon } from "../../components/Icon.jsx";
 import { GameTile } from "../../components/GameSelector.jsx";
 import { useGameUpdates } from "../../hooks/useGameUpdates.js";
 import { GameSettingsPanel } from "./GameSettingsPanel.jsx";
-import { GeneralSettings, getCategories } from "./SystemSettings.jsx";
+import { GeneralSettings } from "./SystemSettings.jsx";
 import { LoaderCapabilities } from "./LoaderCapabilities.jsx";
 import OperationLogs from "./OperationLogs.jsx";
+import { NavModule } from "./SettingsNav.jsx";
 import { getGameModules, resolveGamePage } from "./gamePages.js";
+import { getGeneralModules } from "./generalPages.js";
 import {
   CATEGORY_KEY,
   GAME_PAGE_KEY,
@@ -15,12 +16,21 @@ import {
   remember,
 } from "./settingsPreferences.js";
 
+// Whether a loader's module is in use. A loader the game does not list is not installed; a game with a single loader has
+// nothing to tell apart.
+function loaderState(game, module) {
+  if (!module.loader) return undefined;
+  const loader = game.modLoaders?.find((item) => item.id === module.loader);
+  return loader ? (loader.enabled ? "enabled" : "disabled") : "missing";
+}
+
 // One settings surface: the current game's pages and the general ones share a navigation.
 // `scope` comes from the tab that opened it and decides which group is showing.
 function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   const gameId = activeGame?.id;
   const isGame = scope === "game";
-  const categories = getCategories();
+  const generalModules = getGeneralModules();
+  const categories = generalModules.flatMap((module) => module.pages);
   const updates = useGameUpdates();
   const modules = gameId ? getGameModules(gameId) : [];
   const pages = modules.flatMap((module) => module.pages);
@@ -30,6 +40,8 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   const [pageId, setPageId] = React.useState(() =>
     remembered(GAME_PAGE_KEY, "game-paths"),
   );
+  // What a link asked the page to show; a new object each time, so the same request works twice.
+  const [focus, setFocus] = React.useState(null);
   const [toast, setToast] = React.useState(null);
   const [generalBusy, setGeneralBusy] = React.useState(false);
   const pane = React.useRef(null);
@@ -51,9 +63,10 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
   }, [toast]);
   React.useEffect(() => {
     const handle = (event) => {
-      const { category: nextCategory, section } = event.detail || {};
+      const { category: nextCategory, section, focus: part } = event.detail || {};
       if (nextCategory) setCategoryId(nextCategory);
       if (section) setPageId(section);
+      if (part) setFocus({ part });
     };
     window.addEventListener("qaqm:settings-section", handle);
     return () => window.removeEventListener("qaqm:settings-section", handle);
@@ -92,43 +105,15 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
               <span>{activeGame.name}</span>
             </div>
             {modules.map((module) => (
-              <div
-                key={module.id}
-                className="settings-module"
-                data-module={module.id}
-                role="group"
-                aria-label={module.label}
-              >
-                <div className="settings-module-head" aria-hidden="true">
-                  {module.label}
-                </div>
-                <div className="settings-categories">
-                  {module.pages.map((item) => {
-                    const count = updates.counts[item.id] || 0;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="settings-category"
-                        data-section={item.id}
-                        aria-current={isGame && page.id === item.id ? "page" : undefined}
-                        onClick={() => choosePage(item.id)}
-                      >
-                        <Icon name={item.icon} size={15} />
-                        <span>{item.label}</span>
-                        {count > 0 && (
-                          <span
-                            className="settings-category-count"
-                            title={t("games.updates.availableCount", { count })}
-                          >
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <NavModule
+                key={`${gameId}:${module.id}`}
+                module={module}
+                state={loaderState(activeGame, module)}
+                attribute="data-section"
+                current={isGame ? page.id : null}
+                counts={updates.counts}
+                onChoose={choosePage}
+              />
             ))}
           </nav>
         )}
@@ -136,23 +121,16 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
           className="settings-nav-group"
           aria-label={t("settings.about.categoryNavigation")}
         >
-          <div className="settings-nav-head">{t("settings.scope.general")}</div>
-          <div className="settings-categories">
-            {categories.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="settings-category"
-                data-category={item.id}
-                aria-current={!isGame && category.id === item.id ? "page" : undefined}
-                disabled={generalBusy}
-                onClick={() => chooseCategory(item.id)}
-              >
-                <Icon name={item.icon} size={15} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
+          {generalModules.map((module) => (
+            <NavModule
+              key={module.id}
+              module={module}
+              attribute="data-category"
+              current={isGame ? null : category.id}
+              disabled={generalBusy}
+              onChoose={chooseCategory}
+            />
+          ))}
         </nav>
       </aside>
       <div className="system-settings-pane" ref={pane}>
@@ -164,6 +142,7 @@ function SettingsView({ scope, activeGame, games = [], allGames = [] }) {
                 gameId={gameId}
                 initialGame={activeGame}
                 page={page.id}
+                focus={focus}
                 active={isGame}
                 updates={updates}
                 notify={notify}

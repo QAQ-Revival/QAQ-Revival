@@ -10,10 +10,9 @@ const { createPakDeployment } = require('../app/src/main/games/pak/deployment.cj
 const { createSession } = require('../app/src/main/games/pak/session.cjs');
 const { createPakService } = require('../app/src/main/games/pak/service.cjs');
 const aurora = require('../app/src/main/games/pak/aurora.cjs');
-const { fileHash } = require('../app/src/main/games/pak/hash.cjs');
 const neverness = require('../app/src/main/games/neverness/paths.cjs');
 const silverPalace = require('../app/src/main/games/silver-palace/paths.cjs');
-const { migratePakMods, legacyFolders } = require('../app/src/main/games/neverness/migration.cjs');
+const { migratePakMods, legacyFolders, removeLegacyPlugin } = require('../app/src/main/games/neverness/migration.cjs');
 
 function workspace(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-pak-')));
@@ -50,36 +49,30 @@ test('packages are grouped with their companions, and a lone .pak is complete', 
 test('Mods go into one folder of the game for a run and leave nothing behind', async t => {
   const { write, at, list } = workspace(t);
   write('game/Paks/base.pak'); write('game/Paks/MOD/mine.pak');
-  const plugin = write('loader/bypass.asi', 'plugin');
   write('lib/Mint/Dress/x_P.pak', 'one'); write('lib/Mint/Dress/sub/y_P.pak.disabled', 'two'); write('lib/Mint/Dress/preview.png');
   write('lib/Mint/Broken/z_P.pak'); write('lib/Mint/Broken/z_P.ucas');
   const deployment = createPakDeployment({ stateRoot: at('state'), folder: ['MOD', 'QAQR'] });
-  const extra = { source: plugin, file: at('game/Win64/plugins/bypass.asi'), sha256: fileHash(plugin) };
   const mods = ['Dress', 'Broken'].map(name => ({ character: 'Mint', name, path: at('lib/Mint/' + name) }));
-  const result = await deployment.deploy({ paks: at('game/Paks'), mods, extras: [extra] });
+  const result = await deployment.deploy({ paks: at('game/Paks'), mods });
   assert.deepEqual(list('game/Paks/MOD/QAQR'), ['Mint - Dress', 'Mint - Dress/sub', 'Mint - Dress/sub/y_P.pak', 'Mint - Dress/x_P.pak']);
   assert.deepEqual([result.files, result.skipped.map(item => item.name)], [2, ['Broken']]);
-  assert.ok(fs.existsSync(extra.file));
   // A new instance is what a restarted manager has: only the record tells it what to take out.
   await createPakDeployment({ stateRoot: at('state'), folder: ['MOD', 'QAQR'] }).clear();
-  assert.deepEqual(list('game'), ['Paks', 'Paks/MOD', 'Paks/MOD/mine.pak', 'Paks/base.pak', 'Win64']);
+  assert.deepEqual(list('game'), ['Paks', 'Paks/MOD', 'Paks/MOD/mine.pak', 'Paks/base.pak']);
   assert.equal(fs.readFileSync(at('lib/Mint/Dress/x_P.pak'), 'utf8'), 'one');
 });
 
-test('a plugin that is not the one QAQR put there is neither replaced nor removed', async t => {
+test('the plugin of earlier versions is only removed when it is that very file', t => {
   const { write, at } = workspace(t);
-  const plugin = write('loader/bypass.asi', 'ours'), theirs = write('game/Win64/plugins/bypass.asi', 'theirs');
-  fs.mkdirSync(at('game/Paks'), { recursive: true });
-  const deployment = createPakDeployment({ stateRoot: at('state'), folder: ['MOD', 'QAQR'] });
-  await deployment.deploy({ paks: at('game/Paks'), mods: [], extras: [{ source: plugin, file: theirs, sha256: fileHash(plugin) }] });
-  await deployment.clear();
+  const theirs = write('game/Win64/plugins/UniversalSigBypasser.asi', 'theirs');
+  removeLegacyPlugin(at('game/Win64'));
   assert.equal(fs.readFileSync(theirs, 'utf8'), 'theirs');
 });
 
 test('a record naming another folder never has it deleted', async t => {
   const { write, at } = workspace(t);
   write('elsewhere/keep.pak');
-  write('state/deployment.json', JSON.stringify({ target: at('elsewhere'), files: 1, extras: [] }));
+  write('state/deployment.json', JSON.stringify({ target: at('elsewhere'), files: 1 }));
   await createPakDeployment({ stateRoot: at('state'), folder: ['MOD', 'QAQR'] }).clear();
   assert.ok(fs.existsSync(at('elsewhere/keep.pak')));
 });
@@ -112,9 +105,9 @@ function serviceFor(t, { running = new Set(), start = async () => ({ success: tr
   const game = { gamePath: at('game/Start.exe') };
   const service = createPakService({
     profile: {
-      gameId: 'neverness-to-everness', engine: 'bundled', folder: ['MOD', 'QAQR'], process: 'Game.exe', launcherProcesses: ['Launcher.exe'],
+      gameId: 'neverness-to-everness', folder: ['MOD', 'QAQR'], process: 'Game.exe', launcherProcesses: ['Launcher.exe'],
       describe: () => ({ found: true, root: at('game'), region: 'cn', version: '1', paks: at('game/Paks') }),
-      loader: { defaultName: 'Loader.exe', find: () => loader, prepare: ({ file }) => ({ file, args: ['x'], extras: [] }), ...extra }
+      loader: { defaultName: 'Loader.exe', find: () => loader, prepare: ({ file }) => ({ file, args: ['x'] }), ...extra }
     },
     stateRoot: at('state'), modsRoot: () => at('lib'), game: () => game, saveGame: updates => Object.assign(game, updates),
     processes: async names => new Set(names.map(name => name.toLowerCase()).filter(name => running.has(name))), startLoader: start, ...(sleep ? { sleep } : {}), isHidden: name => name === '隐藏',
