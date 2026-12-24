@@ -54,13 +54,6 @@ pub fn arknights_preview_prioritize(character_name: &str) {
     thumbnails::prioritize(character_name);
 }
 
-/// The cover of a Mod that is on screen. One that is missing is drawn next and announced by
-/// `MODS_CHANGED`.
-pub fn arknights_preview_card(character_name: &str, mod_name: &str) -> Result<Option<ImageSource>> {
-    let _ = (character_name, mod_name);
-    todo!()
-}
-
 /// Asks for a bundle file to look into with [`PreviewSource::File`].
 pub fn arknights_preview_pick_file() -> Option<PathBuf> {
     let extensions = ["ab", "bundle", "unity3d"].map(str::to_owned).to_vec();

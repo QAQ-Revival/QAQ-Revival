@@ -4,6 +4,15 @@
 //! `Preview` named after its files' identities, so a changed Mod gets a new one; the newest few
 //! are kept. The Electron manager names and reads the same folders.
 
+mod flights;
+mod host;
+mod items;
+mod service;
+mod source;
+mod stills;
+#[cfg(test)]
+mod tests;
+
 use std::collections::{HashMap, HashSet};
 
 use super::{
@@ -11,6 +20,10 @@ use super::{
     resource_groups::{BundlePart, Stage},
 };
 pub use super::preview_worker::Priority;
+pub use self::{host::{enabled_mods, operator_catalogue}, items::preview_key};
+pub(super) use self::items::is_mask;
+use self::service::{Opening, PREVIEWS};
+use super::deployment::ModEntry;
 use crate::{characters::images::ImageSource, prelude::*};
 
 /// Where a preview reads from.
@@ -367,7 +380,7 @@ impl ExtractRequest {
 /// An enabled Mod with the parts it replaces.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnabledMod {
-    pub path: PathBuf,
+    pub entry: ModEntry,
     pub character_name: String,
     pub mod_name: String,
     pub parts: Vec<BundlePart>,
@@ -375,48 +388,44 @@ pub struct EnabledMod {
 
 /// Lists a source for the page the user looks at.
 pub fn open(source: &PreviewSource) -> Result<PreviewListing> {
-    let _ = source;
-    todo!()
+    PREVIEWS.open(source, Opening::default())
 }
 
 /// Unpacks items once; later requests read what is already there.
 pub fn extract(request: &ExtractRequest) -> Result<HashMap<String, ItemFiles>> {
-    let _ = request;
-    todo!()
+    PREVIEWS.extract(request)
 }
 
 /// The small picture a list shows of a part: the artwork itself, a portrait's figure or a model
 /// in its first pose. Drawn once, behind everything the user looks at, and kept. Nothing when
 /// the part has no picture or `cancel` was asked for.
 pub fn still(source: &PreviewSource, part: &str, cancel: &task::CancelToken) -> Result<Option<ImageSource>> {
-    let _ = (source, part, cancel);
-    todo!()
+    PREVIEWS.still(source, part, cancel)
 }
 
 /// Lists a source before the user opens it. Failures are not reported.
 pub fn prefetch(source: &PreviewSource) {
-    let _ = source;
-    todo!()
+    let _ = PREVIEWS.open(source, Opening { priority: Priority::Prefetch, ..Default::default() });
 }
 
 /// Starts the tools and has them read what every listing of the game needs.
 pub fn warm() {
-    todo!()
+    PREVIEWS.warm();
 }
 
-/// The part of the game an item is of, in the keys the switches use.
-pub fn preview_key(item: &PreviewItem, bundle: &str) -> String {
-    let _ = (item, bundle);
-    todo!()
+/// Lists a source with a priority of its own, for covers and comparisons. `comparison` adds the
+/// cropped copies of pictures.
+pub(super) fn open_for(source: &PreviewSource, priority: Priority, comparison: bool) -> Result<PreviewListing> {
+    PREVIEWS.open(source, Opening { priority, comparison })
 }
 
-/// The enabled Mods that replace something in these bundles.
-pub fn enabled_mods(bundles: &HashSet<String>) -> Result<Vec<EnabledMod>> {
-    let _ = bundles;
-    todo!()
+/// What the tools have to be told to read a Mod's folder, and a name for its present contents.
+pub(super) fn describe_folder(folder: &Path, library: &Path) -> Result<(Map<String, Value>, String)> {
+    let found = source::mod_source(folder, library, None, "")?;
+    Ok((found.request, found.key))
 }
 
-/// The parts the game has of each operator, by id. Read once per version of the game.
-pub fn operator_catalogue() -> std::sync::Arc<HashMap<String, Vec<String>>> {
-    todo!()
+/// A small copy of a picture outside the results.
+pub(super) fn thumbnail(file: &Path) -> Result<ImageSource> {
+    PREVIEWS.thumbnail(file)
 }
