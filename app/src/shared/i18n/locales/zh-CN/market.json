@@ -27,7 +27,7 @@
   "errors": {
     "load": "市场加载失败",
     "siteContent": "站点内容解析失败",
-    "gamebanana": "香蕉网请求失败",
+    "gamebanana": "GameBanana 请求失败",
     "serverRequired": "未配置服务器地址",
     "syncFailed": "同步失败",
     "connectServer": "连接服务器失败: {{message}}",

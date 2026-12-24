@@ -51,7 +51,7 @@
     },
     "sources": {
       "siteContentFailed": "站点内容解析失败",
-      "gamebananaRequestFailed": "香蕉网请求失败"
+      "gamebananaRequestFailed": "GameBanana 请求失败"
     }
   },
   "megaTaskManager": {
@@ -661,15 +661,15 @@
     }
   },
   "gamebanana": {
-    "invalidEntry": "香蕉网条目无效",
+    "invalidEntry": "GameBanana 条目无效",
     "untitled": "无标题",
-    "verificationRequired": "香蕉网需要登录或验证，请在当前页面完成后重新解析。",
-    "rateLimited": "香蕉网请求过于频繁，请稍后刷新。",
-    "requestFailed": "香蕉网请求失败（HTTP {{status}}）",
-    "verificationPage": "香蕉网返回了验证页面，请完成页内验证。",
-    "requestTimedOut": "香蕉网请求超时，请检查网络后重试。",
-    "gameSectionMissing": "当前游戏尚未配置香蕉网分区",
-    "listFormatChanged": "香蕉网列表格式发生变化，请打开原站。",
+    "verificationRequired": "GameBanana 需要登录或验证，请在当前页面完成后重新解析。",
+    "rateLimited": "GameBanana 请求过于频繁，请稍后刷新。",
+    "requestFailed": "GameBanana 请求失败（HTTP {{status}}）",
+    "verificationPage": "GameBanana 返回了验证页面，请完成页内验证。",
+    "requestTimedOut": "GameBanana 请求超时，请检查网络后重试。",
+    "gameSectionMissing": "当前游戏尚未配置 GameBanana 分区",
+    "listFormatChanged": "GameBanana 列表格式发生变化，请打开原站。",
     "entryUnavailable": "此条目当前不可访问，请在页内登录确认权限。",
     "gameMismatch": "Mod 不属于当前游戏，请刷新列表。",
     "authorUnknown": "未标注作者"
@@ -874,7 +874,7 @@
   "modSites": {
     "adultTheme": "另一系列主题（成人内容）",
     "sourceUnsupported": "不支持的下载来源",
-    "gamebananaLabel": "香蕉网",
+    "gamebananaLabel": "GameBanana",
     "gamebananaNote": "列表、详情和下载共用站点会话。需要时在当前页面完成验证。",
     "arcaLabel": "韩网 · Arca",
     "arcaNote": "终末地与鸣潮共用 thingzyoa 版块。需要时在当前页面完成验证或登录。",
