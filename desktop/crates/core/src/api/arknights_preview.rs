@@ -29,16 +29,16 @@ pub use crate::games::arknights::{
 };
 
 pub fn arknights_preview_open(source: &PreviewSource) -> Result<PreviewListing> {
-    preview::open(source)
+    operation_log::run("arknights:preview-open", (), || preview::open(source))
 }
 
 pub fn arknights_preview_extract(request: &ExtractRequest) -> Result<HashMap<String, ItemFiles>> {
-    preview::extract(request)
+    operation_log::run("arknights:preview-extract", (), || preview::extract(request))
 }
 
 /// See [`preview::still`]. Cancel it when the row leaves the screen.
 pub fn arknights_preview_still(source: &PreviewSource, part: &str, cancel: &task::CancelToken) -> Result<Option<ImageSource>> {
-    preview::still(source, part, cancel)
+    operation_log::run("arknights:preview-still", (), || preview::still(source, part, cancel))
 }
 
 /// Starts the tools for a page of an operator, or lists a Mod the pointer rests on.
@@ -65,11 +65,13 @@ pub fn arknights_preview_pick_file() -> Option<PathBuf> {
 
 /// Prepares a comparison for a window the page opens.
 pub fn arknights_open_comparison(request: ComparisonRequest) -> Result<Comparison> {
-    Comparison::open(request)
+    operation_log::run("arknights:open-comparison", (), || Comparison::open(request))
 }
 
 pub fn arknights_group_previews(key: &str, versions: &[ComparedVersion]) -> Result<Vec<PreviewGroup>> {
-    comparison_window::group_previews(key, versions)
+    operation_log::run("arknights:group-previews", json!({ "key": key }), || {
+        comparison_window::group_previews(key, versions)
+    })
 }
 
 /// The library by subjects, `refreshCharacters({ arknightsSubjects: true, ... })`.

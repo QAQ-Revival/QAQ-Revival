@@ -33,7 +33,8 @@ use crate::{
     system::windows::processes,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum CacheKind {
     Downloads,
     Components,

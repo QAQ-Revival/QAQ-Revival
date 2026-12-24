@@ -567,7 +567,7 @@ pub fn export() -> Result<Option<ExportedDiagnostics>> {
     let name = format!("QAQR-diagnostics-{}.zip", Utc::now().format("%Y%m%d-%H%M%S"));
     let options = PickOptions {
         title: t!("settings.maintenance.diagnosticsSaveTitle"),
-        default_path: Some(paths::downloads_dir().join(name)),
+        default_path: Some(super::windows::downloads_folder().join(name)),
         filters: vec![FileFilter { name: "ZIP".into(), extensions: vec!["zip".into()] }],
     };
     let Some(path) = dialogs::save_file(&options) else { return Ok(None) };

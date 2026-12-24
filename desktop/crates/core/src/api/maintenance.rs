@@ -1,4 +1,4 @@
-//! Looking after the installation: software updates, random program names, logs, caches,
+//! Looking after the installation: software updates, random program names, caches,
 //! diagnostics, texture memory, and the files settings are exported to.
 
 use std::fs;
@@ -12,7 +12,7 @@ use crate::{
     prelude::*,
     presets::service::{PRESETS_CHANGED, load_presets, normalize_preset_scope, save_presets},
     runtime::{random_executable, software_updates},
-    support::{logger, operation_log::observe},
+    support::operation_log::observe,
     system::{cache_buckets, capability_query, diagnostics, files},
     textures::library,
 };
@@ -25,7 +25,6 @@ pub use crate::{
             Release, SOFTWARE_UPDATE_CHANGED, UpdateState, UpdateSummary,
         },
     },
-    support::history::{Area, Level, LogEntry, LogFilter, LogPage, RETENTION_CHOICES},
     system::{
         cache_buckets::{CacheBlocked, CacheBucket, CacheCleaned, CacheKind},
         capability_query::{
@@ -53,28 +52,30 @@ pub fn software_update_state() -> UpdateState {
 
 /// Looks for updates every `interval_days` calendar days, or not at all. 1 to 365 days.
 pub fn software_update_configure(enabled: bool, interval_days: u32) -> Result<UpdateState> {
-    software_updates::configure(enabled, interval_days)
+    operation_log::run("software-update:configure", json!({ "enabled": enabled }), || {
+        software_updates::configure(enabled, interval_days)
+    })
 }
 
 /// Looks for a release now. Why a look failed is in the state.
 pub fn software_update_check() -> Result<UpdateState> {
-    software_updates::check()
+    operation_log::run("software-update:check", (), software_updates::check)
 }
 
 /// Downloads, previews, schedules, cancels or restores. Returns when that step is done; the state
 /// says what went wrong. `Cancel` may be sent meanwhile.
 pub fn software_update_action(action: InstallAction) -> Result<UpdateState> {
-    software_updates::action(action)
+    operation_log::run("software-update:action", (), || software_updates::action(action))
 }
 
 /// Opens the page of the release found.
 pub fn software_update_open_release() -> Result<()> {
-    files::open_url(&software_updates::release_url()?)
+    operation_log::run("software-update:open", (), || files::open_url(&software_updates::release_url()?))
 }
 
 /// Closes the notice of a version.
 pub fn software_update_dismiss(version: &str) -> Result<UpdateState> {
-    software_updates::dismiss(version)
+    operation_log::run("software-update:dismiss", version, || software_updates::dismiss(version))
 }
 
 pub fn random_launch_settings() -> RandomLaunch {
@@ -93,38 +94,6 @@ pub fn update_random_launch_settings(settings: RandomLaunch) -> Result<()> {
     })
 }
 
-/// A hundred entries of the manager's log that match, newest first.
-pub fn manager_logs(filter: &LogFilter) -> Result<LogPage> {
-    logger::history().list(filter)
-}
-
-/// Records archives an import left out because the user did not give their password.
-pub fn note_skipped_archives(files: &[PathBuf]) {
-    for file in files {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        logger::event(Area::Import, Level::Warn, format!("{} · {name}", t!("settings.logs.skipped")), json!({ "file": file }));
-    }
-}
-
-/// Keeps logs for one of [`RETENTION_CHOICES`] days, 0 for ever, and drops older ones.
-pub fn manager_log_retention(days: u32) -> Result<u32> {
-    let days = logger::history().set_retention(days)?;
-    logger::event(Area::Settings, Level::Info, t!("settings.logs.retention"), json!({ "days": days }));
-    Ok(days)
-}
-
-pub fn clear_manager_logs() -> Result<()> {
-    logger::history().clear()
-}
-
-/// Asks for a file and writes the matching entries into it. Returns how many, nothing when the
-/// dialog was closed.
-pub fn export_manager_logs(filter: &LogFilter) -> Result<Option<usize>> {
-    let name = format!("QAQR-{}.txt", Local::now().format("%Y-%m-%d"));
-    let Some(file) = save_as(String::new(), paths::downloads_dir().join(name), "Text", "txt") else { return Ok(None) };
-    logger::history().export(filter, &file).map(Some)
-}
-
 fn filter(name: &str, extension: &str) -> Vec<FileFilter> {
     vec![FileFilter { name: name.into(), extensions: vec![extension.into()] }]
 }
@@ -139,7 +108,7 @@ fn open_json(title: String) -> Option<PathBuf> {
 
 /// Asks where to save the diagnostic package and writes it. Nothing when the dialog was closed.
 pub fn maintenance_export_diagnostics() -> Result<Option<ExportedDiagnostics>> {
-    diagnostics::export()
+    operation_log::run("maintenance:export-diagnostics", (), diagnostics::export)
 }
 
 /// What can be cleaned. Reads the disk.
@@ -148,12 +117,12 @@ pub fn maintenance_list_caches() -> Vec<CacheBucket> {
 }
 
 pub fn maintenance_clear_cache(kind: CacheKind) -> Result<CacheCleaned> {
-    cache_buckets::clean(kind)
+    operation_log::run("maintenance:clear-cache", kind, || cache_buckets::clean(kind))
 }
 
 /// What the installed loaders can do. At most two minutes old unless `refresh`.
 pub fn game_loader_capabilities(refresh: bool) -> Result<std::sync::Arc<CapabilityMatrix>> {
-    capability_query::read(refresh)
+    operation_log::run("game:loader-capabilities", (), || capability_query::read(refresh))
 }
 
 /// An appearance is a few colours and numbers, so anything longer is another file.
@@ -225,12 +194,12 @@ pub fn config_import() -> Result<Option<usize>> {
 
 /// Reads the textures of a game's Mods. The page's other calls refer to the last scan.
 pub fn textures_scan(game_id: &str, scope: Scope) -> Result<TextureReport> {
-    library::scan(game_id, scope)
+    operation_log::run("textures:scan", json!({ "gameId": game_id }), || library::scan(game_id, scope))
 }
 
 /// Converts textures of the last scan and returns the run with all runs kept.
 pub fn textures_optimize(game_id: &str, paths: &[PathBuf], steps: Steps) -> Result<(RunSummary, Vec<RunSummary>)> {
-    library::optimize(game_id, paths, steps)
+    operation_log::run("textures:optimize", json!({ "gameId": game_id }), || library::optimize(game_id, paths, steps))
 }
 
 /// False when nothing was running.
@@ -239,11 +208,15 @@ pub fn textures_cancel() -> bool {
 }
 
 pub fn textures_restore(game_id: &str, run_id: &str) -> Result<(Restored, Vec<RunSummary>)> {
-    library::restore(game_id, run_id)
+    operation_log::run("textures:restore", json!({ "gameId": game_id, "id": run_id }), || {
+        library::restore(game_id, run_id)
+    })
 }
 
 pub fn textures_discard(game_id: &str, run_id: &str) -> Result<Vec<RunSummary>> {
-    library::discard(game_id, run_id)
+    operation_log::run("textures:discard", json!({ "gameId": game_id, "id": run_id }), || {
+        library::discard(game_id, run_id)
+    })
 }
 
 #[cfg(test)]
