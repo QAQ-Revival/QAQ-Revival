@@ -44,6 +44,11 @@ foreach ($name in 'mega-worker', 'steam-bridge', 'images') {
 Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $resources
 Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor')
 
+# The Steam bridge, also the copies already installed in Steam's folders, knows the manager by these two files.
+$marker = New-Item -ItemType Directory -Force (Join-Path $resources 'app\out\main')
+Set-Content -Encoding utf8 (Join-Path $marker 'index.js') '// QAQ-Revival.exe needs no script. The Steam bridge looks for this file.'
+Set-Content -Encoding utf8 (Join-Path $resources 'app\package.json') '{ "name": "qaq-revival", "productName": "QAQ-Revival", "main": "./out/main/index.js" }'
+
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
 Set-Content -Encoding utf8 (Join-Path $Output 'README.txt') @"
 QAQ-Revival v$version
