@@ -87,7 +87,7 @@ fn candidates_in(launchers: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::pak::deployment::tests::write;
+    use crate::games::test_files::write;
 
     #[test]
     fn the_launcher_the_client_and_the_folder_all_name_the_game() {

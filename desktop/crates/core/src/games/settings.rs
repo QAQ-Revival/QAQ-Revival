@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+pub use crate::mods::loaders::LoaderInfo as ModLoaderInfo;
+
 use super::definitions::{LaunchMode, LoaderDefinition};
 use crate::{install::mi_forks::RuntimeBackend, prelude::*};
 
@@ -48,18 +50,6 @@ pub struct GameInfo {
     pub efmi_backend: Option<RuntimeBackend>,
     /// The icon and the pictures that stand in for it, all on the network.
     pub icon_urls: Vec<String>,
-}
-
-/// A loader as `mods::loaders::describe` lists it. One entry means there is nothing to tell apart.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModLoaderInfo {
-    pub id: String,
-    pub label: String,
-    /// It is the current primary loader.
-    pub primary: bool,
-    pub switchable: bool,
-    pub enabled: bool,
 }
 
 /// Where a game is. Empty fields of the configuration are `None`.

@@ -21,6 +21,8 @@ pub mod running_programs;
 pub mod settings;
 pub mod silver_palace;
 pub mod steam;
+#[cfg(test)]
+mod test_files;
 pub mod update_versions;
 pub mod updates;
 pub mod wuwa;

@@ -149,24 +149,11 @@ impl Deployment {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
     use super::*;
+    use crate::games::test_files::{list, write};
 
-    pub(crate) const FOLDER: &[&str] = &["MOD", "QAQR"];
-
-    pub(crate) fn write(root: &Path, name: &str, contents: &str) -> PathBuf {
-        let file = root.join(name.replace('/', "\\"));
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, contents).unwrap();
-        file
-    }
-
-    /// Every file and folder below, with slashes.
-    pub(crate) fn list(root: &Path) -> Vec<String> {
-        let entries = walkdir::WalkDir::new(root).min_depth(1).sort_by_file_name();
-        let names = entries.into_iter().flatten().map(|entry| entry.path().strip_prefix(root).unwrap().to_path_buf());
-        names.map(|name| name.to_string_lossy().replace('\\', "/")).collect()
-    }
+    const FOLDER: &[&str] = &["MOD", "QAQR"];
 
     #[test]
     fn mods_go_into_one_folder_of_the_game_and_leave_nothing_behind() {

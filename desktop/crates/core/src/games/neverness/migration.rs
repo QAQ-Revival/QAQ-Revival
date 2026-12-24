@@ -135,7 +135,7 @@ pub fn remove_legacy_plugin(win64: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::pak::deployment::tests::{list, write};
+    use crate::games::test_files::{list, write};
 
     #[test]
     fn mods_move_out_of_the_game_with_their_state_and_foreign_files_stay() {

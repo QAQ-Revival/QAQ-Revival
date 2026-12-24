@@ -140,7 +140,7 @@ pub fn game_path_candidates() -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::pak::deployment::tests::write;
+    use crate::games::test_files::write;
     use std::{fs::File, time::Duration};
 
     #[test]
