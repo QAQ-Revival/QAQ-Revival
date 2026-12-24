@@ -17,7 +17,7 @@ The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with
 
 Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core/` became `support/`. The handlers of `ipcMain` became `api/`, one file per file of `../app/src/shared/ipc`, one function per declared method: `window.api.getModDetails(...)` is `api::mods::get_mod_details(...)`. Pages call only `api`.
 
-- **Blocking.** Functions read, write and wait on the calling thread. A view runs them with `task::run(|| ...).await`. No async in core.
+- **Blocking.** Functions read, write and wait on the calling thread. A view runs them with `task::attempt(|| ...).await`, which also turns a panic into an error; `task::run` is for work that cannot fail. No async in core.
 - **Types.** Every request and answer is a struct with named fields, `#[derive(Clone, Debug, Serialize, Deserialize)]` and `#[serde(rename_all = "camelCase")]`, so what is written to disk keeps the names the JavaScript used. Never hand `serde_json::Value` to a page. A file other software or the old manager also reads keeps its exact format, and fields we do not know survive.
 - **Errors.** `Result<T>` instead of `{ success: false, error }`. The message is for the user, from `t!`. `coded(code, message)` when the caller must tell cases apart, `task::CancelToken` and `is_canceled` for work the user stopped.
 - **Events.** `webContents.send` became a `pub static NAME: Topic<T>` beside the code that emits it; `api` re-exports it.
