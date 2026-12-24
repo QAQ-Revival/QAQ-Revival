@@ -66,7 +66,8 @@
   },
   "programTimedOut": "{{name}} 长时间没有完成，已停止",
   "logs": {
-    "outsideLogFolder": "请选择日志文件夹以外的位置"
+    "outsideLogFolder": "请选择日志文件夹以外的位置",
+    "toEnd": "到最新一行"
   },
   "files": {
     "trashFailed": "无法移到回收站：{{reason}}",

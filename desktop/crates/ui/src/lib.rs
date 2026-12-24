@@ -20,6 +20,7 @@ pub mod game;
 pub mod icon;
 pub mod keys;
 pub mod label;
+pub mod log_view;
 pub mod menu;
 pub mod motion;
 pub mod nav;
