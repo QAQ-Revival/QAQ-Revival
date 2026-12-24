@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use super::{loaders::LoaderFilter, or_default, search::Searchable};
+use super::{categories::LibraryCategory, loaders::LoaderFilter, or_default, search::Searchable};
 use crate::{
     characters::directories::{CharacterSummary, ModCounts},
     prelude::*,
@@ -221,7 +221,8 @@ pub fn rail(
 }
 
 /// The rows of the in-game window: the characters on screen now, then the pinned ones, then the
-/// others in the order of the service. The open one is listed even without Mods.
+/// others by the tab they are under and in the order of the service. The open one is listed even
+/// without Mods.
 pub fn in_game(
     characters: &[CharacterSummary],
     preferences: &CharacterPreferences,
@@ -229,6 +230,7 @@ pub fn in_game(
     show_empty: bool,
     selected: &str,
     on_screen: impl Fn(&str) -> bool,
+    tab: impl Fn(&str) -> LibraryCategory,
 ) -> Vec<CharacterRow> {
     let mut rows: Vec<_> = characters
         .iter()
@@ -238,7 +240,7 @@ pub fn in_game(
         .collect();
     rows.sort_by_cached_key(|row| {
         let name = &characters[row.index].name;
-        (!on_screen(name), !preferences.is_pinned(name))
+        (!on_screen(name), !preferences.is_pinned(name), tab(name))
     });
     rows
 }
@@ -361,12 +363,13 @@ mod tests {
         assert_eq!(picker(&characters, &index, &preferences, ""), [4, 2, 0, 1, 3]);
         let in_game = |show_empty, selected| {
             let loaders = LoaderFilter::default();
-            let rows = in_game(&characters, &preferences, &loaders, show_empty, selected, |name| name == "安可");
+            let tab = |name: &str| if name == "陈千语" { LibraryCategory::Npc } else { LibraryCategory::Characters };
+            let rows = in_game(&characters, &preferences, &loaders, show_empty, selected, |name| name == "安可", tab);
             rows.iter().map(|row| row.index).collect::<Vec<_>>()
         };
-        assert_eq!(in_game(false, ""), [3, 4, 0, 2]);
-        assert_eq!(in_game(false, "Amy"), [3, 4, 0, 1, 2]);
-        assert_eq!(in_game(true, ""), [3, 4, 0, 1, 2]);
+        assert_eq!(in_game(false, ""), [3, 4, 2, 0]);
+        assert_eq!(in_game(false, "Amy"), [3, 4, 1, 2, 0]);
+        assert_eq!(in_game(true, ""), [3, 4, 1, 2, 0]);
     }
 
     #[test]
