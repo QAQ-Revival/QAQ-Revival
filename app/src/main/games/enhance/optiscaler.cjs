@@ -23,7 +23,7 @@ const DLL = "OptiScaler.dll", FORWARDER = "nvngx.dll_dlssnr.dll", CONFIG = "Opti
 const LIVE = "dlss5-live.ini", LIVE_STATUS = "dlss5-status.json";
 // The DLL renews its status every second.
 const LIVE_AGE = 4000;
-const SOURCE = "https://github.com/Dagherbou/OptiScaler_DLSSNR";
+const SOURCE = "https://github.com/QAQ-Revival/OptiScaler";
 // The model's own floor: an RTX 50 card and the first driver that runs it.
 const MODEL_SERIES = 50, MODEL_DRIVER = 616.56;
 const UPSCALERS = ["dlss", "xess"];

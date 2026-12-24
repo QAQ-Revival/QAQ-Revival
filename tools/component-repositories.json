@@ -221,7 +221,7 @@
   },
   "optiscaler": {
     "source": "native/optiscaler",
-    "repository": "Dagherbou/OptiScaler_DLSSNR",
+    "repository": "QAQ-Revival/OptiScaler",
     "branch": "dlss-neural-rendering",
     "build": "../../tools/build-optiscaler.cjs",
     "targets": {

@@ -63,7 +63,7 @@ function fixture(t) {
   function pack(revision) {
     const files = { 'OptiScaler.dll': 'opti ' + revision, 'nvngx.dll_dlssnr.dll': 'forwarder', 'libraries/libxess.dll': 'xess' };
     for (const [name, bytes] of Object.entries(files)) write(path.join(app, name), bytes);
-    write(path.join(app, 'component.json'), JSON.stringify({ source: 'https://github.com/Dagherbou/OptiScaler_DLSSNR', sourceCommit: 'a'.repeat(40), version: '10.0.0', files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)])) }));
+    write(path.join(app, 'component.json'), JSON.stringify({ source: 'https://github.com/QAQ-Revival/OptiScaler', sourceCommit: 'a'.repeat(40), version: '10.0.0', files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)])) }));
   }
   pack(1);
   fs.mkdirSync(game);
