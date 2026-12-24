@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Error, Result, anyhow, bail};
 use windows::{
     Win32::{
-        Foundation::{E_ABORT, S_OK},
+        Foundation::E_ABORT,
         Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle},
         System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree},
         UI::Shell::{

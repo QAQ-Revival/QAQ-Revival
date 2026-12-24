@@ -102,7 +102,7 @@ fn id_of(name: &str) -> String {
 }
 
 pub fn game_add(new: &NewGame) -> Result<GameInfo> {
-    operation_log::observe_as("game:add", new, |game| json!({ "id": game.id }), || {
+    operation_log::observe_as("game:add", new, |game: &GameInfo| json!({ "id": game.id }), || {
         let name = new.name.trim();
         ensure!(!name.is_empty(), failure("gameNameEmpty"));
         ensure!(!new.mod_folder_path.is_empty(), failure("modsPathEmpty"));

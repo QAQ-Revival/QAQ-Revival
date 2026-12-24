@@ -23,13 +23,17 @@ pub use crate::{
     },
 };
 
+fn saved(preset: &Preset) -> Value {
+    json!({ "id": preset.id, "name": preset.name })
+}
+
 pub fn preset_list() -> Result<PresetList> {
     operation_log::run("preset:list", (), service::preset_list)
 }
 
 /// Saves the Mods that are enabled now, or `mods` when given.
 pub fn preset_create(name: &str, description: &str, mods: Option<Vec<PresetMod>>) -> Result<Preset> {
-    operation_log::observe_as("preset:create", json!({ "name": name }), |preset| json!({ "id": preset.id, "name": preset.name }), || {
+    operation_log::observe_as("preset:create", json!({ "name": name }), saved, || {
         service::preset_create(name, description, mods)
     })
 }
@@ -39,7 +43,7 @@ pub fn preset_delete(preset_id: &str) -> Result<()> {
 }
 
 pub fn preset_update(preset_id: &str, change: PresetUpdate) -> Result<Preset> {
-    operation_log::observe_as("preset:update", json!({ "id": preset_id, "name": change.name }), |preset| json!({ "id": preset.id, "name": preset.name }), || {
+    operation_log::observe_as("preset:update", json!({ "id": preset_id, "name": change.name }), saved, || {
         service::preset_update(preset_id, change)
     })
 }
@@ -54,7 +58,7 @@ pub fn preset_deactivate() -> Result<()> {
 
 /// Replaces the Mods of a preset with those enabled now.
 pub fn preset_snapshot(request: &PresetRequest) -> Result<Preset> {
-    operation_log::observe_as("preset:snapshot", json!({ "id": request.preset_id }), |preset| json!({ "id": preset.id, "name": preset.name }), || {
+    operation_log::observe_as("preset:snapshot", json!({ "id": request.preset_id }), saved, || {
         service::preset_snapshot(request)
     })
 }
