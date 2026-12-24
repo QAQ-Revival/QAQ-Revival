@@ -8,6 +8,7 @@ mod enhance;
 mod games;
 mod general;
 pub mod nav;
+mod outbox;
 pub mod registry;
 pub mod status;
 pub mod versions;

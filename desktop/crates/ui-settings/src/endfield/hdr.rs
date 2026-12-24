@@ -404,7 +404,17 @@ impl Render for HdrPage {
         };
         let settings = status.vulkan_hdr.settings.clone().filter(|settings| status.vulkan && !settings.read_only);
         page.child(
-            div().flex().flex_col().gap(px(12.)).child(self.modes(&status, cx)).children(self.notes(&status, cx)),
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(self.modes(&status, cx))
+                .when(self.acting.is("mode"), |modes| {
+                    modes.child(
+                        div().px(px(12.)).flex().items_center().gap(px(8.)).child(Spinner::new()).child(text("processing")),
+                    )
+                })
+                .children(self.notes(&status, cx)),
         )
         .children(settings.map(|settings| self.tuning(&settings, cx)))
         .child(self.component(&status, cx))

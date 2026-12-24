@@ -134,14 +134,16 @@ impl OverviewPage {
         let checks = status
             .checks
             .iter()
-            .fold(CheckList::new(), |list, check| list.item(check.ok, format!("{}：{}", check.title, check.message)));
+            .fold(CheckList::new(), |list, check| list.item(check.ok, format!("{}：{}", check.title, check.message)))
+            .action(
+                Button::new("detect", text("detectAgain"))
+                    .small()
+                    .loading(self.efmr.read(cx).status.read(cx).is_reading())
+                    .on_click(cx.listener(|page, _, _, cx| page.refresh(cx))),
+            );
         if status.ready {
             group.child(Disclosure::new("checks", text("ready")).child(div().py(px(6.)).child(checks)))
         } else {
-            let again = Button::new("detect", text("detectAgain"))
-                .small()
-                .loading(self.efmr.read(cx).status.read(cx).is_reading())
-                .on_click(cx.listener(|page, _, _, cx| page.refresh(cx)));
             group.child(
                 div()
                     .py(px(12.))
@@ -149,7 +151,7 @@ impl OverviewPage {
                     .flex_col()
                     .gap(px(8.))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(text("needsCheck")))
-                    .child(checks.action(again)),
+                    .child(checks),
             )
         }
     }
