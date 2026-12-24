@@ -60,7 +60,7 @@ impl BananaView {
         }))
         .on_open(cx.listener(|this, item: &usize, window, cx| this.open_post(*item, window, cx)))
         .on_near_end(command(cx, |this, cx| this.load(Load::More, cx)))
-        .footer(states::tail(self.feed.is_loading(), self.feed.failure(), retry))
+        .when_some(states::tail(self.feed.is_loading(), self.feed.failure(), retry), |grid, tail| grid.footer(tail))
         .into_any_element()
     }
 

@@ -17,9 +17,7 @@ pub(super) enum Section {
 impl PostSheet {
     pub(super) fn render_info(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let content = div()
-            .px(px(18.))
-            .pt(px(14.))
-            .pb(px(20.))
+            .p(px(18.))
             .flex()
             .flex_col()
             .gap(px(16.))
@@ -63,9 +61,9 @@ impl PostSheet {
                     .text_size(text::SMALL)
                     .text_color(tokens.fg3)
                     .child(if self.source.is_archive() && !post.service.is_empty() {
-                        format!("{} · {}", crate::sites::source_label(self.source), post.service)
+                        format!("{} · {}", self.source.label(), post.service)
                     } else {
-                        crate::sites::source_label(self.source)
+                        self.source.label()
                     }),
             )
             .when(count > 1, |head| {

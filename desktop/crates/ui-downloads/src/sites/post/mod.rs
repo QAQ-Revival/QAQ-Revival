@@ -32,8 +32,6 @@ use notes::Notes;
 
 /// The width of the sheet. The page keeps a strip of the wall in sight, see [`Sheet`].
 const WIDTH: Pixels = px(1180.);
-/// Below this width the neighbours are left out.
-const ROOMY: Pixels = px(1040.);
 
 pub enum PostEvent {
     Close,
@@ -290,20 +288,19 @@ impl Detail {
 impl Render for PostSheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = cx.tokens().clone();
-        let width = (window.viewport_size().width - px(160.)).min(WIDTH);
-        let roomy = width >= ROOMY && self.posts.len() > 1;
-        self.prefetch(width * 0.6, window, cx);
+        let neighbours = self.posts.len() > 1;
+        self.prefetch(WIDTH * 0.6, window, cx);
         div()
             .id("post")
             .size_full()
             .flex()
             .overflow_hidden()
             .on_key_down(cx.listener(Self::handle_key))
-            .when(roomy, |sheet| sheet.child(self.render_neighbours(cx)))
-            .child(self.render_gallery(roomy, cx))
+            .when(neighbours, |sheet| sheet.child(self.render_neighbours(cx)))
+            .child(self.render_gallery(cx))
             .child(
                 div()
-                    .w(if width >= px(960.) { px(404.) } else { px(348.) })
+                    .w(px(404.))
                     .h_full()
                     .flex_none()
                     .border_l_1()

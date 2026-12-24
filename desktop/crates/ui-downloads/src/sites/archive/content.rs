@@ -45,7 +45,7 @@ impl ArchiveView {
                     .on_select(cx.listener(|this, item: &usize, _, cx| this.point_at(*item, cx)))
                     .on_open(cx.listener(|this, item: &usize, window, cx| this.open_post(*item, window, cx)))
                     .on_near_end(on_end.clone())
-                    .footer(states::tail(feed.is_loading(), feed.failure(), retry.clone()))
+                    .when_some(states::tail(feed.is_loading(), feed.failure(), retry.clone()), |grid, tail| grid.footer(tail))
                     .into_any_element()
             }
             Content::Authors(feed) => {
@@ -60,7 +60,7 @@ impl ArchiveView {
                 directory(&feed.scroll, feed.items.len(), draw)
                     .key(cx.processor(|this, item, _, _| this.listed_author(item).map(|author| author_key(&author.creator))))
                     .on_near_end(on_end.clone())
-                    .footer(states::tail(feed.is_loading(), feed.failure(), retry.clone()))
+                    .when_some(states::tail(feed.is_loading(), feed.failure(), retry.clone()), |grid, tail| grid.footer(tail))
                     .into_any_element()
             }
         }

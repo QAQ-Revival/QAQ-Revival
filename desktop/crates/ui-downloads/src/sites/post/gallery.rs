@@ -30,7 +30,7 @@ impl PostSheet {
         cx.notify();
     }
 
-    pub(super) fn render_gallery(&self, roomy: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_gallery(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let tokens = cx.tokens().clone();
         let pictures = self.pictures();
         let shown = self.picture.min(pictures.len().saturating_sub(1));
@@ -76,7 +76,7 @@ impl PostSheet {
             .flex()
             .flex_col()
             // Without the neighbours this is the left edge of the sheet.
-            .when(!roomy, |gallery| gallery.rounded_l(radius::ISLAND - px(1.)))
+            .when(self.posts.len() < 2, |gallery| gallery.rounded_l(radius::ISLAND - px(1.)))
             .bg(tokens.sunken.opacity(0.6))
             .child(stage)
             .children(strip)

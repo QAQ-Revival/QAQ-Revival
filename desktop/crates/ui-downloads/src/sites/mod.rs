@@ -25,7 +25,7 @@ use transfers::Transfers;
 const SOURCE_KEY: &str = "qaqm.downloadSource";
 
 /// The sources offered, in this order. The first one is shown at first.
-const SOURCES: [Source; 3] = [Source::Kemono, Source::Pawchive, Source::Gamebanana];
+const SOURCES: [Source; 3] = [Source::Pawchive, Source::Gamebanana, Source::Kemono];
 
 /// What the views of all sources use together.
 #[derive(Clone)]
@@ -53,13 +53,6 @@ pub struct DownloadsPage {
     shared: Shared,
     /// A view is made when its source is chosen for the first time and stays.
     views: Vec<(Source, View)>,
-}
-
-fn source_label(source: Source) -> String {
-    match source {
-        Source::Gamebanana => t!("downloads.sources.gamebanana"),
-        _ => source.label(),
-    }
 }
 
 /// Opens an address in the user's browser, if it is one.
@@ -159,7 +152,7 @@ impl DownloadsPage {
             View::Banana(view) => view.read(cx).is_loading(),
         };
         let sources = SOURCES.into_iter().fold(Segmented::new("source", self.source), |sources, source| {
-            sources.option(source, source_label(source))
+            sources.option(source, source.label())
         });
         let reload = view.clone();
         let refresh = IconButton::new("refresh", Lucide::RotateCw, t!("common.actions.refresh"))

@@ -60,16 +60,18 @@ impl RenderOnce for Waiting {
     }
 }
 
-/// Below the last entry: the next page is on its way, or could not be read.
+/// Below the last entry: the next page is on its way, or could not be read. Without either there
+/// is nothing, so that the space below the last row is the same as above the first.
 pub fn tail(
     loading: bool,
     failure: Option<&Failure>,
     retry: impl Fn(&mut Window, &mut App) + 'static,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let line = div().h(px(44.)).w_full().flex().items_center().justify_center();
     match failure {
-        Some(failure) => line.child(InlineError::new(failure.message.clone()).on_retry(retry)).into_any_element(),
-        None if loading => line.child(Spinner::new()).into_any_element(),
-        None => div().into_any_element(),
+        Some(failure) => {
+            Some(line.child(InlineError::new(failure.message.clone()).on_retry(retry)).into_any_element())
+        }
+        None => loading.then(|| line.child(Spinner::new()).into_any_element()),
     }
 }
