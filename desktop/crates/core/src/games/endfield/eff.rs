@@ -165,6 +165,11 @@ pub fn runtime_version(bytes: &[u8]) -> Option<String> {
     Some(shown.iter().map(u16::to_string).collect::<Vec<_>>().join("."))
 }
 
+/// Whether EFF is installed in this folder and on.
+pub(super) fn is_switched_on(root: &Path) -> bool {
+    root.join(RUNTIME).is_file() && !root.join(DISABLED).exists()
+}
+
 /// The value of the `eff.dll` line, if this is it.
 fn switch_line(line: &str) -> Option<&str> {
     let (name, value) = line.split_once('=')?;
@@ -385,7 +390,7 @@ impl EffService {
     }
 
     pub fn is_switched_on(&self) -> bool {
-        self.is_installed() && !self.at(DISABLED).exists()
+        is_switched_on(&self.folders.root)
     }
 
     fn require_installed(&self) -> Result<()> {

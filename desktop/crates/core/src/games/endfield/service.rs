@@ -7,6 +7,7 @@ use super::{
     eff_packages::{EffPackages, fetch_from_network},
     efmr::{EfmrHost, EfmrService},
     efmr_migration::{self, MigrationHost},
+    hdr,
     present_method::{self, PresentMethod, Vendor},
     vulkan,
 };
@@ -143,6 +144,9 @@ impl LoaderService for EfmrLoader {
 pub fn initialize() -> Result<()> {
     loaders::register(ENDFIELD, EFF, eff())?;
     loaders::register(ENDFIELD, EFMR, EfmrLoader)?;
+    if let Err(error) = hdr::leave_launcher() {
+        warn!("[HDR] Leaving the XXMI Launcher's settings is left for the next start: {error:#}");
+    }
     task::detach("eff-sync", || {
         if let Err(error) = eff().sync() {
             warn!("[EFF] Managed data migration pending: {error:#}");
@@ -207,7 +211,7 @@ fn choose_loader() -> Result<()> {
         efmr_migration::falls_back_to_efmi(is_efmr_current(), picked, vendor)
     };
     // The card is only asked for when the answer could change something.
-    if falls_back(Vendor::Other) && falls_back(graphics().vendor) {
+    if falls_back(Vendor::Other) && falls_back(present_method::vendor()) {
         settings::update_game(ENDFIELD, |game| game.set("primaryLoader", "efmi"))?;
     }
     Ok(())

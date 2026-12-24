@@ -2,7 +2,7 @@
 
 use super::{
     control_pipe::{Control, Spec},
-    service,
+    eff,
 };
 use crate::{games::definitions::ENDFIELD, prelude::*};
 
@@ -14,7 +14,7 @@ pub static SPEC: Spec = Spec {
     runtime_file: "eff.dll",
     // EFF numbers releases with three parts; the pipe arrived with a fourth.
     read_version: |bytes| {
-        let version = super::eff::runtime_version(bytes)?;
+        let version = eff::runtime_version(bytes)?;
         Some(if version.split('.').count() == 3 { version + ".0" } else { version })
     },
     first_version: [2, 0, 35, 14],
@@ -29,6 +29,6 @@ pub fn control(root: impl Into<PathBuf>) -> Control {
 
 /// The control of EFF when it is installed and switched on for this game.
 pub fn control_for(game_id: &str) -> Option<Control> {
-    let eff = service::eff();
-    (game_id == ENDFIELD && eff.is_switched_on()).then(|| control(paths::data_root().join("EFF")))
+    let root = paths::data_root().join("EFF");
+    (game_id == ENDFIELD && eff::is_switched_on(&root)).then(|| control(root))
 }
