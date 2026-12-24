@@ -244,7 +244,7 @@ fn percent(part: u64, total: u64) -> f64 {
     if total == 0 { 0. } else { part as f64 / total as f64 * 100. }
 }
 
-fn summarize_pool(id: u32, records: &[Record]) -> PoolSummary {
+pub(crate) fn summarize_pool(id: u32, records: &[Record]) -> PoolSummary {
     let mut five: Vec<FiveStar> = Vec::new();
     let (mut total, mut four, mut pity) = (0, 0, 0);
     // The server answers newest first. Pulls of the same moment keep their order.

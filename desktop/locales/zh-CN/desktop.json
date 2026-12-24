@@ -51,5 +51,37 @@
     "startInProgress": "上一次 DX12 启动还没有结束，请稍候",
     "alreadyRunning": "鸣潮已经在运行",
     "helperResultMissing": "DX12 启动辅助程序未返回结果，无法确认游戏已启动。请重试；若仍失败，请检查安全软件是否拦截了 QAQR"
+  },
+  "presets": {
+    "current": "当前状态",
+    "currentNote": "现在启用的 Mod",
+    "saveCurrent": "存为预设",
+    "everything": "全部",
+    "changes": "会改变",
+    "same": "与当前状态相同",
+    "difference": "应用后启用 {{on}} 个，停用 {{off}} 个",
+    "missing": "未安装",
+    "conflict": "有冲突",
+    "nothingOn": "没有启用任何 Mod",
+    "snapshotTitle": "更新「{{name}}」？",
+    "snapshotDetail": "用现在启用的 Mod 替换这个预设里的内容。原来的内容不会保留。"
+  },
+  "gacha": {
+    "average": "平均每个 5★",
+    "spread": "5★ 用了多少抽",
+    "months": "每月抽数",
+    "entries": "记录",
+    "all": "全部"
+  },
+  "preview3d": {
+    "options": "模型与换装",
+    "perspective": "透视",
+    "ground": "地面网格",
+    "color": "颜色",
+    "cutout": "镂空",
+    "mask": "透明度"
+  },
+  "persist": {
+    "more": "再显示 {{count}} 项"
   }
 }
