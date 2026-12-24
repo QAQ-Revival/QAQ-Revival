@@ -103,6 +103,7 @@ module.exports = async ({ handlers, root, evaluate, waitFor, captureUI, passed }
   passed('EFMI switches DX11 and Vulkan over DX12, preserving Mods and launcher preferences');
 
   await require('./efmr-smoke.cjs')({ call, page, evaluate, waitFor, captureUI, passed, write });
+  await require('./enhance-smoke.cjs')({ page, evaluate, waitFor, captureUI, passed });
 
   const gameId = 'endfield';
   await call('game-updates:configure', { gameId, enabled: true, region: 'auto' });

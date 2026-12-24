@@ -77,11 +77,15 @@ function fixture(t) {
   return { root, app, game, data, state, service, write, model, pack, placed: () => fs.readdirSync(game).sort() };
 }
 
-test('the loader takes OptiScaler from the data folder with the chosen settings, and nothing while it is off', async t => {
+test('the loader takes OptiScaler from the data folder while XeSS or DLSS 5 needs it, and nothing otherwise', async t => {
   const f = fixture(t), ini = path.join(f.data, 'games/endfield/OptiScaler.ini');
+  const status = () => f.service.status('endfield', RTX50);
   assert.deepEqual(f.service.prepareLaunch('endfield'), []);
+  // A strength is kept for later without loading anything.
+  await f.service.setOptions('endfield', { strength: 0.5 });
+  assert.deepEqual([status().enabled, status().settings.strength, f.service.prepareLaunch('endfield')], [false, 0.5, []]);
   await f.service.setOptions('endfield', { upscaler: 'xess' });
-  await f.service.setEnabled('endfield', true);
+  assert.equal(status().enabled, true);
   const [dll] = f.service.prepareLaunch('endfield');
   assert.equal(dll, path.join(f.data, 'games/endfield/OptiScaler.dll'));
   const written = readIni(fs.readFileSync(ini, 'utf8'));
@@ -91,10 +95,19 @@ test('the loader takes OptiScaler from the data folder with the chosen settings,
   f.pack(2);
   f.service.prepareLaunch('endfield');
   assert.equal(fs.readFileSync(dll, 'utf8'), 'opti 2');
-  await f.service.setEnabled('endfield', false);
-  assert.deepEqual(f.service.prepareLaunch('endfield'), []);
+  // Another loader keeps it out of the game, and leaving XeSS still works then.
   f.state.ready = false;
-  await assert.rejects(f.service.setEnabled('endfield', true));
+  await f.service.setOptions('endfield', { upscaler: 'dlss' });
+  assert.deepEqual([status().enabled, status().settings.upscaler, f.service.prepareLaunch('endfield')], [false, 'dlss', []]);
+  await assert.rejects(f.service.setOptions('endfield', { upscaler: 'xess' }));
+  assert.deepEqual([status().enabled, status().settings.upscaler], [false, 'dlss']);
+  // The first version had a switch of its own. On without a use for it means off, and choices made while it was off never counted.
+  f.state.ready = true;
+  const record = path.join(f.data, 'games/endfield/state.json');
+  f.write(record, '{"enabled":true}');
+  assert.deepEqual([f.service.prepareLaunch('endfield'), status().enabled], [[], false]);
+  fs.writeFileSync(ini, writeIni(fs.readFileSync(ini, 'utf8'), { 'Upscalers.Dx12Upscaler': 'xess', 'DlssNr.Enabled': 'true' }));
+  assert.deepEqual([status().settings.upscaler, status().settings.neural], ['dlss', false]);
 });
 
 test('DLSS 5 needs an RTX 50 card, a recent driver and a model NVIDIA signed', async t => {
@@ -110,7 +123,6 @@ test('DLSS 5 needs an RTX 50 card, a recent driver and a model NVIDIA signed', a
   assert.equal(f.service.status('endfield', RTX50).model, null);
   await f.service.importModel(f.model);
   assert.equal(f.service.status('endfield', RTX50).model.version, '310.8.0.0');
-  await f.service.setEnabled('endfield', true);
   await f.service.setOptions('endfield', { neural: true, scale: 0.75 }, RTX50);
   assert.deepEqual(f.service.status('endfield', RTX50).settings, { upscaler: 'dlss', neural: true, strength: 1, colour: 1, scale: 0.75 });
   assert.ok(fs.existsSync(path.join(f.data, 'games/endfield/nvngx_dlssnr.dll')));
@@ -120,16 +132,15 @@ test('DLSS 5 needs an RTX 50 card, a recent driver and a model NVIDIA signed', a
 test('files beside the game are placed once, never over another tool, and taken back whole', async t => {
   const f = fixture(t), at = name => path.join(f.game, name);
   f.write(at('winmm.dll'), 'another tool');
-  await assert.rejects(f.service.setEnabled('wuthering-waves', true));
+  await assert.rejects(f.service.setOptions('wuthering-waves', { upscaler: 'xess' }));
   assert.deepEqual([f.placed(), fs.readFileSync(at('winmm.dll'), 'utf8'), f.service.status('wuthering-waves', RTX50).enabled], [['winmm.dll'], 'another tool', false]);
   fs.rmSync(at('winmm.dll'));
   f.write(at('Client.exe'), 'game');
   await f.service.importModel(f.model);
-  await f.service.setOptions('wuthering-waves', { neural: true }, RTX50);
   f.state.running = true;
-  await assert.rejects(f.service.setEnabled('wuthering-waves', true), /running/);
+  await assert.rejects(f.service.setOptions('wuthering-waves', { neural: true }, RTX50), /running/);
   f.state.running = false;
-  await f.service.setEnabled('wuthering-waves', true);
+  await f.service.setOptions('wuthering-waves', { neural: true }, RTX50);
   assert.deepEqual(f.placed(), ['Client.exe', 'OptiScaler.ini', 'nvngx.dll_dlssnr.dll', 'nvngx_dlssnr.dll', 'winmm.dll']);
   // Saved by OptiScaler itself while the game ran: read from there, and kept once the files leave.
   fs.writeFileSync(at('OptiScaler.ini'), writeIni(fs.readFileSync(at('OptiScaler.ini'), 'utf8'), { 'DlssNr.TransferStrength': '0.6', 'Sharpness.Sharpness': '0.4' }));
@@ -137,18 +148,24 @@ test('files beside the game are placed once, never over another tool, and taken 
   f.pack(2);
   assert.deepEqual(f.service.prepareLaunch('wuthering-waves'), []);
   assert.equal(fs.readFileSync(at('winmm.dll'), 'utf8'), 'opti 2');
-  await f.service.setEnabled('wuthering-waves', false);
+  // DLSS 5 gives way to XeSS without a gap, and the files leave with the last of the two.
+  await f.service.setOptions('wuthering-waves', { upscaler: 'xess', neural: false });
+  assert.ok(f.placed().includes('winmm.dll'));
+  f.state.running = true;
+  await assert.rejects(f.service.setOptions('wuthering-waves', { upscaler: 'dlss' }), /running/);
+  f.state.running = false;
+  await f.service.setOptions('wuthering-waves', { upscaler: 'dlss' });
   assert.deepEqual(f.placed(), ['Client.exe']);
   assert.equal(f.service.status('wuthering-waves', RTX50).settings.strength, 0.6);
   assert.match(fs.readFileSync(path.join(f.data, 'games/wuthering-waves/OptiScaler.ini'), 'utf8'), /Sharpness=0\.4/);
   assert.ok(fs.existsSync(f.service.model));
   // A file someone replaced after it was placed stays.
-  await f.service.setEnabled('wuthering-waves', true);
+  await f.service.setOptions('wuthering-waves', { upscaler: 'xess' });
   fs.rmSync(at('winmm.dll'));
   f.write(at('winmm.dll'), 'replaced later');
   assert.throws(() => f.service.prepareLaunch('wuthering-waves'));
   assert.equal(fs.readFileSync(at('winmm.dll'), 'utf8'), 'replaced later');
-  await f.service.setEnabled('wuthering-waves', false);
+  await f.service.setOptions('wuthering-waves', { upscaler: 'dlss' });
   assert.deepEqual(f.placed(), ['Client.exe', 'winmm.dll']);
 });
 

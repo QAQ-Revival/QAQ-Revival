@@ -1562,7 +1562,7 @@
   },
   "enhance": {
     "packageMissing": "OptiScaler 组件不完整，请重新安装 QAQR",
-    "needsEfmr": "注入由 EFMR 完成，请先把终末地的加载器切换到 EFMR",
+    "needsEfmr": "XeSS 和 DLSS 5 由 EFMR 载入，请先把终末地的加载器切换到 EFMR",
     "gameMissing": "没有找到鸣潮的游戏程序，请先设置游戏路径",
     "unsupported": "这个游戏不支持此功能",
     "busy": "画质增强正在处理上一项操作",

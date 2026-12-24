@@ -502,7 +502,7 @@
   },
   "enhance": {
     "packageMissing": "The OptiScaler component is incomplete. Reinstall QAQR",
-    "needsEfmr": "EFMR does the injection. Switch Endfield's loader to EFMR first",
+    "needsEfmr": "EFMR loads XeSS and DLSS 5. Switch Endfield's loader to EFMR first",
     "gameMissing": "The Wuthering Waves executable was not found. Set the game path first",
     "unsupported": "This game does not support the feature",
     "busy": "Enhancement is still busy with the last action",
