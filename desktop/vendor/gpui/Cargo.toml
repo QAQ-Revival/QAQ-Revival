@@ -82,6 +82,8 @@ test-support = [
 ]
 wayland = []
 windows-manifest = ["dep:embed-resource"]
+# QAQR: the program asks for administrator rights when it starts.
+windows-manifest-administrator = ["windows-manifest"]
 x11 = ["scap?/x11"]
 
 [lib]

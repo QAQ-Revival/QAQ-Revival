@@ -41,6 +41,19 @@ fn embed_resource() {
     let rc_file = resource_dir.join("gpui.rc");
     println!("cargo:rerun-if-changed={}", manifest.display());
     println!("cargo:rerun-if-changed={}", rc_file.display());
+    // QAQR: the same manifest with administrator rights.
+    if std::env::var_os("CARGO_FEATURE_WINDOWS_MANIFEST_ADMINISTRATOR").is_some() {
+        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let raised = text.replace("level=\"asInvoker\"", "level=\"requireAdministrator\"");
+        assert_ne!(text, raised, "the manifest names no level");
+        std::fs::write(output.join("gpui.manifest.xml"), raised).unwrap();
+        std::fs::copy(&rc_file, output.join("gpui.rc")).unwrap();
+        embed_resource::compile(output.join("gpui.rc"), embed_resource::ParamsIncludeDirs([output]))
+            .manifest_required()
+            .unwrap();
+        return;
+    }
     embed_resource::compile(rc_file, embed_resource::ParamsIncludeDirs([resource_dir]))
         .manifest_required()
         .unwrap();
