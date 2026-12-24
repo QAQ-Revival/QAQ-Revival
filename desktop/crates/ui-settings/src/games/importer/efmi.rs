@@ -100,7 +100,7 @@ impl ImporterPage {
                 Some(RuntimeChannel::Fork) => button.tooltip(t!("settings.mi.fork.runtime.updateHint")),
                 _ => button,
             };
-            button.primary().small().disabled(locked).on_click(cx.listener(|page, _, _, cx| {
+            button.small().disabled(locked).on_click(cx.listener(|page, _, _, cx| {
                 page.change("update", graphics::efmi_vulkan_update, |_, _, _| {}, cx);
             }))
         });
@@ -145,7 +145,7 @@ impl ImporterPage {
                 .build(build.map(|fork| fork.build.clone()))
                 .latest(release.latest.clone(), release.state)
                 .action(switch)
-                .action(update.map(|button| button.primary().small().disabled(locked)))
+                .action(update.map(|button| button.small().disabled(locked)))
         });
         let unknown = (channel == Some(RuntimeChannel::Other)).then(|| {
             VersionRow::new("vulkan-local", t!("settings.efmiVulkan.kinds.other"))

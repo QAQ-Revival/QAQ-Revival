@@ -132,7 +132,7 @@ impl ImporterPage {
         let button = update.update_available.then(|| {
             let button = Button::new("update-official", t!("settings.mi.update"));
             let button = if on_fork { button.tooltip(t!("settings.mi.fork.runtime.updateHint")) } else { button };
-            button.primary().small().disabled(locked).on_click(cx.listener(move |page, _, _, cx| {
+            button.small().disabled(locked).on_click(cx.listener(move |page, _, _, cx| {
                 page.change_dx12("update", move || wuwa::wuwa_dx12_update_component(component), cx);
             }))
         });
@@ -151,7 +151,6 @@ impl ImporterPage {
         if fork.is_some() || release.released {
             let update = release.released.then(|| {
                 Button::new("update-fork", t!("settings.mi.update"))
-                    .primary()
                     .small()
                     .disabled(locked)
                     .tooltip(t!("settings.versions.downloadForkHint"))

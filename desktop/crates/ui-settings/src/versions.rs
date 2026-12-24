@@ -144,7 +144,9 @@ impl RenderOnce for VersionRow {
             VersionState::Update => Some((Lucide::ArrowUp, Tone::Info, "settings.versions.updateAvailable")),
             VersionState::Failed => Some((Lucide::TriangleAlert, Tone::Warning, "settings.versions.checkFailed")),
         };
-        let mark = mark.filter(|_| !self.loading && !checking);
+        // A build that is not here can be out of date with nothing, and is not up to date either.
+        let missing = self.state == VersionState::Current && self.local.is_none();
+        let mark = mark.filter(|_| !self.loading && !checking && !missing);
         div()
             .id(self.id.clone())
             .min_h(px(48.))
@@ -201,7 +203,7 @@ impl RenderOnce for VersionRow {
                         .map(|latest| match self.latest {
                             _ if self.loading || checking => latest.child(placeholder(&tokens)),
                             Some(version) => latest.child(div().truncate().child(version)),
-                            None if mark.is_some() => latest,
+                            None if mark.is_some() || missing => latest,
                             None => latest
                                 .child(div().text_color(tokens.fg3).child(t!("settings.versions.unchecked"))),
                         })

@@ -292,10 +292,13 @@ impl ImporterPage {
             Renderer::Vulkan => "vulkanHint",
             Renderer::Dx12 => "dx12Hint",
         };
-        let mut row = SettingRow::new("renderer-row", t!(format!("{texts}.backendLabel")))
-            .description(t!(format!("{texts}.{hint}")));
+        let mut row = SettingRow::new("renderer-row", t!(format!("{texts}.backendLabel")));
+        // What a switch does is of interest only before one.
         if let Some(apply) = apply {
-            row = row.note(Tone::Info, t!("games.updates.activeBackend", name = current.name())).control(apply);
+            row = row
+                .description(t!(format!("{texts}.{hint}")))
+                .note(Tone::Info, t!("games.updates.activeBackend", name = current.name()))
+                .control(apply);
         }
         Some(row.control(choice))
     }

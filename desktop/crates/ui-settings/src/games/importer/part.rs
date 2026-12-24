@@ -100,12 +100,11 @@ impl ImporterPage {
         let update = (part.can_update_official && state != VersionState::Current).then(|| {
             let target = part.clone();
             let hint = if part.switchable { "updateHint" } else { "officialUpdateHint" };
-            let button = Button::new("update-official", t!("settings.mi.update"))
+            Button::new("update-official", t!("settings.mi.update"))
                 .small()
                 .disabled(locked)
                 .tooltip(t!(format!("settings.mi.fork.{}.{hint}", key(part.id))))
-                .on_click(cx.listener(move |page, _, _, cx| page.update_official(&target, cx)));
-            if release.update_available { button.primary() } else { button }
+                .on_click(cx.listener(move |page, _, _, cx| page.update_official(&target, cx)))
         });
         VersionRow::new(id, kind_name(LocalKind::Official))
             .in_use(used && !preview && part.switchable)
@@ -137,7 +136,6 @@ impl ImporterPage {
         });
         let update = |hint: &str| {
             Button::new("update-fork", t!("settings.mi.update"))
-                .primary()
                 .small()
                 .disabled(locked)
                 .tooltip(t!(format!("settings.versions.{hint}")))
