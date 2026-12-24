@@ -187,23 +187,37 @@ impl Bundle {
     }
 }
 
-fn is_hex(text: &str, length: usize) -> bool {
+/// Whether a text is lower-case hexadecimal of this length, the form of digests and commits.
+pub fn is_hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Reads the package shipped with the manager as `local-components/<name>`.
-/// `repository` is its name on `QAQ-Revival`.
-pub fn load_bundle(name: &str, repository: &str) -> Result<Bundle> {
-    load_bundle_at(&bundle_directory(name)?, repository)
+/// The error for a package that is not there.
+pub fn missing_bundle() -> Error {
+    failure(BUNDLE_MISSING)
 }
 
+/// The folder of a package shipped with the manager, `local-components/<name>`.
 pub fn bundle_directory(name: &str) -> Result<PathBuf> {
     let directory = paths::components_dir().join(name);
-    if directory.join("component.json").exists() { Ok(directory) } else { Err(failure(BUNDLE_MISSING)) }
+    if directory.join("component.json").exists() { Ok(directory) } else { Err(missing_bundle()) }
+}
+
+/// The address the manifest of a package names for a repository on `QAQ-Revival`.
+pub fn source_of(repository: &str) -> String {
+    format!("https://github.com/QAQ-Revival/{repository}")
 }
 
 pub fn load_bundle_at(directory: &Path, repository: &str) -> Result<Bundle> {
-    load_package(directory, &format!("https://github.com/QAQ-Revival/{repository}"))
+    load_package(directory, &source_of(repository))
+}
+
+/// Whether a package holds a runtime this manager can use, with the official builds it takes the place of.
+pub fn is_runtime_package(bundle: &Bundle) -> bool {
+    let other = &bundle.manifest.other;
+    other.get("activityProtocol").is_some_and(|protocol| protocol == 1)
+        && other.get("compatibleRuntimeHashes").is_some_and(Value::is_array)
+        && bundle.files.contains_key("d3d11.dll")
 }
 
 /// Reads a package whose manifest names `source`, the address of the repository it was built from.

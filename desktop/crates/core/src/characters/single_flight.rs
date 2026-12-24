@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
 };
 
-pub(super) struct SingleFlight<T>(Mutex<BTreeMap<String, Arc<Slot<T>>>>);
+pub(crate) struct SingleFlight<T>(Mutex<BTreeMap<String, Arc<Slot<T>>>>);
 
 struct Slot<T> {
     state: Mutex<State<T>>,

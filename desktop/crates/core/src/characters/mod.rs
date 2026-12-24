@@ -13,7 +13,7 @@ pub mod image_cache;
 pub mod images;
 pub mod inventory;
 pub mod organization;
-mod single_flight;
+pub(crate) mod single_flight;
 pub mod skin_catalog_source;
 pub mod skin_sources;
 pub mod skins;
