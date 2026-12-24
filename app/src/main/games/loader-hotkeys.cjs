@@ -155,8 +155,10 @@ const HUNTING_KEYS = ["next_marking_mode", ...HUNTING_TARGETS.flatMap(target => 
   "previous_vertexbuffer_slot", "next_vertexbuffer_slot", "done_hunting", "kill_deferred", ...[1, 2, 3, 4].flatMap(i => [`tune${i}_up`, `tune${i}_down`])];
 const SECTION_NAMES = { hunting: "Hunting", input: "Input" };
 
+// Games with a d3dx.ini: the XXMI Launcher's and APMI, which QAQR runs itself.
+const hasD3dx = gameId => !!IMPORTERS[gameId] || gameId === "azur-promilia";
 function miPaths(gameId) {
-  if (!IMPORTERS[gameId]) throw fail("unknownLoader");
+  if (!hasD3dx(gameId)) throw fail("unknownLoader");
   const env = resolveXxmiEnvRoot(gameId);
   return env && { ...env, overrides: layout.getQaqmBridgeFilePath(env.root, layout.QAQR_HOTKEYS_FILE), includer: layout.getQaqmBridgeFilePath(env.root, layout.QAQR_INCLUDER_FILE) };
 }
@@ -294,8 +296,8 @@ function customReloadKeys(gameId = gamesSettings.getActiveGameScopeId(), loadedK
     return key === "f10" ? null : "no_modifiers " + helperToken(key);
   }
   try {
-    // These are d3dx.ini's keys, which only XXMI reads.
-    const paths = IMPORTERS[gameId] && !primary?.dataRoot && miPaths(gameId);
+    // These are d3dx.ini's keys, which only 3DMigoto reads.
+    const paths = hasD3dx(gameId) && !primary?.dataRoot && miPaths(gameId);
     const text = paths && miState(paths).rows.find(row => row.id === "reload").text;
     return text && !sameChord(parseMigoto(text), { ctrl: false, alt: false, shift: false, key: "F10" }) ? text : null;
   } catch {

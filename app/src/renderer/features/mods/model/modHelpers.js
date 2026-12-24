@@ -167,15 +167,6 @@ function readModViewPreferences(storageKey) {
     };
   }
 }
-function notifyPakImported(detail = {}) {
-  try {
-    window.dispatchEvent(
-      new CustomEvent("qaqm-pak-imported", {
-        detail,
-      }),
-    );
-  } catch {}
-}
 export {
   getModViewStateStorageKey,
   getModViewPreferenceStorageKey,
@@ -190,6 +181,5 @@ export {
   callAppearanceSectionApi,
   ensureAppearanceApiResult,
   getExplicitImportAppearanceSectionId,
-  notifyPakImported,
   getPreviewAspectRatioStyle,
 };

@@ -27,7 +27,6 @@ export function useCharacterImport({
   searchableCharacterIndex,
   setToast,
   activeGame,
-  refreshNevernessDx12Status,
   fetchCharacters,
 }) {
   const [batchImport, setBatchImport] = React.useState(null);
@@ -489,23 +488,13 @@ export function useCharacterImport({
       phase: "done",
       results: result.results || [],
     }));
-    const importedPak = (result.results || []).some(
-      (item) => item.success && item.modMode === "pak",
-    );
     const importedIntegrated = (result.results || []).some(
       (item) => item.success && item.integratedPackage,
     );
     const integratedStats = (result.results || []).find(
       (item) => item.success && item.integratedPackage,
     );
-    if (importedPak) {
-      const status = await refreshNevernessDx12Status();
-      if (status?.success)
-        setToast({
-          type: "success",
-          message: t("characters.mode.detectedPak"),
-        });
-    } else if (importedIntegrated) {
+    if (importedIntegrated) {
       setToast({
         type: "success",
         message: t("characters.import.integratedInstalled", {

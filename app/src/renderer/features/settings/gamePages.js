@@ -8,10 +8,13 @@ const XXMI_IMPORTERS = {
   "honkai-star-rail": "SRMI",
 };
 const usesXxmi = (gameId) => !!XXMI_IMPORTERS[gameId];
+// Games with a Pak loader, and those with a module of their own instead of the common one.
+const PAK_GAMES = ["neverness-to-everness", "silver-palace"];
+const OWN_MODULE = [...PAK_GAMES, "azur-promilia"];
 // The Mod loader a game's second module is named after.
 function loaderName(gameId) {
   if (usesXxmi(gameId)) return XXMI_IMPORTERS[gameId];
-  if (gameId === "neverness-to-everness") return "NEMI";
+  if (gameId === "azur-promilia") return "APMI";
   if (gameId === "arknights") return "Arknights Loader";
   return t("settings.game.loaderModule");
 }
@@ -34,13 +37,13 @@ function getGameModules(gameId) {
       pages: [
         ["game-paths", "folder", t("settings.game.pathAndLaunch")],
         ["game-updates", "refresh", t("settings.game.gameUpdate")],
-        // Arknights is 2D: there is nothing for DLSS to work on.
-        ...when(gameId !== "arknights", ["enhance", "sparkles", t("settings.enhance.title")]),
+        // Arknights is 2D: there is nothing for DLSS to work on. The two newest games are not known to the service yet.
+        ...when(!["arknights", "silver-palace", "azur-promilia"].includes(gameId), ["enhance", "sparkles", t("settings.enhance.title")]),
         ...when(gameId === "endfield", ["endfield-hdr", "monitor", "HDR"]),
         ...when(gameId === "wuthering-waves", ["wuwa-tuning", "monitor", t("settings.game.rendering")]),
         ...when(["endfield", "wuthering-waves"].includes(gameId), ["steam-bridge", "link", t("settings.game.steamBridge")]),
-        // Arknights is 2D and its Mods are asset bundles, not textures a 3D loader uploads.
-        ...when(gameId !== "arknights", ["texture-memory", "image", t("settings.textures.page")]),
+        // Asset bundles (Arknights) and Pak files hold no loose textures a 3D loader uploads.
+        ...when(!["arknights", ...PAK_GAMES].includes(gameId), ["texture-memory", "image", t("settings.textures.page")]),
       ].map(page),
     },
     ...when(gameId === "endfield", {
@@ -52,7 +55,20 @@ function getGameModules(gameId) {
         ["efmr-hotkeys", "keyboard", t("settings.game.hotkeys")],
       ].map(page),
     }),
-    {
+    ...when(PAK_GAMES.includes(gameId), {
+      id: "pak",
+      label: "Pak",
+      pages: [["pak", "grid", t("settings.game.overview")]].map(page),
+    }),
+    ...when(gameId === "azur-promilia", {
+      id: "apmi",
+      label: "APMI",
+      pages: [
+        ["apmi", "grid", t("settings.game.overview")],
+        ["loader-hotkeys", "keyboard", t("settings.game.hotkeys")],
+      ].map(page),
+    }),
+    ...when(!OWN_MODULE.includes(gameId), {
       id: "loader",
       label: loaderName(gameId),
       pages: [
@@ -67,14 +83,13 @@ function getGameModules(gameId) {
           ["genshin-anticrash", "shield", t("settings.game.antiError")],
           ["genshin-compatibility", "activity", t("settings.game.compatibility")],
         ),
-        ...when(gameId === "neverness-to-everness", ["pak", "archive", t("settings.game.pakMode")]),
         ...when(
           gameId === "arknights",
           ["arknights-input", "cursor", t("arknights.settings.input")],
           ["arknights-tools", "wrench", t("arknights.settings.title")],
         ),
       ].map(page),
-    },
+    }),
     ...when(gameId === "endfield", {
       id: "eff",
       label: "EFF",

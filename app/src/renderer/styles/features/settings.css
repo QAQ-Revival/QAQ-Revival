@@ -38,7 +38,7 @@
   font-weight: 600;
 }
 
-.settings-nav-head > span {
+.settings-nav-head > span:not(.game-tile) {
   overflow: hidden;
   color: var(--fg);
   font-size: var(--text-sm);

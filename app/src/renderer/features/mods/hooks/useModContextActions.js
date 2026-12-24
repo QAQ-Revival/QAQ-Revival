@@ -43,9 +43,6 @@ export function useModContextActions({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [modContextMenu]);
-  function isDx12PakMod(mod) {
-    return mod?.modType === "dx12-pak";
-  }
   async function handleReloadMod(mod) {
     if (reloadBusy.current || activeGameId !== "arknights") return;
     reloadBusy.current = true;
@@ -59,16 +56,12 @@ export function useModContextActions({
     finally { reloadBusy.current = false; setReloadingMod(""); }
   }
   async function openModSourceFolder(mod) {
-    if (isDx12PakMod(mod)) {
-      const result = await window.api.openModFolder(characterName, mod.name);
-      if (!result?.success)
-        setToast({
-          type: "error",
-          message: result?.error || t("mods.pak.openCharacterDirectoryFailed"),
-        });
-      return;
-    }
-    window.api.openModFolder(characterName, mod.name);
+    const result = await window.api.openModFolder(characterName, mod.name);
+    if (result?.success === false)
+      setToast({
+        type: "error",
+        message: result.error || t("common.errors.operationFailed"),
+      });
   }
   function openModContextMenu(e, mod) {
     e.preventDefault();
@@ -244,7 +237,6 @@ export function useModContextActions({
     iniRollbackBackups,
     iniRollbackConfirm,
     setIniRollbackConfirm,
-    isDx12PakMod,
     openModSourceFolder,
     openModContextMenu,
     loadModIniBackups,

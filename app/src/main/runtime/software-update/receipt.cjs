@@ -10,7 +10,7 @@ const FORMAT = 'QAQ-Revival/local-deployment/1';
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const location = root => sha(fs.realpathSync.native(root).toLowerCase());
 const DIRECTX = ['resources/texconv.exe', 'resources/LICENSE-DirectXTex.txt'];
-const component = /^local-components\/(?:xxmi-installer|arknights-tools|efmi-core|efmr|xxmi-runtime-vulkan|wwmi-dx12-qaqr|xxmi-runtime|eff|endfield-hdr|efmi-vulkan|wwmi-dx12)\//;
+const component = /^local-components\/(?:xxmi-installer|arknights-tools|efmi-core|efmr|xxmi-runtime-vulkan|wwmi-dx12-qaqr|xxmi-runtime|eff|endfield-hdr|efmi-vulkan|wwmi-dx12|optiscaler|apmi-core)\//;
 function eligible(name, original) {
   if (name === 'resources/app/out/main/presets/service.cjs' || DIRECTX.includes(name)) return true;
   if (/(?:^|\/)(?:\.env|\.git|logs?|backups?|userdata|profiles?|savegames?|presets?)(?:\/|$)|\.(?:log|bak|tmp|sav)$/i.test(name)) return false;

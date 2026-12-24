@@ -18,7 +18,8 @@ function getDirectLaunchMode(game) {
   if (game?.id === 'endfield' && require('../games/definitions.cjs').currentPrimaryLoader(game)?.id === 'efmr') return 'EFMR';
   const importer = { 'genshin-impact': 'GIMI', endfield: 'EFMI', 'wuthering-waves': 'WWMI', zzz: 'ZZMI', 'honkai-star-rail': 'SRMI' }[game?.id];
   if (importer) return importer;
-  if (game?.id === 'neverness-to-everness') return game.launchMode === 'DX12' ? 'DX12' : 'NEMI';
+  if (game?.id === 'neverness-to-everness' || game?.id === 'silver-palace') return 'PAK';
+  if (game?.id === 'azur-promilia') return 'APMI';
   return null;
 }
 function createWindowsLauncher({ isElevated, spawn = childProcess.spawn, execFile = childProcess.execFile, platform = process.platform } = {}) {

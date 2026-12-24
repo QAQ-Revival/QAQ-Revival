@@ -1,5 +1,6 @@
 const i18n = require("../../shared/i18n/core.cjs");
 const {
+  SOURCES,
   imageUrl
 } = require("./catalog-source.cjs");
 const WIKIS = {
@@ -17,14 +18,15 @@ const WIKIS = {
   }
 };
 const NTE_REPO = 'https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/';
+const SILVER_PALACE_ART = 'https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public';
 const key = value => String(value || '').replace(/_/g, ' ').trim().toLowerCase();
 const unique = values => [...new Set(values.filter(Boolean))];
 const clean = value => String(value || '').replace(/\[\[(?:[^|\]]+\|)?([^\]]+)\]\]/g, '$1').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
-async function fetchJson(url, fetchFn) {
+async function fetchJson(url, fetchFn, maxBytes = 8 * 1024 * 1024) {
   const response = await fetchFn(url, {
     signal: AbortSignal.timeout(15000)
   });
-  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > 8 * 1024 * 1024) {
+  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel();
     throw Error(i18n.t("backend.characterSkinSources.requestFailed", {
       status: response.status
@@ -41,7 +43,7 @@ async function fetchJson(url, fetchFn) {
       } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 8 * 1024 * 1024) throw Error(i18n.t("backend.characterSkinSources.responseTooLarge"));
+      if (size > maxBytes) throw Error(i18n.t("backend.characterSkinSources.responseTooLarge"));
       chunks.push(Buffer.from(value));
     }
   } finally {
@@ -240,6 +242,8 @@ function parseNteSkins(appearanceData, characterData, defaults, revision, base, 
     defaultRows = defaults?.[0]?.Rows;
   if (!appearances || !characters || !defaultRows) throw Error(i18n.t("backend.characterSkinSources.nevernessDataFormatChanged"));
   const defaultIds = new Set(Object.values(defaultRows).map(row => row.DefaultFashionID));
+  // Data taken from the mainland client repeats the Chinese name as the localized one.
+  const english = name => /[\u3400-\u9fff]/.test(name || '') ? '' : name || '';
   const records = [];
   for (const [sourceFashionId, row] of Object.entries(appearances)) {
     if (row.AppearanceType !== 'EAppearanceType::Fashion' || row.IsDefault || defaultIds.has(sourceFashionId) || row.IsCharacterShow !== true || !row.AppearanceData?.PlayerAppearanceAsset?.AssetPathName) continue;
@@ -263,7 +267,7 @@ function parseNteSkins(appearanceData, characterData, defaults, revision, base, 
         sourceFashionId,
         sourceCharacterId: String(row.CharacterID),
         nameZh: row.Name.SourceString,
-        nameEn: row.Name.LocalizedString || '',
+        nameEn: english(row.Name.LocalizedString),
         aliases: unique([row.Name.SourceString, row.Name.LocalizedString]),
         type: ['Character Fashion'],
         image,
@@ -283,6 +287,37 @@ function parseNteSkins(appearanceData, characterData, defaults, revision, base, 
     }
   };
 }
+// The character list names the outfits too. The default one is the character's own look.
+function parseSilverPalaceSkins(data, base, config) {
+  const records = data.characters.filter(item => Number(item.display_type) === 2).flatMap(item => {
+    const character = resolveCharacter([item.names.zh, item.names.en], base, config);
+    return item.skins.filter(skin => !skin.is_default && skin.names?.zh).map(skin => {
+      const id = 'silver-palace-' + skin.id;
+      const image = SILVER_PALACE_ART + (skin.icons.unlock_illustration || skin.icons.card).replace(/\.png$/, '.webp');
+      return {
+        character,
+        skin: {
+          id,
+          sectionId: 'skin:' + id,
+          nameZh: skin.names.zh,
+          nameEn: skin.names.en,
+          aliases: unique([skin.names.zh, skin.names.en]),
+          type: ['Outfit'],
+          image,
+          sourceImageUrl: image
+        }
+      };
+    });
+  });
+  return {
+    ...groupRecords(records),
+    gameId: 'silver-palace',
+    source: {
+      name: 'SilverPalaceWiki',
+      url: 'https://github.com/mc-ctrl/SilverPalaceWiki'
+    }
+  };
+}
 async function fetchSkinCatalog(gameId, base, config, fetchFn = fetch) {
   if (gameId === 'arknights') {
     const { SKIN_SOURCE, parseSkins } = require('../games/arknights/catalog.cjs');
@@ -296,6 +331,7 @@ async function fetchSkinCatalog(gameId, base, config, fetchFn = fetch) {
     return parseOutfits(...(await Promise.all(OUTFIT_SOURCES.map(url => fetchJson(url, fetchFn)))));
   }
   if (WIKIS[gameId]) return fetchWikiSkins(gameId, base, config, fetchFn);
+  if (gameId === 'silver-palace') return parseSilverPalaceSkins(await fetchJson(SOURCES[gameId][0], fetchFn, 24 * 1024 * 1024), base, config);
   if (gameId !== 'neverness-to-everness') throw Error(i18n.t("backend.characterSkinSources.gameSourceUnavailable"));
   const commit = await fetchJson('https://api.github.com/repos/Waifus-Grace/NTE_Assets/commits/main', fetchFn);
   if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw Error(i18n.t("backend.characterSkinSources.invalidNevernessDataVersion"));
@@ -305,5 +341,6 @@ async function fetchSkinCatalog(gameId, base, config, fetchFn = fetch) {
 module.exports = {
   fetchSkinCatalog,
   parseWikiPage,
-  parseNteSkins
+  parseNteSkins,
+  parseSilverPalaceSkins
 };

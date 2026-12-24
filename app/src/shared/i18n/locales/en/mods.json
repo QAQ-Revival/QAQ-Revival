@@ -93,6 +93,7 @@
     "disabling": "Disabling, please wait"
   },
   "conflicts": {
+    "sharedAssets": "Replaces {{count}} of the same assets as {{mods}}",
     "confirmToast": "Mod conflict. Please confirm.",
     "pendingCount": "{{count}} Mods awaiting confirmation",
     "pendingHint": "Pending changes have not been applied. Overlapping resources follow a fixed priority.",

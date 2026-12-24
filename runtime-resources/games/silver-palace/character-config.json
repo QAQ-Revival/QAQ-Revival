@@ -1,0 +1,694 @@
+{
+  "gameId": "silver-palace",
+  "defaultCharacters": [
+    "雾宁",
+    "海基",
+    "法索",
+    "阿芙",
+    "格林",
+    "劳伦",
+    "尔阁",
+    "边沁",
+    "咯噔队长",
+    "蓝舌",
+    "考狄莱",
+    "梭闪",
+    "菲斯",
+    "古科",
+    "厄什栗",
+    "库拉蒂",
+    "雷可司",
+    "红蔷薇",
+    "馨西亚二世",
+    "摩戈",
+    "汀思黎",
+    "NPC",
+    "大世界",
+    "UI",
+    "功能",
+    "武器"
+  ],
+  "manualMappings": {
+    "雾宁": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "munin": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "女主": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "女侦探": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "侦探（女）": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "female detective": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "detective (female)": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "霧寧": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "ムニン": {
+      "displayName": "雾宁",
+      "canonicalEnName": "Munin"
+    },
+    "海基": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "hugin": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "男主": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "男侦探": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "侦探（男）": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "male detective": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "detective (male)": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "フギン": {
+      "displayName": "海基",
+      "canonicalEnName": "Hugin"
+    },
+    "法索": {
+      "displayName": "法索",
+      "canonicalEnName": "Firtho"
+    },
+    "firtho": {
+      "displayName": "法索",
+      "canonicalEnName": "Firtho"
+    },
+    "ファソ": {
+      "displayName": "法索",
+      "canonicalEnName": "Firtho"
+    },
+    "阿芙": {
+      "displayName": "阿芙",
+      "canonicalEnName": "Alf"
+    },
+    "alf": {
+      "displayName": "阿芙",
+      "canonicalEnName": "Alf"
+    },
+    "フウ": {
+      "displayName": "阿芙",
+      "canonicalEnName": "Alf"
+    },
+    "格林": {
+      "displayName": "格林",
+      "canonicalEnName": "Grimm"
+    },
+    "grimm": {
+      "displayName": "格林",
+      "canonicalEnName": "Grimm"
+    },
+    "グリム": {
+      "displayName": "格林",
+      "canonicalEnName": "Grimm"
+    },
+    "劳伦": {
+      "displayName": "劳伦",
+      "canonicalEnName": "Lorin"
+    },
+    "lorin": {
+      "displayName": "劳伦",
+      "canonicalEnName": "Lorin"
+    },
+    "勞倫": {
+      "displayName": "劳伦",
+      "canonicalEnName": "Lorin"
+    },
+    "ローレン": {
+      "displayName": "劳伦",
+      "canonicalEnName": "Lorin"
+    },
+    "尔阁": {
+      "displayName": "尔阁",
+      "canonicalEnName": "Argos"
+    },
+    "argos": {
+      "displayName": "尔阁",
+      "canonicalEnName": "Argos"
+    },
+    "爾閣": {
+      "displayName": "尔阁",
+      "canonicalEnName": "Argos"
+    },
+    "アーガス": {
+      "displayName": "尔阁",
+      "canonicalEnName": "Argos"
+    },
+    "边沁": {
+      "displayName": "边沁",
+      "canonicalEnName": "Bentham"
+    },
+    "bentham": {
+      "displayName": "边沁",
+      "canonicalEnName": "Bentham"
+    },
+    "邊沁": {
+      "displayName": "边沁",
+      "canonicalEnName": "Bentham"
+    },
+    "ベリンダ": {
+      "displayName": "边沁",
+      "canonicalEnName": "Bentham"
+    },
+    "咯噔队长": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "captain kaboom": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "captainkaboom": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "kaboom": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "咯噔": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "咯噔隊長": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "クランク隊長": {
+      "displayName": "咯噔队长",
+      "canonicalEnName": "Captain Kaboom"
+    },
+    "蓝舌": {
+      "displayName": "蓝舌",
+      "canonicalEnName": "Skink"
+    },
+    "skink": {
+      "displayName": "蓝舌",
+      "canonicalEnName": "Skink"
+    },
+    "藍舌": {
+      "displayName": "蓝舌",
+      "canonicalEnName": "Skink"
+    },
+    "ブルータング": {
+      "displayName": "蓝舌",
+      "canonicalEnName": "Skink"
+    },
+    "考狄莱": {
+      "displayName": "考狄莱",
+      "canonicalEnName": "Cordelia"
+    },
+    "cordelia": {
+      "displayName": "考狄莱",
+      "canonicalEnName": "Cordelia"
+    },
+    "考狄萊": {
+      "displayName": "考狄莱",
+      "canonicalEnName": "Cordelia"
+    },
+    "コーディリア": {
+      "displayName": "考狄莱",
+      "canonicalEnName": "Cordelia"
+    },
+    "梭闪": {
+      "displayName": "梭闪",
+      "canonicalEnName": "Susan"
+    },
+    "susan": {
+      "displayName": "梭闪",
+      "canonicalEnName": "Susan"
+    },
+    "梭閃": {
+      "displayName": "梭闪",
+      "canonicalEnName": "Susan"
+    },
+    "スーザン": {
+      "displayName": "梭闪",
+      "canonicalEnName": "Susan"
+    },
+    "菲斯": {
+      "displayName": "菲斯",
+      "canonicalEnName": "Feys"
+    },
+    "feys": {
+      "displayName": "菲斯",
+      "canonicalEnName": "Feys"
+    },
+    "faessy": {
+      "displayName": "菲斯",
+      "canonicalEnName": "Feys"
+    },
+    "フェイス": {
+      "displayName": "菲斯",
+      "canonicalEnName": "Feys"
+    },
+    "古科": {
+      "displayName": "古科",
+      "canonicalEnName": "Gucia"
+    },
+    "gucia": {
+      "displayName": "古科",
+      "canonicalEnName": "Gucia"
+    },
+    "グシア": {
+      "displayName": "古科",
+      "canonicalEnName": "Gucia"
+    },
+    "厄什栗": {
+      "displayName": "厄什栗",
+      "canonicalEnName": "Cinderella"
+    },
+    "cinderella": {
+      "displayName": "厄什栗",
+      "canonicalEnName": "Cinderella"
+    },
+    "灰姑娘": {
+      "displayName": "厄什栗",
+      "canonicalEnName": "Cinderella"
+    },
+    "ashley": {
+      "displayName": "厄什栗",
+      "canonicalEnName": "Cinderella"
+    },
+    "アシュリー": {
+      "displayName": "厄什栗",
+      "canonicalEnName": "Cinderella"
+    },
+    "库拉蒂": {
+      "displayName": "库拉蒂",
+      "canonicalEnName": "Gratia"
+    },
+    "gratia": {
+      "displayName": "库拉蒂",
+      "canonicalEnName": "Gratia"
+    },
+    "庫拉蒂": {
+      "displayName": "库拉蒂",
+      "canonicalEnName": "Gratia"
+    },
+    "クラティ": {
+      "displayName": "库拉蒂",
+      "canonicalEnName": "Gratia"
+    },
+    "雷可司": {
+      "displayName": "雷可司",
+      "canonicalEnName": "Rex"
+    },
+    "rex": {
+      "displayName": "雷可司",
+      "canonicalEnName": "Rex"
+    },
+    "レックス": {
+      "displayName": "雷可司",
+      "canonicalEnName": "Rex"
+    },
+    "红蔷薇": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "red rose": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "redrose": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "red_rose": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "紅薔薇": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "レッドローズ": {
+      "displayName": "红蔷薇",
+      "canonicalEnName": "Red Rose"
+    },
+    "馨西亚二世": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "cynthia ii": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "cynthiaii": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "馨西亚": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "cynthia": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "馨西亞二世": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "シンシア2世": {
+      "displayName": "馨西亚二世",
+      "canonicalEnName": "Cynthia II"
+    },
+    "摩戈": {
+      "displayName": "摩戈",
+      "canonicalEnName": "Morgane"
+    },
+    "morgane": {
+      "displayName": "摩戈",
+      "canonicalEnName": "Morgane"
+    },
+    "モルガーヌ": {
+      "displayName": "摩戈",
+      "canonicalEnName": "Morgane"
+    },
+    "汀思黎": {
+      "displayName": "汀思黎",
+      "canonicalEnName": "Tinsley"
+    },
+    "tinsley": {
+      "displayName": "汀思黎",
+      "canonicalEnName": "Tinsley"
+    },
+    "ティンズリー": {
+      "displayName": "汀思黎",
+      "canonicalEnName": "Tinsley"
+    },
+    "npc": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "npcs": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "npcs and entities": {
+      "displayName": "NPC",
+      "canonicalEnName": "NPC"
+    },
+    "openworld": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "open world": {
+      "displayName": "大世界",
+      "canonicalEnName": "OpenWorld"
+    },
+    "ui": {
+      "displayName": "UI",
+      "canonicalEnName": "UI"
+    },
+    "function": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "functions": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "gameplay": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "scripts": {
+      "displayName": "功能",
+      "canonicalEnName": "Function"
+    },
+    "weapon": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    },
+    "weapons": {
+      "displayName": "武器",
+      "canonicalEnName": "Weapons"
+    }
+  },
+  "characterNameMap": {
+    "gameId": "silver-palace",
+    "updatedAt": "2026-12-25",
+    "scope": "Characters released in version 1.0; names from the client text",
+    "pairs": [
+      {
+        "zh": "雾宁",
+        "en": "Munin",
+        "jasmName": "Munin",
+        "aliases": [
+          "女主",
+          "女侦探",
+          "侦探（女）",
+          "Female Detective",
+          "Detective (Female)",
+          "霧寧",
+          "ムニン"
+        ]
+      },
+      {
+        "zh": "海基",
+        "en": "Hugin",
+        "jasmName": "Hugin",
+        "aliases": [
+          "男主",
+          "男侦探",
+          "侦探（男）",
+          "Male Detective",
+          "Detective (Male)",
+          "フギン"
+        ]
+      },
+      {
+        "zh": "法索",
+        "en": "Firtho",
+        "jasmName": "Firtho",
+        "aliases": [
+          "ファソ"
+        ]
+      },
+      {
+        "zh": "阿芙",
+        "en": "Alf",
+        "jasmName": "Alf",
+        "aliases": [
+          "フウ"
+        ]
+      },
+      {
+        "zh": "格林",
+        "en": "Grimm",
+        "jasmName": "Grimm",
+        "aliases": [
+          "グリム"
+        ]
+      },
+      {
+        "zh": "劳伦",
+        "en": "Lorin",
+        "jasmName": "Lorin",
+        "aliases": [
+          "勞倫",
+          "ローレン"
+        ]
+      },
+      {
+        "zh": "尔阁",
+        "en": "Argos",
+        "jasmName": "Argos",
+        "aliases": [
+          "爾閣",
+          "アーガス"
+        ]
+      },
+      {
+        "zh": "边沁",
+        "en": "Bentham",
+        "jasmName": "Bentham",
+        "aliases": [
+          "邊沁",
+          "ベリンダ"
+        ]
+      },
+      {
+        "zh": "咯噔队长",
+        "en": "Captain Kaboom",
+        "jasmName": "CaptainKaboom",
+        "aliases": [
+          "Kaboom",
+          "咯噔",
+          "咯噔隊長",
+          "クランク隊長"
+        ]
+      },
+      {
+        "zh": "蓝舌",
+        "en": "Skink",
+        "jasmName": "Skink",
+        "aliases": [
+          "藍舌",
+          "ブルータング"
+        ]
+      },
+      {
+        "zh": "考狄莱",
+        "en": "Cordelia",
+        "jasmName": "Cordelia",
+        "aliases": [
+          "考狄萊",
+          "コーディリア"
+        ]
+      },
+      {
+        "zh": "梭闪",
+        "en": "Susan",
+        "jasmName": "Susan",
+        "aliases": [
+          "梭閃",
+          "スーザン"
+        ]
+      },
+      {
+        "zh": "菲斯",
+        "en": "Feys",
+        "jasmName": "Feys",
+        "aliases": [
+          "Faessy",
+          "フェイス"
+        ]
+      },
+      {
+        "zh": "古科",
+        "en": "Gucia",
+        "jasmName": "Gucia",
+        "aliases": [
+          "グシア"
+        ]
+      },
+      {
+        "zh": "厄什栗",
+        "en": "Cinderella",
+        "jasmName": "Cinderella",
+        "aliases": [
+          "灰姑娘",
+          "Ashley",
+          "アシュリー"
+        ]
+      },
+      {
+        "zh": "库拉蒂",
+        "en": "Gratia",
+        "jasmName": "Gratia",
+        "aliases": [
+          "庫拉蒂",
+          "クラティ"
+        ]
+      },
+      {
+        "zh": "雷可司",
+        "en": "Rex",
+        "jasmName": "Rex",
+        "aliases": [
+          "レックス"
+        ]
+      },
+      {
+        "zh": "红蔷薇",
+        "en": "Red Rose",
+        "jasmName": "RedRose",
+        "aliases": [
+          "Red_Rose",
+          "紅薔薇",
+          "レッドローズ"
+        ]
+      },
+      {
+        "zh": "馨西亚二世",
+        "en": "Cynthia II",
+        "jasmName": "CynthiaII",
+        "aliases": [
+          "馨西亚",
+          "Cynthia",
+          "馨西亞二世",
+          "シンシア2世"
+        ]
+      },
+      {
+        "zh": "摩戈",
+        "en": "Morgane",
+        "jasmName": "Morgane",
+        "aliases": [
+          "モルガーヌ"
+        ]
+      },
+      {
+        "zh": "汀思黎",
+        "en": "Tinsley",
+        "jasmName": "Tinsley",
+        "aliases": [
+          "ティンズリー"
+        ]
+      }
+    ]
+  },
+  "characterImages": {
+    "雾宁": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1001.webp",
+    "海基": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1002.webp",
+    "法索": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1003.webp",
+    "阿芙": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1004.webp",
+    "格林": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1005.webp",
+    "劳伦": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1006.webp",
+    "尔阁": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1007.webp",
+    "边沁": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1008.webp",
+    "咯噔队长": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1009.webp",
+    "蓝舌": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1010.webp",
+    "考狄莱": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1011.webp",
+    "梭闪": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1013.webp",
+    "菲斯": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1014.webp",
+    "古科": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1016.webp",
+    "厄什栗": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1501.webp",
+    "库拉蒂": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1502.webp",
+    "雷可司": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1503.webp",
+    "红蔷薇": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1504.webp",
+    "馨西亚二世": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1505.webp",
+    "摩戈": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1507.webp",
+    "汀思黎": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/CharacterHead/icon_character_head_1509.webp"
+  },
+  "onlineSource": {
+    "urls": [
+      "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/WikiOutput/characters.json"
+    ],
+    "checkedAt": "2026-12-25"
+  }
+}

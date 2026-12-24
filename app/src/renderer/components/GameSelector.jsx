@@ -13,6 +13,8 @@ const GAME_HUES = {
   "honkai-star-rail": 262,
   "neverness-to-everness": 300,
   arknights: 216,
+  "silver-palace": 4,
+  "azur-promilia": 178,
 };
 
 function GameTile({ game }) {

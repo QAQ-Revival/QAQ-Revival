@@ -229,5 +229,16 @@
         "output": "local-components/optiscaler"
       }
     }
+  },
+  "apmi-core": {
+    "source": "native/apmi-package",
+    "repository": "myparsleycat/APMI-Package",
+    "branch": "main",
+    "build": "../../tools/build-apmi.cjs",
+    "targets": {
+      "apmi-core": {
+        "output": "local-components/apmi-core"
+      }
+    }
   }
 }

@@ -149,7 +149,6 @@ function ModView({
     iniRollbackBackups,
     iniRollbackConfirm,
     setIniRollbackConfirm,
-    isDx12PakMod,
     openModSourceFolder,
     openModContextMenu,
     loadModIniBackups,
@@ -374,7 +373,7 @@ function ModView({
   const displayMods = ordered;
   const appearanceFilterHasNoMatches = displayMods.length === 0 && activeAppearanceHasMods && appearanceFiltersActive;
   const selectedLocalCollection = selectedMod?.path ? localCollectionView.collectionByPath.get(selectedMod.path) || null : null;
-  const conflictMap = React.useMemo(() => Object.fromEntries(mods.filter(mod => mod.conflicts?.length).map(mod => [mod.name, mod.conflicts.map(conflict => ({ hash: conflict.hash, otherMods: conflict.mods.filter(name => name !== mod.name) }))])), [mods]);
+  const conflictMap = React.useMemo(() => Object.fromEntries(mods.filter(mod => mod.conflicts?.length).map(mod => [mod.name, mod.conflicts.map(conflict => ({ hash: conflict.hash, assets: conflict.assets, otherMods: conflict.mods.filter(name => name !== mod.name) }))])), [mods]);
   const [confirmingConflicts, setConfirmingConflicts] = React.useState(false);
   // Toggles waiting in the main-process queue, by Mod name (true enables).
   // Requests sent from this window stay in localToggles until their own reply
@@ -460,8 +459,6 @@ function ModView({
     });
   }
   const [showImageLightbox, setShowImageLightbox] = React.useState(false);
-  const [pakToggleProgress, setPakToggleProgress] = React.useState(null);
-  const pakToggleProgressTimerRef = React.useRef(null);
   const [devInfoBusy, setDevInfoBusy] = React.useState(false);
   const modsListRef = React.useRef(null);
   const scrollRafRef = React.useRef(null);
@@ -682,20 +679,6 @@ function ModView({
       clearTimeout(focusPulseTimerRef.current);
     };
   }, []);
-  React.useEffect(() => {
-    const cleanup = window.api.onNevernessPakToggleProgress?.(progress => {
-      if (!progress || progress.characterName !== characterName) return;
-      clearTimeout(pakToggleProgressTimerRef.current);
-      setPakToggleProgress(progress);
-      if (progress.status === "done" || progress.status === "error") {
-        pakToggleProgressTimerRef.current = setTimeout(() => setPakToggleProgress(null), 1100);
-      }
-    });
-    return () => {
-      if (cleanup) cleanup();
-      clearTimeout(pakToggleProgressTimerRef.current);
-    };
-  }, [characterName]);
   React.useEffect(() => {
     if (!aiTagLoading) return void 0;
     const startedAt = Date.now();
@@ -1300,31 +1283,6 @@ function ModView({
       {activeGameId === "arknights" && <ArknightsLibraryNotice />}
       {activeGameId === "arknights" && arknightsMod && <ArknightsToolsDialog key={`${characterName}:${arknightsMod.name}`} characterName={arknightsMod.characterName || characterName} mod={arknightsMod} onClose={() => setArknightsMod(null)} onCreated={loadMods} />}
       <DirectImportDialog directImportReview={directImportReview} setDirectImportReview={setDirectImportReview} directImportHasManagedInstall={directImportHasManagedInstall} characterName={characterName} directImportTargetSectionName={directImportTargetSectionName} setDirectImportPlanScanMode={setDirectImportPlanScanMode} updateDirectImportScanItem={updateDirectImportScanItem} setDirectImportPreviewItemSelected={setDirectImportPreviewItemSelected} activeGameId={activeGameId} handleStartDirectImportDecrypt={handleStartDirectImportDecrypt} updateDirectClassifyItem={updateDirectClassifyItem} setDirectClassifyInstallMode={setDirectClassifyInstallMode} handleStartDirectImportInstall={handleStartDirectImportInstall} />
-      {pakToggleProgress && <div className="mod-view-overlay">
-          <div className="mod-view-panel">
-            <div className="mod-view-row">
-              <div className={`mod-view-pak-progress-icon ${pakToggleProgress.status === "done" ? "is-done" : ""}`}>
-                {pakToggleProgress.status === "done" ? <Icon name="check" size={18} /> : <span className="spinner" aria-hidden={true} />}
-              </div>
-              <div className="mod-view-content">
-                <div className="mod-view-heading">
-                  {pakToggleProgress.phase === "prepare" ? t("mods.pak.organizing") : pakToggleProgress.enable ? t("mods.pak.enabling") : t("mods.pak.disabling")}
-                </div>
-                <div className="mod-view-truncated-text">
-                  {pakToggleProgress.modName || "Pak Mod"}
-                </div>
-              </div>
-            </div>
-            <div className="mod-view-pak-progress-message">
-              {pakToggleProgress.message || t("mods.status.movingDirectory")}
-            </div>
-            <div className="mod-view-pak-progress-track">
-              <div style={{
-            width: `${Math.min(100, Math.round(Number(pakToggleProgress.current || 0) / Math.max(1, Number(pakToggleProgress.total || 1)) * 100))}%`
-          }} className="progress-fill mod-view-pak-progress-fill" />
-            </div>
-          </div>
-        </div>}
       {isArknights ? operatorPage : <>
       <ModLibraryPanel initialCounts={initialCounts} collectionByPath={localCollectionView.collectionByPath} mods={viewMods}queuedToggles={queuedToggles} confirmingConflicts={confirmingConflicts} confirmConflictSelection={confirmConflictSelection} loaderConflicts={loaderConflicts} keepLoaderMods={keepLoaderMods} viewMode={viewMode} characterName={characterName} loaders={loaders} loaderFilter={loaderFilter} setLoaderFilter={setLoaderFilter} loaderModCounts={loaderModCounts} activeAppearanceSectionName={activeAppearanceSectionName} exclusiveMode={exclusiveMode} toggleExclusiveMode={toggleExclusiveMode} localCollectionsEnabled={localCollectionsEnabled} toggleLocalCollectionsEnabled={toggleLocalCollectionsEnabled} toggleViewMode={toggleViewMode} appearanceSectionsWithStats={appearanceSectionsWithStats} activeAppearanceSectionId={activeAppearanceSectionId} appearanceSectionBusy={appearanceSectionBusy} selectAppearanceSection={selectAppearanceSection} handleSaveCustomAppearanceSection={handleSaveCustomAppearanceSection} handleDeleteCustomAppearanceSection={handleDeleteCustomAppearanceSection} modsLoadError={modsLoadError} modsLoading={modsLoading} loadMods={loadMods} modSearchQuery={modSearchQuery} setModSearchQuery={setModSearchQuery} sortMethod={sortMethod} setSortMethod={setSortMethod} prioritizeEnabledMods={prioritizeEnabledMods} focusNextEnabledMod={focusNextEnabledMod} sortedMods={sortedMods} displayMods={displayMods} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} clearTagFilters={clearTagFilters} batchMode={batchMode} selectedMods={selectedMods} selectAllMods={selectAllMods} deselectAllMods={deselectAllMods} batchToggle={batchToggle} batchDelete={batchDelete} modsListRef={modsListRef} scrollRafRef={scrollRafRef} persistModViewState={persistModViewState} setShowScrollTop={setShowScrollTop} activeAppearanceSection={activeAppearanceSection} appearanceFilterHasNoMatches={appearanceFilterHasNoMatches} activeAppearanceEmptyHint={activeAppearanceEmptyHint} openLocalCollectionGalleryMenu={openLocalCollectionGalleryMenu} selectedMod={selectedMod} detailCollapsed={detailCollapsed} focusPulseModName={focusPulseModName} captureGalleryAnchor={captureGalleryAnchor} setSelectedMod={setSelectedMod} setDetailCollapsed={setDetailCollapsed} openModContextMenu={openModContextMenu} setOpenLocalCollectionGalleryMenu={setOpenLocalCollectionGalleryMenu} selectLocalCollectionVariant={selectLocalCollectionVariant} markModeUnlocked={markModeUnlocked} markedMods={markedMods} activeGameId={activeGameId} handleMarkMod={handleMarkMod} handleToggle={handleToggle} newModFile={newModFile} newModName={newModName} setNewModName={setNewModName} handleAddMod={handleAddMod} setNewModFile={setNewModFile} activeAppearanceImportTargetName={activeAppearanceImportTargetName} draggedMod={draggedMod} dragOverMod={dragOverMod} toggleBatchSelect={toggleBatchSelect} handleModDragStart={handleModDragStart} handleModDragEnd={handleModDragEnd} setDragOverMod={setDragOverMod} handleModDrop={handleModDrop} conflictMap={conflictMap} setShowConflictDetail={setShowConflictDetail} showConflictDetail={showConflictDetail} />
       {selectedMod && <div className={`mod-gallery-splitter ${isResizingGallery ? "active" : ""} ${detailCollapsed ? "collapsed" : ""}`} aria-hidden={detailCollapsed} inert={detailCollapsed ? "" : void 0} onMouseDown={e => {
@@ -1351,7 +1309,7 @@ function ModView({
       }}>
           </div>
         </div>}
-      <ModDetailsPanel viewMode={viewMode} selectedMod={liveSelectedMod} queuedToggles={queuedToggles} detailCollapsed={detailCollapsed} visibleDetailWidth={visibleDetailWidth} isRenamingMod={isRenamingMod} renameModDraft={renameModDraft} setRenameModDraft={setRenameModDraft} handleSaveModRename={handleSaveModRename} setIsRenamingMod={setIsRenamingMod} renameModSaving={renameModSaving} previewImage={previewImage} modPreview={modPreview} previewImageAspectRatio={previewImageAspectRatio} characterName={characterName} loadModDetails={loadModDetails} setToast={setToast} setShowImageLightbox={setShowImageLightbox} setPreviewImageAspectRatio={setPreviewImageAspectRatio} imageKey={imageKey} handleAssignSelectedModAppearanceSection={handleAssignSelectedModAppearanceSection} appearanceSectionBusy={appearanceSectionBusy} appearanceSectionsWithStats={appearanceSectionsWithStats} selectedLocalCollection={selectedLocalCollection} selectLocalCollectionVariant={selectLocalCollectionVariant} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} activeGameId={activeGameId} isEditingNotes={isEditingNotes} setNotesDraft={setNotesDraft} setIsEditingNotes={setIsEditingNotes} notesDraft={notesDraft} notesSaving={notesSaving} handleSaveModNotes={handleSaveModNotes} isRefreshingHotkeys={isRefreshingHotkeys} hotkeyGroups={hotkeyGroups} editingAliasSection={editingAliasSection} aliasDraft={aliasDraft} setAliasDraft={setAliasDraft} handleSaveHotkeyAlias={handleSaveHotkeyAlias} setEditingAliasSection={setEditingAliasSection} aliasSaving={aliasSaving} devMode={devMode} setShowTagManagerModal={setShowTagManagerModal} reloadServerTags={reloadServerTags} modTags={modTags} setModTags={setModTags} tagInput={tagInput} setTagInput={setTagInput} setShowTagSuggestions={setShowTagSuggestions} addTagFromInput={addTagFromInput} handleAiSuggestTags={handleAiSuggestTags} aiTagLoading={aiTagLoading} saveModTags={saveModTags} tagSaving={tagSaving} showTagSuggestions={showTagSuggestions} serverTags={serverTags} aiNameResult={aiNameResult} clearAiSuggestions={clearAiSuggestions} handleAiSuggestName={handleAiSuggestName} aiNameLoading={aiNameLoading} applyAiName={applyAiName} applyAiTags={applyAiTags} aiNameStage={aiNameStage} aiNameElapsedSeconds={aiNameElapsedSeconds} handlePinMod={handlePinMod} openModSourceFolder={openModSourceFolder} isDx12PakMod={isDx12PakMod} handleFixMod={handleFixMod} fixRunning={fixRunning} confirmDelete={confirmDelete} handleToggle={handleToggle} onOpenPublishMod={onOpenPublishMod} handleCopyDevModInfo={handleCopyDevModInfo} devInfoBusy={devInfoBusy} handleImportDevModInfo={handleImportDevModInfo} />
+      <ModDetailsPanel viewMode={viewMode} selectedMod={liveSelectedMod} queuedToggles={queuedToggles} detailCollapsed={detailCollapsed} visibleDetailWidth={visibleDetailWidth} isRenamingMod={isRenamingMod} renameModDraft={renameModDraft} setRenameModDraft={setRenameModDraft} handleSaveModRename={handleSaveModRename} setIsRenamingMod={setIsRenamingMod} renameModSaving={renameModSaving} previewImage={previewImage} modPreview={modPreview} previewImageAspectRatio={previewImageAspectRatio} characterName={characterName} loadModDetails={loadModDetails} setToast={setToast} setShowImageLightbox={setShowImageLightbox} setPreviewImageAspectRatio={setPreviewImageAspectRatio} imageKey={imageKey} handleAssignSelectedModAppearanceSection={handleAssignSelectedModAppearanceSection} appearanceSectionBusy={appearanceSectionBusy} appearanceSectionsWithStats={appearanceSectionsWithStats} selectedLocalCollection={selectedLocalCollection} selectLocalCollectionVariant={selectLocalCollectionVariant} selectedTagFilters={selectedTagFilters} toggleTagFilter={toggleTagFilter} activeGameId={activeGameId} isEditingNotes={isEditingNotes} setNotesDraft={setNotesDraft} setIsEditingNotes={setIsEditingNotes} notesDraft={notesDraft} notesSaving={notesSaving} handleSaveModNotes={handleSaveModNotes} isRefreshingHotkeys={isRefreshingHotkeys} hotkeyGroups={hotkeyGroups} editingAliasSection={editingAliasSection} aliasDraft={aliasDraft} setAliasDraft={setAliasDraft} handleSaveHotkeyAlias={handleSaveHotkeyAlias} setEditingAliasSection={setEditingAliasSection} aliasSaving={aliasSaving} devMode={devMode} setShowTagManagerModal={setShowTagManagerModal} reloadServerTags={reloadServerTags} modTags={modTags} setModTags={setModTags} tagInput={tagInput} setTagInput={setTagInput} setShowTagSuggestions={setShowTagSuggestions} addTagFromInput={addTagFromInput} handleAiSuggestTags={handleAiSuggestTags} aiTagLoading={aiTagLoading} saveModTags={saveModTags} tagSaving={tagSaving} showTagSuggestions={showTagSuggestions} serverTags={serverTags} aiNameResult={aiNameResult} clearAiSuggestions={clearAiSuggestions} handleAiSuggestName={handleAiSuggestName} aiNameLoading={aiNameLoading} applyAiName={applyAiName} applyAiTags={applyAiTags} aiNameStage={aiNameStage} aiNameElapsedSeconds={aiNameElapsedSeconds} handlePinMod={handlePinMod} openModSourceFolder={openModSourceFolder} handleFixMod={handleFixMod} fixRunning={fixRunning} confirmDelete={confirmDelete} handleToggle={handleToggle} onOpenPublishMod={onOpenPublishMod} handleCopyDevModInfo={handleCopyDevModInfo} devInfoBusy={devInfoBusy} handleImportDevModInfo={handleImportDevModInfo} />
       </>}
       {toast && ReactDOM.createPortal(<div className={`toast toast-${toast.type}`}>{toast.message}{toast.action && <button type="button" className="btn btn-sm" onClick={toast.action.run}>{toast.action.label}</button>}</div>, document.body)}
       {showDeleteModal && <div className="modal-backdrop">
@@ -1388,7 +1346,7 @@ function ModView({
           </button>, document.body)}
       <MarkPasswordDialog showMarkPasswordModal={showMarkPasswordModal} setShowMarkPasswordModal={setShowMarkPasswordModal} markPasswordInput={markPasswordInput} setMarkPasswordInput={setMarkPasswordInput} setMarkPasswordError={setMarkPasswordError} handleMarkPasswordSubmit={handleMarkPasswordSubmit} markPasswordError={markPasswordError} />
       <MarkedModsToolbar markModeUnlocked={markModeUnlocked} setShowMarkToolbar={setShowMarkToolbar} markedMods={markedMods} showMarkToolbar={showMarkToolbar} markDestFolder={markDestFolder} handleSelectDestFolder={handleSelectDestFolder} handleMoveMarkedMods={handleMoveMarkedMods} markMoving={markMoving} markMoveRecord={markMoveRecord} handleRestoreMarkedMods={handleRestoreMarkedMods} handleClearAllMarks={handleClearAllMarks} setMarkModeUnlocked={setMarkModeUnlocked} />
-      <ModContextMenu modContextMenu={modContextMenu} setModContextMenu={setModContextMenu} handlePinMod={handlePinMod} handleRequestRenameMod={setRenameModTarget} openModSourceFolder={openModSourceFolder} isDx12PakMod={isDx12PakMod} handleRequestMoveMod={handleRequestMoveMod} handleFixMod={handleFixMod} fixRunning={fixRunning} loadModIniBackups={loadModIniBackups} iniRollbackBackups={iniRollbackBackups} requestRollbackModIni={requestRollbackModIni} characterName={characterName} setToast={setToast} confirmDelete={confirmDelete} />
+      <ModContextMenu modContextMenu={modContextMenu} setModContextMenu={setModContextMenu} handlePinMod={handlePinMod} handleRequestRenameMod={setRenameModTarget} openModSourceFolder={openModSourceFolder} handleRequestMoveMod={handleRequestMoveMod} handleFixMod={handleFixMod} fixRunning={fixRunning} loadModIniBackups={loadModIniBackups} iniRollbackBackups={iniRollbackBackups} requestRollbackModIni={requestRollbackModIni} characterName={characterName} setToast={setToast} confirmDelete={confirmDelete} />
       {renameModTarget && <RenameModDialog key={renameModTarget.path} mod={renameModTarget} saving={renameModSaving} onRename={handleRenameMod} onClose={() => setRenameModTarget(null)} />}
       <IniRollbackDialog iniRollbackConfirm={iniRollbackConfirm} setIniRollbackConfirm={setIniRollbackConfirm} confirmRollbackModIni={confirmRollbackModIni} />
       <AiTagDialog showAiTagModal={showAiTagModal} setShowAiTagModal={setShowAiTagModal} aiTagLoading={aiTagLoading} aiTagStage={aiTagStage} aiTagElapsedSeconds={aiTagElapsedSeconds} aiTagSuggestions={aiTagSuggestions} setAiTagSuggestions={setAiTagSuggestions} aiTagEmptyReason={aiTagEmptyReason} applyAiSuggestions={applyAiSuggestions} handleAiSuggestTags={handleAiSuggestTags} />

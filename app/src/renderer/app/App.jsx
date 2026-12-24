@@ -331,20 +331,6 @@ function App() {
     window.addEventListener("qaqm-navigate", handler);
     return () => window.removeEventListener("qaqm-navigate", handler);
   }, [handleSetActiveTab]);
-  React.useEffect(() => {
-    const handler = async (event) => {
-      const keepCurrentView = event?.detail?.keepCurrentView === true;
-      if (!keepCurrentView) {
-        setManagerTarget(null);
-        setSelectedCharacter(null);
-        handleSetActiveTab("characters");
-        setModViewKey((k2) => k2 + 1);
-      }
-      await refreshGameState();
-    };
-    window.addEventListener("qaqm-pak-imported", handler);
-    return () => window.removeEventListener("qaqm-pak-imported", handler);
-  }, [handleSetActiveTab]);
   async function refreshGameState() {
     try {
       const result = await window.api.getConfig();
@@ -653,7 +639,7 @@ function App() {
       dropScanPendingRef.current ||
       pendingBatchItems ||
       document.querySelector(
-        ".batch-import-overlay, .modal-backdrop, .cropper-overlay, .mod-view-overlay",
+        ".batch-import-overlay, .modal-backdrop, .cropper-overlay",
       ),
     [pendingBatchItems],
   );
@@ -805,7 +791,6 @@ function App() {
     activeGame?.id || "__unknown__",
     activeGame?.modFolderPath || "",
     activeGame?.launchMode || "",
-    activeGame?.dx12DisabledModsDir || "",
   ].join("|");
   const characterCacheKey = characterScopeKey;
   const libraryCategories = useLibraryCategories(activeGame?.id);

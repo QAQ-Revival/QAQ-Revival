@@ -91,7 +91,7 @@ test('the overlay captures only the active primary and companions, never a same-
     '../characters/directories.cjs': { resolveCharacterPath: () => dir, resolveCharacterEntry: () => ({ displayName: 'A', characterRootPath: dir }),
       modFolders: root => fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()), modFolderPath: (root, name) => path.join(root, name) },
     '../characters/skins.cjs': { assertSafeAppearancePathSegment: value => value },
-    '../characters/hidden.cjs': {}, '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
+    '../characters/hidden.cjs': {}, '../games/pak/index.cjs': { isPakGame: () => false },
     '../persist/tracking.cjs': { isPersistBridgeEnabled: () => true },
     '../runtime/data-paths.cjs': { getLoaderDataRoot: () => root },
     '../desktop/notifications.cjs': { notifyAllModWindowsChanged() {} },

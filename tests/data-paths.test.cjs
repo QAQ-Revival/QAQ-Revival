@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { resolveDataRoot, getLoaderDataRoot, getDefaultModsPath, isUnusedDefaultModsPath, migrateLegacyArknights, resolveDisabledModsDirectory } = require('../app/src/main/runtime/data-paths.cjs');
+const { resolveDataRoot, getLoaderDataRoot, getDefaultModsPath, isUnusedDefaultModsPath, migrateLegacyArknights } = require('../app/src/main/runtime/data-paths.cjs');
 
 test('installed default Mods directories follow the executable, including randomized manager names', () => {
   const install = path.resolve('test-results/portable-install');
@@ -10,7 +10,9 @@ test('installed default Mods directories follow the executable, including random
   assert.equal(data, path.join(install, 'data'));
   for (const [game, importer] of [['endfield', 'EFMI'], ['wuthering-waves', 'WWMI'], ['genshin-impact', 'GIMI'], ['zzz', 'ZZMI'], ['honkai-star-rail', 'SRMI']]) assert.equal(getDefaultModsPath(game, data), path.join(data, 'XXMI', importer, 'Mods'));
   assert.equal(getDefaultModsPath('arknights', data), path.join(data, 'Arknights/Mods'));
-  assert.equal(getDefaultModsPath('neverness-to-everness', data), path.join(data, 'NEMI/Mods'));
+  assert.equal(getDefaultModsPath('neverness-to-everness', data), path.join(data, 'NTE/Mods'));
+  assert.equal(getDefaultModsPath('silver-palace', data), path.join(data, 'SilverPalace/Mods'));
+  assert.equal(getDefaultModsPath('azur-promilia', data), path.join(data, 'APMI/Mods'));
   assert.equal(getDefaultModsPath('eff', data), path.join(data, 'EFF/Mods'));
   assert.equal(getLoaderDataRoot('FutureLoader', data), path.join(data, 'FutureLoader'));
   assert.throws(() => getLoaderDataRoot('../game', data));
@@ -56,19 +58,3 @@ test('legacy Arknights library and enabled resources migrate together, retaining
   assert.equal(fs.readFileSync(path.join(migrated, 'Resources/illust.png'), 'utf8'), 'new enabled content');
 });
 
-test('legacy NEMI disabled Mods migrate from both old defaults without importing them again after activation', t => {
-  const base = path.resolve('test-results');
-  const root = fs.mkdtempSync(path.join(base, 'nemi-paths-'));
-  t.after(() => { assert.equal(path.dirname(root), base); fs.rmSync(root, { recursive: true, force: true }); });
-  const legacyDirectories = ['QAQR_Neverness_Disabled_Pak_Mods', 'QAQManager_Neverness_Disabled_Pak_Mods'].map(name => path.join(root, name));
-  const preferred = path.join(root, 'data/NEMI/Disabled-Pak-Mods');
-  fs.mkdirSync(preferred, { recursive: true });
-  legacyDirectories.forEach((directory, index) => { fs.mkdirSync(directory); fs.writeFileSync(path.join(directory, `disabled-${index}.pak`), `old ${index}`); });
-  assert.equal(resolveDisabledModsDirectory({ preferred, legacyDirectories }), preferred);
-  assert.equal(fs.readFileSync(path.join(preferred, 'disabled-0.pak'), 'utf8'), 'old 0');
-  assert.equal(fs.readFileSync(path.join(preferred, 'disabled-1.pak'), 'utf8'), 'old 1');
-  fs.unlinkSync(path.join(preferred, 'disabled-0.pak'));
-  assert.equal(resolveDisabledModsDirectory({ preferred, legacyDirectories }), preferred);
-  assert.equal(fs.existsSync(path.join(preferred, 'disabled-0.pak')), false, 'activation must not re-import the old disabled copy');
-  assert.equal(resolveDisabledModsDirectory({ configured: legacyDirectories[0], preferred, legacyDirectories }), legacyDirectories[0]);
-});

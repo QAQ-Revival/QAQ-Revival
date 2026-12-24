@@ -18,7 +18,7 @@ const charactersSkins = require("../characters/skins.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesEnvironment = require("../games/environment.cjs");
-const gamesNevernessLoader = require("../games/neverness/loader.cjs");
+const gamesPak = require("../games/pak/index.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const importsBatchScan = require("./batch-scan.cjs");
 const importsIntegrated = require("./integrated.cjs");
@@ -27,7 +27,6 @@ const modsSourceLinks = require("../mods/source-links.cjs");
 const stage = require("./stage.cjs");
 const targets = require("./target.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayKeypress = require("../overlay/keypress.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
@@ -74,6 +73,7 @@ async function installMultipleModsFromRootAsync(sourceRoot, characterPath, gameI
     throw new Error(i18n.t("backend.imports.local.multipleModInstallRequiresAtLeastTwoNonEmptyFolders"));
   }
   targets.checkMembers(target, children.map(child => child.sourcePath));
+  for (const child of children) gamesPak.assertPackages(gameId, child.sourcePath);
   const installed = [];
   for (const child of children) {
     const availableTarget = getAvailableModFolderName(characterPath, child.name);
@@ -118,17 +118,6 @@ async function installFromLocalPath({
         characterSkinId
       } : {})
     };
-    if (gamesNevernessLoader.isNevernessGame(gameId2)) {
-      const pakDetection = await modsNevernessPaks.detectNevernessDx12PakSource(filePath);
-      if (pakDetection.isPak) {
-        gamesNevernessLoader.setNevernessModMode("dx12");
-        return await modsNevernessPaks.importNevernessDx12PakMod(characterName, filePath, appearanceRequest, {
-          allowDuplicateRename,
-          gameId: gameId2
-        });
-      }
-      gamesNevernessLoader.setNevernessModMode("nemi");
-    }
     charactersOrganization.organizeLegacyCharacterFoldersIfNeeded(gameId2);
     const installTarget = targets.character(target, characterName);
     let canonicalCharacterName = installTarget.characterName || characterName;
@@ -193,6 +182,7 @@ async function installFromLocalPath({
         error: i18n.t("backend.imports.local.unsupportedFileFormatPleaseUseZipRar7zOrDisguisedMP4")
       };
     }
+    gamesPak.assertPackages(gameId2, targetPath);
     if (installAsIntegratedPackage) {
       const integratedResult = await importsIntegrated.installIntegratedModsPackageIfPresent(targetPath, {
         gameId: gameId2,
@@ -261,7 +251,7 @@ async function installFromLocalPath({
     });
     return {
       success: true,
-      modMode: gameId2 === "arknights" ? "m4a" : "d3d",
+      modMode: gameId2 === "arknights" ? "m4a" : gamesPak.isPakGame(gameId2) ? "pak" : "d3d",
       ...(parts.length > 1 ? { installedModDirs: parts, multipleMods: true, modCount: parts.length,
         installedMods: versions.map(version => version.modName) } : {}),
       ...(versions ? { versions, skippedVersions } : {}),

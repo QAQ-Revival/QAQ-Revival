@@ -19,12 +19,10 @@ const charactersDirectories = require("../characters/directories.cjs");
 const charactersHidden = require("../characters/hidden.cjs");
 const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
-const gamesNevernessLoader = require("../games/neverness/loader.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const { primaryLoaders, currentPrimaryLoader } = require("../games/definitions.cjs");
 const modsConflicts = require("../mods/conflicts.cjs");
 const modLoaders = require("../mods/loaders.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
 const overlayWindow = require("../overlay/window.cjs");
 const persistService = require("../persist/service.cjs");
 const persistTracking = require("../persist/tracking.cjs");
@@ -116,26 +114,6 @@ function snapshotEnabledPresetMods(gameId2 = gamesSettings.getActiveGameScopeId(
     });
   }
   const presetMods = [];
-  if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-    const paths = gamesNevernessLoader.ensureNevernessDx12GamePaths();
-    const modsPath2 = paths.pakModsDir;
-    if (!modsPath2 || !fs.existsSync(modsPath2)) return [];
-    const characterEntries2 = charactersDirectories.listCharacterDirectories(modsPath2, gameId2);
-    for (const entry of characterEntries2) {
-      const result = modsNevernessPaks.getNevernessDx12Mods(entry.displayName);
-      if (!result?.success || !Array.isArray(result.mods)) continue;
-      for (const mod of result.mods) {
-        if (mod.enabled) {
-          presetMods.push({
-            characterName: entry.displayName,
-            modName: mod.name,
-            enabled: true
-          });
-        }
-      }
-    }
-    return presetMods;
-  }
   const modsPath = gamesSettings.getModsPath(gameId2);
   if (!modsPath || !fs.existsSync(modsPath)) return [];
   const characterEntries = charactersDirectories.listCharacterDirectories(modsPath, gameId2);
@@ -205,45 +183,6 @@ async function applyPresetModsForGame(preset, gameId2 = gamesSettings.getActiveG
     missing: 0,
     errors: []
   };
-  if (gamesNevernessLoader.isNevernessDx12Mode(gameId2)) {
-    const paths = gamesNevernessLoader.ensureNevernessDx12GamePaths();
-    const modsPath2 = paths.pakModsDir;
-    if (!modsPath2 || !fs.existsSync(modsPath2)) {
-      return {
-        error: i18n.t("backend.presets.service.nevernessPakDirectoryMissing")
-      };
-    }
-    const characterEntries2 = charactersDirectories.listCharacterDirectories(modsPath2, gameId2);
-    for (const entry of characterEntries2) {
-      const current = modsNevernessPaks.getNevernessDx12Mods(entry.displayName);
-      if (!current?.success || !Array.isArray(current.mods)) continue;
-      for (const mod of current.mods) {
-        const key = `${entry.displayName}/${mod.name}`;
-        const shouldEnable = enableSet.has(key);
-        if (!!mod.enabled === shouldEnable) continue;
-        const toggleResult = modsNevernessPaks.toggleNevernessDx12PakMod(entry.displayName, mod.name, shouldEnable);
-        if (toggleResult?.success) {
-          if (shouldEnable) results.enabled += 1;else results.disabled += 1;
-        } else {
-          results.errors.push(`${key}: ${toggleResult?.error || i18n.t("backend.overlay.window.pakToggleFailed")}`);
-        }
-      }
-    }
-    for (const mod of normalizePresetMods(preset.mods, gameId2)) {
-      if (mod.enabled === false) continue;
-      const found = characterEntries2.some(entry => {
-        if (entry.displayName !== mod.characterName) return false;
-        const current = modsNevernessPaks.getNevernessDx12Mods(entry.displayName);
-        return current?.success && current.mods?.some(item => item.name === mod.modName);
-      });
-      if (!found) results.missing += 1;
-    }
-    modsConflicts.clearConflictCache();
-    return {
-      success: true,
-      results
-    };
-  }
   const modsPath = gamesSettings.getModsPath(gameId2);
   if (!modsPath || !fs.existsSync(modsPath)) {
     return {

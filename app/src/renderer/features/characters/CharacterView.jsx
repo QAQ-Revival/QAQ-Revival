@@ -8,12 +8,11 @@ import { useFolderView } from "./components/LibrarySections.jsx";
 import { useCoalescedRefresh } from "../../hooks/useCoalescedRefresh.js";
 import { ManagementModal } from "../../components/ManagementModal.jsx";
 import { withLoaderCounts } from "../../lib/modLoaders.js";
-import { useNevernessMode } from "./hooks/useNevernessMode.js";
+import { usesPak } from "../../lib/pakMods.js";
 import { useCharacterOrganization } from "./hooks/useCharacterOrganization.js";
 import { useCharacterImport } from "./hooks/useCharacterImport.js";
 import { DeleteCharacterDialog } from "./components/DeleteCharacterDialog.jsx";
 import { AddCharacterDialog } from "./components/AddCharacterDialog.jsx";
-import { Dx12RiskDialog } from "./components/Dx12RiskDialog.jsx";
 import { CharacterToolbar } from "./components/CharacterToolbar.jsx";
 import { CharacterGrid } from "./components/CharacterGrid.jsx";
 import { BatchImportDialog } from "./components/BatchImportDialog.jsx";
@@ -22,7 +21,6 @@ import ReactDOM from "react-dom";
 import HiddenCharactersDialog from "./components/HiddenCharactersDialog.jsx";
 import {
   getCharacterCustomOrderKey,
-  readNevernessModeFallback,
   readCharacterPinnedSet,
   getCharacterPinnedStorageKey,
   getCharacterShowAllStorageKey,
@@ -177,25 +175,6 @@ function CharacterView({
     if (!folders || folders.id === "all") return characters;
     return characters.filter(row => folders.typeOf(row.name) === folders.id);
   }, [!!arknightsCategories, !!pendingMoveMod, characters, folders]);
-  const isNeverness = activeGame?.id === "neverness-to-everness";
-  const {
-    nevernessDx12Status,
-    setNevernessDx12Status,
-    showDx12RiskConfirm,
-    setShowDx12RiskConfirm,
-    dx12Busy,
-    nevernessMode,
-    refreshNevernessDx12Status,
-    handleSwitchNevernessMode,
-    confirmEnableDx12Mode,
-    handleOpenDx12PakFolder,
-  } = useNevernessMode({
-    initialCache,
-    activeGame,
-    setToast,
-    isNeverness,
-    fetchCharacters,
-  });
   const isWuwa = activeGame?.id === "wuthering-waves";
   const characterUsageMap = React.useMemo(() => {
     try {
@@ -286,7 +265,6 @@ function CharacterView({
     searchableCharacterIndex,
     setToast,
     activeGame,
-    refreshNevernessDx12Status,
     fetchCharacters,
   });
   // Picking where to move a Mod needs every character, whichever loader's Mods are on view.
@@ -391,37 +369,6 @@ function CharacterView({
     });
     setShowHiddenCharacters(false);
     setHiddenCharacterCount(0);
-  }, [activeGame?.id]);
-  React.useEffect(() => {
-    if (activeGame?.id !== "neverness-to-everness") {
-      setNevernessDx12Status(null);
-      setShowDx12RiskConfirm(false);
-      return;
-    }
-    setNevernessDx12Status(
-      (prev) =>
-        prev || {
-          success: true,
-          mode: readNevernessModeFallback(activeGame),
-          paths: {},
-        },
-    );
-    refreshNevernessDx12Status();
-  }, [activeGame?.id, activeGame?.launchMode]);
-  React.useEffect(() => {
-    if (activeGame?.id !== "neverness-to-everness") return;
-    const handleNevernessModeChanged = async () => {
-      await refreshNevernessDx12Status();
-    };
-    window.addEventListener(
-      "qaqm-neverness-mode-changed",
-      handleNevernessModeChanged,
-    );
-    return () =>
-      window.removeEventListener(
-        "qaqm-neverness-mode-changed",
-        handleNevernessModeChanged,
-      );
   }, [activeGame?.id]);
   React.useEffect(() => {
     let refreshTimer = null;
@@ -614,7 +561,6 @@ function CharacterView({
           looseRootFolders: null,
           misplacedModFolders: null,
           legacyPromptDismissed: false,
-          nevernessDx12Status,
           needsRefresh: false,
         });
       } else {
@@ -640,7 +586,6 @@ function CharacterView({
           looseRootFolders: null,
           misplacedModFolders: null,
           legacyPromptDismissed: false,
-          nevernessDx12Status,
           needsRefresh: false,
         });
       }
@@ -1086,7 +1031,7 @@ function CharacterView({
         pinned,
         category: folders ? folders.map[charName] || "auto" : undefined,
         busy: fixRunning,
-        fixer: activeGame?.id !== "arknights",
+        fixer: activeGame?.id !== "arknights" && !usesPak(activeGame),
         canMove: !!pendingMoveMod && charName !== pendingMoveMod.characterName,
       });
       const actions = {
@@ -1198,7 +1143,7 @@ function CharacterView({
             })}
           </span>
         </button>
-        <button
+        {!usesPak(activeGame) && <button
           type="button"
           className="icon-btn"
           title={t(activeGame?.id === "arknights" ? "arknights.fit.hint" : "characters.fixer.openHint")}
@@ -1213,7 +1158,7 @@ function CharacterView({
                 ? t("common.status.opening")
                 : t("characters.fixer.title")}
           </span>
-        </button>
+        </button>}
       </div>
     );
   }
@@ -1236,12 +1181,6 @@ function CharacterView({
         missingPath={missingPath}
         handleIntegratedPackageImportClick={handleIntegratedPackageImportClick}
         renderToolbarActions={renderToolbarActions}
-        isNeverness={isNeverness}
-        nevernessMode={nevernessMode}
-        handleSwitchNevernessMode={handleSwitchNevernessMode}
-        dx12Busy={dx12Busy}
-        nevernessDx12Status={nevernessDx12Status}
-        handleOpenDx12PakFolder={handleOpenDx12PakFolder}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         showAllCharacters={showAllCharacters}
@@ -1253,14 +1192,6 @@ function CharacterView({
         showReorderHint={showReorderHint}
         pendingMoveMod={pendingMoveMod}
         onCancelPendingMove={onCancelPendingMove}
-      />
-      <Dx12RiskDialog
-        showDx12RiskConfirm={showDx12RiskConfirm}
-        renderManagementModal={renderManagementModal}
-        nevernessDx12Status={nevernessDx12Status}
-        setShowDx12RiskConfirm={setShowDx12RiskConfirm}
-        dx12Busy={dx12Busy}
-        confirmEnableDx12Mode={confirmEnableDx12Mode}
       />
       {missingPath ? (
         <div className="empty-state character-view-empty">

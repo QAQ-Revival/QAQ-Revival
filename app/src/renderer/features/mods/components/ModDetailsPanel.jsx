@@ -4,6 +4,7 @@ import { Icon } from "../../../components/Icon.jsx";
 import ModPersistSummary from "./ModPersistSummary.jsx";
 import { getModAppearanceSectionId, previewAspectRatioCache, getPreviewAspectRatioStyle } from "../model/modHelpers.js";
 import { isImageOnlyDrag } from "../../../app/background.js";
+import { isPakMod } from "../../../lib/pakMods.js";
 import { getSectionId, getSectionName } from "../model/appearanceSections.js";
 import { LocalCollectionVariantStrip } from "./LocalCollectionVariants.jsx";
 import { ModPreviewNavigation } from "./ModPreviewNavigation.jsx";
@@ -91,7 +92,6 @@ export function ModDetailsPanel({
   aiNameElapsedSeconds,
   handlePinMod,
   openModSourceFolder,
-  isDx12PakMod,
   handleFixMod,
   fixRunning,
   confirmDelete,
@@ -107,6 +107,7 @@ export function ModDetailsPanel({
   // A Mod of another loader than the primary one: the tools for the primary folder do not reach it.
   const companion = !!selectedMod?.framework;
   const isEff = selectedMod?.framework === "eff";
+  const isPak = isPakMod(selectedMod);
   return <div id="mod-detail-panel" className={`mod-detail-panel ${viewMode === "gallery" ? "gallery-mode" : ""} ${!selectedMod || detailCollapsed ? "collapsed" : ""}`} aria-hidden={!selectedMod || detailCollapsed} inert={!selectedMod || detailCollapsed ? "" : void 0} style={{
     "--mod-detail-width": selectedMod && !detailCollapsed ? `${visibleDetailWidth}px` : "0px"
   }}>
@@ -225,7 +226,7 @@ export function ModDetailsPanel({
                   </button>;
         })}
             </div>}
-          {!companion && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
+          {!companion && !isPak && <ModPersistSummary gameId={activeGameId} characterName={characterName} modName={selectedMod.name} key={`${activeGameId}/${characterName}/${selectedMod.name}`} />}
           {selectedMod.archiveInfo && <div className="mod-detail-notes">
             {["file", "password"].map(field => <button type="button" className="btn archive-detail" key={field}
               title={t("settings.logs.copy")} onClick={() => navigator.clipboard.writeText(selectedMod.archiveInfo[field])}>
@@ -274,7 +275,7 @@ export function ModDetailsPanel({
                 {selectedMod.notes}
               </div> : null}
           </div>
-          <div className="hotkey-section">
+          {!isPak && <div className="hotkey-section">
             <div className="mod-detail-section-head">
               <span>{t("mods.hotkeys.title")}</span>
               <button className="icon-btn icon-btn-sm" disabled={isRefreshingHotkeys} onClick={e => {
@@ -351,7 +352,7 @@ export function ModDetailsPanel({
             })}
                   </section>)}
             </div>
-          </div>
+          </div>}
           </React.Fragment>}
           {devMode && !companion && <div className="mod-details-panel-panel">
               <div className="mod-details-panel-row-emphasis">
@@ -472,9 +473,9 @@ export function ModDetailsPanel({
             </button>
             <button className="btn btn-sm" onClick={() => openModSourceFolder(selectedMod)}>
               <Icon name="folder" size={13} />
-              {isDx12PakMod(selectedMod) ? t("mods.actions.open") : t("mods.actions.openSource")}
+              {t("mods.actions.openSource")}
             </button>
-            {!companion && <button className="btn btn-sm" onClick={() => handleFixMod(selectedMod)} disabled={fixRunning}>
+            {!companion && !isPak && <button className="btn btn-sm" onClick={() => handleFixMod(selectedMod)} disabled={fixRunning}>
               <Icon name="wrench" size={13} />
               {fixRunning ? t("common.status.opening") : t("characters.fixer.title")}
             </button>}
@@ -488,7 +489,7 @@ export function ModDetailsPanel({
             modName: selectedMod.name,
             modFolderPath: selectedMod.path,
             gameId: activeGameId,
-            initialModMode: selectedMod.modType === "dx12-pak" ? "pak" : "d3d"
+            initialModMode: isPak ? "pak" : "d3d"
           })}>
                   {t("mods.actions.publish")}
                 </button>

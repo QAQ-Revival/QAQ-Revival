@@ -20,7 +20,6 @@ const configStore = require("../config/store.cjs");
 const coreLogger = require("../core/logger.cjs");
 const desktopNotifications = require("../desktop/notifications.cjs");
 const gamesDetection = require("../games/detection.cjs");
-const gamesNevernessLaunch = require("../games/neverness/paths.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const importsBatchScan = require("../imports/batch-scan.cjs");
 const importsIntegrated = require("../imports/integrated.cjs");
@@ -305,15 +304,6 @@ function registerIpc() {
         version: xxmiBasePackage.version,
         label: i18n.t("backend.genshinDiagnostics.xxmiLauncherTitle")
       });
-      const nemiPackage = installPaths.resolveBundledAutoinstallPackage(files, "NEMI");
-      if (nemiPackage) {
-        packages.push({
-          type: "nemi",
-          file: nemiPackage.file,
-          version: nemiPackage.version,
-          label: i18n.t("backend.install.setup.nevernessNemiTitle")
-        });
-      }
       for (const importerName of installPaths.BUNDLED_GAME_IMPORTERS) {
         const bundledPackage = installPaths.resolveBundledGamePackage(files, importerName);
         if (bundledPackage) {
@@ -497,109 +487,6 @@ function registerIpc() {
           autoinstallArchiveError: installAdvice.formatAutoinstallArchiveError(e, baseZip, "XXMI", {
             path: finalInstallPath || installPath,
             operation: "install-xxmi"
-          })
-        })
-      };
-    }
-  });
-  electron.ipcMain.handle("autoinstall:install-nemi", async (_, {
-    installPath,
-    gamePath,
-    sourceZip
-  }) => {
-    try {
-      let zipPath = sourceZip;
-      if (!zipPath) {
-        const autoDir = getAutoinstallDir();
-        const files = installPaths.listBundledAutoinstallFiles(autoDir);
-        const bundledPackage = installPaths.resolveBundledAutoinstallPackage(files, "NEMI");
-        zipPath = bundledPackage ? path.join(autoDir, bundledPackage.file) : path.join(autoDir, "NEMI.zip");
-      }
-      if (!fs.existsSync(zipPath)) {
-        return {
-          error: i18n.t("backend.install.setup.nemiPackageMissing", {
-            zipPath
-          })
-        };
-      }
-      systemWindows.probeWritableDirectory(installPath, i18n.t("backend.validation.nemiInstallDirectory"));
-      sendSetupProgress("nemi", i18n.t("backend.install.setup.extractingNemi"), 10);
-      const zip = new AdmZip(zipPath);
-      const entries = zip.getEntries();
-      let extracted = 0;
-      for (const entry of entries) {
-        if (installPaths.relativePathTouchesMods(archivesZip.decodeZipEntryName(entry))) continue;
-        const result = archivesZip.extractZipEntryWithCjkSupport(entry, installPath);
-        const displayName = result?.displayName || archivesZip.decodeZipEntryName(entry);
-        extracted++;
-        const pct = Math.round(10 + extracted / entries.length * 80);
-        if (extracted % 20 === 0 || extracted === entries.length) {
-          sendSetupProgress("nemi", i18n.t("backend.install.setup.extractingEntry", {
-            displayName
-          }), pct);
-        }
-      }
-      const directStartCmd = path.join(installPath, "Start.cmd");
-      const nestedRoot = path.join(installPath, "NEMI-main");
-      const nemiRoot = fs.existsSync(directStartCmd) ? installPath : nestedRoot;
-      const startCmd = path.join(nemiRoot, "Start.cmd");
-      const loaderExe = path.join(nemiRoot, "3DMigoto Loader.exe");
-      const modsDir = path.join(nemiRoot, "Mods");
-      if (!fs.existsSync(startCmd) && !fs.existsSync(loaderExe)) {
-        return {
-          error: i18n.t("backend.install.setup.invalidNemiStructure")
-        };
-      }
-      systemWindows.probeWritableDirectory(modsDir, i18n.t("backend.validation.nemiModsDirectory"));
-      const updates = {
-        modFolderPath: modsDir,
-        modLoaderPath: fs.existsSync(startCmd) ? startCmd : loaderExe,
-        launchMode: "NEMI",
-        launchArgs: "-dx11"
-      };
-      if (gamePath) {
-        if (gamesNevernessLaunch.isNevernessProtectedClientExecutable(gamePath)) {
-          const officialLaunchPath = gamesNevernessLaunch.resolveNevernessOfficialLaunchPath(gamePath);
-          if (!officialLaunchPath) {
-            return {
-              error: i18n.t("backend.install.setup.nevernessInternalClientSelected")
-            };
-          }
-          updates.gamePath = officialLaunchPath;
-        } else {
-          updates.gamePath = gamePath;
-        }
-      }
-      if (configStore.currentConfig.activeGameId !== "neverness-to-everness") {
-        configStore.currentConfig.activeGameId = "neverness-to-everness";
-      }
-      gamesSettings.updateActiveGameConfig(updates);
-      const defaults = charactersDirectories.ensureDefaultCharacterFolders(modsDir, "neverness-to-everness");
-      electron.BrowserWindow.getAllWindows().forEach(w => {
-        if (!w.isDestroyed()) {
-          w.webContents.send("mods-changed", {
-            characterName: "__all__"
-          });
-        }
-      });
-      sendSetupProgress("nemi", i18n.t("backend.install.setup.nemiInstalled"), 100);
-      coreLogger.logger.info("Autoinstall: NEMI installed to", nemiRoot);
-      return {
-        success: true,
-        installPath: nemiRoot,
-        startCmd: fs.existsSync(startCmd) ? startCmd : null,
-        loaderExe: fs.existsSync(loaderExe) ? loaderExe : null,
-        modsDir,
-        gamePath: updates.gamePath || "",
-        defaults
-      };
-    } catch (e) {
-      coreLogger.logger.error("Autoinstall NEMI error:", e);
-      return {
-        error: i18n.t("backend.install.setup.nemiInstallFailed", {
-          windowsFileOperationError: systemWindows.formatWindowsFileOperationError(e, {
-            path: installPath,
-            operation: "install-nemi"
           })
         })
       };
@@ -1091,14 +978,14 @@ function registerIpc() {
           }
           return candidates2;
         })(),
-        "neverness-to-everness": gamesNevernessLaunch.buildNevernessGamePathCandidates(),
+        ...gamesDetection.buildClientPathCandidates(),
         "honkai-star-rail": gamesDetection.buildHonkaiStarRailGamePathCandidates(),
         "genshin-impact": gamesDetection.buildGenshinGamePathCandidates()
       };
       const candidates = gameDetection[gameId2] || [];
       for (const p of candidates) {
         if (fs.existsSync(p)) {
-          const gamePath = gameId2 === "neverness-to-everness" ? gamesNevernessLaunch.resolveNevernessDetectedGamePath(p) : p;
+          const gamePath = gamesDetection.resolveGamePath(gameId2, p);
           if (!gamePath) continue;
           return {
             found: true,

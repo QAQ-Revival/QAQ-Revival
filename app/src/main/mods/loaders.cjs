@@ -172,8 +172,10 @@ function describe(gameId) {
 // The loader fields of the current primary loader's Mods, none while it is the only loader.
 function primaryFields(gameId) {
   const loaders = present(gameId), primary = current(gameId);
-  return loaders.length > 1 && primary ? { loader: primary.id, loaderLabel: primary.label } : {};
+  return { ...(loaders.length > 1 && primary ? { loader: primary.id, loaderLabel: primary.label } : {}), ...modType(primary) };
 }
+// Pak Mods have no scripts, so the pages leave out what only makes sense for those.
+const modType = loader => loader?.id === "pak" ? { modType: "pak" } : {};
 const isFile = file => {
   try {
     return fs.statSync(file).isFile();
@@ -297,6 +299,7 @@ function entries({ gameId, characterName, primaryCharacterPath, taken, addedAtAc
       framework: loader.id,
       loader: loader.id,
       loaderLabel: loader.label,
+      ...modType(loader),
       [loader.id]: loader.service.describeMod?.(mod)
     };
   });

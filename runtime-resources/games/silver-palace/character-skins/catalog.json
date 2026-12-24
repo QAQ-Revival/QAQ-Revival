@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "gameId": "silver-palace",
+  "generatedAt": "2026-12-24T18:27:26.290Z",
+  "source": {
+    "name": "SilverPalaceWiki",
+    "url": "https://github.com/mc-ctrl/SilverPalaceWiki"
+  },
+  "outfitCount": 2,
+  "characterCount": 1,
+  "characters": [
+    {
+      "nameZh": "厄什栗",
+      "nameEn": "Cinderella",
+      "aliases": [
+        "厄什栗",
+        "Ashley"
+      ],
+      "skins": [
+        {
+          "id": "silver-palace-101501001",
+          "sectionId": "skin:silver-palace-101501001",
+          "nameZh": "魔法一夜",
+          "nameEn": "Night of Enchantment",
+          "aliases": [
+            "魔法一夜",
+            "Night of Enchantment"
+          ],
+          "type": [
+            "Outfit"
+          ],
+          "image": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/GachaResultCharacter/T_CharacterPortrait_15011_Skin_1.webp",
+          "sourceImageUrl": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/GachaResultCharacter/T_CharacterPortrait_15011_Skin_1.webp"
+        },
+        {
+          "id": "silver-palace-101501002",
+          "sectionId": "skin:silver-palace-101501002",
+          "nameZh": "新任助手",
+          "nameEn": "The New Assistant",
+          "aliases": [
+            "新任助手",
+            "The New Assistant"
+          ],
+          "type": [
+            "Outfit"
+          ],
+          "image": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/GachaResultCharacter/T_CharacterPortrait_15011_Skin_2.webp",
+          "sourceImageUrl": "https://raw.githubusercontent.com/mc-ctrl/SilverPalaceWiki/main/wiki/public/icons/Character/GachaResultCharacter/T_CharacterPortrait_15011_Skin_2.webp"
+        }
+      ]
+    }
+  ]
+}

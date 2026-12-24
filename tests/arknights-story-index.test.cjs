@@ -128,7 +128,6 @@ test('character IPC joins the existing subject scan by Mod and refreshes only th
   const mocks = {
     electron: { ipcMain: { handle: (name, fn) => handlers.set(name, fn) } },
     '../games/settings.cjs': { getActiveGameScopeId: () => 'arknights', getModsPathStatus: () => ({ ok: true, modsPath: path.join(f.temp, 'Mods') }) },
-    '../games/neverness/loader.cjs': { isNevernessDx12Mode: () => false },
     '../characters/catalog.cjs': { getCharacterAliasCandidates: () => [] },
     '../characters/directories.cjs': { readCharacterInventory: async () => { scans++; return { entries: [character], listings: new Map() }; }, resolveCharacterEntry: () => character, modFolders: () => versions },
     '../characters/hidden.cjs': { isCharacterHidden: () => false },

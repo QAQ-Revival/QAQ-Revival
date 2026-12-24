@@ -8,8 +8,8 @@ const { inspectInstallation } = require("./diagnostic-report.cjs");
 
 const report = inspectInstallation(workerData);
 
-function describe({ id, label }, { packages, features = [] }) {
-  const local = report.loaders[id] || {};
+function describe(gameId, { id, label }, { packages, features = [] }) {
+  const local = report.loaders[`${gameId}/${id}`] || report.loaders[id] || {};
   const { enabled = null, version = null, build = null, backend = null, matchesPackage = null } = local;
   const installed = id === "arknights" && ["unreadable", "invalid"].includes(report.components["arknights-tools"].status)
     ? null : local.installed ?? null;
@@ -36,8 +36,8 @@ function describe({ id, label }, { packages, features = [] }) {
 
 const games = BUILTIN_GAMES.map(({ id, shortName, loaders }) => {
   const state = report.games.find(game => game.id === id);
-  const entries = loaders.flatMap(loader => [describe(loader, loader.capabilities),
-    ...(loader.capabilities.related || []).map(plugin => describe(plugin, plugin))]);
+  const entries = loaders.flatMap(loader => [describe(id, loader, loader.capabilities),
+    ...(loader.capabilities.related || []).map(plugin => describe(id, plugin, plugin))]);
   return { id, name: shortName, currentLoader: state.currentLoader, launchMode: state.launchMode, loaders: entries };
 });
 parentPort.postMessage({ games, configKnown: report.manager.config === "ok", activeGameId: report.manager.activeGameId });

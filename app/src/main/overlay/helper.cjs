@@ -67,6 +67,8 @@ async function runManagedOverlayHelper(kind, hotkeyBase64 = "") {
 // reach, get the reload key: { route: "keys" }. `beforeKeys` runs only before a key is sent.
 // EFF can run beside EFMR. When one needs keyboard fallback the two reload bindings need not match.
 async function triggerOverlayReload({ gameId = null, beforeKeys = null } = {}) {
+  // Pak Mods are read at the start of the game; a key would only reach whatever the game binds to it.
+  if (require("../games/definitions.cjs").isPakGame(gameId || require("../games/settings.cjs").getActiveGameScopeId())) return { route: "none" };
   overlayActivity.overlayActivity.invalidate();
   await overlayActivity.prepareOverlayActivity();
   const pipe = require("../games/endfield/control-pipe.cjs");

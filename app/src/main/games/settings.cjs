@@ -56,7 +56,7 @@ function createBuiltInGameConfig(definition, overrides = {}) {
     gamePath: "",
     officialLauncherPath: "",
     modLoaderPath: "",
-    dx12LauncherPath: "",
+    pakLoaderPath: "",
     modFolderPath: definition.id === "arknights" && configStore.currentConfig.arknightsLegacyDataRoot ? path.join(configStore.currentConfig.arknightsLegacyDataRoot, "Mods") : dataPaths.getDefaultModsPath(definition.id),
     launchMode: definition.defaultLaunchMode,
     supportedLaunchModes: definition.supportedLaunchModes || ["XXMI"],
@@ -116,6 +116,11 @@ function ensureBuiltInGamesConfigured() {
       game.primaryLoader = gamesDefinitions.currentPrimaryLoader({ id: game.id }).id;
       changed = true;
     }
+    if (definition.id === "neverness-to-everness" && ["NEMI", "DX12"].includes(game.launchMode)) {
+      // NEMI is gone. Its Mods stay in their folder; the library starts in the Pak loader's own.
+      Object.assign(game, { launchMode: "PAK", modFolderPath: dataPaths.getDefaultModsPath(definition.id), modLoaderPath: "", launchArgs: "" });
+      changed = true;
+    }
     const normalizedGame = createBuiltInGameConfig(definition, game);
     const keys = Object.keys(normalizedGame);
     for (const key of keys) {
@@ -135,14 +140,6 @@ function ensureBuiltInGamesConfigured() {
     }
     if (definition.defaultLaunchArgs && !String(game.launchArgs || "").trim()) {
       game.launchArgs = definition.defaultLaunchArgs;
-      changed = true;
-    }
-    if (game.dx12LauncherPath === void 0) {
-      game.dx12LauncherPath = "";
-      changed = true;
-    }
-    if (game.nevernessDx12DisabledModsDir === void 0) {
-      game.nevernessDx12DisabledModsDir = "";
       changed = true;
     }
     if (game.icon !== definition.imageFile && !getBuiltInGameImagePath(game.icon || "")) {
@@ -318,7 +315,7 @@ function updateActiveGameConfig(updates, gameId) {
   notifyGamesChanged();
   return null;
 }
-const KNOWN_IMPORTER_MODS_DIRS = ["WWMI", "SRMI", "ZZMI", "EFMI", "GIMI", "NEMI", "XXMI"];
+const KNOWN_IMPORTER_MODS_DIRS = ["WWMI", "SRMI", "ZZMI", "EFMI", "GIMI", "XXMI"];
 function normalizeResolvedPathKey(targetPath) {
   const resolved = path.resolve(targetPath || "");
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;

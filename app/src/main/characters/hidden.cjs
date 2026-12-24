@@ -33,6 +33,6 @@ function initialize() {
         throw new Error(i18n.t("backend.characters.hidden.saveHiddenFailed"));
       }
     },
-    normalize: charactersCatalog.normalizeCharacterFolderKey
+    normalize: (name, gameId) => charactersCatalog.normalizeCharacterFolderKey(charactersCatalog.getCharacterMappingEntry(name, gameId)?.displayName || name)
   });
 }

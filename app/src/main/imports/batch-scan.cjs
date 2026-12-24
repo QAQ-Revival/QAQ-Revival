@@ -28,7 +28,7 @@ const importsIntegrated = require("./integrated.cjs");
 const { isScriptEntry } = require("./shared-namespaces.cjs");
 const installAdvice = require("../install/advice.cjs");
 const installManaged = require("../install/managed.cjs");
-const modsNevernessPaks = require("../games/neverness/paks.cjs");
+const pakFiles = require("../games/pak/files.cjs");
 const systemFiles = require("../system/files.cjs");
 const systemPaths = require("../system/paths.cjs");
 const BATCH_ARCHIVE_EXTS = new Set([".zip", ".rar", ".7z", ".exe", ".mp4"]);
@@ -59,14 +59,12 @@ function formatLargeArchiveExternalExtractMessage(filePath) {
   }), i18n.t("backend.imports.batchScan.extractLargeArchiveFirst")].join("\n");
 }
 function batchLoosePakItem(filePath) {
-  const ext = modsNevernessPaks.getNevernessPakExt(path.basename(filePath));
-  if (!ext || ext === ".sig") return null;
-  const baseName = modsNevernessPaks.getNevernessPakBaseName(path.basename(filePath));
-  const dirPath = path.dirname(filePath);
-  const group = modsNevernessPaks.scanNevernessPakGroups(dirPath).find(candidate => candidate.baseName === baseName);
+  if (!pakFiles.isPackageFile(filePath) || /\.sig(?:\.disabled)?$/i.test(filePath)) return null;
+  const dirPath = path.dirname(filePath), fileName = path.basename(filePath);
+  const group = pakFiles.packages(dirPath).find(item => item.folder === "." && item.complete && Object.values(item.files).includes(fileName));
   if (!group) return null;
   return {
-    name: baseName,
+    name: group.name,
     path: dirPath,
     type: "pak-folder"
   };
@@ -283,12 +281,12 @@ function batchIsModFolder(dirPath) {
     let hasLeafImage = false;
     return children.some(c => {
       if (c.isDirectory() && /^paks?$/i.test(c.name)) {
-        return modsNevernessPaks.scanNevernessPakGroups(path.join(dirPath, c.name)).length > 0;
+        return pakFiles.hasPackages(path.join(dirPath, c.name));
       }
       if (c.isFile() && BATCH_IMAGE_EXTS.has(path.extname(c.name).toLowerCase())) {
         hasLeafImage = true;
       }
-      return c.isFile() && (isScriptEntry(c.name) || !!modsNevernessPaks.getNevernessPakExt(c.name));
+      return c.isFile() && (isScriptEntry(c.name) || pakFiles.isPackageFile(c.name));
     }) || visibleDirs.length === 0 && hasLeafImage;
   } catch {
     return false;
@@ -380,7 +378,7 @@ function getMultiModPackageStats(dirPath) {
     const visibleDirs = children.filter(entry => entry.isDirectory() && !entry.name.startsWith("."));
     const visibleFiles = children.filter(entry => entry.isFile() && !entry.name.startsWith("."));
     const rootHasModFile = visibleFiles.some(entry => {
-      return isScriptEntry(entry.name) || !!modsNevernessPaks.getNevernessPakExt(entry.name);
+      return isScriptEntry(entry.name) || pakFiles.isPackageFile(entry.name);
     });
     if (visibleDirs.length < 2 || rootHasModFile) {
       return {

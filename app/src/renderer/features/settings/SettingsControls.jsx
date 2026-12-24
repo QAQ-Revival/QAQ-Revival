@@ -309,14 +309,15 @@ function PathValue({ label, value, placeholder }) {
   );
 }
 
-function PathControl({ label, value, onSelect, disabled, children }) {
+// `onOpen` stands in for opening the path itself where a folder may have to be made first.
+function PathControl({ label, value, onSelect, onOpen, disabled, children }) {
   return (
     <div className="path-control">
       <PathValue label={label} value={value} />
       {value && (
         <Button
           disabled={disabled}
-          onClick={() => window.api.openPathInExplorer(value)}
+          onClick={onOpen || (() => window.api.openPathInExplorer(value))}
           aria-label={t("common.actions.openNamedLocation", {
             label,
           })}

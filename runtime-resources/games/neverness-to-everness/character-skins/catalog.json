@@ -707,15 +707,18 @@
     },
     {
       "nameZh": "安魂曲",
-      "nameEn": "Requiem",
+      "nameEn": "Lacrimosa",
       "sourceNameZh": "安魂曲",
       "sourceNameEn": "Lacrimosa",
+      "aliases": [
+        "Requiem"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1004-1",
           "sectionId": "skin:nte-fashion-1004-1",
           "characterNameZh": "安魂曲",
-          "characterNameEn": "Requiem",
+          "characterNameEn": "Lacrimosa",
           "sourceCharacterNameZh": "安魂曲",
           "sourceCharacterNameEn": "Lacrimosa",
           "nameZh": "鎏金交响诗",
@@ -753,7 +756,7 @@
           "id": "nte-fashion-1004-2",
           "sectionId": "skin:nte-fashion-1004-2",
           "characterNameZh": "安魂曲",
-          "characterNameEn": "Requiem",
+          "characterNameEn": "Lacrimosa",
           "sourceCharacterNameZh": "安魂曲",
           "sourceCharacterNameEn": "Lacrimosa",
           "nameZh": "旧忆挽歌",
@@ -791,7 +794,7 @@
           "id": "nte-fashion-1004-3",
           "sectionId": "skin:nte-fashion-1004-3",
           "characterNameZh": "安魂曲",
-          "characterNameEn": "Requiem",
+          "characterNameEn": "Lacrimosa",
           "sourceCharacterNameZh": "安魂曲",
           "sourceCharacterNameEn": "Lacrimosa",
           "nameZh": "黑白童谣",
@@ -829,7 +832,7 @@
           "id": "nte-fashion-1004-4",
           "sectionId": "skin:nte-fashion-1004-4",
           "characterNameZh": "安魂曲",
-          "characterNameEn": "Requiem",
+          "characterNameEn": "Lacrimosa",
           "sourceCharacterNameZh": "安魂曲",
           "sourceCharacterNameEn": "Lacrimosa",
           "nameZh": "千里莺啼",
@@ -867,7 +870,7 @@
           "id": "nte-fashion-1004-nighty",
           "sectionId": "skin:nte-fashion-1004-nighty",
           "characterNameZh": "安魂曲",
-          "characterNameEn": "Requiem",
+          "characterNameEn": "Lacrimosa",
           "sourceCharacterNameZh": "安魂曲",
           "sourceCharacterNameEn": "Lacrimosa",
           "nameZh": "新月摇篮曲",
@@ -905,15 +908,18 @@
     },
     {
       "nameZh": "小吱",
-      "nameEn": "Xiaozhi",
+      "nameEn": "Chiz",
       "sourceNameZh": "小吱",
       "sourceNameEn": "Chiz",
+      "aliases": [
+        "Xiaozhi"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1073-1",
           "sectionId": "skin:nte-fashion-1073-1",
           "characterNameZh": "小吱",
-          "characterNameEn": "Xiaozhi",
+          "characterNameEn": "Chiz",
           "sourceCharacterNameZh": "小吱",
           "sourceCharacterNameEn": "Chiz",
           "nameZh": "青竹猗猗",
@@ -951,7 +957,7 @@
           "id": "nte-fashion-1073-nighty",
           "sectionId": "skin:nte-fashion-1073-nighty",
           "characterNameZh": "小吱",
-          "characterNameEn": "Xiaozhi",
+          "characterNameEn": "Chiz",
           "sourceCharacterNameZh": "小吱",
           "sourceCharacterNameEn": "Chiz",
           "nameZh": "绒绒春日",
@@ -989,15 +995,18 @@
     },
     {
       "nameZh": "早雾",
-      "nameEn": "Sayuri",
+      "nameEn": "Sakiri",
       "sourceNameZh": "早雾",
       "sourceNameEn": "Sakiri",
+      "aliases": [
+        "Sayuri"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1003-1",
           "sectionId": "skin:nte-fashion-1003-1",
           "characterNameZh": "早雾",
-          "characterNameEn": "Sayuri",
+          "characterNameEn": "Sakiri",
           "sourceCharacterNameZh": "早雾",
           "sourceCharacterNameEn": "Sakiri",
           "nameZh": "南瓜魔法",
@@ -1232,15 +1241,18 @@
       ]
     },
     {
-      "nameZh": "法蒂亚",
+      "nameZh": "法帝娅",
       "nameEn": "Fadia",
       "sourceNameZh": "法帝娅",
       "sourceNameEn": "Fadia",
+      "aliases": [
+        "法蒂亚"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1039-nighty",
           "sectionId": "skin:nte-fashion-1039-nighty",
-          "characterNameZh": "法蒂亚",
+          "characterNameZh": "法帝娅",
           "characterNameEn": "Fadia",
           "sourceCharacterNameZh": "法帝娅",
           "sourceCharacterNameEn": "Fadia",
@@ -1279,15 +1291,18 @@
     },
     {
       "nameZh": "浔",
-      "nameEn": "Xun",
+      "nameEn": "Hotori",
       "sourceNameZh": "浔",
       "sourceNameEn": "Hotori",
+      "aliases": [
+        "Xun"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1052-1",
           "sectionId": "skin:nte-fashion-1052-1",
           "characterNameZh": "浔",
-          "characterNameEn": "Xun",
+          "characterNameEn": "Hotori",
           "sourceCharacterNameZh": "浔",
           "sourceCharacterNameEn": "Hotori",
           "nameZh": "兰花不菲",
@@ -1325,7 +1340,7 @@
           "id": "nte-fashion-1052-nighty",
           "sectionId": "skin:nte-fashion-1052-nighty",
           "characterNameZh": "浔",
-          "characterNameEn": "Xun",
+          "characterNameEn": "Hotori",
           "sourceCharacterNameZh": "浔",
           "sourceCharacterNameEn": "Hotori",
           "nameZh": "闲满庭",
@@ -1910,16 +1925,20 @@
       ]
     },
     {
-      "nameZh": "达芙迪尔",
-      "nameEn": "Daffodil",
+      "nameZh": "达芙蒂尔",
+      "nameEn": "Daffodill",
       "sourceNameZh": "达芙蒂尔",
       "sourceNameEn": "Daffodill",
+      "aliases": [
+        "达芙迪尔",
+        "Daffodil"
+      ],
       "skins": [
         {
           "id": "nte-fashion-1054-1",
           "sectionId": "skin:nte-fashion-1054-1",
-          "characterNameZh": "达芙迪尔",
-          "characterNameEn": "Daffodil",
+          "characterNameZh": "达芙蒂尔",
+          "characterNameEn": "Daffodill",
           "sourceCharacterNameZh": "达芙蒂尔",
           "sourceCharacterNameEn": "Daffodill",
           "nameZh": "都市浮光",

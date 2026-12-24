@@ -94,12 +94,11 @@ const BUILTIN_GAMES = [{
   description: i18n.t("backend.games.definitions.nevernessDescription"),
   imageFile: "异环.webp",
   iconUrl: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/39/62/a3/3962a3e8-cfd6-ba1a-0c56-970e7efd8f20/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/128x128bb.jpg",
-  defaultLaunchMode: "NEMI",
-  supportedLaunchModes: ["NEMI", "DX12"],
-  loaders: [folderLoader("nemi", "NEMI")],
-  modLoaderLabel: i18n.t("backend.games.definitions.nemiLoader"),
+  defaultLaunchMode: "PAK",
+  supportedLaunchModes: ["PAK"],
+  loaders: [folderLoader("pak", "Pak")],
+  modLoaderLabel: i18n.t("backend.games.definitions.pakLoader"),
   executableHint: "NTELauncher.exe",
-  defaultLaunchArgs: "-dx11",
   marketGameId: "neverness-to-everness"
 }, {
   id: "honkai-star-rail",
@@ -115,10 +114,38 @@ const BUILTIN_GAMES = [{
   modLoaderLabel: i18n.t("backend.games.definitions.srmiLoader"),
   executableHint: "StarRail.exe",
   marketGameId: "honkai-star-rail"
+}, {
+  id: "silver-palace",
+  name: "白银之城",
+  shortName: "白银之城",
+  description: i18n.t("backend.games.definitions.silverPalaceDescription"),
+  imageFile: "白银之城.png",
+  iconUrl: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/82/50/2d/82502dad-2243-65cb-c7de-3e82806f658c/AppIcon-0-0-1x_U007emarketing-0-4-85-220.png/128x128bb.jpg",
+  defaultLaunchMode: "PAK",
+  supportedLaunchModes: ["PAK"],
+  loaders: [folderLoader("pak", "Pak")],
+  modLoaderLabel: i18n.t("backend.games.definitions.pakLoader"),
+  executableHint: "SilverPalaceClient.exe",
+  marketGameId: "silver-palace"
+}, {
+  id: "azur-promilia",
+  name: "蓝色星原：旅谣",
+  shortName: "蓝色星原",
+  description: i18n.t("backend.games.definitions.azurPromiliaDescription"),
+  imageFile: "蓝色星原.png",
+  iconUrl: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/26/2e/54/262e54ed-c626-7c19-268a-4022c8df28b7/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/128x128bb.jpg",
+  defaultLaunchMode: "APMI",
+  supportedLaunchModes: ["APMI"],
+  loaders: [folderLoader("apmi", "APMI")],
+  modLoaderLabel: i18n.t("backend.games.definitions.apmiLoader"),
+  executableHint: "AzurPromilia.exe",
+  marketGameId: "azur-promilia"
 }];
 const BUILTIN_GAME_MAP = new Map(BUILTIN_GAMES.map(game => [game.id, game]));
 const getGameLoaders = gameId => BUILTIN_GAME_MAP.get(gameId)?.loaders || [];
 const getGameLoader = (gameId, loaderId) => getGameLoaders(gameId).find(loader => loader.id === loaderId) || null;
+// Games whose Mods are Unreal packages.
+const isPakGame = gameId => !!getGameLoader(gameId, "pak");
 const primaryLoaders = gameId => getGameLoaders(gameId).filter(loader => loader.primary);
 // The primary loader a game configuration runs. One from before primaryLoader existed keeps the loader of its own
 // Mod folder, the primary one without a dataRoot.
@@ -129,6 +156,7 @@ function currentPrimaryLoader(game) {
 module.exports = {
   getGameLoaders,
   getGameLoader,
+  isPakGame,
   primaryLoaders,
   currentPrimaryLoader,
   WUWA_FIX_GAME_ID,

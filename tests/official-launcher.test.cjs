@@ -59,6 +59,7 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
   let launchResult = { success: true };
   const requests = [];
   let cancelledEffWatchers = 0;
+  const restored = [];
   let handler;
   const unexpected = () => assert.fail('Official launch must not prepare or start a Mod component');
   const dependencies = {
@@ -70,6 +71,7 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
     './official-launcher.cjs': { resolveOfficialLauncherPath },
     './settings.cjs': { getActiveGame: () => activeGame, getResolvedActiveGamePaths: () => ({ gamePath: activeGame?.gamePath }) },
     './endfield/service.cjs': {},
+    './pak/index.cjs': { isPakGame: id => ['neverness-to-everness', 'silver-palace'].includes(id), service: id => ({ restore: async () => { restored.push(id); }, launch: unexpected }) },
     '../mods/loaders.cjs': { cancelLaunch: id => { if (id === 'endfield') cancelledEffWatchers++; }, prepareLaunch: unexpected, primaryEnabled: unexpected },
     '../system/windows.cjs': { windowsLauncher: { launch: async (file, cwd, args, options) => { requests.push({ file, cwd, args: Array.from(args), options }); return launchResult; } } }
   };
@@ -78,7 +80,7 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
     module, require: name => name === 'path' || name === 'fs' ? require(name) : dependencies[name] || new Proxy({}, { get: unexpected })
   });
   module.exports.registerIpc();
-  for (const id of ['genshin-impact', 'endfield', 'zzz', 'wuthering-waves', 'honkai-star-rail', 'neverness-to-everness']) {
+  for (const id of ['genshin-impact', 'endfield', 'zzz', 'wuthering-waves', 'honkai-star-rail', 'silver-palace', 'neverness-to-everness']) {
     activeGame = { id, officialLauncherPath: id === 'neverness-to-everness' ? nteLauncher : launcher,
       launchArgs: '--mod-only -dx11', wuwaDx12Enabled: true, genshinPreflightEnabled: true };
     assert.equal((await handler({}, { launchMode: 'OFFICIAL', gameId: id })).success, true);
@@ -89,6 +91,7 @@ test('OFFICIAL opens only the official launcher without arguments or any Mod pre
     assert.equal(request.options.requireElevation, false);
   }
   const count = requests.length;
+  assert.deepEqual(restored, ['silver-palace', 'neverness-to-everness'], 'an official launch runs without Pak Mods');
   assert.equal(cancelledEffWatchers, 1, 'an official Endfield launch cancels a pending external EFF watcher');
   assert.equal((await handler({}, { launchMode: 'OFFICIAL', gameId: 'endfield' })).success, false, 'reject stale game requests');
   assert.equal(requests.length, count);

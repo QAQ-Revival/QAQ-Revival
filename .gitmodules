@@ -54,3 +54,7 @@
 	path = native/optiscaler
 	url = https://github.com/QAQ-Revival/OptiScaler.git
 	branch = dlss-neural-rendering
+[submodule "native/apmi-package"]
+	path = native/apmi-package
+	url = https://github.com/myparsleycat/APMI-Package.git
+	branch = main

@@ -82,8 +82,8 @@ const CONFIG_FIELDS = ["language", "activeGameId", "closeBehavior", "uiZoom", "m
   "overlayAutoReloadEnabled", "overlayPresetAutoReloadEnabled", "overlayClickableHotkeysEnabled", "overlayHotkey", "overlayWindowScale",
   "persistBridgeEnabled", "persistBridgeByGame", "persistBridgeSettingsVersion", "persistBridgeCacheSize", "randomLaunch",
   "modsPath", "gamePath", "loaderPath", "efmiPath", "xxmiPath", "managedXxmiRoot", "arknightsLegacyDataRoot"];
-const GAME_FIELDS = ["id", "name", "isBuiltIn", "hidden", "gamePath", "modLoaderPath", "dx12LauncherPath", "modFolderPath", "officialLauncherPath",
-  "nevernessDx12DisabledModsDir", "launchMode", "supportedLaunchModes", "primaryLoader", "disabledLoaders", "loaderPicked", "efmrMigrated", "marketGameId"];
+const GAME_FIELDS = ["id", "name", "isBuiltIn", "hidden", "gamePath", "modLoaderPath", "pakLoaderPath", "modFolderPath", "officialLauncherPath",
+  "launchMode", "supportedLaunchModes", "primaryLoader", "disabledLoaders", "loaderPicked", "efmrMigrated", "marketGameId"];
 // Large maps are reduced to how many entries they hold.
 const COUNTED_FIELDS = ["characterUsage", "pinnedMods", "hiddenCharactersByGame", "modAddedAt", "persistBridgeTracking"];
 const size = value => Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;

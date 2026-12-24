@@ -13,6 +13,7 @@ const charactersOrganization = require("../characters/organization.cjs");
 const coreLogger = require("../core/logger.cjs");
 const gamesSettings = require("../games/settings.cjs");
 const modsIniFiles = require("./ini-files.cjs");
+const pakFiles = require("../games/pak/files.cjs");
 function extractScriptHashes(script) {
   try {
     const content = modsIniFiles.readScript(script);
@@ -32,6 +33,7 @@ function extractScriptHashes(script) {
     return [];
   }
 }
+const PAK_ASSET = "pak:";
 const conflictCache = new Map();
 function clearConflictCache(characterName = null, gameId2 = gamesSettings.getActiveGameScopeId()) {
   if (!characterName) {
@@ -78,24 +80,28 @@ function detectConflictsForCharacter(charPath, { includeDisabledNames } = {}) {
   const hashMap = new Map();
   for (const mod of modDirs) {
     const modPath = path.join(charPath, mod.name);
-    for (const script of modsIniFiles.getModScripts(modPath)) {
-      const hashes = extractScriptHashes(script);
-      for (const hash of hashes) {
-        if (!hashMap.has(hash)) {
-          hashMap.set(hash, new Set());
-        }
-        hashMap.get(hash).add(mod.name.replace(/^DISABLED_/, ""));
-      }
+    // Scripts name the buffers they replace, Unreal packages the assets.
+    const replaced = [...modsIniFiles.getModScripts(modPath).flatMap(extractScriptHashes), ...pakFiles.assets(modPath).map(id => PAK_ASSET + id)];
+    for (const hash of replaced) {
+      if (!hashMap.has(hash)) hashMap.set(hash, new Set());
+      hashMap.get(hash).add(mod.name.replace(/^DISABLED_/, ""));
     }
   }
-  const conflicts = [];
+  const conflicts = [], packages = new Map();
   for (const [hash, mods] of hashMap) {
-    if (mods.size > 1) {
-      conflicts.push({
-        hash,
-        mods: Array.from(mods)
-      });
+    if (mods.size < 2) continue;
+    const conflict = { hash, mods: Array.from(mods) };
+    // Two outfits of one character share dozens of assets. That is one conflict to decide on, with a count.
+    if (hash.startsWith(PAK_ASSET)) {
+      const together = packages.get(conflict.mods.join("/"));
+      if (together) {
+        together.assets += 1;
+        continue;
+      }
+      conflict.assets = 1;
+      packages.set(conflict.mods.join("/"), conflict);
     }
+    conflicts.push(conflict);
   }
   if (!prospective) conflictCache.set(charPath, {
     signature,

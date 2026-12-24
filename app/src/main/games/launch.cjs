@@ -16,8 +16,7 @@ const coreLogger = require("../core/logger.cjs");
 const gamesEndfieldServices = require("./endfield/service.cjs");
 const gamesEnhance = require("./enhance/service.cjs");
 const gamesGenshinServices = require("./genshin/service.cjs");
-const gamesNevernessLaunch = require("./neverness/paths.cjs");
-const gamesNevernessLoader = require("./neverness/loader.cjs");
+const gamesPak = require("./pak/index.cjs");
 const gamesSettings = require("./settings.cjs");
 const { resolveOfficialLauncherPath, resolveEndfieldLaunchParent } = require("./official-launcher.cjs");
 const gamesWuwaServices = require("./wuwa/service.cjs");
@@ -81,6 +80,8 @@ function registerIpc() {
       };
       if (launchMode === "OFFICIAL") {
         modLoaders.cancelLaunch(activeGame?.id);
+        // Mods of a run that only just ended may still be in the game.
+        if (gamesPak.isPakGame(activeGame?.id)) await gamesPak.service(activeGame.id).restore().catch(() => {});
         const launcherPath = resolveOfficialLauncherPath(activeGame, { gamePath });
         if (!launcherPath) return {
           success: false,
@@ -167,29 +168,38 @@ function registerIpc() {
         loadersLaunched = true;
         return withNotice(withHdrNotice(activeGame, result, "EFMR"), enhanced.notice || result.skipped && i18n.t("backend.enhance.notLoaded", { code: result.skipped }));
       }
+      if (resolvedLaunchMode === "PAK") {
+        if (!gamesPak.isPakGame(activeGame?.id) || getDirectLaunchMode(activeGame) !== "PAK") return {
+          success: false,
+          error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame?.name || i18n.t("backend.games.launch.unknownGame"), resolvedLaunchMode })
+        };
+        coreLogger.logger.info("Launching Game with Pak Mods:", gamePath);
+        return await gamesPak.service(activeGame.id).launch();
+      }
+      if (resolvedLaunchMode === "APMI") {
+        if (activeGame?.id !== "azur-promilia") return {
+          success: false,
+          error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame?.name || i18n.t("backend.games.launch.unknownGame"), resolvedLaunchMode })
+        };
+        const { service: apmiService } = require("./promilia/index.cjs");
+        // Installed first: the bridges below write into its folder and need its d3dx.ini.
+        await apmiService.prepareLaunch();
+        await require("../persist/service.cjs").prepare(activeGame.id);
+        await overlayKeypress.ensureKeypressBridgeForActiveGame();
+        coreLogger.logger.info("Launching Game through APMI:", gamePath);
+        return await apmiService.launch({ gamePath, args: systemWindows.parseLaunchArgs(customLaunchArgs) });
+      }
       // The XXMI launcher GUI starts the same game root, so it needs the bridges too.
-      if (resolvedLaunchMode !== "DX12") await overlayKeypress.ensureKeypressBridgeForActiveGame();
+      await overlayKeypress.ensureKeypressBridgeForActiveGame();
       if (resolvedLaunchMode === "VANILLA") {
         if (!gamePath || !fs.existsSync(gamePath)) {
           return {
             error: i18n.t("backend.games.launch.gamePathNotSetOrInvalid")
           };
         }
-        let vanillaGamePath = gamePath;
-        if (activeGame?.id === "neverness-to-everness") {
-          vanillaGamePath = gamesNevernessLaunch.normalizeNevernessLaunchPath(gamePath);
-          if (vanillaGamePath !== gamePath) gamesSettings.updateActiveGameConfig({
-            gamePath: vanillaGamePath
-          });
-          if (gamesNevernessLaunch.isNevernessProtectedClientExecutable(vanillaGamePath)) {
-            return {
-              error: i18n.t("backend.games.launch.nevernessInternalClient")
-            };
-          }
-        }
-        coreLogger.logger.info("Launching Game (Vanilla):", vanillaGamePath);
-        return await startWithoutPrimaryLoader(activeGame, vanillaGamePath, () => {
-          systemWindows.launchWindowsExecutableViaStart(vanillaGamePath);
+        coreLogger.logger.info("Launching Game (Vanilla):", gamePath);
+        return await startWithoutPrimaryLoader(activeGame, gamePath, () => {
+          systemWindows.launchWindowsExecutableViaStart(gamePath);
           return { success: true };
         });
       }
@@ -210,10 +220,10 @@ function registerIpc() {
             error: i18n.t("backend.games.launch.gameLaunchModeUnsupported", { name: activeGame.name, resolvedLaunchMode })
           };
         }
-        if (resolvedLaunchMode === "XXMI" && activeGame?.id === "neverness-to-everness") {
+        if (resolvedLaunchMode === "XXMI" && ["neverness-to-everness", "silver-palace", "azur-promilia"].includes(activeGame?.id)) {
           return {
             success: false,
-            error: i18n.t("backend.games.launch.nevernessDirectLaunchRequired")
+            error: i18n.t("backend.games.launch.xxmiNotUsed", { name: activeGame.shortName || activeGame.name })
           };
         }
         if (!modLoaderPath || !fs.existsSync(modLoaderPath)) {
@@ -241,104 +251,6 @@ function registerIpc() {
           ...launchResult,
           notice: genshinLaunchNotice
         } : withNotice(withHdrNotice(activeGame, launchResult, "EFMI"), enhanced?.notice);
-      }
-      if (resolvedLaunchMode === "DX12") {
-        if (activeGame?.id && activeGame.id !== "neverness-to-everness") {
-          return {
-            error: i18n.t("backend.games.launch.pakModeUnsupported")
-          };
-        }
-        return await gamesNevernessLoader.launchNevernessDx12Loader();
-      }
-      if (resolvedLaunchMode === "NEMI") {
-        if (activeGame?.id && activeGame.id !== "neverness-to-everness") {
-          return {
-            error: i18n.t("backend.games.launch.nemiModeUnsupported", {
-              name: activeGame.name
-            })
-          };
-        }
-        if (!modLoaderPath || !fs.existsSync(modLoaderPath)) {
-          return {
-            error: i18n.t("backend.games.launch.nemiPathMissing")
-          };
-        }
-        let launchGamePath = gamesNevernessLaunch.normalizeNevernessLaunchPath(gamePath);
-        if (launchGamePath !== gamePath) gamesSettings.updateActiveGameConfig({
-          gamePath: launchGamePath
-        });
-        if (gamesNevernessLaunch.isNevernessInnerGameExecutable(launchGamePath)) {
-          const officialLaunchPath = gamesNevernessLaunch.resolveNevernessOfficialLaunchPath(launchGamePath);
-          if (officialLaunchPath) {
-            launchGamePath = officialLaunchPath;
-            gamesSettings.updateActiveGameConfig({
-              gamePath: officialLaunchPath
-            });
-          }
-        }
-        if (!launchGamePath || !fs.existsSync(launchGamePath)) {
-          return {
-            error: i18n.t("backend.games.launch.nevernessLauncherMissing")
-          };
-        }
-        if (gamesNevernessLaunch.isNevernessProtectedClientExecutable(launchGamePath)) {
-          return {
-            error: i18n.t("backend.games.launch.nevernessInternalClient")
-          };
-        }
-        let loaderExe = modLoaderPath;
-        const loaderExt = path.extname(modLoaderPath).toLowerCase();
-        if (loaderExt === ".cmd" || loaderExt === ".bat") {
-          const sibling = path.join(path.dirname(modLoaderPath), "3DMigoto Loader.exe");
-          if (!fs.existsSync(sibling)) {
-            return {
-              error: i18n.t("backend.games.launch.nemiLoaderMissing", {
-                fileName: path.basename(modLoaderPath)
-              })
-            };
-          }
-          loaderExe = sibling;
-        }
-        const loaderDir = path.dirname(loaderExe);
-        coreLogger.logger.info("[NEMI] Loader exe resolved:", loaderExe);
-        const loaderAlreadyRunning = await systemWindows.isWindowsProcessRunning("3DMigoto Loader.exe");
-        if (!loaderAlreadyRunning) {
-          coreLogger.logger.info("[NEMI] Starting Loader with existing administrator privileges when available");
-          const elevateResult = await systemWindows.launchElevated(loaderExe, loaderDir, []);
-          if (!elevateResult.success) {
-            return {
-              error: i18n.t("backend.games.launch.nemiElevationFailed", {
-                error: elevateResult.error || i18n.t("backend.games.launch.elevationCanceled")
-              })
-            };
-          }
-        } else {
-          coreLogger.logger.info("[NEMI] Loader already running, skipping launch");
-        }
-        const loaderReady = await systemWindows.waitForWindowsProcess("3DMigoto Loader.exe", 6e4, 500);
-        if (!loaderReady) {
-          return {
-            error: i18n.t("backend.games.launch.nemiStartTimedOut")
-          };
-        }
-        coreLogger.logger.info("[NEMI] Loader ready, launching game:", launchGamePath);
-        const gameArgs = gamesNevernessLaunch.getNevernessOfficialLaunchArgs(launchGamePath, customLaunchArgs);
-        systemWindows.launchWindowsExecutableViaStart(launchGamePath, gameArgs);
-        setImmediate(async () => {
-          try {
-            const gameStarted = await systemWindows.waitForWindowsProcess("HTGame.exe", 5 * 60 * 1e3, 1e3);
-            if (gameStarted) {
-              coreLogger.logger.info("[NEMI] HTGame.exe detected — DLL injection should occur shortly");
-            } else {
-              coreLogger.logger.warn("[NEMI] HTGame.exe not detected within 5 minutes — user may not have started the game in NTELauncher");
-            }
-          } catch (e) {
-            coreLogger.logger.error("[NEMI] HTGame monitor error:", e);
-          }
-        });
-        return {
-          success: true
-        };
       }
       return {
         error: i18n.t("backend.games.launch.unknownLaunchMode")
