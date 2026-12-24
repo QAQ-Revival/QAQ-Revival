@@ -16,7 +16,6 @@ use crate::{
         resource_groups::Stage,
         story_index::GameNames,
     },
-    prelude::*,
     support::collate,
 };
 
@@ -618,6 +617,7 @@ pub fn sound_lines(items: &[PreviewItem], sounds: &[usize]) -> Vec<SoundLine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prelude::*;
 
     fn items(items: Value) -> Vec<PreviewItem> {
         serde_json::from_value(items).unwrap()

@@ -1,8 +1,6 @@
 //! The kinds of thing whose every object is one bundle of the game, and what the game calls each
 //! of them. A page can list all of them whether or not a Mod holds one.
 
-use std::sync::LazyLock;
-
 use indexmap::IndexMap;
 use regex::Regex;
 
@@ -11,12 +9,12 @@ use crate::{
         appearance::SubjectCategory,
         story_index::{GameNames, StoryRef},
     },
-    prelude::*,
 };
 
 macro_rules! pattern {
     ($text:literal) => {{
-        static PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new($text).expect("a valid pattern"));
+        static PATTERN: ::std::sync::LazyLock<::regex::Regex> =
+            ::std::sync::LazyLock::new(|| ::regex::Regex::new($text).expect("a valid pattern"));
         &*PATTERN
     }};
 }
@@ -424,6 +422,7 @@ pub fn portrait_title(key: &str, operators: &OperatorNames, operator_id: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prelude::*;
 
     #[test]
     fn files_are_listed_where_they_belong() {
