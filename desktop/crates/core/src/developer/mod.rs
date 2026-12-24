@@ -8,9 +8,11 @@ pub mod marked;
 pub mod marked_move;
 pub mod metadata;
 pub mod naming;
+pub mod naming_batch;
 pub mod publish;
 mod script;
 pub mod tags;
+pub mod uploads;
 
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 

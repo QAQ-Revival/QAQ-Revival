@@ -11,13 +11,16 @@ pub use crate::developer::{
     marked_move::{MoveOutcome, MoveRecord, MovedMod, RestoreOutcome},
     metadata::{CopiedModInfo, CopyModInfo, ImportedModInfo, ModMeta, ModMetaPatch},
     naming::{MissingTags, NamingAnswer, NamingTarget},
+    naming_batch::{NamedMod, NamingCandidate},
     publish::{PUBLISH, PublishLinks, PublishMode, PublishRequest, PublishStep, PublishUpdate, UploadMetrics, new_task_id},
     tags::{SuggestedTags, SuggestedTagsOfGame},
+    uploads::UploadCheck,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::{
-    developer::{access, ai, cloud, export, marked, marked_move, metadata, naming, publish, tags},
+    api::characters::LocalMod,
+    developer::{access, ai, cloud, export, marked, marked_move, metadata, naming, naming_batch, publish, tags, uploads},
     prelude::*,
 };
 
@@ -221,6 +224,39 @@ pub fn dev_suggest_tags(
 ) -> Result<(Vec<String>, Option<MissingTags>)> {
     unlocked()?;
     naming::suggest_tags(target, pool, cover)
+}
+
+/// The Mods of some characters, with those that were named already marked.
+pub fn dev_naming_candidates(game_id: &str, characters: &[String]) -> Result<Vec<NamingCandidate>> {
+    unlocked()?;
+    Ok(naming_batch::candidates(game_id, characters))
+}
+
+/// Names one Mod of a batch and adds the suggested tags to it. Nothing when it was skipped for
+/// having no picture.
+pub fn dev_name_mod(target: &NamingTarget, pool: &[String], images_only: bool) -> Result<Option<NamedMod>> {
+    unlocked()?;
+    naming_batch::name_mod(target, pool, images_only)
+}
+
+pub fn dev_any_named() -> bool {
+    naming_batch::any_named()
+}
+
+pub fn dev_forget_named() -> Result<()> {
+    unlocked()?;
+    naming_batch::forget_named();
+    Ok(())
+}
+
+/// Sorts out Mods the market has already and Mods without a picture before an upload.
+pub fn dev_check_uploads(
+    mods: Vec<LocalMod>,
+    published: &HashSet<String>,
+    progress: impl Fn(usize, &LocalMod) + Sync,
+) -> Result<UploadCheck> {
+    unlocked()?;
+    Ok(uploads::check(mods, published, progress))
 }
 
 /// Asks where to save and packs a Mod as a video. Nothing when the dialog was closed.
