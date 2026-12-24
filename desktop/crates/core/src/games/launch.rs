@@ -133,6 +133,8 @@ fn launch_active(request: LaunchRequest, game_id: Option<&str>) -> Result<Option
     match mode {
         LaunchMode::Arknights => arknights::service::launch().map(|launched| launched.notice),
         LaunchMode::WwmiDx12 => {
+            // The add-on reads the Core in the importer's folder.
+            ensure_importer(&game.id)?;
             persist::service::prepare(&game.id, Default::default())?;
             let enhanced = enhance::prepare_launch(&game.id);
             let launched = wuwa::dx12::launch(&game.args())?;
@@ -247,6 +249,11 @@ fn launch_efmr(game: &Game) -> Result<Option<String>> {
     Ok(notices([game.hdr_notice(hdr::Launcher::Efmr), enhanced.notice.or(skipped)]))
 }
 
+/// Installs the importer into its folder when it is not there yet.
+fn ensure_importer(game_id: &str) -> Result<()> {
+    if files::is_installed(&importers::importer_root(game_id)?, game_id) { Ok(()) } else { xxmi::install(game_id) }
+}
+
 /// Genshin Impact's own changes for a start. They are taken back unless the game starts.
 struct GenshinSession(Option<anticrash::Preparation>);
 
@@ -255,6 +262,8 @@ impl GenshinSession {
         if game.id != GENSHIN_IMPACT {
             return Ok(Self(None));
         }
+        // The check and the custom runtime look into the importer's folder.
+        ensure_importer(&game.id)?;
         if game.config.flag("genshinPreflightEnabled", false) {
             let report = diagnostics::check(&game.config, false)?;
             if report.summary.errors > 0 {
@@ -262,10 +271,6 @@ impl GenshinSession {
                 let titles: Vec<&str> = errors.take(3).map(|check| check.title.as_str()).collect();
                 bail!(t!("backend.games.launch.genshinPreflightFailed", path = titles.join("、")));
             }
-        }
-        // Its custom runtime goes into the importer's folder, so that has to be there first.
-        if !files::is_installed(&importers::importer_root(&game.id)?, &game.id) {
-            xxmi::install(&game.id)?;
         }
         anticrash::prepare_launch(&game.config).map(Self)
     }

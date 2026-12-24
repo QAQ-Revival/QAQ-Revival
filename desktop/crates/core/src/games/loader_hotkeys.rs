@@ -602,7 +602,7 @@ pub fn set(game_id: &str, loader: HotkeyLoader, id: &str, chord: Option<&Chord>)
             files.set(id, chord)?;
             // The next launch adds the include for a game that is not active.
             if !files.is_included() && game_id == settings::active_game_id() {
-                keypress::ensure_bridge_for_active_game();
+                keypress::ensure_bridge_for_active_game()?;
             }
         }
     }
