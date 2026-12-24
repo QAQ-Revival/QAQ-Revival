@@ -6,7 +6,6 @@ pub mod cleanup;
 pub mod context_menu;
 pub mod directories;
 pub mod fallbacks;
-pub mod hidden_store;
 pub mod hidden;
 pub mod image_cache;
 pub mod images;
