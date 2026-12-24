@@ -760,7 +760,7 @@
     "dataFolder": "数据目录",
     "dataFolderHint": "EFMR 的运行库、配置和日志",
     "modsFolder": "Mods 文件夹",
-    "modsFolderHint": "按角色存放：data\\EFMR\\Mods\\<角色>\\<Mod>。Mod 页和导入功能都使用这里",
+    "modsFolderHint": "按分类和角色存放：data\\EFMR\\Mods\\<分类>\\<角色>\\<Mod>。Mod 页和导入功能都使用这里",
     "native": {
       "unsupported": "当前 EFMR 不提供这些设置，请先更新",
       "notInstalled": "EFMR 还没安装，先到 EFMR 概览安装"
@@ -1067,7 +1067,7 @@
     "uninstallOthers": "plugin 里还有 {{names}}，它们靠同一个加载器启动，卸载后也不会再加载",
     "pathsTitle": "目录",
     "modsFolder": "Mod 目录",
-    "modsFolderHint": "按角色存放：data\\EFF\\Mods\\<角色>\\<Mod>。Mod 页和导入功能都使用这里",
+    "modsFolderHint": "按分类和角色存放：data\\EFF\\Mods\\<分类>\\<角色>\\<Mod>。Mod 页和导入功能都使用这里",
     "unassigned": "{{count}} 个 Mod 没放在角色文件夹里，游戏照常加载，但 Mod 页看不到：{{names}}",
     "externalRequired": "上游原版仍使用游戏目录，暂不提供切换。QAQR 修复版支持独立数据目录。"
   },
@@ -1160,7 +1160,7 @@
     "programHint": "安装版会自动找到",
     "useDetected": "自动查找",
     "folders": "目录",
-    "modsFolderHint": "按角色存放：Mods\\<角色>\\<Mod>",
+    "modsFolderHint": "按分类和角色存放：Mods\\<分类>\\<角色>\\<Mod>",
     "leftovers": "游戏目录里的 QAQR 文件",
     "leftoversNone": "没有",
     "leftoversCount": "还有 {{count}} 个没有取出",
@@ -1180,7 +1180,7 @@
     "folders": "目录",
     "dataFolder": "数据目录",
     "dataFolderHint": "APMI 的运行库、配置和日志",
-    "modsFolderHint": "按角色存放：data\\APMI\\Mods\\<角色>\\<Mod>"
+    "modsFolderHint": "按分类和角色存放：data\\APMI\\Mods\\<分类>\\<角色>\\<Mod>"
   },
   "textures": {
     "page": "显存与贴图",
