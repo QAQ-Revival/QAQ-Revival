@@ -399,8 +399,8 @@ impl PublishSheet {
         self.chosen = tags.iter().take(2).map(|tag| tag.id.clone()).collect();
         self.local_tags = 2;
         self.tags = Tags::Loaded(tags);
-        let folder = std::env::var("APPDATA").map(|folder| format!("{folder}/QAQ-Revival/character-image-cache"));
-        let mut files = std::fs::read_dir(folder.unwrap_or_default()).into_iter().flatten().flatten();
+        let folder = qaqr_core::support::paths::profile_dir().join("character-image-cache");
+        let mut files = std::fs::read_dir(folder).into_iter().flatten().flatten();
         self.cover = files.next().and_then(|file| std::fs::read(file.path()).ok()).map(Arc::new);
         cx.notify();
     }
