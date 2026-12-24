@@ -38,7 +38,7 @@ impl RenderOnce for Lens {
             move |bounds, (), window, _| {
                 let middle = bounds.center().y;
                 let eye = point(bounds.left() + px(46.), middle);
-                let right = bounds.right() - px(8.);
+                let right = bounds.right();
                 let room = right - eye.x;
                 let place = |depth: f32| eye.x + room * depth;
                 let ground = bounds.bottom() - px(20.);
@@ -55,8 +55,8 @@ impl RenderOnce for Lens {
                     if let Ok(path) = cone.build() {
                         let gradient = linear_gradient(
                             90.,
-                            linear_color_stop(color.opacity(0.34), 0.),
-                            linear_color_stop(color.opacity(0.06), 1.),
+                            linear_color_stop(color.opacity(0.22), 0.),
+                            linear_color_stop(color.opacity(0.03), 1.),
                         );
                         window.paint_path(path, gradient);
                     }

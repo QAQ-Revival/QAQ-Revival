@@ -41,10 +41,10 @@ const PARTS: [Part; 16] = {
     use Input::*;
     use Shape::*;
     [
-        part(Button("lt"), 98., 20., Plate(54., 28., [18., 12., 4., 6.]), "LT"),
-        part(Button("rt"), 302., 20., Plate(54., 28., [12., 18., 6., 4.]), "RT"),
-        part(Button("lb"), 96., 48., Plate(76., 18., [12., 6., 4., 8.]), "LB"),
-        part(Button("rb"), 304., 48., Plate(76., 18., [6., 12., 8., 4.]), "RB"),
+        part(Button("lt"), 98., 25., Plate(54., 28., [18., 12., 4., 6.]), "LT"),
+        part(Button("rt"), 302., 25., Plate(54., 28., [12., 18., 6., 4.]), "RT"),
+        part(Button("lb"), 96., 52., Plate(76., 18., [12., 6., 4., 8.]), "LB"),
+        part(Button("rb"), 304., 52., Plate(76., 18., [6., 12., 8., 4.]), "RB"),
         part(Stick("left"), 112., 108., Disc(27.), ""),
         part(Button("l3"), 112., 108., Disc(17.), "LS"),
         part(Stick("right"), 244., 168., Disc(27.), ""),

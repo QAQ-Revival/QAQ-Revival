@@ -20,7 +20,7 @@ const FIGURE: f32 = 92.;
 const PIXELS: f64 = 50.;
 
 fn figure(origin: Point<Pixels>, mut path: PathBuilder) -> PathBuilder {
-    let at = |x: f32, y: f32| origin + point(px(x), px(y));
+    let at = |x: f32, y: f32| origin + point(px(46. + (x - 46.) * 0.82), px(y));
     // Head and shoulders to the knees in one line, so that the outline runs around all of it.
     path.move_to(at(46., 12.));
     path.cubic_bezier_to(at(60., 28.), at(55., 12.), at(60., 19.));
