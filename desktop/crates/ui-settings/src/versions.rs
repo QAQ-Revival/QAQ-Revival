@@ -349,7 +349,8 @@ impl RenderOnce for Component {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // The prelude of the interface has another `test`.
+    use super::{ForkRelease, PackageUpdates, VersionState};
 
     #[test]
     fn a_build_at_hand_says_nothing_about_the_newest_one() {

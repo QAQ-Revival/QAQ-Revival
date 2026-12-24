@@ -1,5 +1,6 @@
 //! The settings alone in a window, at the page named by `QAQR_PAGE`, to look at them with made-up games: set
-//! `QAQR_USER_DATA` and `QAQR_DATA_DIR` to folders with a configuration of your own.
+//! `QAQR_USER_DATA` and `QAQR_DATA_DIR` to folders with a configuration of your own. It opens a window, so scripts
+//! start it on a hidden desktop.
 
 use qaqr_core::games::settings;
 use qaqr_ui::{ambient::Ambient, prelude::*};

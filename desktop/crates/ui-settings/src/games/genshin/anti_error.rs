@@ -298,8 +298,11 @@ impl AntiErrorPage {
         let mode = if fixed { InjectMode::Direct } else { settings.inject_mode };
         let modes = Select::new("inject", mode)
             .option(InjectMode::Default, mode_name(InjectMode::Default))
+            .description(t!("settings.genshin.injection.unchanged"))
             .option(InjectMode::Hook, mode_name(InjectMode::Hook))
+            .description(t!("settings.genshin.injection.globalHook"))
             .option(InjectMode::Direct, mode_name(InjectMode::Direct))
+            .description(t!("settings.genshin.injection.direct"))
             .locked(busy || fixed)
             .on_change(cx.listener(|page, mode: &InjectMode, _, cx| {
                 page.save(AntiCrashChange { inject_mode: Some(*mode), ..Default::default() }, cx);
