@@ -122,13 +122,12 @@ pub fn contents(preset: &Preset, current: Option<&Preset>) -> Contents {
 }
 
 impl Contents {
-    /// Only what changes.
-    pub fn differences(&self) -> Vec<Character> {
-        let changed = self.characters.iter().map(|character| Character {
-            name: character.name.clone(),
-            entries: character.entries.iter().filter(|entry| entry.change != Change::Keep).cloned().collect(),
+    /// The Mods with one of these changes, each after its character.
+    pub fn entries<'a>(&'a self, wanted: &'a [Change]) -> impl Iterator<Item = (&'a str, &'a Entry)> {
+        let entries = self.characters.iter().flat_map(|character| {
+            character.entries.iter().map(|entry| (character.name.as_str(), entry))
         });
-        changed.filter(|character| !character.entries.is_empty()).collect()
+        entries.filter(|(_, entry)| wanted.contains(&entry.change))
     }
 }
 
@@ -197,7 +196,7 @@ mod tests {
         let compared = contents(&saved, Some(&current));
         assert_eq!(read(&compared), ["别礼/礼服/-/Off", "佩丽卡/日常/-/Keep", "佩丽卡/夜航/-/On"]);
         assert_eq!((compared.keep, compared.on, compared.off), (1, 1, 1));
-        assert_eq!(compared.differences().len(), 2);
+        assert_eq!(compared.entries(&[Change::On, Change::Off]).count(), 2);
         // A recorded loader is put back as recorded, one that was not recorded stays.
         let recorded = preset("b", &[], Some(&[("别礼", "日常")]));
         assert_eq!(

@@ -19,6 +19,8 @@ pub enum Load {
 pub enum PresetsEvent {
     /// The list, a preset or the one in use changed.
     Changed,
+    /// A preset was made. The page shows it next.
+    Created(SharedString),
     /// A preset was used. `complete` is false when Mods are missing or failed.
     Applied { id: SharedString, sentence: SharedString, complete: bool },
 }
@@ -125,6 +127,10 @@ impl Presets {
         self.primary().filter(|_| !preset.is_built_in && preset.primary_loader.is_none()).cloned()
     }
 
+    pub(super) fn announce_new(&mut self, id: &str, cx: &mut Context<Self>) {
+        cx.emit(PresetsEvent::Created(SharedString::from(id.to_owned())));
+    }
+
     /// Shows the new order at once and saves it.
     pub fn reorder(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         let place = |preset: &Preset| match preset.is_built_in {
@@ -148,18 +154,25 @@ fn request(preset: &Preset, primary: Option<PresetPrimary>) -> PresetRequest {
     PresetRequest { preset_id: preset.id.clone(), bind }
 }
 
-/// Switches the Mods to those of a preset. Asks first when the preset has no loader yet.
+/// Switches the Mods to those of a preset and says what came of it. Asks first when the preset does
+/// not say yet which primary loader it is for.
 pub fn apply(id: &str, window: &mut Window, cx: &mut App) {
     let presets = shared(cx);
-    let Some(preset) = presets.read(cx).get(id).cloned() else { return };
-    if presets.read(cx).applying.is_some() {
-        return;
+    let this = presets.read(cx);
+    let Some(preset) = this.get(id).cloned().filter(|_| this.applying.is_none()) else { return };
+    match this.unbound(&preset) {
+        None => use_preset(preset, None, cx),
+        Some(primary) => {
+            let loader = primary.label.clone();
+            Question::new(t!("mods.presets.bindTitle", name = preset.name))
+                .detail(t!("mods.presets.bindApply", loader = loader))
+                .action(t!("mods.presets.confirmApply", loader = loader))
+                .then(window, cx, move |_, cx| use_preset(preset, Some(primary), cx));
+        }
     }
-    let primary = presets.read(cx).unbound(&preset);
-    run(preset, primary, window, cx);
 }
 
-fn run(preset: Preset, primary: Option<PresetPrimary>, _: &mut Window, cx: &mut App) {
+fn use_preset(preset: Preset, primary: Option<PresetPrimary>, cx: &mut App) {
     let presets = shared(cx);
     presets.update(cx, |presets, cx| {
         presets.applying = Some(preset.id.clone());
@@ -170,28 +183,104 @@ fn run(preset: Preset, primary: Option<PresetPrimary>, _: &mut Window, cx: &mut 
         let result = task::attempt(move || api::preset_activate(&request)).await;
         presets.update(cx, |presets, cx| {
             presets.applying = None;
-            if let Ok(results) = &result {
-                cx.emit(PresetsEvent::Applied {
-                    id: preset.id.clone().into(),
-                    sentence: view::result_sentence(&preset, results).into(),
-                    complete: results.missing == 0 && results.errors.is_empty(),
-                });
-            }
             presets.reload(cx);
         });
+        match result {
+            Err(error) => cx.update(|cx| Toast::error(&error).show(cx)),
+            Ok(results) => {
+                let sentence = view::result_sentence(&preset, &results);
+                let complete = results.missing == 0 && results.errors.is_empty();
+                presets.update(cx, |_, cx| {
+                    cx.emit(PresetsEvent::Applied {
+                        id: preset.id.clone().into(),
+                        sentence: sentence.clone().into(),
+                        complete,
+                    });
+                });
+                let toast = Toast::new(sentence).key("preset");
+                let toast = if complete { toast.success() } else { toast.warning() };
+                let failed: Vec<_> = results.errors.iter().take(3).cloned().collect();
+                let toast = if failed.is_empty() { toast } else { toast.detail(failed.join("\n")).sticky() };
+                cx.update(|cx| toast.show(cx));
+            }
+        }
     })
     .detach();
 }
 
-/// Replaces the Mods of a preset with those in use now.
-pub fn snapshot(id: &str, _: &mut Window, cx: &mut App) {
+/// Replaces the Mods of a preset with those in use now, after asking.
+pub fn snapshot(id: &str, window: &mut Window, cx: &mut App) {
     let presets = shared(cx);
     let Some(preset) = presets.read(cx).get(id).cloned() else { return };
     let primary = presets.read(cx).unbound(&preset);
+    let question = match &primary {
+        Some(primary) => Question::new(t!("mods.presets.bindTitle", name = preset.name))
+            .detail(t!("mods.presets.bindSnapshot", loader = primary.label))
+            .action(t!("mods.presets.confirmSnapshot", loader = primary.label)),
+        None => Question::new(t!("desktop.presets.snapshotTitle", name = preset.name))
+            .detail(t!("desktop.presets.snapshotDetail"))
+            .action(t!("common.actions.update")),
+    };
     let request = request(&preset, primary);
-    cx.spawn(async move |cx| {
-        let _ = task::attempt(move || api::preset_snapshot(&request)).await;
-        presets.update(cx, |presets, cx| presets.reload(cx));
-    })
-    .detach();
+    question.danger().then(window, cx, move |_, cx| {
+        cx.spawn(async move |cx| {
+            let result = task::attempt(move || api::preset_snapshot(&request)).await;
+            presets.update(cx, |presets, cx| presets.reload(cx));
+            cx.update(|cx| match result {
+                Ok(preset) => {
+                    let count = view::counts(&preset).0;
+                    Toast::new(t!("mods.presets.updated", name = preset.name, modsCount = count)).success().show(cx);
+                }
+                Err(error) => Toast::error(&error).show(cx),
+            });
+        })
+        .detach();
+    });
+}
+
+pub fn delete(id: &str, window: &mut Window, cx: &mut App) {
+    let presets = shared(cx);
+    let Some(preset) = presets.read(cx).get(id).filter(|preset| !preset.is_built_in).cloned() else { return };
+    let name = preset.name.clone();
+    Question::new(t!("mods.presets.delete"))
+        .detail(t!("mods.presets.confirmDelete", name = name))
+        .action(t!("common.actions.delete"))
+        .danger()
+        .run(move |_, _, cx| {
+            let (id, name, presets) = (preset.id.clone(), name.clone(), presets.clone());
+            Some(cx.spawn(async move |cx| {
+                task::attempt(move || api::preset_delete(&id)).await?;
+                presets.update(cx, |presets, cx| presets.reload(cx));
+                cx.update(|cx| Toast::new(t!("mods.presets.deleted", name = name)).success().show(cx));
+                Ok(())
+            }))
+        })
+        .then(window, cx, |_, _| {});
+}
+
+/// Reads the presets again, for a page that offers to try once more.
+pub fn reload(cx: &mut App) {
+    shared(cx).update(cx, |presets, cx| presets.reload(cx));
+}
+
+/// What can be done with a preset besides using it. The built-in one has no such entries.
+pub fn menu(id: &str, cx: &App) -> Menu {
+    entries(Menu::new(), id, cx)
+}
+
+/// Adds the entries of a preset to a menu that already has some.
+pub(super) fn entries(menu: Menu, id: &str, cx: &App) -> Menu {
+    let known = cx.try_global::<Shared>().and_then(|shared| shared.0.read(cx).get(id));
+    let Some(preset) = known.filter(|preset| !preset.is_built_in) else { return menu };
+    let on = |act: fn(&str, &mut Window, &mut App)| {
+        let id = preset.id.clone();
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| act(&id, window, cx)
+    };
+    menu.separator()
+        .item(
+            MenuItem::new(t!("settings.presets.updateSnapshot")).icon(Lucide::RefreshCw).on_click(on(snapshot)),
+        )
+        .item(MenuItem::new(t!("common.actions.edit")).icon(Lucide::Pencil).on_click(on(super::edit)))
+        .separator()
+        .item(MenuItem::new(t!("common.actions.delete")).icon(Lucide::Trash).danger().on_click(on(delete)))
 }
