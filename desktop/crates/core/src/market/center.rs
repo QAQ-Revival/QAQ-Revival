@@ -97,7 +97,7 @@ impl archive_downloads::Host for System {
 }
 
 fn worker_file() -> PathBuf {
-    paths::resources_dir().join(r"mega-worker\QAQRMegaWorker.exe")
+    paths::helper_program(r"mega-worker\QAQRMegaWorker.exe")
 }
 
 impl mega::Host for System {

@@ -12,7 +12,7 @@ pub type Archive = ::zip::ZipArchive<BufReader<File>>;
 /// `7za.exe` of the installation. A build folder has it in the npm package the Electron manager
 /// uses, in this checkout or in the one it is a worktree of.
 pub fn seven_zip() -> PathBuf {
-    let shipped = paths::resources_dir().join("7za.exe");
+    let shipped = paths::helper_program("7za.exe");
     if shipped.is_file() {
         return shipped;
     }

@@ -37,11 +37,12 @@ Copy-Item (Join-Path $desktop 'target\release\qaqr.exe') (Join-Path $Output 'QAQ
 Copy-Item (Join-Path $repository 'LICENSE') $Output
 $resources = Join-Path $Output 'resources'
 Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps1', 'press_f10.py', 'press_hotkey.ps1', 'press_hotkey.py', 'README.md')
-foreach ($name in 'mega-worker', 'steam-bridge', 'images') {
-    $source = Join-Path $Assets "app\resources\$name"
-    if (Test-Path $source) { Copy-Tree $source (Join-Path $resources $name) }
-}
-Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $resources
+# Where Electron managers have their helper programs: their updater accepts files in no other place, and shortcuts in
+# Steam name the bridge there.
+$helpers = Join-Path $resources 'app\resources'
+foreach ($name in 'mega-worker', 'steam-bridge') { Copy-Tree (Join-Path $Assets "app\resources\$name") (Join-Path $helpers $name) }
+Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $helpers
+& (Join-Path $PSScriptRoot 'licenses.ps1') -Output (Join-Path $helpers 'LICENSES.txt')
 Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer')
 
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
@@ -66,8 +67,9 @@ Close the application before replacing its files.
 "@
 
 $files = [ordered]@{}
-foreach ($file in Get-ChildItem -Recurse -File $Output | Sort-Object FullName) {
+foreach ($file in Get-ChildItem -Recurse $Output | Sort-Object FullName) {
     $name = $file.FullName.Substring($Output.Length + 1).Replace('\', '/')
+    if ($file.PSIsContainer) { $files[$name] = [ordered]@{ directory = $true }; continue }
     $files[$name] = [ordered]@{ size = $file.Length; sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash.ToLowerInvariant() }
 }
 [ordered]@{ product = 'QAQ-Revival'; version = $version; architecture = 'x64'; files = $files } |

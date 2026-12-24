@@ -82,6 +82,13 @@ pub fn resources_dir() -> &'static Path {
     })
 }
 
+/// A helper program shipped with the manager. An installation has them where Electron managers had theirs: the
+/// updater of those accepts no other place, and shortcuts in Steam name the bridge there.
+pub fn helper_program(name: &str) -> PathBuf {
+    let installed = resources_dir().join(r"app\resources").join(name);
+    if installed.is_file() { installed } else { resources_dir().join(name) }
+}
+
 /// Loader packages shipped with the manager.
 pub fn components_dir() -> &'static Path {
     static COMPONENTS: OnceLock<PathBuf> = OnceLock::new();
