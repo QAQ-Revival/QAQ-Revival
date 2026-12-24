@@ -1,11 +1,11 @@
-//! Ordering of names as people read them, `localeCompare(other, "zh-CN")`.
+//! Ordering of names as `Intl.Collator` orders them.
 
 use std::{cmp::Ordering, sync::OnceLock};
 
 use windows::Win32::Globalization::{
-    UCOL_NUMERIC_COLLATION, UCOL_ON, UCollator, UErrorCode, U_ZERO_ERROR, ucol_open, ucol_setAttribute, ucol_strcoll,
+    U_ZERO_ERROR, UCOL_NUMERIC_COLLATION, UCOL_ON, UCollator, UErrorCode, ucol_open, ucol_setAttribute, ucol_strcoll,
 };
-use windows::core::s;
+use windows::core::{PCSTR, s};
 
 /// A collator of the ICU that is part of Windows. It is not changed after it was made, and
 /// comparing with it is safe from several threads.
@@ -15,12 +15,12 @@ unsafe impl Send for Collator {}
 unsafe impl Sync for Collator {}
 
 impl Collator {
-    fn new(numeric: bool) -> Option<Self> {
+    fn new(locale: PCSTR, numeric: bool) -> Option<Self> {
         let mut status: UErrorCode = U_ZERO_ERROR;
         // SAFETY: the locale is a constant string and `status` outlives both calls.
-        let collator = unsafe { ucol_open(s!("zh_CN"), &mut status) };
+        let collator = unsafe { ucol_open(locale, &mut status) };
         if status.0 > 0 || collator.is_null() {
-            log::warn!("no collation for Chinese: {}", status.0);
+            log::warn!("no collation: {}", status.0);
             return None;
         }
         if numeric {
@@ -36,20 +36,32 @@ impl Collator {
     }
 }
 
-fn compare_with(collator: &Option<Collator>, left: &str, right: &str) -> Ordering {
-    collator.as_ref().map_or(Ordering::Equal, |collator| collator.compare(left, right))
+type Shared = OnceLock<Option<Collator>>;
+
+fn compare_with(shared: &Shared, locale: PCSTR, numeric: bool, left: &str, right: &str) -> Ordering {
+    match shared.get_or_init(|| Collator::new(locale, numeric)) {
+        Some(collator) => collator.compare(left, right),
+        None => left.cmp(right),
+    }
 }
 
-/// Chinese by pinyin before Latin letters, ignoring case unless the names are otherwise equal.
+/// `new Intl.Collator("zh-CN").compare`, and `localeCompare` on a Chinese system: Chinese by its
+/// pinyin before Latin letters, case deciding only between equal names.
 pub fn compare(left: &str, right: &str) -> Ordering {
-    static COLLATOR: OnceLock<Option<Collator>> = OnceLock::new();
-    compare_with(COLLATOR.get_or_init(|| Collator::new(false)), left, right)
+    static CHINESE: Shared = OnceLock::new();
+    compare_with(&CHINESE, s!("zh_CN"), false, left, right)
 }
 
-/// Like [`compare`], with runs of digits compared as numbers: `图2` before `图10`.
+/// `new Intl.Collator("zh-CN", { numeric: true }).compare`: like [`compare`], with `图2` before `图10`.
+pub fn compare_natural(left: &str, right: &str) -> Ordering {
+    static NATURAL: Shared = OnceLock::new();
+    compare_with(&NATURAL, s!("zh_CN"), true, left, right)
+}
+
+/// `new Intl.Collator("en", { numeric: true }).compare`: `a2` before `a10`, Chinese after Latin letters.
 pub fn compare_numeric(left: &str, right: &str) -> Ordering {
-    static COLLATOR: OnceLock<Option<Collator>> = OnceLock::new();
-    compare_with(COLLATOR.get_or_init(|| Collator::new(true)), left, right)
+    static ENGLISH: Shared = OnceLock::new();
+    compare_with(&ENGLISH, s!("en"), true, left, right)
 }
 
 #[cfg(test)]
@@ -61,7 +73,10 @@ mod tests {
         let mut names = ["b", "中", "a", "阿", "A", "1", "10", "2", "洛茜", "安可", "图2", "图10", "Ab", "ab"];
         names.sort_by(|left, right| compare(left, right));
         assert_eq!(names, ["1", "10", "2", "阿", "安可", "洛茜", "图10", "图2", "中", "a", "A", "ab", "Ab", "b"]);
-        names.sort_by(|left, right| compare_numeric(left, right));
+        names.sort_by(|left, right| compare_natural(left, right));
         assert_eq!(names, ["1", "2", "10", "阿", "安可", "洛茜", "图2", "图10", "中", "a", "A", "ab", "Ab", "b"]);
+        let mut names = ["中", "a10", "b", "a2", "A2", "10", "9"];
+        names.sort_by(|left, right| compare_numeric(left, right));
+        assert_eq!(names, ["9", "10", "a2", "A2", "a10", "b", "中"]);
     }
 }
