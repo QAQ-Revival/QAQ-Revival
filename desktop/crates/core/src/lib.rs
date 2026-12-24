@@ -6,14 +6,16 @@
 #[macro_use]
 pub mod support;
 
-pub use support::{config, dialogs, error, events, i18n, json_store, paths, prefs, task};
+pub use support::{config, dialogs, error, events, hash, i18n, jobs, json_store, logger, operation_log, paths, prefs, task};
 
 pub mod prelude {
     pub use crate::support::{
         config::{self, Config, Fields, GameConfig},
         error::{Context as _, Error, Result, bail, coded, ensure, error_code, is_canceled},
         events::{Subscription, Topic},
-        paths, prefs, task,
+        jobs::{self, JobHandle, JobProgress, JobSpec},
+        operation_log, paths, prefs, task,
+        task::CancelToken,
     };
     pub use crate::t;
     pub use log::{debug, error, info, warn};

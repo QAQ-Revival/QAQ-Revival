@@ -9,6 +9,7 @@ mod config_file;
 pub mod dialogs;
 pub mod error;
 pub mod events;
+pub mod hash;
 pub mod history;
 pub mod jobs;
 pub mod js;
