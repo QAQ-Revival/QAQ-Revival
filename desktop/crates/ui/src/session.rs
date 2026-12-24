@@ -73,6 +73,14 @@ pub enum SessionEvent {
     DeveloperModeChanged,
     /// A Mod is to be published. The publishing sheet answers.
     PublishRequested(PublishTarget),
+    /// Show the list of downloads, for example because something was added to it.
+    ShowDownloads,
+    /// Take a finished download through the import review.
+    ImportDownload {
+        task_id: String,
+        /// The loader to install to; the one picked for the download when missing.
+        loader: Option<String>,
+    },
 }
 
 /// A Mod in the library that developer mode publishes.
@@ -227,6 +235,16 @@ pub fn open(route: Route, cx: &mut App) {
 /// Opens the publishing sheet for a Mod, or the one that is open for it already.
 pub fn publish(target: PublishTarget, cx: &mut App) {
     cx.session().update(cx, |_, cx| cx.emit(SessionEvent::PublishRequested(target)));
+}
+
+/// Opens the list of downloads. The window does it.
+pub fn show_downloads(cx: &mut App) {
+    cx.session().update(cx, |_, cx| cx.emit(SessionEvent::ShowDownloads));
+}
+
+/// Starts the import review of a finished download. The window does it and shows what goes wrong.
+pub fn import_download(task_id: String, loader: Option<String>, cx: &mut App) {
+    cx.session().update(cx, |_, cx| cx.emit(SessionEvent::ImportDownload { task_id, loader }));
 }
 
 /// Makes a game current. The error is for the user.
