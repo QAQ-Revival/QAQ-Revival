@@ -1,6 +1,6 @@
 //! One Mod, as a card with its picture or as a row.
 
-use qaqr_core::{mods::library::Mod, overlay::window::{self as rules, Panel}, view::{collections::Collection, names, switches::SwitchState}};
+use qaqr_core::{mods::library::Mod, overlay::window::Panel, view::{collections::Collection, names, switches::SwitchState}};
 use qaqr_ui::prelude::*;
 use qaqr_ui_library::mods::{CharacterMods, mod_menu, version_menu};
 
@@ -116,21 +116,7 @@ fn title(item: &Mod, collection: Option<&Collection>, character_names: &[String]
 /// The card with its menu on a right click.
 fn framed<C: IntoElement>(card: C, mods: &Entity<CharacterMods>, shown: &Shown) -> impl IntoElement + use<C> {
     let (mods, name) = (mods.clone(), shown.name.clone());
-    div().size_full().child(card).context_menu(move |window, cx| menu(&mods, &name, window, cx))
-}
-
-/// Everything that can be done to a Mod, and the way to it in the manager.
-fn menu(mods: &Entity<CharacterMods>, name: &SharedString, window: &mut Window, cx: &mut App) -> Menu {
-    let target = rules::ManagerTarget {
-        character_name: mods.read(cx).character().to_string(),
-        mod_name: Some(name.to_string()),
-    };
-    let start = Menu::new().title(mods.read(cx).title(name)).item(
-        MenuItem::new(t!("overlay.library.showManager"))
-            .icon(Lucide::AppWindow)
-            .on_click(move |_, _, _| rules::open_manager(target.clone())),
-    );
-    mod_menu(mods, name, start.separator(), window, cx)
+    div().size_full().child(card).context_menu(move |window, cx| mod_menu(&mods, &name, Menu::new(), window, cx))
 }
 
 fn badges(shown: &Shown) -> Vec<Badge> {
