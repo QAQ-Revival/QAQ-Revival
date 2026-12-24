@@ -261,8 +261,9 @@ pub fn publish(request: PublishRequest) -> Result<String> {
 
 pub fn cancel(task_id: &str) -> Result<()> {
     ensure!(!task_id.is_empty(), t!("backend.developer.publish.publishTaskIdMissing"));
-    let process = running(|tasks| tasks.get(task_id).copied());
-    process.with_context(|| t!("backend.developer.publish.publishTaskMissing"))?.stop()
+    let process = running(|tasks| tasks.get(task_id).cloned());
+    process.with_context(|| t!("backend.developer.publish.publishTaskMissing"))?.stop();
+    Ok(())
 }
 
 /// The cover of a Mod as a `data:` address.

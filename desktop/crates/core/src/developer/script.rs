@@ -1,18 +1,11 @@
 //! Runs the Python scripts of the developer kit and reads the JSON lines they print.
 
-use std::{
-    ffi::OsString,
-    io::{BufRead, BufReader, Read},
-    os::windows::process::CommandExt,
-    process::{Command, Stdio},
-    sync::Arc,
-    thread,
-    time::Duration,
+use std::{ffi::OsString, sync::Arc};
+
+use crate::{
+    prelude::*,
+    system::launch::{Program, Stream, Worker},
 };
-
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-
-use crate::{prelude::*, system::launch::run_hidden};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -53,22 +46,14 @@ impl ScriptRun {
 }
 
 /// A script that is running.
-#[derive(Clone, Copy, Debug)]
-pub struct ScriptProcess {
-    pid: u32,
-}
+#[derive(Clone)]
+pub struct ScriptProcess(Arc<Worker>);
 
 impl ScriptProcess {
     /// Ends the script and everything it started.
-    pub fn stop(&self) -> Result<()> {
-        run_hidden("taskkill", &["/pid", &self.pid.to_string(), "/T", "/F"], Duration::from_secs(30)).map(drop)
+    pub fn stop(&self) {
+        self.0.stop();
     }
-}
-
-/// The non-empty lines of a stream. Text that is not UTF-8 is kept as far as it can be read.
-fn lines(stream: impl Read) -> impl Iterator<Item = String> {
-    let lines = BufReader::new(stream).split(b'\n').map_while(Result::ok);
-    lines.map(|line| String::from_utf8_lossy(&line).trim().to_owned()).filter(|line| !line.is_empty())
 }
 
 fn parse(line: String) -> ScriptOutput {
@@ -78,36 +63,33 @@ fn parse(line: String) -> ScriptOutput {
     }
 }
 
-/// Starts a script. `output` is called from other threads for each line and once at the end.
-pub fn run(run: ScriptRun, output: impl Fn(ScriptOutput) + Send + Sync + 'static) -> std::io::Result<ScriptProcess> {
+/// Starts a script. `output` is called from another thread for each line that is not empty and
+/// once at the end.
+pub fn run(run: ScriptRun, output: impl Fn(ScriptOutput) + Send + 'static) -> Result<ScriptProcess> {
     let python = if run.python.is_empty() { "python" } else { &run.python };
-    let mut command = Command::new(python);
-    command.arg(&run.script).args(&run.arguments).envs(run.environment).creation_flags(CREATE_NO_WINDOW.0);
-    command.env("PYTHONIOENCODING", "utf-8").env("PYTHONUNBUFFERED", "1");
+    let mut program = Program::new(python).arg(&run.script).args(run.arguments);
+    program = run.environment.into_iter().fold(program, |program, (name, value)| program.env(name, value));
+    program = program.env("PYTHONIOENCODING", "utf-8").env("PYTHONUNBUFFERED", "1");
     if let Some(folder) = run.script.parent() {
-        command.current_dir(folder);
+        program = program.folder(folder);
     }
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    let process = ScriptProcess { pid: child.id() };
-    info!("developer script {} started as {}", run.script.display(), process.pid);
-    let output = Arc::new(output);
-    let errors = child.stderr.take().map(|stream| {
-        let output = output.clone();
-        thread::spawn(move || {
-            for line in lines(stream) {
-                output(ScriptOutput::Log { message: format!("[stderr] {line}"), level: LogLevel::Warn });
-            }
-        })
-    });
+    let worker = Arc::new(program.start()?);
+    worker.close_input();
+    let pid = worker.pid();
+    info!("developer script {} started as {pid}", run.script.display());
+    let process = ScriptProcess(worker.clone());
     task::detach("developer-script", move || {
-        for line in child.stdout.take().into_iter().flat_map(lines) {
-            output(parse(line));
+        while let Ok(Some((stream, line))) = worker.next() {
+            let line = line.trim();
+            if !line.is_empty() {
+                output(match stream {
+                    Stream::Out => parse(line.to_owned()),
+                    Stream::Error => ScriptOutput::Log { message: format!("[stderr] {line}"), level: LogLevel::Warn },
+                });
+            }
         }
-        if let Some(errors) = errors {
-            let _ = errors.join();
-        }
-        let exit_code = child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
-        info!("developer script {} exited with {exit_code}", process.pid);
+        let exit_code = worker.wait().unwrap_or(-1);
+        info!("developer script {pid} exited with {exit_code}");
         output(ScriptOutput::Finished { exit_code });
     });
     Ok(process)

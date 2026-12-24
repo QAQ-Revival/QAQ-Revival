@@ -5,8 +5,7 @@ use std::{fs, sync::LazyLock};
 use memchr::memmem;
 use regex::Regex;
 
-use super::signature::trusted_organization;
-use crate::{install::mi_forks::pe_version, prelude::*};
+use crate::{install::mi_forks::pe_version, prelude::*, system::windows::trusted_organization};
 
 /// The DLSS 5 model.
 pub const MODEL: &str = "nvngx_dlssnr.dll";

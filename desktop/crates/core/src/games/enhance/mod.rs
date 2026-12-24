@@ -9,4 +9,3 @@ pub mod nvapi;
 pub mod optiscaler;
 mod optiscaler_ini;
 pub mod service;
-pub mod signature;

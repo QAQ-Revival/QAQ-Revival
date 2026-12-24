@@ -16,8 +16,8 @@ use windows::{
         Foundation::{CloseHandle, FILETIME, HANDLE, HLOCAL, HWND, LocalFree},
         Security::{
             Cryptography::{
-                CERT_CONTEXT, CERT_NAME_STR_REVERSE_FLAG, CERT_STRING_TYPE, CERT_X500_NAME_STR, CRYPT_INTEGER_BLOB,
-                CRYPTPROTECT_UI_FORBIDDEN, CertNameToStrW, CryptProtectData, CryptUnprotectData, X509_ASN_ENCODING,
+                CERT_NAME_ATTR_TYPE, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CertGetNameStringW, CryptProtectData,
+                CryptUnprotectData, szOID_ORGANIZATION_NAME,
             },
             GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
             WinTrust::{
@@ -351,71 +351,56 @@ pub fn file_version(file: &Path) -> Option<FileVersion> {
     }
 }
 
-/// The signature inside a program or library.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Signature {
-    /// The file is intact and Windows trusts who signed it.
-    pub is_valid: bool,
-    /// `CN=NVIDIA Corporation, O=NVIDIA Corporation, …`. Empty when nobody signed.
-    pub subject: String,
-}
-
-impl Signature {
-    /// Whether an organization of this exact name signed the intact file.
-    pub fn is_from(&self, organization: &str) -> bool {
-        let named = |part: &str| part.trim().strip_prefix("O=").is_some_and(|name| name.trim_matches('"') == organization);
-        self.is_valid && self.subject.split(", ").any(named)
-    }
-}
-
-pub fn signature(file: &Path) -> Signature {
-    let name = HSTRING::from(file);
-    let mut info = WINTRUST_FILE_INFO {
+/// The organization a file's signature names. Nothing when the file is unsigned, was changed after it
+/// was signed, or the signature leads to no authority Windows trusts.
+pub fn trusted_organization(file: &Path) -> Option<String> {
+    let path = HSTRING::from(file);
+    let mut target = WINTRUST_FILE_INFO {
         cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
-        pcwszFilePath: PCWSTR(name.as_ptr()),
-        ..Default::default()
+        pcwszFilePath: PCWSTR(path.as_ptr()),
+        hFile: HANDLE::default(),
+        pgKnownSubject: std::ptr::null_mut(),
     };
     let mut data = WINTRUST_DATA {
         cbStruct: size_of::<WINTRUST_DATA>() as u32,
         dwUIChoice: WTD_UI_NONE,
         fdwRevocationChecks: WTD_REVOKE_NONE,
         dwUnionChoice: WTD_CHOICE_FILE,
-        Anonymous: WINTRUST_DATA_0 { pFile: &mut info },
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut target },
         dwStateAction: WTD_STATEACTION_VERIFY,
         ..Default::default()
     };
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    // No window: nothing may be shown.
-    let window = HWND(-1_isize as *mut _);
-    // SAFETY: the structures outlive both calls; the certificate belongs to the state, which is
-    // closed only after its name was copied.
-    unsafe {
-        let is_valid = WinVerifyTrust(window, &mut action, (&raw mut data).cast()) == 0;
-        let subject = signer(data.hWVTStateData).map(|certificate| subject_of(&*certificate)).unwrap_or_default();
-        data.dwStateAction = WTD_STATEACTION_CLOSE;
-        WinVerifyTrust(window, &mut action, (&raw mut data).cast());
-        Signature { is_valid, subject }
-    }
+    let mut run = |data: &mut WINTRUST_DATA| {
+        // SAFETY: `data` and everything it points to outlive the call.
+        unsafe { WinVerifyTrust(HWND::default(), &mut action, std::ptr::from_mut(data).cast()) }
+    };
+    let organization = if run(&mut data) == 0 { signer_organization(&data) } else { None };
+    // Frees what the check kept, whatever its answer was.
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    run(&mut data);
+    organization
 }
 
-unsafe fn signer(state: HANDLE) -> Option<*const CERT_CONTEXT> {
-    // SAFETY: each call gets the live pointer the one before returned.
+fn signer_organization(data: &WINTRUST_DATA) -> Option<String> {
+    // SAFETY: the pointers belong to the state of a finished check, which is closed after this.
     unsafe {
-        let provider = WTHelperProvDataFromStateData(state).as_ref()?;
-        let signer = WTHelperGetProvSignerFromChain(std::ptr::from_ref(provider).cast_mut(), 0, false, 0).as_ref()?;
-        let certificate = WTHelperGetProvCertFromChain(std::ptr::from_ref(signer).cast_mut(), 0).as_ref()?;
-        (!certificate.pCert.is_null()).then_some(certificate.pCert)
-    }
-}
-
-fn subject_of(certificate: &CERT_CONTEXT) -> String {
-    let form = CERT_STRING_TYPE(CERT_X500_NAME_STR.0 | CERT_NAME_STR_REVERSE_FLAG);
-    // SAFETY: the certificate is alive and the second call gets a buffer of the length the first returned.
-    unsafe {
-        let Some(info) = certificate.pCertInfo.as_ref() else { return String::new() };
-        let mut text = vec![0; CertNameToStrW(X509_ASN_ENCODING, &info.Subject, form, None) as usize];
-        let length = CertNameToStrW(X509_ASN_ENCODING, &info.Subject, form, Some(&mut text)) as usize;
-        String::from_utf16_lossy(&text[..length.saturating_sub(1)])
+        let provider = WTHelperProvDataFromStateData(data.hWVTStateData);
+        if provider.is_null() {
+            return None;
+        }
+        let signer = WTHelperGetProvSignerFromChain(provider, 0, false, 0);
+        if signer.is_null() {
+            return None;
+        }
+        let certificate = WTHelperGetProvCertFromChain(signer, 0);
+        let certificate = certificate.as_ref()?.pCert;
+        let kind = Some(szOID_ORGANIZATION_NAME.0.cast());
+        let length = CertGetNameStringW(certificate, CERT_NAME_ATTR_TYPE, 0, kind, None);
+        let mut name = vec![0; length as usize];
+        CertGetNameStringW(certificate, CERT_NAME_ATTR_TYPE, 0, kind, Some(&mut name));
+        name.pop();
+        Some(String::from_utf16_lossy(&name)).filter(|name| !name.is_empty())
     }
 }
 
@@ -493,14 +478,32 @@ mod tests {
     }
 
     #[test]
-    fn versions_and_signatures_are_read() {
+    fn versions_are_read() {
         let version = file_version(&system("kernel32.dll")).unwrap();
         // Windows tells programs without a manifest 6.2 as the file version of its own libraries.
         assert!(version.product_name.contains("Windows") && version.product_numbers[0] >= 10, "{version:?}");
         assert_eq!(file_version(&system("drivers\\etc\\hosts")), None);
-        assert_eq!(signature(&std::env::current_exe().unwrap()), Signature::default());
-        let powershell = signature(&system("WindowsPowerShell\\v1.0\\powershell.exe"));
-        assert!(!powershell.is_from("Microsoft"), "{powershell:?}");
+    }
+
+    #[test]
+    fn a_changed_file_loses_its_signature() {
+        // This one carries its signature itself; most of Windows is signed through catalogs.
+        let signed = [r"WindowsPowerShell\v1.0\powershell.exe", "ntdll.dll", "kernel32.dll", "ntoskrnl.exe"]
+            .map(system)
+            .into_iter()
+            .find_map(|file| Some((trusted_organization(&file)?, file)));
+        let (organization, file) = signed.expect("no embedded signature in System32");
+        assert_eq!(organization, "Microsoft Corporation");
+        let folder = tempfile::tempdir().unwrap();
+        let copy = folder.path().join("copy.dll");
+        let mut bytes = fs::read(file).unwrap();
+        fs::write(&copy, &bytes).unwrap();
+        assert_eq!(trusted_organization(&copy).as_deref(), Some("Microsoft Corporation"));
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 1;
+        fs::write(&copy, &bytes).unwrap();
+        assert_eq!(trusted_organization(&copy), None);
+        assert_eq!(trusted_organization(&folder.path().join("missing.dll")), None);
     }
 
     #[test]
