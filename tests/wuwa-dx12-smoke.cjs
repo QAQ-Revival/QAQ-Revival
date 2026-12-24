@@ -1,11 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launchRequests, passed, gameRoot, xxmi }) => {
-  const win64 = path.join(gameRoot, 'Client/Binaries/Win64'), wwmi = path.join(xxmi, 'WWMI');
-  fs.mkdirSync(win64, { recursive: true }); fs.writeFileSync(path.join(win64, 'Client-Win64-Shipping.exe'), 'Synthetic game, never executed');
-  fs.mkdirSync(path.join(wwmi, 'Mods'), { recursive: true }); fs.mkdirSync(path.join(wwmi, 'Core/WWMI'), { recursive: true }); fs.writeFileSync(path.join(wwmi, 'd3dx.ini'), '[Include]\n');
-  await call('game:update', { gameId: 'wuthering-waves', updates: { modFolderPath: path.join(wwmi, 'Mods') } });
+const { loaderRequest } = require('./importer-fixture.cjs');
+module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launchRequests, passed, gameRoot, mods }) => {
+  const win64 = path.join(gameRoot, 'Client/Binaries/Win64'), wwmi = path.dirname(mods);
   // The backend is switched at the head of the runtime card, which lists the runtime of the one in use.
   const card = `document.querySelector('#settings-mi-forks [data-component="runtime"]')`;
   const backend = value => `document.querySelector('#settings-mi-forks [data-component="runtime"] [data-backend-switch] [data-value="${value}"]')`;
@@ -78,9 +76,6 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   assert.ok(fs.statSync(probeEngine).mode & 0o200, 'helper restored the writable attribute after failure');
   passed('Native PowerShell helper executes from Electron and reports failures; DX12 selection is persisted to disk');
   assert.ok(fs.readFileSync(path.join(win64, 'wwmi_dx12.ini')).toString('utf16le').includes(wwmi));
-  await click('[aria-label="XXMI 启动"]');
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'XXMI UI still available');
-  assert.deepEqual(launchRequests.at(-1).args, []);
   // A user-supplied replacement has no matching ownership hash and must survive disable.
   fs.appendFileSync(path.join(win64, 'dxgi.dll'), '\nuser replacement');
   await evaluate(`${card}.querySelector('.component-actions [aria-haspopup="menu"]').click()`);
@@ -101,6 +96,6 @@ module.exports = async ({ call, click, evaluate, waitFor, captureUI, root, launc
   assert.equal(await evaluate(`!!document.querySelector('[data-dx12-component]')`), false, 'back on DX11 the card lists the DX11 runtime again');
   await click('[aria-label="DX11 启动"]');
   await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'WWMI route restored');
-  assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'WWMI']);
+  assert.equal(loaderRequest(launchRequests.at(-1)).dll, path.join(wwmi, 'd3d11.dll'));
   passed('DX12 installs verified real packages, updates a simulated new release, labels ownership, routes direct launch, and preserves user replacements when disabled');
 };

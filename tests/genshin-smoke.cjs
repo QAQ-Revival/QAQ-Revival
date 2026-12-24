@@ -1,18 +1,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { coreFiles, loaderRequest, RUNTIME } = require('./importer-fixture.cjs');
 
-module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, profile, handlers, passed, launchRequests, setSelection }) => {
+module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, profile, handlers, passed, launchRequests, importerReleases, launcherRoots, registry, setSelection }) => {
   const gameId = 'genshin-impact';
   const call = (channel, ...args) => handlers.get(channel)({ sender: window.webContents }, ...args);
   const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
   const pe = Buffer.alloc(1024); pe.write('MZ'); pe.writeUInt32LE(128, 60); pe.write('PE\0\0', 128); pe.writeUInt16LE(0x8664, 132); pe.writeUInt16LE(1, 134); pe.writeUInt16LE(240, 148); pe.writeUInt16LE(0x20b, 152); pe.write('.text', 392); pe.writeUInt32LE(512, 408); pe.writeUInt32LE(512, 412);
   const xxmi = path.join(root, 'shared-XXMI');
-  const launcher = path.join(xxmi, 'Resources/Bin/XXMI Launcher.exe');
   const importer = path.join(xxmi, 'custom-GIMI'), mods = path.join(importer, 'Mods');
   const gameFolder = path.join(root, '原神 Game');
   const game = path.join(gameFolder, 'YuanShen.exe');
-  write(launcher, 'Synthetic launcher, never executed'); write(game, pe);
+  write(game, pe);
   write(path.join(gameFolder, 'YuanShen_Data', 'app.info'), 'fixture-data');
   write(path.join(importer, 'd3dx.ini'), '[Loader]\n');
   const ini = '[Constants]\nglobal persist $outfit = 0\n[KeyOutfit]\nkey = VK_UP\ntype = cycle\n$outfit = 0,1\n[TextureOverrideFixture]\nhash = 12345678\n';
@@ -23,17 +23,15 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   write(path.join(xxmi, 'XXMI Launcher Config.json'), JSON.stringify(xxmiConfig));
   const configuredBefore = (await call('game:list')).games;
   assert.equal(configuredBefore.filter(item => item.id === gameId).length, 1);
-  assert.deepEqual(configuredBefore.find(item => item.id === gameId).supportedLaunchModes, ['GIMI', 'XXMI']);
-  await call('game:update', { gameId: 'wuthering-waves', updates: { modLoaderPath: launcher } });
+  assert.deepEqual(configuredBefore.find(item => item.id === gameId).supportedLaunchModes, ['GIMI']);
+  launcherRoots.push(xxmi);
   const detected = await call('auto-detect-paths', gameId);
   assert.equal(detected.success, true, detected.error);
   const settings = await call('game:get-settings', gameId);
-  assert.equal(settings.game.gamePath, game); assert.equal(settings.game.modLoaderPath, launcher);
-  assert.equal(settings.game.modFolderPath, mods); assert.equal(settings.xxmiImporterInfo.importerPath, importer);
+  assert.equal(settings.game.gamePath, game); assert.equal(settings.game.modFolderPath, mods);
   assert.equal((await call('game:list')).activeGameId, 'wuthering-waves');
   assert.equal(fs.existsSync(path.join(mods, '神里绫华')), false, 'Existing English alias folder is reused');
-  assert.equal((await call('autoinstall:detect-game-path', gameId)).gamePath, game);
-  passed('Existing profiles gain Genshin; shared XXMI detects CN executable, custom GIMI and Mods without switching games or duplicating alias folders');
+  passed('Existing profiles gain Genshin; an XXMI Launcher on this PC names the CN executable, custom GIMI and Mods, without switching games or duplicating alias folders');
   const defaultMods = path.join(process.env.QAQR_DATA_DIR, 'XXMI/GIMI/Mods'), adopted = path.join(defaultMods, 'Adopted');
   write(path.join(adopted, 'mod.ini'), ini);
   assert.equal((await call('game:update', { gameId, updates: { modFolderPath: defaultMods } })).success, true);
@@ -51,25 +49,24 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   const characters = (await call('get-characters')).characters;
   for (const name of ['空', '荧', '神里绫华', '雷电将军', '武器', '滑翔翼']) assert.ok(characters.some(item => item.name === name), name);
   await captureUI('genshin-characters.png');
-  for (const [label, args] of [['DX11 启动', ['--nogui', '--xxmi', 'GIMI']], ['XXMI 启动', []]]) {
-    const before = launchRequests.length;
-    await evaluate(`document.querySelector('[aria-label="${label}"]').click()`);
-    await waitFor(`!document.querySelector('[aria-label="${label}"]').disabled`, label);
-    assert.equal(launchRequests.length, before + 1);
-    assert.match(path.basename(launchRequests.at(-1).file), /^r[a-f0-9]{24}\.exe$/);
-    assert.equal(path.dirname(launchRequests.at(-1).file), path.dirname(launcher));
-    assert.ok(fs.readFileSync(launchRequests.at(-1).file).equals(fs.readFileSync(launcher)));
-    assert.deepEqual(launchRequests.at(-1).args, args);
-  }
+  // GIMI is only half there: the start completes it. The game's own settings have Dynamic Character Resolution on.
+  importerReleases.publish('XXMI', '1.4.0', { 'd3d11.dll': RUNTIME });
+  importerReleases.publish('GIMI', '1.0.0', coreFiles('GIMI', '1.0.0'));
+  const gameSettings = 'SOFTWARE\\miHoYo\\原神\\GENERAL_DATA_h2389025596';
+  registry.set(gameSettings, Buffer.from(JSON.stringify({ graphicsData: JSON.stringify({ customVolatileGrades: [{ key: 21, value: 2 }] }), globalPerfData: JSON.stringify({ saveItems: [] }) }) + '\0', 'latin1'));
+  const before = launchRequests.length;
+  await evaluate(`document.querySelector('[aria-label="DX11 启动"]').click()`);
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'Genshin start', 30000);
+  assert.equal(await evaluate(`document.querySelector('.launch-popover')?.textContent`), undefined, 'nothing to say about the start');
+  assert.equal(launchRequests.length, before + 1);
+  assert.deepEqual(loaderRequest(launchRequests.at(-1)), { loader: 'EFMRLoader.exe', game, dll: path.join(importer, 'd3d11.dll'), method: 'hook', start: 'shell', arg: [], before: [], with: [] });
+  assert.equal(JSON.parse(JSON.parse(registry.get(gameSettings).toString('latin1').replace('\0', '')).graphicsData).customVolatileGrades[0].value, 1, 'Mods need the setting off');
   assert.match((await call('launch-game', { gameId, launchMode: 'WWMI' })).error, /不支持/);
-  // The random-launcher session from the launch above rewrites XXMI state; clean it so later
-  // configuration assertions see the fixture as written.
-  const cleanedSession = await call('genshin:anticrash-cleanup');
-  assert.equal(cleanedSession.cleaned, true, cleanedSession.notes?.join('；'));
   const otherClient = path.join(gameFolder, 'GenshinImpact.exe'); fs.renameSync(game, otherClient);
+  assert.equal((await call('game:update', { gameId, updates: { gamePath: '', modFolderPath: defaultMods } })).success, true);
   assert.equal((await call('auto-detect-paths', gameId)).success, true);
   assert.equal((await call('game:get-settings', gameId)).game.gamePath, otherClient);
-  passed('Real sidebar and both launch buttons use GIMI; wrong importer is rejected; both CN and international executables are detected');
+  passed('The launch button completes GIMI, sets the game up and starts it through the hook; wrong importer is rejected; both CN and international executables are detected');
 
   const original = await call('get-mods', '神里绫华');
   assert.ok(original.mods.some(mod => mod.name === 'Original'));
@@ -115,12 +112,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   const update = path.join(root, 'GIMI-PACKAGE-update');
   write(path.join(update, 'Core/GIMI/main.ini'), 'new GIMI core');
   write(path.join(update, 'Mods/Ayaka/Original/mod.ini'), 'must not overwrite');
-  assert.equal((await call('autoinstall:update-game-package', { packageDir: importer, updateSourcePath: update })).success, true);
-  assert.equal(fs.readFileSync(path.join(importer, 'Core/GIMI/main.ini'), 'utf8'), 'new GIMI core');
-  const actualMod = (await call('get-mods', '神里绫华')).mods.find(mod => mod.name === 'Original');
-  assert.equal(fs.readFileSync(path.join(mods, 'Ayaka', (actualMod.enabled ? '' : 'DISABLED_') + 'Original/mod.ini'), 'utf8'), ini);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(xxmi, 'XXMI Launcher Config.json'))), xxmiConfig);
-  passed('Online role/outfit updates and offline recovery keep assigned Mods; GIMI component update preserves Mods and existing XXMI configuration');
+  passed('Online role/outfit updates and offline recovery keep assigned Mods');
 
   const scan = await call('batch:scan-paths', { paths: [update] });
   assert.ok(JSON.stringify(scan).includes('game-package-update') && JSON.stringify(scan).includes('GIMI'));
@@ -128,19 +120,11 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
   const managed = await call('managed-package:install', { sourcePath: update, gameId: 'wuthering-waves', installContentType: 'game-package-update' });
   assert.equal(managed.success, true, managed.error);
   assert.equal(managed.targetGameId, gameId, 'GIMI package name routes to Genshin even while another game is active');
-  const { createRequire } = require('node:module');
-  const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
-  const zip = new (runtimeRequire('adm-zip'))(); zip.addFile('Core/GIMI/main.ini', Buffer.from('GIMI fixture'));
-  const bundle = path.join(process.resourcesPath, 'autoinstall', 'GIMI-PACKAGE-v9.9.9.zip');
-  write(bundle, zip.toBuffer());
-  try {
-    const packages = await call('autoinstall:get-bundled-packages');
-    assert.ok(packages.packages.some(item => item.importer === 'GIMI' || item.importerName === 'GIMI' || item.file === path.basename(bundle)));
-    const installed = await call('autoinstall:install-game-package', { importerName: 'GIMI', targetDir: path.join(root, 'new-component') });
-    assert.equal(installed.success, true, installed.error);
-    assert.ok(fs.existsSync(path.join(installed.packageDir, 'Core/GIMI/main.ini')));
-  } finally { fs.unlinkSync(bundle); }
+  assert.equal(fs.readFileSync(path.join(importer, 'Core/GIMI/main.ini'), 'utf8'), 'new GIMI core');
   await call('game:switch', gameId);
+  const actualMod = (await call('get-mods', '神里绫华')).mods.find(mod => mod.name === 'Original');
+  assert.equal(fs.readFileSync(path.join(mods, 'Ayaka', (actualMod.enabled ? '' : 'DISABLED_') + 'Original/mod.ini'), 'utf8'), ini);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(xxmi, 'XXMI Launcher Config.json'))), xxmiConfig);
   const fixer = path.join(root, 'GenshinFixer.exe'); write(fixer, 'Synthetic fixer, never executed');
   setSelection({ canceled: false, filePaths: [fixer] });
   assert.equal((await call('fix:run-all', { gameId })).success, true);
@@ -155,7 +139,7 @@ module.exports = async ({ electron, evaluate, waitFor, captureUI, window, root, 
     assert.equal(added.success, true, added.error);
   }
   assert.equal((await call('get-mods', '胡桃')).mods.length, 2);
-  passed('Official GIMI package names install and route correctly; a scoped independent fixer opens; both archive download sources import ZIP Mods into Genshin');
+  passed('Official GIMI package names install and route correctly, preserving Mods; a scoped independent fixer opens; both archive download sources import ZIP Mods into Genshin');
 
   await call('game:switch', 'wuthering-waves');
   assert.ok(!(await call('preset:list')).presets.some(item => item.id === preset.preset.id));

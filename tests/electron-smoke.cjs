@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 const runtimeRequire = createRequire(path.join(process.resourcesPath, 'app/package.json'));
+const { createImporterReleases, installWuwa, coreFiles, loaderRequest, answerLoader, RUNTIME } = require('./importer-fixture.cjs');
 const electron = runtimeRequire('electron');
 const { app, BrowserWindow, ipcMain } = electron;
 const liveImageFetch = electron.net.fetch.bind(electron.net);
@@ -30,9 +31,7 @@ if (process.env.QAQR_SMOKE_SCOPE === 'endfield-hdr') {
   });
 }
 const profile = process.env.QAQR_USER_DATA;
-const mods = path.join(root, ...(process.env.QAQR_SMOKE_SCOPE === 'persist' ? ['WWMI', 'Mods'] : ['wuwa-mods']));
-const endfield = path.join(root, ...(process.env.QAQR_SMOKE_SCOPE === 'persist' ? ['EFMI', 'Mods'] : ['endfield-mods']));
-const loader = path.join(root, 'XXMI Launcher.exe');
+const mods = path.join(root, 'WWMI/Mods'), endfield = path.join(root, 'EFMI/Mods');
 const officialLauncher = path.join(root, 'official', 'launcher.exe');
 const fixerExe = path.join(root, "独立修复器 & Tester's tool.exe");
 const replacementFixerExe = path.join(root, '另一个修复器.exe');
@@ -47,7 +46,6 @@ const protectedSalt = Buffer.alloc(32, 3), protectedDerived = crypto.pbkdf2Sync(
 const protectedData = Buffer.concat([Buffer.from([2, 0]), Buffer.from('AbcdEF12', 'base64url'), protectedSalt, Buffer.from(Buffer.alloc(16, 7).map((b,i)=>b ^ protectedDerived[i]))]);
 const protectedLink = 'https://mega.nz/#P!' + Buffer.concat([protectedData, crypto.createHmac('sha256', protectedDerived.subarray(32)).update(protectedData).digest()]).toString('base64url');
 fs.mkdirSync(profile, { recursive: true });
-fs.writeFileSync(loader, 'Synthetic test fixture, never executed');
 fs.mkdirSync(path.dirname(officialLauncher), { recursive: true });
 fs.writeFileSync(officialLauncher, 'Synthetic official launcher, never executed');
 fs.writeFileSync(fixerExe, 'Synthetic fixer, never executed');
@@ -84,8 +82,8 @@ fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({
   persistBridgeEnabled: false, closeBehavior: 'exit', serverUrl: 'http://127.0.0.1:9',
   independentFixerPaths: { 'wuthering-waves': path.join(root, 'missing-fixer.exe'), endfield: path.join(root, 'missing-endfield-fixer.exe') },
   games: [
-    { id: 'wuthering-waves', name: '鸣潮', shortName: '鸣潮', modFolderPath: mods, modLoaderPath: loader, officialLauncherPath: path.join(root, 'missing-official', 'launcher.exe'), launchMode: 'WWMI', supportedLaunchModes: ['WWMI', 'XXMI'] },
-    { id: 'endfield', name: '明日方舟终末地', shortName: '终末地', modFolderPath: endfield, modLoaderPath: loader, officialLauncherPath: officialLauncher, launchMode: 'EFMI', supportedLaunchModes: ['EFMI', 'XXMI'],
+    { id: 'wuthering-waves', name: '鸣潮', shortName: '鸣潮', modFolderPath: mods, officialLauncherPath: path.join(root, 'missing-official', 'launcher.exe'), launchMode: 'WWMI', supportedLaunchModes: ['WWMI'] },
+    { id: 'endfield', name: '明日方舟终末地', shortName: '终末地', modFolderPath: endfield, officialLauncherPath: officialLauncher, launchMode: 'EFMI', supportedLaunchModes: ['EFMI'],
       ...(process.env.QAQR_SMOKE_SCOPE === 'library-sections' ? { primaryLoader: 'efmr' } : {}) },
     ...(process.env.QAQR_SMOKE_SCOPE === 'hidden-characters' ? [{ id: 'neverness-to-everness', name: '异环', shortName: '异环',
       gamePath: path.join(root, 'nte-game', 'NTELauncher.exe'), modFolderPath: path.join(root, 'nte-mods'),
@@ -93,8 +91,8 @@ fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({
   ]
 }));
 if (process.env.QAQR_SMOKE_SCOPE === 'persist') require('./persist-smoke.cjs').prepare({ profile, mods, endfield });
-// Background checks are covered by game-updates-smoke; other smoke scopes stay offline,
-// including the Python component worker, which does not use global.fetch.
+if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') require('./xxmi-smoke.cjs').prepare({ profile, root });
+// Background checks are covered by game-updates-smoke; no other scope starts one.
 fs.writeFileSync(path.join(profile, 'game-updates.json'), JSON.stringify({ games: Object.fromEntries(
   ['wuthering-waves', 'endfield', 'genshin-impact', 'zzz', 'honkai-star-rail', 'arknights', 'neverness-to-everness', 'silver-palace', 'azur-promilia'].map(id => [id, { enabled: false, region: 'auto' }])
 ) }));
@@ -151,7 +149,10 @@ let catalogRequests = 0, catalogOffline = false;
 const characterImageRequests = [];
 const characterImageBytes = electron.nativeImage.createFromBitmap(Buffer.from([0x70, 0x90, 0xe0, 0xff]), { width: 1, height: 1 }).toPNG();
 let characterImagesOffline = false;
+const importerReleases = createImporterReleases(runtimeRequire);
 electron.net.fetch = async (address, options = {}) => {
+  const importerRelease = importerReleases.respond(address);
+  if (importerRelease) return importerRelease;
   if (String(address) === 'https://api.github.com/repos/ssice-a/EFF/releases?per_page=10') {
     return Response.json([{ tag_name: 'v99.0.1', assets: [{ name: 'EFF_v99.0.1_dll.zip', digest: 'sha256:' + 'b'.repeat(64), size: 1 }] }]);
   }
@@ -258,8 +259,10 @@ runtimeRequire.cache[launchModulePath].exports = {
   ...launchModule,
   createWindowsLauncher: () => ({ launch: async (file, cwd, args, options) => {
     launchRequests.push({ file, cwd, args, options });
-    if (fixerLaunchFailure && file !== loader) return { success: false, error: '模拟：修复器启动失败' };
-    return launchFailure ? { success: false, error: '模拟：用户取消管理员授权' } : { success: true };
+    if (fixerLaunchFailure) return { success: false, error: '模拟：修复器启动失败' };
+    if (launchFailure) return { success: false, error: '模拟：用户取消管理员授权' };
+    if (path.basename(file) === 'EFMRLoader.exe') answerLoader({ args });
+    return { success: true };
   } })
 };
 const antiCrashRequests = [];
@@ -276,20 +279,31 @@ runtimeRequire.cache[arknightsComponentPath].exports = { ...arknightsComponent,
     return arknightsComponent.runNative(args);
   }
 };
+const inFixture = file => { const relative = path.relative(root, file); return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative); };
+const replaceModule = (id, change) => {
+  const file = runtimeRequire.resolve(id), original = runtimeRequire(file);
+  runtimeRequire.cache[file].exports = { ...original, ...change(original) };
+};
+// The games, launchers and settings of the person at this machine have nothing to do with the fixture: nothing of
+// theirs is found, taken for running or changed.
+const registry = new Map(), launcherRoots = [];
+replaceModule('./out/main/games/running-programs.cjs', () => ({ runningPrograms: () => [] }));
+replaceModule('./out/main/system/registry.cjs', () => ({ readBinary: (key, name) => registry.get(key + '\\' + name) || null, writeBinary: (key, name, bytes) => { registry.set(key + '\\' + name, bytes); } }));
+replaceModule('./out/main/games/detection.cjs', detection => ({
+  buildClientPathCandidates: () => Object.fromEntries(Object.keys(detection.buildClientPathCandidates()).map(id => [id, []])),
+  buildEndfieldGamePathCandidates: () => [], buildGenshinGamePathCandidates: () => [], buildHonkaiStarRailGamePathCandidates: () => []
+}));
+replaceModule('./out/main/games/importers/migration.cjs', migration => ({ findLauncherSettings: (game, options) => migration.findLauncherSettings(game, { ...options, roots: launcherRoots }) }));
+replaceModule('./out/main/games/importers/game-settings.cjs', gameSettings => ({ adjust: (gameId, options) => {
+  assert(inFixture(options.gamePath), 'only the settings of fixture games are changed');
+  return gameSettings.adjust(gameId, options);
+} }));
+replaceModule('./out/main/games/endfield/vulkan.cjs', vulkan => ({
+  assertEndfieldStopped: async () => {},
+  createEfmiVulkanService: options => vulkan.createEfmiVulkanService({ ...options, readPresent: async () => ({ vendor: 'nvidia', value: 1 }),
+    assertStopped: async paths => assert([paths.mi, paths.game].every(inFixture), 'Vulkan operation stays inside the test fixture') })
+}));
 if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') {
-  const vulkanPath = runtimeRequire.resolve('./out/main/games/endfield/vulkan.cjs');
-  const vulkan = runtimeRequire(vulkanPath);
-  runtimeRequire.cache[vulkanPath].exports = { ...vulkan,
-    // An Endfield the person at this machine is playing has nothing to do with the fixture.
-    assertEndfieldStopped: async () => {},
-    createEfmiVulkanService: options => vulkan.createEfmiVulkanService({ ...options, readPresent: async () => ({ vendor: 'nvidia', value: 1 }), assertStopped: async paths => {
-      // These executables are fixture files; real games do not use this installation.
-      for (const file of [paths.mi, paths.game, paths.launcher]) {
-        const relative = path.relative(root, file);
-        assert(relative && !relative.startsWith('..') && !path.isAbsolute(relative), 'Vulkan operation stays inside the test fixture');
-      }
-    } })
-  };
   // A clean CI checkout has no downloaded upstream Vulkan bundle. Keep this
   // release fixture in the isolated test directory, never in the shipped app.
   const packagePath = runtimeRequire.resolve('./out/main/games/endfield/vulkan-packages.cjs');
@@ -400,12 +414,6 @@ async function main() {
   delete process.env.QAQM_USER_DATA;
   if (process.env.QAQR_SMOKE_SCOPE === 'persist') require('./persist-smoke.cjs').watchStartup(mods);
   runtimeRequire('./out/main/index.js');
-  // The Python worker uses its own network stack. Keep local inspection real but
-  // do not ask it to contact GitHub in the game-wide update fixtures.
-  if (['xxmi', 'game-settings'].includes(process.env.QAQR_SMOKE_SCOPE)) {
-    const mi = runtimeRequire('./out/main/install/xxmi.cjs'), status = mi.status;
-    mi.status = id => status(id);
-  }
   assert.equal(app.getPath('userData'), profile);
   assert.equal(app.getPath('sessionData'), profile);
   await delay(800);
@@ -460,7 +468,7 @@ async function main() {
     app.exit(0); return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'endfield-hdr') {
-    await require('./endfield-hdr-smoke.cjs')({ evaluate, waitFor, captureUI, window, root, handlers, passed, hdrPreferences });
+    await require('./endfield-hdr-smoke.cjs')({ evaluate, waitFor, captureUI, window, root, handlers, passed, hdrPreferences, launchRequests });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }
@@ -476,7 +484,7 @@ async function main() {
     app.exit(0); return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'xxmi') {
-    await require('./xxmi-smoke.cjs')({ electron, runtimeRequire, evaluate, waitFor, captureUI, window, press, root, handlers, passed, launchRequests });
+    await require('./xxmi-smoke.cjs')({ electron, runtimeRequire, evaluate, waitFor, captureUI, window, press, root, profile, handlers, passed, launchRequests, importerReleases, launcherRoots });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
   }
@@ -486,7 +494,7 @@ async function main() {
     app.exit(0); return;
   }
   if (process.env.QAQR_SMOKE_SCOPE === 'genshin') {
-    await require('./genshin-smoke.cjs')({ electron, evaluate, waitFor, captureUI, window, root, profile, mods, handlers, passed, launchRequests,
+    await require('./genshin-smoke.cjs')({ electron, evaluate, waitFor, captureUI, window, root, profile, mods, handlers, passed, launchRequests, importerReleases, launcherRoots, registry,
       setSelection: result => { nextFixerSelection = result; } });
     fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ success: true, electron: process.versions.electron, checks }, null, 2));
     app.exit(0); return;
@@ -796,20 +804,31 @@ async function main() {
   await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(`!document.querySelector('#game-menu')`, 'escape closes menu');
   passed('Game dropdown closes on Escape');
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.launch-actions .launch-button')].map(button => button.getAttribute('aria-label'))`), ['DX11 启动', 'XXMI 启动', '官方启动']);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.launch-actions .launch-button')].map(button => button.getAttribute('aria-label'))`), ['DX11 启动', '官方启动']);
   assert.equal(await evaluate(`document.querySelectorAll('.launch-actions [aria-label="游戏设置"]').length`), 0);
   assert.equal(await evaluate(`(() => { const children = [...document.querySelector('.topbar-actions').children]; const dl = children.findIndex(el => el.classList.contains('topbar-download-button')); const upd = children.findIndex(el => el.classList.contains('topbar-update-button')); const set = children.findIndex(el => el.classList.contains('topbar-settings')); return dl >= 0 && upd === dl + 1 && set === upd + 1; })()`), true);
   assert.equal(await evaluate(`document.querySelector('.app-topbar').innerText.includes('观看使用教程')`), false);
   assert.equal(await evaluate(`document.querySelectorAll('.app-topbar .mode-btn').length`), 0);
+  const game = (...parts) => {
+    const file = path.join(root, ...parts);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'Synthetic game, never executed');
+    return file;
+  };
+  const endfieldGame = game('endfield-game/Endfield.exe'), wuwaGame = installWuwa(path.join(root, 'wuwa-game')), launchParent = game('official/1.2.3/Games.exe');
+  for (const [gameId, gamePath] of [['endfield', endfieldGame], ['wuthering-waves', wuwaGame]]) assert.equal((await handlers.get('game:update')({}, { gameId, updates: { gamePath } })).success, true);
+  // Neither importer is installed: the first start downloads it. GitHub limits its API for one of them, and the feed answers.
+  importerReleases.publish('XXMI', '1.4.0', { 'd3d11.dll': RUNTIME });
+  importerReleases.publish('EFMI', '1.0.0', coreFiles('EFMI', '1.0.0'));
+  importerReleases.publish('WWMI', '1.0.0', coreFiles('WWMI', '1.0.0'), { feed: true });
   await clickText('DX11 启动');
-  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'direct launch completed');
-  assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'EFMI']);
-  assert.match(path.basename(launchRequests.at(-1).file), /^r[a-f0-9]{24}\.exe$/);
-  assert.equal(path.dirname(launchRequests.at(-1).file), path.dirname(loader));
-  assert.ok(fs.readFileSync(launchRequests.at(-1).file).equals(fs.readFileSync(loader)));
-  await evaluate(`document.querySelector('[aria-label="XXMI 启动"]').click()`);
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled && document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === 'XXMI 启动'`, 'XXMI launch completed and remembered');
-  assert.deepEqual(launchRequests.at(-1).args, []);
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'direct launch completed', 30000);
+  assert.equal(await evaluate(`document.querySelector('.launch-error')?.textContent`), undefined);
+  assert.deepEqual(loaderRequest(launchRequests.at(-1)), { loader: 'EFMRLoader.exe', game: endfieldGame, dll: path.join(root, 'EFMI/d3d11.dll'), launch: launchParent, arg: ['-force-d3d11'], before: [], with: [] });
+  assert.equal(launchRequests.at(-1).cwd, path.join(root, 'EFMI'));
+  assert.match(fs.readFileSync(path.join(root, 'EFMI/d3dx.ini'), 'utf8'), /^target = Endfield\.exe$/m);
+  assert.ok(fs.existsSync(path.join(root, 'EFMI/Core/EFMI/main.ini')));
+  assert.ok(!fs.existsSync(path.join(root, 'endfield-game/d3d11.dll')), 'nothing is put beside the game');
   await evaluate(`document.querySelector('[aria-label="官方启动"]').click()`);
   await waitFor(`!document.querySelector('[aria-label="官方启动"]').disabled && document.querySelector('.launch-button-direct')?.getAttribute('aria-label') === '官方启动'`, 'official launch completed and remembered');
   assert.equal(launchRequests.at(-1).file, officialLauncher);
@@ -817,13 +836,14 @@ async function main() {
   assert.deepEqual(launchRequests.at(-1).args, []);
   assert.deepEqual(launchRequests.at(-1).options, { requireElevation: false });
   await captureUI('launch-controls.png');
-  passed('Three launch buttons: unified naming, remembered last-used launch mode per game, topbar update placement, direct uses EFMI, XXMI opens its GUI, official opens only the official launcher');
+  passed('Two launch buttons: unified naming, remembered last-used launch mode per game, topbar update placement; direct installs EFMI on its first start and loads it through EFMRLoader, official opens only the official launcher');
   await handlers.get('game:switch')({}, 'wuthering-waves');
   await waitFor(`document.querySelector('.game-selector-trigger')?.textContent.includes('鸣潮')`, 'switched back to Wuwa');
   assert.equal(await evaluate(`document.querySelector('.launch-button-direct')?.getAttribute('aria-label')`), 'DX11 启动');
   await clickText('DX11 启动');
-  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'Wuwa launch completed');
-  assert.deepEqual(launchRequests.at(-1).args, ['--nogui', '--xxmi', 'WWMI']);
+  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'Wuwa launch completed', 30000);
+  assert.deepEqual(loaderRequest(launchRequests.at(-1)), { loader: 'EFMRLoader.exe', game: wuwaGame, dll: path.join(root, 'WWMI/d3d11.dll'), process: 'Client-Win64-Shipping.exe', arg: ['-dx11'], before: [], with: [] });
+  assert.ok(importerReleases.requests.some(url => url === 'https://github.com/SpectrumQT/WWMI-Package/releases.atom'));
   const requestCount = launchRequests.length;
   assert.equal((await handlers.get('launch-game')({}, { launchMode: 'DIRECT', gameId: 'endfield' })).success, false);
   assert.equal(launchRequests.length, requestCount);
@@ -832,11 +852,11 @@ async function main() {
   await waitFor(`document.querySelector('.launch-error')?.innerText.includes('未找到官方启动器')`, 'missing official launcher shown');
   assert.equal(launchRequests.length, requestCount);
   launchFailure = true;
-  await evaluate(`document.querySelector('[aria-label="XXMI 启动"]').click()`);
+  await clickText('DX11 启动');
   await waitFor(`document.querySelector('.launch-error')?.innerText.includes('用户取消管理员授权')`, 'launch failure shown');
   assert.equal(await evaluate(`document.querySelector('[aria-label="DX11 启动"]').disabled`), false);
   assert.equal(await evaluate(`document.querySelector('[aria-label="官方启动"]').disabled`), false);
-  passed('Missing official paths never start a loader; launch errors release all three buttons');
+  passed('Missing official paths never start a loader; launch errors release both buttons');
   await evaluate(`Array.from(document.querySelectorAll('.nav-item')).find(item => item.textContent.includes('Mod 下载')).click()`);
   await waitFor(`document.querySelector('.mod-download-provider:not([hidden])')?.dataset.source === 'kemono'`, 'default download source is Kemono');
   await waitFor(`document.querySelectorAll('.mod-download-source-option').length === 3`, 'download source menu');
@@ -909,12 +929,14 @@ async function main() {
   assert.equal(revivalRequests[0].url, pawMegaFolder);
   assert.equal(revivalRequests[0].options.shell, false);
   assert.ok(revivalRequests[0].file.endsWith('resources\\mega-worker\\QAQRMegaWorker.exe'));
-  await waitFor(`document.querySelector('.qaqm-download-item')?.textContent.includes('20%')`, 'MEGA progress in built-in manager');
+  // Background tasks, such as the installations above, are listed before the downloads.
+  const megaTask = `[...document.querySelectorAll('.qaqm-download-item')].find(item => item.textContent.includes('历史模组 50'))`;
+  await waitFor(`${megaTask}?.textContent.includes('20%')`, 'MEGA progress in built-in manager');
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('.qaqm-download-task-actions button')).some(button => button.textContent === '导入 Mod')`), false);
   assert.equal(await evaluate(`document.querySelectorAll('.qaqm-download-orb').length`), 0);
   assert.ok(await evaluate(`!!document.querySelector('.app-topbar .topbar-download-button')`));
-  await clickText('暂停'); await waitFor(`document.querySelector('.qaqm-download-item')?.textContent.includes('已暂停')`, 'MEGA pause');
-  await clickText('继续'); await waitFor(`document.querySelector('.qaqm-download-item')?.textContent.includes('40%')`, 'MEGA resume');
+  await clickText('暂停'); await waitFor(`${megaTask}?.textContent.includes('已暂停')`, 'MEGA pause');
+  await clickText('继续'); await waitFor(`${megaTask}?.textContent.includes('40%')`, 'MEGA resume');
   await evaluate(`document.querySelector('[aria-label="关闭内容详情"]').click()`);
   await captureUI('download-manager-expanded.png');
   await evaluate(`document.querySelector('.qaqm-download-panel-head [aria-label="关闭"]').click()`);
@@ -926,7 +948,7 @@ async function main() {
   const downloadedHash = crypto.createHash('sha256').update(fs.readFileSync(downloadedArchive)).digest('hex');
   const modsBeforeImport = snapshot(mods);
   revivalChildren[0].progress({ status: 'completed', percent: 100, downloaded: 5242880, filesCompleted: 2 }); revivalChildren[0].kill();
-  await waitFor(`document.querySelector('.qaqm-download-item')?.textContent.includes('已完成')`, 'completion in common manager');
+  await waitFor(`${megaTask}?.textContent.includes('已完成')`, 'completion in common manager');
   await clickText('导入 Mod');
   await waitFor(`!!document.querySelector('.batch-import-overlay')`, 'download task opens existing import review');
   const importPreview = await evaluate(`({ text: document.querySelector('.batch-import-overlay').textContent, type: document.querySelector('.batch-import-item-type')?.textContent.trim().toUpperCase() })`);
@@ -940,7 +962,7 @@ async function main() {
   assert.equal(snapshot(mods), modsBeforeImport);
   await evaluate(`document.querySelector('.topbar-download-button').click()`);
   await waitFor(`!!document.querySelector('.qaqm-download-panel')`, 'reopen download panel for delete/clear checks');
-  await evaluate(`document.querySelector('.qaqm-download-task-delete').click()`);
+  await evaluate(`${megaTask}.querySelector('.qaqm-download-task-delete').click()`);
   await waitFor(`document.querySelector('.qaqm-download-menu')?.textContent.includes('删除任务和文件')`, 'per-task delete menu opens');
   assert.ok(await evaluate(`document.querySelector('.qaqm-download-menu').textContent.includes('只删除任务')`));
   await captureUI('download-task-delete-menu.png');

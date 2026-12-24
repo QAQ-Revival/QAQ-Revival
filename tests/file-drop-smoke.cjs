@@ -134,7 +134,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, root, 
   await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(b => b.textContent.includes('开始安装')).click()`);
   await waitFor(`!!document.querySelector('.batch-import-done-summary')`, 'native drop installed');
   assert.match(await evaluate(`document.querySelector('.batch-import-done-summary').textContent`), /2 个成功，0 个失败/);
-  assert.equal(fs.readFileSync(path.join(root, 'wuwa-mods', '安可', '安可_拖入', 'mod.ini'), 'utf8'), bytes);
+  assert.equal(fs.readFileSync(path.join(root, 'WWMI/Mods', '安可', '安可_拖入', 'mod.ini'), 'utf8'), bytes);
   assert.equal(fs.readFileSync(path.join(folder, 'mod.ini'), 'utf8'), bytes, 'Source folder remains intact');
   passed('Actual WM_DROPFILES → preload → batch preview → analysis → install succeeds with Unicode folder and ZIP paths');
 
@@ -183,7 +183,7 @@ module.exports = async ({ electron, window, evaluate, waitFor, captureUI, root, 
   await waitFor(`!!document.querySelector('.batch-import-done-summary')`, 'detail drop installed');
   assert.match(await evaluate(`document.querySelector('.batch-import-done-summary').textContent`), /1 个成功，0 个失败/);
   assert.equal(fs.readFileSync(path.join(eff, 'Mods/佩丽卡/外套/mod.ini'), 'utf8'), manifest);
-  assert.ok(!fs.existsSync(path.join(root, 'endfield-mods/佩丽卡/外套')));
+  assert.ok(!fs.existsSync(path.join(root, 'EFMI/Mods/佩丽卡/外套')));
   await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(b => b.textContent.trim() === '完成').click()`);
   await waitFor(`document.querySelector('.mod-row[data-mod-name="外套"] .mod-row-loader')?.textContent.trim() === 'EFF'`, 'EFF label after install');
   await captureUI('file-drop-character-eff.png');

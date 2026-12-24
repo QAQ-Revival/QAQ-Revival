@@ -1,5 +1,5 @@
 import React from "react";
-import { categoryOf, libraryTypes, sectionsOf } from "../model/libraryCategories.js";
+import { categoryOf, placeOf, sectionsOf } from "../model/libraryCategories.js";
 
 function read(key) {
   try {
@@ -28,18 +28,19 @@ export function useLibraryCategories(gameId) {
       setCurrent({ ...state, map, id });
     };
     return {
-      ...state, select, types: libraryTypes,
+      ...state, gameId, select,
       typeOf: name => categoryOf(name, state.map),
+      placeOf: name => placeOf(name, state.map),
       groupByCategory: rows => sectionsOf(rows, state.map),
       assign(name, id, reveal = false) {
         const map = { ...state.map, [name]: id };
-        if (!libraryTypes.includes(id)) delete map[name];
+        if (id === "auto") delete map[name];
         update(map, reveal ? categoryOf(name, map) : state.id);
       },
       rename(name, nextName) {
-        const type = categoryOf(name, state.map);
-        if (!Object.hasOwn(state.map, name) && (!nextName || type === "characters")) return;
-        const map = { ...state.map, ...(nextName ? { [nextName]: type } : {}) };
+        const place = placeOf(name, state.map);
+        if (!Object.hasOwn(state.map, name) && (!nextName || place === "characters")) return;
+        const map = { ...state.map, ...(nextName ? { [nextName]: place } : {}) };
         delete map[name];
         update(map);
       },

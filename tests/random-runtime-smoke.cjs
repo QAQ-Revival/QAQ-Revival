@@ -115,7 +115,7 @@ if (process.versions.electron) {
       fs.unlinkSync(path.join(resultRoot, 'ready.json'));
       const configFile = path.join(profile, 'config.json');
       const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-      config.randomLaunch = { manager: false, xxmi: true };
+      config.randomLaunch = { manager: false };
       fs.writeFileSync(configFile, JSON.stringify(config));
       const directSession = launch();
       await wait(() => fs.existsSync(path.join(resultRoot, 'ready.json')), 'disabled random startup ready');

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
+const { installImporter, installWuwa } = require('./importer-fixture.cjs');
 
 const value = (namespace, number) => `namespace = ${namespace}\n\n[Constants]\nglobal persist $dress = ${number}\n`;
 function prepare({ profile, mods, endfield }) {
@@ -9,11 +10,12 @@ function prepare({ profile, mods, endfield }) {
   const config = JSON.parse(fs.readFileSync(configPath));
   config.persistBridgeEnabled = true;
   config.persistBridgeCacheSize = 2;
+  config.games.find(game => game.id === 'wuthering-waves').gamePath = installWuwa(path.join(path.dirname(mods), '../wuwa-game'));
   fs.writeFileSync(configPath, JSON.stringify(config));
-  for (const directory of [mods, endfield]) {
+  for (const [directory, importer] of [[mods, 'WWMI'], [endfield, 'EFMI']]) {
     const root = path.dirname(directory);
     fs.mkdirSync(path.join(root, 'qaqm/cache'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'd3dx.ini'), '[Include]\n');
+    installImporter(root, importer, { 'd3dx.ini': '[Include]\n' });
   }
   const gameRoot = path.dirname(mods);
   for (let i = 0; i < 205; i++) fs.writeFileSync(path.join(gameRoot, 'qaqm/cache', `qaqm_state_fixture_${i}.ini`), value(`QAQM\\Persist\\Fixture${i}`, i));
@@ -56,8 +58,11 @@ async function run({ evaluate, waitFor, captureUI, window, profile, mods, endfie
   assert.equal((await call('persist-bridge-list', 'endfield')).entries.length, 1);
   passed('Old global settings, 208 bridge files (including both old directories), and legacy JSON contents are inherited');
   // Launch preparation is intercepted by the existing smoke harness; no actual game runs.
-  await click('[aria-label="XXMI 启动"]');
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'bridge prepared');
+  const start = async label => {
+    await click('[aria-label="DX11 启动"]');
+    await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled && !document.querySelector('.launch-error')`, label);
+  };
+  await start('bridge prepared');
   const include = path.join(path.dirname(mods), 'qaqm/qaqm_persist_active.ini');
   assert.equal((fs.readFileSync(include, 'utf8').match(/^include\s*=/gm) || []).length, 208);
   const stateDir = path.join(path.dirname(mods), 'qaqm/cache');
@@ -68,8 +73,7 @@ async function run({ evaluate, waitFor, captureUI, window, profile, mods, endfie
   assert.equal((await call('persist-bridge-list', 'endfield')).game.enabled, true);
   assert.equal((fs.readFileSync(include, 'utf8').match(/^include\s*=/gm) || []).length, 208, 'old dependencies remain declared when recording is off');
   assert.equal((await call('persist-bridge-set-enabled', { gameId: 'wuthering-waves', enabled: true })).success, true);
-  await click('[aria-label="XXMI 启动"]');
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'bridge re-enabled');
+  await start('bridge re-enabled');
   assert.deepEqual(snapshot(), saved);
   passed('All 208 states are included with no cap; disable and re-enable preserve every value and the other game’s switch');
   await click('.topbar-settings');

@@ -61,9 +61,9 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, setSelecti
     assert.match(await evaluate(`document.querySelector('.batch-import-done-summary').textContent`), /1 个成功，0 个失败/);
     const expected = target.trim() || '其他';
     assert.equal(await evaluate(`document.querySelector('.batch-import-result-char').textContent`), expected);
-    assert.equal(fs.readFileSync(path.join(root, 'wuwa-mods', expected, name, 'mod.ini'), 'utf8'), bytes);
+    assert.equal(fs.readFileSync(path.join(root, 'WWMI/Mods', expected, name, 'mod.ini'), 'utf8'), bytes);
     if (cached) assert.equal(fs.existsSync(importPath), true, 'import keeps the cached download');
-    if (expected !== '其他') assert.equal(fs.existsSync(path.join(root, 'wuwa-mods', '其他', name)), false);
+    if (expected !== '其他') assert.equal(fs.existsSync(path.join(root, 'WWMI/Mods', '其他', name)), false);
     await evaluate(`[...document.querySelectorAll('.batch-import-overlay button')].find(button => button.textContent.trim() === '完成').click()`);
     await waitFor(`!document.querySelector('.batch-import-overlay')`, 'import dismissed');
   }

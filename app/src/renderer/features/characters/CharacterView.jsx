@@ -172,8 +172,8 @@ function CharacterView({
   const folders = useFolderView(library, characters);
   const libraryCharacters = React.useMemo(() => {
     if (arknightsCategories && !pendingMoveMod) return characters.filter(isOperator);
-    if (!folders || folders.id === "all") return characters;
-    return characters.filter(row => folders.typeOf(row.name) === folders.id);
+    if (!folders) return characters;
+    return folders.id === "all" ? folders.rows : folders.rows.filter(row => folders.typeOf(row.name) === folders.id);
   }, [!!arknightsCategories, !!pendingMoveMod, characters, folders]);
   const isWuwa = activeGame?.id === "wuthering-waves";
   const characterUsageMap = React.useMemo(() => {
@@ -655,6 +655,8 @@ function CharacterView({
       setUpdatingCharacters(false);
     }
   }
+  // The tab on view, as a place for a new folder: its first kind where it has several.
+  const tabPlace = () => !folders || folders.id === "all" ? "auto" : folders.kinds(folders.id)[0] || folders.id;
   async function handleAddCharacter() {
     if (!newCharName.trim()) {
       setToast({
@@ -1029,7 +1031,8 @@ function CharacterView({
     try {
       const action = await window.api.showCharacterContextMenu({
         pinned,
-        category: folders ? folders.map[charName] || "auto" : undefined,
+        category: folders ? folders.map[charName] ? folders.settingOf(charName) : "auto" : undefined,
+        places: folders?.places,
         busy: fixRunning,
         fixer: activeGame?.id !== "arknights" && !usesPak(activeGame),
         canMove: !!pendingMoveMod && charName !== pendingMoveMod.characterName,
@@ -1168,7 +1171,7 @@ function CharacterView({
         categories={categories}
         folders={folders}
         addGroup={() => {
-          setNewType(folders?.id === "all" ? "auto" : folders?.id);
+          setNewType(tabPlace());
           setShowAddModal(true);
         }}
         visibleCharacters={visibleCharacters}
@@ -1781,7 +1784,8 @@ function CharacterView({
             folders={folders}
             overviewTitle={categories?.all ? t("arknights.categories.operators") : null}
             onViewAll={categories?.all ? () => categories.select("operators") : null}
-            setShowAddModal={value => { setNewType(folders && folders.id !== "all" ? folders.id : "auto"); setShowAddModal(value); }}
+            setShowAddModal={place => { setNewType(typeof place === "string" ? place : tabPlace()); setShowAddModal(true); }}
+            searching={!!normalizedSearchQuery}
             visibleCharacters={visibleCharacters}
             emptyLoader={
               normalizedSearchQuery

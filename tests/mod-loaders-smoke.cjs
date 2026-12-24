@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loaderRequest } = require('./importer-fixture.cjs');
 
 // Endfield with EFF beside EFMI: the filter, the counts and the switches that decide what a launch loads, on the real
 // page. EFF is installed from its bundle and off when this starts.
@@ -144,7 +145,7 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     // The button turns busy only once the click is handled; a launch has begun when its first request arrives.
     for (let waited = 0; launchRequests.length === before && waited < 5000; waited += 20) await new Promise(resolve => setTimeout(resolve, 20));
     await waitFor(`!document.querySelector('${direct}').disabled && !document.querySelector('.launch-error')`, 'launch finished');
-    if (expected) assert.deepEqual(launchRequests.slice(before).map(item => path.basename(item.file)), expected);
+    assert.deepEqual(launchRequests.slice(before).map(item => path.basename(item.file)), expected);
     return launchRequests.slice(before);
   };
   try {
@@ -152,7 +153,7 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     await openSwitches();
     await switches(false, true);
     assert.equal(await evaluate(`document.querySelector('.mod-view-titlebar [data-loader="eff"]').classList.contains('is-off')`), true, 'the Mod page shows that EFF is off');
-    await modes('XXMI,OFFICIAL');
+    await modes('OFFICIAL');
     await press(toggle('eff'));
     await switches(true, true);
     assert.equal(fs.existsSync(disabled), false);
@@ -185,10 +186,8 @@ module.exports = async ({ electron, handlers, evaluate, waitFor, captureUI, wind
     await switches(true, true);
     await press('.mod-view-title');
     assert.equal(await evaluate(text(direct)), 'DX11 启动');
-    // XXMI runs under a random name; its folder and arguments identify it.
-    const both = await launched(null);
-    assert.deepEqual([both.length, path.basename(both[0].file), path.dirname(both[1].file)], [2, 'EFFLoader.exe', path.dirname(game.modLoaderPath)]);
-    assert.deepEqual(both[1].args.slice(0, 3), ['--nogui', '--xxmi', 'EFMI']);
+    const both = await launched(['EFFLoader.exe', 'EFMRLoader.exe']), efmiStart = loaderRequest(both[1]);
+    assert.deepEqual([efmiStart.game, efmiStart.dll], [game.gamePath, path.join(path.dirname(efmi), 'd3d11.dll')]);
     assert.deepEqual(fs.readdirSync(eff.game), files, 'the game folder stays as it was');
   } finally { clearInterval(loaderReady); }
   // The same switch leads EFMI's own settings page, as EFF's does.

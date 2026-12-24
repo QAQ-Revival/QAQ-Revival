@@ -32,6 +32,13 @@ const RESOURCE_DIRS = {
   'azur-promilia': 'azur-promilia'
 };
 const CATEGORIES = new Set(['NPC', '其他', 'UI', '功能', '大世界', '武器', '载具', '滑翔翼', '光锥']);
+// The folders a library opens with: an empty one gets the game's whole roster, one with characters but no group for
+// anything else (NPC, weapons, interface ...) gets those groups. One of them on disk leaves the rest to the user.
+function missingGroups(folders, roster) {
+  if (!folders.length) return roster;
+  const groups = roster.filter(name => CATEGORIES.has(name));
+  return groups.some(name => folders.includes(name)) ? [] : groups;
+}
 const safeName = value => typeof value === 'string' && value.length > 0 && value.length <= 100 && !/[<>:"/\\|?*\x00-\x1f]/.test(value) && !/[. ]$/.test(value) && !/^(\.{1,2}|CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(value);
 function imageUrl(value) {
   try {
@@ -305,6 +312,7 @@ function createCharacterCatalogService({
   };
 }
 module.exports = {
+  missingGroups,
   SOURCES,
   RESOURCE_DIRS,
   imageUrl,

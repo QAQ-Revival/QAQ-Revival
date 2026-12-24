@@ -134,10 +134,10 @@ test('a running game and an unknown DLL both stop the switch before anything cha
   assert.deepEqual(f.onDisk(), f.forkDll);
 
   // The game counts as running while the launcher that shares its folder is open, too.
-  let script;
-  await assert.rejects(assertEndfieldStopped(async text => { script = text; return 'XXMI Launcher\r\n'; }), /XXMI Launcher/);
-  assert.match(script, /'Endfield','XXMI Launcher'/);
-  await assertEndfieldStopped(async () => '\r\n');
+  let asked;
+  await assert.rejects(assertEndfieldStopped(names => { asked = names; return [{ name: 'XXMI Launcher.exe' }]; }), /XXMI Launcher/);
+  assert.deepEqual(asked, ['Endfield.exe', 'XXMI Launcher.exe']);
+  await assertEndfieldStopped(() => []);
 });
 
 test('the driver check explains itself and never blocks the switch', async t => {

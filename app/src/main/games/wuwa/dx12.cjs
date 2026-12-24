@@ -24,6 +24,8 @@ const TEXTURES = {
   'r.Streaming.HLODStrategy': 2,
   'r.MipMapLODBias': -1
 };
+const { runningPrograms } = require("../running-programs.cjs");
+const { PROFILES } = require("../importers/profiles.cjs");
 const powershell = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 const literal = value => "'" + String(value).replace(/'/g, "''") + "'";
 const isFile = file => {
@@ -129,8 +131,7 @@ async function inspectReShade(file) {
   };
 }
 async function assertStopped() {
-  const result = await runPowerShell(`$ErrorActionPreference='Stop'; @(Get-Process | Where-Object { $_.ProcessName -in @('Client-Win64-Shipping','Wuthering Waves','XXMI Launcher') }).Count`);
-  if (result !== '0') throw Error(i18n.t("backend.wuwaDx12.closeGameBeforeDx12"));
+  if (runningPrograms([...PROFILES['wuthering-waves'].programs, 'XXMI Launcher.exe']).length) throw Error(i18n.t("backend.wuwaDx12.closeGameBeforeDx12"));
 }
 function resolveWuwaDx12Paths({
   gamePath,

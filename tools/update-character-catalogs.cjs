@@ -8,7 +8,7 @@ async function main() {
       const base = JSON.parse(fs.readFileSync(file, 'utf8'));
       const records = await fetchCharacters(gameId);
       const next = mergeCharacters(base, records);
-      next.onlineSource = { urls: SOURCES[gameId], checkedAt: new Date().toISOString().slice(0, 10) };
+      next.onlineSource = { ...base.onlineSource, urls: SOURCES[gameId], checkedAt: new Date().toISOString().slice(0, 10) };
       fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
       console.log(`${gameId}: ${records.length} online entries, added ${next.defaultCharacters.filter(name => !base.defaultCharacters.includes(name)).join(', ') || 'none'}`);
     } catch (error) { console.warn(`${gameId}: update unavailable; keeping the bundled catalog (${error.message})`); }

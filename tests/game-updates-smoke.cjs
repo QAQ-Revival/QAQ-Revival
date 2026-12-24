@@ -16,7 +16,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   fs.writeFileSync(path.join(directory, 'launcherDownloadConfig.json'), JSON.stringify({ appId: '10003', version: '3.7.0' }));
   assert.equal((await call('game:update', { gameId, updates: { gamePath } })).success, true);
   let requests = 0, offline = false, batch = false;
-  const installed = { Launcher: '2.4.9', XXMI: '1.2.3', WWMI: '1.1.0' };
+  const installed = { XXMI: '1.2.3', WWMI: '1.1.0' };
   const localRows = () => Object.entries(installed).map(([id, version]) => ({ id, installed: version, latest: '', updateAvailable: false }));
   const service = createGameUpdates({ userData: root, getGame: id => settings.getGameById(id), supportsMi: () => true,
     fetch: async url => {
@@ -26,8 +26,7 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
       return new Response(JSON.stringify({ resourcePacks: { common: { version: '3.7.1' } }, predownload: { resourcePacks: { common: { version: '3.8.0' } } } }));
     },
     checkMi: async () => ({ success: true, components: [
-      { id: 'Launcher', installed: '2.4.9', latest: '2.5.0', updateAvailable: true },
-      { id: 'XXMI', installed: '1.2.3', latest: batch ? '1.2.4' : '1.2.3', updateAvailable: batch },
+      { id: 'XXMI', installed: '1.2.3', latest: '1.2.4', updateAvailable: true },
       { id: 'WWMI', installed: '1.1.0', latest: batch ? '1.1.1' : '1.1.0', updateAvailable: batch },
     ] }),
     readMi: async () => ({ success: true, components: localRows() }),
@@ -69,31 +68,26 @@ module.exports = async ({ electron, handlers, root, evaluate, waitFor, captureUI
   assert.equal(service.state(gameId).components[0].updateAvailable, true, 'MI check is independent of client failure');
   passed('Game updates: client and MI badge, installed/latest versions, separate preload, persisted preferences, manual refresh and offline state');
 
-  // Three updates. Fail one, proceed with the next, then retry just the failed row.
+  // Fail one update, proceed with the next, then retry just the failed row.
   batch = true;
   const attempted = [];
   async function install(id, version) {
     attempted.push(id);
-    if (id === 'XXMI' && attempted.length === 2) return { success: false, error: 'offline fixture' };
+    if (attempted.length === 1) return { success: false, error: 'offline fixture' };
     installed[id] = version;
     await service.refreshMi(gameId);
     return { success: true, version };
   }
-  for (const [channel, action] of [
-    ['xxmi:install', () => install('Launcher', '2.5.0')],
-    ['xxmi:update-official', (_, { component }) => component === 'core' ? install('WWMI', '1.1.1') : install('XXMI', '1.2.4')],
-  ]) {
-    electron.ipcMain.removeHandler(channel);
-    electron.ipcMain.handle(channel, action);
-  }
+  electron.ipcMain.removeHandler('xxmi:update-official');
+  electron.ipcMain.handle('xxmi:update-official', (_, { component }) => component === 'core' ? install('WWMI', '1.1.1') : install('XXMI', '1.2.4'));
   await evaluate(`document.querySelector('.topbar-update-button').click()`);
   await waitFor(`!!document.querySelector('.qaqm-update-panel [data-action="check-updates"]')`, 'open update menu');
   await evaluate(`document.querySelector('.qaqm-update-panel [data-action="check-updates"]').click()`);
   const rows = `document.querySelectorAll('.qaqm-update-panel [data-update]')`;
-  await waitFor(`${rows}.length === 3`, 'three component updates');
+  await waitFor(`${rows}.length === 2 && !!document.querySelector('[data-update="core-official"]')`, 'both component updates');
   await evaluate(`document.querySelector('.qaqm-update-panel [data-action="update-all"]').click()`);
   await waitFor(`${rows}.length === 1 && document.querySelector('[data-update="runtime-official"] [role="alert"]')?.textContent.includes('offline fixture')`, 'only the failed item stays');
-  assert.deepEqual(attempted, ['Launcher', 'XXMI', 'WWMI']);
+  assert.deepEqual(attempted, ['XXMI', 'WWMI']);
   assert.equal(await evaluate(`document.querySelector('[data-section="loader-components"] .settings-category-count')?.textContent`), '1');
   await evaluate(`document.querySelector('[data-update="runtime-official"] [data-action="update"]').click()`);
   await waitFor(`${rows}.length === 0 && !document.querySelector('.topbar-update-button .topbar-download-count')`, 'remaining update completed');

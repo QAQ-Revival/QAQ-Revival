@@ -13,11 +13,14 @@
     "other": "Other",
     "choose": "Category",
     "auto": "Automatic",
-    "showEmpty": "Include empty groups",
-    "add": "Add group",
-    "name": "Group name",
+    "showEmpty": "Empty folders",
+    "add": "New folder",
+    "name": "Folder name",
     "search": "Search by name or pinyin",
-    "summary": "{{count}} groups · {{mods}} Mods"
+    "summary": "{{count}} folders · {{mods}} Mods",
+    "loose": "Loose Mods",
+    "emptyTitle": "No folders under “{{title}}” yet",
+    "emptyHint": "Add a folder, or import a Mod to here"
   },
   "actions": {
     "add": "Add character",
@@ -46,5 +49,10 @@
   "filter": {
     "noLoaderMods": "No character has {{loader}} Mods",
     "noLoaderModsHint": "Choose All to see other Mods, or drop a {{loader}} Mod on a character to import it."
+  },
+  "kinds": {
+    "scenes": "Open world",
+    "gliders": "Gliders",
+    "vehicles": "Vehicles"
   }
 }

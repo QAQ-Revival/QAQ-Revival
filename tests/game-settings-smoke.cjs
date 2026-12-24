@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { installImporter, installWuwa, loaderRequest } = require('./importer-fixture.cjs');
 module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, launchRequests, setSelection, passed }) => {
   const call = (channel, ...args) => handlers.get(channel)({ sender: window.webContents }, ...args);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -11,57 +12,65 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   await waitFor(`!!document.querySelector('[aria-label="管理器随机名"]')`, 'global random settings');
   assert.equal(await evaluate(`!!document.querySelector('[data-category="games"]')`), false);
   assert.equal(await evaluate(`document.querySelector('[aria-label="管理器随机名"]').checked`), true);
-  for (const label of ['管理器随机名', 'XXMI 随机名']) {
-    await click(`[aria-label="${label}"]`);
-    await waitFor(`!document.querySelector('[aria-label="${label}"]').disabled && !document.querySelector('[aria-label="${label}"]').checked`, label + ' disabled');
-  }
-  assert.deepEqual((await call('get-config')).config.randomLaunch, { manager: false, xxmi: false });
-  assert.equal((await call('settings:update-random-launch', { xxmi: 'false' })).success, false);
+  await click('[aria-label="管理器随机名"]');
+  await waitFor(`!document.querySelector('[aria-label="管理器随机名"]').disabled && !document.querySelector('[aria-label="管理器随机名"]').checked`, 'random name disabled');
+  assert.deepEqual((await call('get-config')).config.randomLaunch, { manager: false });
+  assert.equal((await call('settings:update-random-launch', { manager: 'false' })).success, false);
   assert.equal((await call('settings:update-random-launch', { gameId: 'genshin-impact' })).success, false);
   await captureUI('system-random-settings.png');
   const beside = await evaluate(`(() => { const button = document.querySelector('.topbar-game-settings'), card = document.querySelector('.launch-actions'); return !!button && !card.contains(button); })()`);
   assert.equal(beside, true);
-  passed('Global random-name switches persist independently; per-game controls leave System Settings and Game Settings is beside the game selector');
+  passed('The random-name switch persists; per-game controls leave System Settings and Game Settings is beside the game selector');
 
   const gameRoot = path.join(root, 'wuwa-game');
-  const xxmi = path.join(root, 'tuning-XXMI'), loader = path.join(xxmi, 'Resources/Bin/XXMI Launcher.exe');
+  const gamePath = installWuwa(gameRoot), mods = installImporter(path.join(root, 'tuning/WWMI'), 'WWMI');
   const user = path.join(gameRoot, 'Client/Config/UserEngine.ini'), engine = path.join(gameRoot, 'Client/Saved/Config/WindowsNoEditor/Engine.ini');
-  const launcher = path.join(xxmi, 'XXMI Launcher Config.json');
-  write(path.join(gameRoot, 'Wuthering Waves.exe'), 'Synthetic game'); write(loader, 'Synthetic launcher');
   write(user, '[ConsoleVariables]\nr.Kuro.SkeletalMesh.DistanceLODBaseFOV=384\n');
   write(engine, '[SystemSettings]\nr.Streaming.HiddenPrimitiveScale=50\nr.Streaming.FramesForFullUpdate=0\nr.Other=77\n');
-  write(launcher, JSON.stringify({ Importers: { WWMI: { Importer: { importer_folder: 'WWMI', game_folder: gameRoot, mesh_lod_distance_lod_base_fov: 384 } }, GIMI: { keep: 'unchanged' } } }));
-  const initial = [user, engine, launcher].map(file => fs.readFileSync(file));
-  await call('game:update', { gameId: 'wuthering-waves', updates: { gamePath: path.join(gameRoot, 'Wuthering Waves.exe'), modLoaderPath: loader } });
+  const initial = [user, engine].map(file => fs.readFileSync(file));
+  await call('game:update', { gameId: 'wuthering-waves', updates: { gamePath, modFolderPath: mods } });
   await click('.topbar-game-settings');
   await page('wuwa-tuning');
   await waitFor(`document.querySelector('.game-settings-view')?.dataset.gameId === 'wuthering-waves' && !!document.querySelector('[data-wuwa-preset="community36"][aria-pressed="true"]')`, 'existing WuWa scheme detected');
-  [user, engine, launcher].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i]), 'Opening settings is read-only'));
+  [user, engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i]), 'Opening settings is read-only'));
   await click('[data-wuwa-preset="legacy2024"]');
-  [user, engine, launcher].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i]), 'Selecting a draft is read-only'));
+  [user, engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i]), 'Selecting a draft is read-only'));
   await button('备份并应用');
   await waitFor(`document.querySelector('#settings-wuwa-tuning')?.textContent.includes('已备份并应用')`, 'WuWa preset applied');
   assert.equal((await call('wuwa:get-tuning')).values.distance, 20);
-  assert.equal(JSON.parse(fs.readFileSync(launcher)).Importers.GIMI.keep, 'unchanged');
   await button('恢复上次');
   await waitFor(`document.querySelector('#settings-wuwa-tuning')?.textContent.includes('已恢复到上次应用前')`, 'WuWa restore');
-  [user, engine, launcher].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i])));
+  [user, engine].forEach((file, i) => assert.ok(fs.readFileSync(file).equals(initial[i])));
   await captureUI('wuwa-game-settings.png');
   assert.equal(await evaluate(`document.querySelector('[data-section="wuwa-tuning"]').getAttribute('aria-current')`), 'page');
   assert.equal(await evaluate(`document.querySelector('.settings-page[data-page="game-paths"]')?.hidden ?? true`), true, 'only the chosen page is showing');
   await evaluate('new Promise(resolve => setTimeout(resolve, 250))');
   await captureUI('wuwa-tuning-presets.png');
-  await click('[aria-label="DX11 启动"]');
-  await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled`, 'original launcher mode');
-  assert.equal(launchRequests.at(-1).file, loader);
-  await call('settings:update-random-launch', { xxmi: true });
-  await click('[aria-label="XXMI 启动"]');
-  await waitFor(`!document.querySelector('[aria-label="XXMI 启动"]').disabled`, 'random launcher mode');
-  assert.notEqual(launchRequests.at(-1).file, loader); assert.match(path.basename(launchRequests.at(-1).file), /^r[a-f0-9]{24}\.exe$/);
-  passed('WuWa schemes read current files without changing them, explicitly apply with backup, restore byte-for-byte, and XXMI obeys the global switch');
+  passed('WuWa schemes read current files without changing them, explicitly apply with backup and restore byte-for-byte');
+
+  // A start sets what Mods need in the game's own settings, unless the user says no.
+  const start = async () => {
+    await click('[aria-label="DX11 启动"]');
+    await waitFor(`!document.querySelector('[aria-label="DX11 启动"]').disabled && !document.querySelector('.launch-error')`, 'start with WWMI');
+    const { game, dll } = loaderRequest(launchRequests.at(-1));
+    assert.deepEqual([game, dll], [gamePath, path.join(path.dirname(mods), 'd3d11.dll')]);
+  };
+  const adjust = `document.querySelector('#settings-adjust-game input[role="switch"]')`;
+  const setAdjust = async on => { await evaluate(`${adjust}.click()`); await waitFor(`${adjust}.checked === ${on} && !${adjust}.disabled`, 'game settings switch ' + on); };
+  await page('loader-overview');
+  assert.equal(await evaluate(`${adjust}.checked`), true);
+  await captureUI('wuwa-loader-overview.png');
+  await setAdjust(false);
+  await start();
+  assert.ok(fs.readFileSync(engine).equals(initial[1]), 'switched off, the game keeps its settings');
+  await setAdjust(true);
+  await start();
+  assert.match(fs.readFileSync(engine, 'utf8'), /^r\.Kuro\.SkeletalMesh\.DistanceLODBaseFOV=384$/m, 'the mesh distance of the tuning page reaches the game');
+  assert.match(fs.readFileSync(engine, 'utf8'), /^r\.Other=77$/m);
+  passed('A start through WWMI sets the game settings Mods depend on, and leaves them alone when that is switched off');
 
   await page('loader-components');
-  await require('./wuwa-dx12-smoke.cjs')({ call, click, evaluate, waitFor, captureUI, root, launchRequests, passed, gameRoot, xxmi });
+  await require('./wuwa-dx12-smoke.cjs')({ call, click, evaluate, waitFor, captureUI, root, launchRequests, passed, gameRoot, mods });
 
   await click('.game-selector-trigger');
   await waitFor(`!!document.querySelector('.game-selector-option[data-sort-id="genshin-impact"]')`, 'Genshin choice');
@@ -139,7 +148,6 @@ module.exports = async ({ evaluate, waitFor, captureUI, window, root, handlers, 
   await click('.topbar-settings');
   await waitFor(`!!document.querySelector('[aria-label="管理器随机名"]')`, 'global settings across games');
   assert.equal(await evaluate(`document.querySelector('[aria-label="管理器随机名"]').checked`), false);
-  assert.equal(await evaluate(`document.querySelector('[aria-label="XXMI 随机名"]').checked`), true);
   await window.loadFile(path.join(process.resourcesPath, 'app/out/renderer/index.html'));
   await waitFor(`!!document.querySelector('.topbar-settings')`, 'reload');
   await click('.topbar-settings');

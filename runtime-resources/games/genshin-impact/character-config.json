@@ -2261,7 +2261,7 @@
       "https://genshin-db-api.vercel.app/api/v5/characters?query=names&matchCategories=true&verboseCategories=true&resultLanguage=ChineseSimplified",
       "https://genshin-db-api.vercel.app/api/v5/characters?query=names&matchCategories=true&verboseCategories=true&resultLanguage=English"
     ],
-    "checkedAt": "2026-10-07",
+    "checkedAt": "2026-12-24",
     "license": "genshin-db: MIT; original game data and images: HoYoverse"
   }
 }

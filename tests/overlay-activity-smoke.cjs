@@ -4,7 +4,7 @@ const path = require('node:path');
 
 module.exports = async ({ electron, root, mods, handlers, passed }) => {
   const gameRoot = path.dirname(mods);
-  fs.writeFileSync(path.join(gameRoot, 'd3dx.ini'), '[Include]\ninclude_recursive = wuwa-mods\n[System]\nsettings_auto_save_interval = 60\n');
+  fs.writeFileSync(path.join(gameRoot, 'd3dx.ini'), '[Include]\ninclude_recursive = Mods\n[System]\nsettings_auto_save_interval = 60\n');
   fs.writeFileSync(path.join(gameRoot, 'd3d11.dll'), Buffer.from('Local\\QAQR.Activity.v1.%u', 'utf16le'));
   const ini = '[Constants]\nglobal $object_detected = 0\n[Present]\npost $object_detected = 0\n[TextureOverrideBody]\nhash = 12345678\n$object_detected = 1\n[KeyColor]\nkey = K\ntype = cycle\n';
   const file = path.join(mods, '安可', '活动模组', 'mod.ini');

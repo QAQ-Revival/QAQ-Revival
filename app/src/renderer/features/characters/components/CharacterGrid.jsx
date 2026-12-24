@@ -2,6 +2,7 @@ import { getLanguage, t } from "../../../../shared/i18n/index.mjs";
 import React from "react";
 import { Icon } from "../../../components/Icon.jsx";
 import { CategoryGrid } from "./CategoryGrid.jsx";
+import { kindLabel } from "./LibrarySections.jsx";
 import {
   coverInitials,
   getCharacterSkinCount,
@@ -12,20 +13,36 @@ export function CharacterGrid({ folders, visibleCharacters, ...props }) {
   if (folders?.id === "all" && visibleCharacters.length) {
     return folders.groupByCategory(visibleCharacters).map(([id, rows]) => (
       <section key={id} className="library-section" data-resource-category={id}>
-        <FolderGrid {...props} visibleCharacters={rows} hideAdd
+        <FolderGrid {...props} labelOf={folders.labelOf} visibleCharacters={rows} hideAdd
           overviewTitle={t("characters.categories." + id)} onViewAll={() => folders.select(id)} />
       </section>
     ));
   }
-  return <FolderGrid {...props} visibleCharacters={visibleCharacters}
-    group={!!folders && folders.id !== "characters"} />;
+  const group = !!folders && folders.id !== "characters";
+  const kinds = folders ? folders.kinds(folders.id) : [];
+  // Every kind has its place, also while nothing is in it. A search only shows what it found.
+  if (kinds.length && (visibleCharacters.length || !props.searching)) {
+    return kinds.map(place => [place, visibleCharacters.filter(row => folders.placeOf(row.name) === place)])
+      .filter(([, rows]) => rows.length || !props.searching)
+      .map(([place, rows]) => (
+        <section key={place} className="library-section" data-library-kind={place}>
+          <FolderGrid {...props} labelOf={folders.labelOf} group visibleCharacters={rows} title={kindLabel(place)}
+            setShowAddModal={() => props.setShowAddModal(place)} />
+        </section>
+      ));
+  }
+  return <FolderGrid {...props} labelOf={folders?.labelOf} visibleCharacters={visibleCharacters} group={group}
+    emptyTab={group && !props.searching ? t("characters.categories." + folders.id) : null} />;
 }
 
 function FolderGrid({
   group,
   hideAdd,
+  title,
   overviewTitle,
   onViewAll,
+  emptyTab,
+  labelOf = name => name,
   setShowAddModal,
   visibleCharacters,
   emptyLoader,
@@ -61,10 +78,10 @@ function FolderGrid({
   });
   return (
     <CategoryGrid className="character-grid" headingClass="library-heading"
-      title={visibleCharacters.length ? overviewTitle : null} count={visibleCharacters.length} onViewAll={onViewAll}>
+      title={title || (visibleCharacters.length ? overviewTitle : null)} count={visibleCharacters.length} onViewAll={onViewAll}>
       {limit => <>
       {visibleCharacters.slice(0, limit).map(char =>
-        <CharacterCard key={char.name} charName={char.name} cover={characterCovers[char.name]} language={getLanguage()}
+        <CharacterCard key={char.name} charName={char.name} label={labelOf(char.name)} cover={characterCovers[char.name]} language={getLanguage()}
           isPinned={pinnedCharacters.has(char.name)} skinCount={getCharacterSkinCount(char)}
           modCount={char.partCount ?? char.modCount ?? 0} enabledCount={char.enabledPartCount ?? char.enabledCount ?? 0}
           draggingOver={draggingOver === char.name} dragOverChar={dragOverChar === char.name}
@@ -91,7 +108,7 @@ function FolderGrid({
           {t(group ? "characters.categories.add" : "characters.actions.add")}
         </div>
       </div>}
-      {visibleCharacters.length === 0 && (
+      {visibleCharacters.length === 0 && !title && (
         <div className="character-empty-state empty-state form-pop-enter">
           <div className="empty-face" aria-hidden={true}>
             {"QAQ"}
@@ -99,11 +116,13 @@ function FolderGrid({
           <div className="empty-title character-empty-title">
             {emptyLoader
               ? t("characters.filter.noLoaderMods", { loader: emptyLoader.label })
+              : emptyTab ? t("characters.categories.emptyTitle", { title: emptyTab })
               : t("characters.search.noMatches")}
           </div>
           <div className="empty-text character-empty-text">
             {emptyLoader
               ? t("characters.filter.noLoaderModsHint", { loader: emptyLoader.label })
+              : emptyTab ? t("characters.categories.emptyHint")
               : t("characters.search.suggestion")}
           </div>
         </div>
@@ -114,7 +133,7 @@ function FolderGrid({
 }
 
 const CharacterCard = React.memo(function CharacterCard({
-  charName, cover, isPinned, skinCount, modCount, enabledCount, draggingOver, dragOverChar, draggedChar,
+  charName, label, cover, isPinned, skinCount, modCount, enabledCount, draggingOver, dragOverChar, draggedChar,
   draggingSelf, canDragReorder, setDraggingOver, setDragOverChar, setCharacterCovers,
   renaming, renameValue, renameInputRef, setRenameValue, setRenamingChar, actions
 }) {
@@ -136,7 +155,7 @@ const CharacterCard = React.memo(function CharacterCard({
       aria-roledescription={t("characters.grid.openableCard")}
       tabIndex={0}
       aria-label={t("characters.grid.cardLabel", {
-        charName,
+        charName: label,
         enabledCount,
         modCount: modCount,
         skinCount,
@@ -262,9 +281,9 @@ const CharacterCard = React.memo(function CharacterCard({
           ) : (
             <span
               title={charName}
-              className={`character-grid-truncated-text${charName.length > 10 ? " is-long" : ""}`}
+              className={`character-grid-truncated-text${label.length > 10 ? " is-long" : ""}`}
             >
-              {charName.split(/(?<=[a-z])(?=[A-Z])/).map((word, i) =>
+              {label.split(/(?<=[a-z])(?=[A-Z])/).map((word, i) =>
                 <React.Fragment key={i}>{i > 0 && <wbr />}{word}</React.Fragment>)}
             </span>
           )}
