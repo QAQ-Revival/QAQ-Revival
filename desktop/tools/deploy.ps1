@@ -1,5 +1,5 @@
-# Replaces the program files of an installation by those of a package from package.ps1. The old ones are moved to
-# -Backup. What belongs to the user stays: data, downloads and the repair programs in resources\fix.
+# Replaces the program files of an installation that differ from those of a package from package.ps1. The old ones are
+# moved to -Backup. What belongs to the user stays: data, downloads and the repair programs in resources\fix.
 # A manager that is running goes on with its old files; the next start is the new version.
 param(
     [Parameter(Mandatory)][string]$Installation,
@@ -22,35 +22,39 @@ foreach ($name in $names) {
     if (-not (Test-Path -LiteralPath (Join-Path $Package $name))) { throw "The package lacks $name" }
 }
 
-$keep = 'data', 'QAQM_DownloadCache', 'QAQR_DownloadCache', 'resources', 'resources\fix'
-$old = @(Get-ChildItem -Force $Installation) + @(Get-ChildItem -Force (Join-Path $Installation 'resources')) |
-    ForEach-Object { $_.FullName.Substring($Installation.Length).TrimStart('\') } | Where-Object { $_ -notin $keep }
+# Files that stay the same are not touched, because programs that run may have them open. What the installed version
+# has and this one has not is moved away too. Everything else in the folder is not ours.
+function Test-Same([string]$Name) {
+    $file = Get-Item -Force -LiteralPath (Join-Path $Installation $Name) -ErrorAction SilentlyContinue
+    $file -and $file.Length -eq $files[$Name].size -and
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash -eq $files[$Name].sha256
+}
+$changed = @($names | Where-Object { $_ -eq 'release-manifest.json' -or -not (Test-Same $_) })
+$installed = Join-Path $Installation 'release-manifest.json'
+$before = if (Test-Path $installed) { (Get-Content -Raw $installed | ConvertFrom-Json -AsHashtable).files } else { @{} }
+$obsolete = @($before.Keys | Where-Object { -not $before[$_].directory -and $_ -notin $names })
+$old = @($changed) + $obsolete | Where-Object { Test-Path -LiteralPath (Join-Path $Installation $_) }
+
 $moved = [System.Collections.Generic.List[string]]::new()
 $copied = [System.Collections.Generic.List[string]]::new()
-New-Item -ItemType Directory -Force (Join-Path $Backup 'resources') | Out-Null
+New-Item -ItemType Directory $Backup | Out-Null
 try {
     foreach ($name in $old) {
-        Move-Item -LiteralPath (Join-Path $Installation $name) (Join-Path $Backup $name)
+        $target = Join-Path $Backup $name
+        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+        Move-Item -LiteralPath (Join-Path $Installation $name) $target
         $moved.Add($name)
     }
-    foreach ($name in $names) {
+    foreach ($name in $changed) {
         $target = Join-Path $Installation $name
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
         $copied.Add($name)
         Copy-Item -LiteralPath (Join-Path $Package $name) $target
-    }
-    foreach ($name in $names | Where-Object { $_ -ne 'release-manifest.json' }) {
-        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Installation $name)).Hash
-        if ($hash -ne $files[$name].sha256) { throw "$name was not copied correctly" }
+        if ($name -ne 'release-manifest.json' -and -not (Test-Same $name)) { throw "$name was not copied correctly" }
     }
 } catch {
     foreach ($name in $copied) { Remove-Item -Force -LiteralPath (Join-Path $Installation $name) -ErrorAction SilentlyContinue }
-    foreach ($name in $moved) {
-        $target = Join-Path $Installation $name
-        # Folders the copy has made are empty by now.
-        if (Test-Path -LiteralPath $target -PathType Container) { Remove-Item -Recurse -Force -LiteralPath $target }
-        Move-Item -LiteralPath (Join-Path $Backup $name) $target
-    }
+    foreach ($name in $moved) { Move-Item -LiteralPath (Join-Path $Backup $name) (Join-Path $Installation $name) }
     throw
 }
-Write-Output "$($copied.Count) files in $Installation, $($moved.Count) old entries in $Backup"
+Write-Output "$($copied.Count) files replaced in $Installation, $($moved.Count) old ones in $Backup"
