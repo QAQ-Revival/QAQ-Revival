@@ -462,7 +462,7 @@ mod tests {
     #[test]
     #[ignore = "adds an icon to the taskbar"]
     fn the_icon_reports_a_double_click_and_goes_away() {
-        let icon = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/resources/icon.ico")).unwrap();
+        let icon = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icon/icon.ico")).unwrap();
         let description = Description { tooltip: crate::APP_NAME.into(), icon: BASE64_STANDARD.encode(icon), entries: Vec::new(), dark: true };
         let (sender, events) = mpsc::channel();
         let icon = Icon::show(description.clone(), move |event| sender.send(event).unwrap()).unwrap();

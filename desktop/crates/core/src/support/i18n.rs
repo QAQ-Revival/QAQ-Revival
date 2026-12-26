@@ -1,4 +1,4 @@
-//! Translations. The texts live in the same JSON files the JavaScript manager used:
+//! Translations. The base dictionaries contain
 //! nested objects addressed as `file.section.key`, with `{{name}}` placeholders.
 
 use serde_json::Value;
@@ -18,7 +18,7 @@ type Texts = HashMap<String, String>;
 
 macro_rules! locale {
     ($language:literal: $($file:literal),* $(,)?) => {
-        [$(($file, include_str!(concat!("../../../../../app/src/shared/i18n/locales/", $language, "/", $file, ".json")))),*]
+        [$(($file, include_str!(concat!("../../../../locales/base/", $language, "/", $file, ".json")))),*]
     };
 }
 
