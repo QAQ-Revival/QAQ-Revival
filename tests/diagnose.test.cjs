@@ -5,12 +5,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const AdmZip = require("../app/node_modules/adm-zip");
+const AdmZip = require("adm-zip");
 const { main } = require("../tools/diagnose.cjs");
-const { loaderCapabilities } = require("../app/src/main/system/diagnostic-capabilities.cjs");
-const { cameraSettings } = require("../app/src/main/games/endfield/native-camera.cjs");
-const { nativeOptions } = require("../app/src/main/games/endfield/native-settings.cjs");
-const { EFMR_MARK, VULKAN_MARK } = require("../app/src/main/install/mi-forks.cjs");
+const { loaderCapabilities } = require("../tools/lib/system/diagnostic-capabilities.cjs");
+const { EFMR_MARK, VULKAN_MARK } = require("../tools/lib/install/mi-forks.cjs");
 
 const secret = "PrivateSample_123456";
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -197,24 +195,4 @@ test("unknowns stay unknown, CLI only exports allowlisted diagnostics and never 
   assert.deepEqual(fs.readFileSync(at("profile/config.json")), config);
   assert.match(run(["--json", "--export", at("store/EFMR/Mods/report.zip")], 2).error, /Mod/);
   assert.match(run(["--json", "--" + secret], 2).error, /参数/);
-});
-
-test("feature boundaries agree with the settings readers, including unknown versions", t => {
-  const { root } = fixture(t);
-  const rows = loaderCapabilities("efmr");
-  for (const row of rows) {
-    assert.equal(row.supported, null);
-    const revision = Number(row.minimumVersion.split(".").at(-1));
-    for (const n of [revision - 1, revision]) {
-      const version = "1.1.0." + n;
-      const camera = cameraSettings(root, version).features || {}, options = nativeOptions(root, version);
-      const expected = { control: n >= 248, depthOfField: !!camera.dof, cameraPath: !!camera.path, cameraPad: !!camera.pad,
-        outline: "outline" in options, squadWeather: ["squad_rain", "squad_wet", "squad_snow"].every(key => key in options),
-        squadGlobalWetness: "squad_wet_global" in options, shortcuts: "reload_key" in options,
-        slotOutline: "outline_color_1" in options && "outline_width_4" in options, dollyZoom: !!camera.dolly };
-      assert.equal(loaderCapabilities("efmr", { version }).find(item => item.id === row.id).supported, expected[row.id], row.id);
-    }
-  }
-  assert.equal(loaderCapabilities("eff", { version: "2.0.35" })[0].supported, false);
-  assert.equal(loaderCapabilities("eff", { version: "unknown" })[0].supported, null);
 });

@@ -1,34 +1,17 @@
-# QAQR 离线诊断 CLI
+# Mira 离线诊断 CLI
 
-在 QaQManager 工作区根目录运行 `tools/diagnose.cjs`，用 `--install` 指向含有 `QAQ-Revival.exe` 的安装目录。脚本使用工作区的源码和 `app/node_modules`，只把待查安装当作数据读取。无需启动管理器或游戏。
+在 Mira 工作区根目录运行 `tools/diagnose.cjs`，用 `--install` 指向Mira 的安装目录。脚本使用工作区的源码和 `node_modules`，只把待查安装当作数据读取。无需启动管理器或游戏。
 
 ## 运行
 
 有 Node.js 的环境可以直接运行下面的命令。只需要其中一条。
 
 ```powershell
-node tools/diagnose.cjs --install 'D:\QAQ-Revival'
-node tools/diagnose.cjs --install 'D:\QAQ-Revival' --json
-node tools/diagnose.cjs --install 'D:\QAQ-Revival' --export '.\diagnosis.zip'
+node tools/diagnose.cjs --install 'D:\Mira'
+node tools/diagnose.cjs --install 'D:\Mira' --json
+node tools/diagnose.cjs --install 'D:\Mira' --export '.\diagnosis.zip'
 ```
 
-只有工作区缓存的 Electron 时，可在 PowerShell 里用它的 Node 模式。以下示例用临时文件接收标准输出，结束后只清理该临时文件，并恢复当前会话的运行模式。
-
-```powershell
-$electron = (Resolve-Path -LiteralPath '.cache\electron-44.6.0-win32-x64\electron.exe').Path
-$arguments = 'tools/diagnose.cjs --install "D:\QAQ-Revival" --json'
-$previous = $env:ELECTRON_RUN_AS_NODE
-$output = New-TemporaryFile
-try {
-    $env:ELECTRON_RUN_AS_NODE = '1'
-    $process = Start-Process -FilePath $electron -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $output.FullName
-    Get-Content -LiteralPath $output.FullName -Encoding UTF8 -Raw
-    "退出码 $($process.ExitCode)"
-} finally {
-    $env:ELECTRON_RUN_AS_NODE = $previous
-    Remove-Item -LiteralPath $output.FullName
-}
-```
 
 | 选项 | 用途 |
 | --- | --- |
@@ -56,6 +39,6 @@ try {
 
 ## 能力矩阵复用
 
-主进程可直接调用 `app/src/main/system/diagnostic-capabilities.cjs` 的 `loaderCapabilities(id, evidence)`。该函数不读磁盘。EFMR 和 EFF 传入实际运行库的 `{ version }`，明日方舟传入工具清单的 `{ protocols: manifest.capabilities }`，各导入器传入 `{ activityChannel }`。返回的每行包含功能 `id`、`minimumVersion` 或 `protocol`，以及三态的 `supported`。例如 EFMR 1.1.0.253 满足控制管道要求，景深从 1.1.0.254 开始支持。
+命令行工具可调用 `tools/lib/system/diagnostic-capabilities.cjs` 的 `loaderCapabilities(id, evidence)`。该函数不读磁盘。EFMR 和 EFF 传入实际运行库的 `{ version }`，明日方舟传入工具清单的 `{ protocols: manifest.capabilities }`，各导入器传入 `{ activityChannel }`。返回的每行包含功能 `id`、`minimumVersion` 或 `protocol`，以及三态的 `supported`。例如 EFMR 1.1.0.253 满足控制管道要求，景深从 1.1.0.254 开始支持。
 
-需要完整离线快照时，用 `app/src/main/system/diagnostic-report.cjs` 的 `inspectInstallation({ installRoot, dataRoot, userData })`，传入本地绝对目录。返回 `schemaVersion: 1` 的可序列化对象，`loaders[id].capabilities` 使用同一行结构。该接口会同步校验组件包，应按需调用。主进程返回的 `findings` 只有代码和对象，中文建议由 CLI 添加。
+需要完整离线快照时，用 `tools/lib/system/diagnostic-report.cjs` 的 `inspectInstallation({ installRoot, dataRoot, userData })`，传入本地绝对目录。返回 `schemaVersion: 1` 的可序列化对象，`loaders[id].capabilities` 使用同一行结构。该接口会同步校验组件包，应按需调用。主进程返回的 `findings` 只有代码和对象，中文建议由 CLI 添加。

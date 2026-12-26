@@ -3,8 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
-const { buildDiagnosticPackage, createRedactor } = require("../app/src/main/system/diagnostics.cjs");
-const { inspectInstallation, localPath } = require("../app/src/main/system/diagnostic-report.cjs");
+const { buildDiagnosticPackage, createRedactor } = require("./lib/system/diagnostics.cjs");
+const { inspectInstallation, localPath } = require("./lib/system/diagnostic-report.cjs");
 
 const usage = [
   "用法  node tools/diagnose.cjs --install <安装目录> [选项]",
@@ -15,7 +15,7 @@ const usage = [
   "  --help               显示此说明",
   "仅检查本地文件。不会联网、启动程序或修改配置。"
 ].join("\n");
-const { features: labels, advice } = require("../app/src/shared/i18n/locales/zh-CN/capabilities.json");
+const { features: labels, advice } = require("../desktop/locales/base/zh-CN/capabilities.json");
 const origin = { bundled: "内置", downloaded: "下载" };
 const status = { ok: "可用", invalid: "无效", missing: "缺失", unreadable: "无法读取" };
 const comparisons = { versionMismatch: "版本不同", buildMismatch: "构建不同", match: "一致", versionOnly: "仅版本相同", unknown: "未知" };
