@@ -29,6 +29,7 @@ struct Contents {
     portraits: usize,
     /// The part whose picture stands for the story where no Mod gives one.
     cover: String,
+    keys: Vec<String>,
 }
 
 /// The catalogue, with what each story holds counted once.
@@ -54,6 +55,7 @@ impl StoryBook {
         let mut contents = HashMap::<String, (u8, Contents)>::new();
         let mut add = |story: &str, key: &str| {
             let (best, entry) = contents.entry(story.to_owned()).or_default();
+            entry.keys.push(key.to_owned());
             if key.starts_with("avg/characters/") {
                 entry.portraits += 1
             } else {
@@ -76,6 +78,11 @@ impl StoryBook {
 
     pub fn story(&self, id: &str) -> Option<&Story> {
         self.catalogue.stories.get(id)
+    }
+
+    /// In catalogue order, with individual pictures in place of their album.
+    pub(super) fn part_keys(&self, id: &str) -> &[String] {
+        self.contents.get(id).map_or(&[], |entry| entry.keys.as_slice())
     }
 
     /// Where what a Mod holds of a subject is shown, and whose portrait it is.
@@ -270,7 +277,8 @@ pub fn group(book: &StoryBook, mods: &[Arc<LibraryMod>], operators: &OperatorNam
 
 /// A story as the game has it, without its Mods.
 fn describe(book: &StoryBook, id: &str) -> StoryGroup {
-    let contents = book.contents.get(id).cloned().unwrap_or_default();
+    let empty = Contents::default();
+    let contents = book.contents.get(id).unwrap_or(&empty);
     let (title, kind) = match book.story(id) {
         Some(story) => (story.title.clone(), story.kind),
         None => (t!("arknights.stories.unassigned"), StoryKind::Other),
@@ -282,7 +290,7 @@ fn describe(book: &StoryBook, id: &str) -> StoryGroup {
         kind,
         pictures: contents.pictures,
         portraits: contents.portraits,
-        cover: if contents.cover.is_empty() { Cover::None } else { Cover::Game(contents.cover) },
+        cover: if contents.cover.is_empty() { Cover::None } else { Cover::Game(contents.cover.clone()) },
         ..Default::default()
     }
 }
@@ -414,7 +422,10 @@ mod tests {
             (rows, kinds),
             (vec![1], vec![(StoryKind::Main, 1), (StoryKind::Activity, 1), (StoryKind::Other, 1)])
         );
-        let bare = group(&book(), &[], &operators);
+        let book = book();
+        assert_eq!(book.part_keys("main_1"), [format!("{TITLES}::picture::ep_1"), PORTRAIT.to_owned()]);
+        assert!(book.part_keys("main_0").is_empty());
+        let bare = group(&book, &[], &operators);
         assert_eq!(bare[2].cover, Cover::Game(SCENE.into()));
         assert_eq!(bare[1].cover, Cover::Game(format!("{TITLES}::picture::ep_1")));
     }

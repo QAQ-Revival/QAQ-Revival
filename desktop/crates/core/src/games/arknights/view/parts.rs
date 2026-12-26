@@ -10,7 +10,7 @@ use super::{
     items::Item,
     listed::{self, OperatorNames, Section as ItemSection, pattern},
     relations::Change,
-    stories::{StoryBook, StoryGroup, album_pictures, picture_key},
+    stories::{StoryBook, StoryGroup},
 };
 use crate::{
     characters::skins::AppearanceSection,
@@ -575,16 +575,8 @@ pub fn of_story(story: &StoryGroup, book: &StoryBook, operators: &OperatorNames)
         Part { kind: if is_background { Kind::Background } else { part.kind }, ..part }
     };
     if book.story(&story.id).is_some() {
-        for (bundle, picture, stories) in album_pictures(&book.catalogue) {
-            if stories.contains(&story.id) {
-                let key = picture_key(bundle, picture);
-                parts.entry(key).or_insert_with_key(|key| of_key(key));
-            }
-        }
-        for (key, shown) in &book.catalogue.refs {
-            if shown.story_ids.contains(&story.id) && !book.catalogue.albums.contains_key(key) {
-                parts.entry(key.clone()).or_insert_with_key(|key| of_key(key));
-            }
+        for key in book.part_keys(&story.id) {
+            parts.entry(key.clone()).or_insert_with_key(|key| of_key(key));
         }
     }
     for entry in &story.mods {
