@@ -18,7 +18,7 @@ use super::{
     turns::Turns,
 };
 use crate::{
-    characters::directories,
+    characters::{directories, inventory::ModFolder},
     desktop::notifications::{ChangeReason, ModsChanged, notify_mods_changed},
     games::{arknights::service as arknights, definitions::ARKNIGHTS},
     overlay::helper::ReloadReport,
@@ -238,6 +238,23 @@ pub fn queue_state(context: &ToggleContext) -> QueueState {
     CONTROLLER.queue_state(context)
 }
 
+/// Use the same directory and folder listing for the page, its conflicts and its toggle queue.
+/// A new resolution for each would walk the entire tree of tabs and kinds again.
+pub(super) fn for_listing(game_id: &str, dir: &Path, folders: &[ModFolder], mods: Vec<Mod>) -> (Vec<Mod>, QueueState) {
+    let scope = folder_scope(game_id, dir);
+    let mods = CONTROLLER.snapshot_with(&scope, mods, |selected| {
+        if game_id == ARKNIGHTS {
+            return Ok(Vec::new());
+        }
+        conflicts::from_listing(dir, folders, selected)
+    });
+    (mods, CONTROLLER.state_of(&scope))
+}
+
+fn folder_scope(game_id: &str, folder: &Path) -> String {
+    format!("{game_id}|{}", paths::comparable(folder))
+}
+
 static CONTROLLER: Controller<Library> = Controller::new(Library);
 
 /// What the queue does to the Mods.
@@ -261,7 +278,7 @@ impl Host for Library {
     fn scope(&self, context: &ToggleContext) -> Result<String> {
         let folder = directories::resolve_character_path(&context.character_name, &context.game_id)
             .ok_or_else(|| Error::msg(t!("backend.imports.local.characterFolderNotFound")))?;
-        Ok(format!("{}|{}", context.game_id, paths::comparable(folder)))
+        Ok(folder_scope(&context.game_id, &folder))
     }
 
     fn conflicts(&self, context: &ToggleContext, selected: &[String]) -> Result<Vec<Conflict>> {
@@ -705,18 +722,27 @@ impl<H: Host> Controller<H> {
         Err(if errors.len() > 1 { Error::msg(errors.join("; ")) } else { error })
     }
 
-    fn snapshot(&self, context: &ToggleContext, mut mods: Vec<Mod>) -> Vec<Mod> {
+    fn snapshot(&self, context: &ToggleContext, mods: Vec<Mod>) -> Vec<Mod> {
         let scope = self.host.scope(context).unwrap_or_default();
+        self.snapshot_with(&scope, mods, |selected| self.host.conflicts(context, selected))
+    }
+
+    fn snapshot_with(
+        &self,
+        scope: &str,
+        mut mods: Vec<Mod>,
+        conflicts: impl FnOnce(&[String]) -> Result<Vec<Conflict>>,
+    ) -> Vec<Mod> {
         // Choices of Mods that are gone, or enabled some other way, are settled.
-        self.drop_pending(&scope, |name| !mods.iter().any(|item| item.name == name && !item.enabled));
-        let selected = self.pending(&scope);
+        self.drop_pending(scope, |name| !mods.iter().any(|item| item.name == name && !item.enabled));
+        let selected = self.pending(scope);
         // Mods that are neither enabled nor chosen cannot conflict. Opening a character without
         // active Mods reads no scripts.
         let found = if selected.is_empty() && !mods.iter().any(|item| item.enabled) {
             Vec::new()
         } else {
             let unknown = |_| selected.iter().map(|name| Conflict { mods: vec![name.clone()], ..Default::default() }).collect();
-            self.host.conflicts(context, &selected).unwrap_or_else(unknown)
+            conflicts(&selected).unwrap_or_else(unknown)
         };
         for item in &mut mods {
             item.pending_enabled = selected.contains(&item.name);

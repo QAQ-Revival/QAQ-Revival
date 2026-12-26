@@ -204,14 +204,17 @@ pub fn has_legacy_choice(root: &Path, selection: Option<&str>) -> bool {
         .unwrap_or_default()
 }
 
-/// What lies in a folder, `preview.*` first and then by name. Links and hidden entries are left out.
-fn entries(dir: &Path) -> Vec<(String, std::fs::FileType)> {
+/// Sort only pictures and the folders to descend into. Texture and mesh files can outnumber
+/// them by thousands, and a card only asks for pictures at the top.
+fn entries(dir: &Path, recursive: bool) -> Vec<(String, std::fs::FileType)> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|entry| Some((entry.file_name().to_string_lossy().into_owned(), entry.file_type().ok()?)))
-        .filter(|(name, kind)| !name.starts_with('.') && !kind.is_symlink())
+        .filter(|(name, kind)| {
+            !name.starts_with('.') && !kind.is_symlink() && (recursive && kind.is_dir() || kind.is_file() && is_image(name))
+        })
         .collect();
     let is_preview = |name: &str| name.get(..8).is_some_and(|start| start.eq_ignore_ascii_case("preview."));
     entries.sort_by(|(a, _), (b, _)| is_preview(b).cmp(&is_preview(a)).then_with(|| collate::compare_natural(a, b)));
@@ -220,9 +223,8 @@ fn entries(dir: &Path) -> Vec<(String, std::fs::FileType)> {
 
 fn shown(root: &Path, options: &PreviewOptions) -> Option<Choice> {
     chosen(root, options).or_else(|| {
-        entries(root)
+        entries(root, false)
             .into_iter()
-            .filter(|(name, kind)| kind.is_file() && is_image(name))
             .find_map(|(name, _)| image_path(root, &name))
             .map(Choice::File)
     })
@@ -260,14 +262,14 @@ fn files_below(root: &Path) -> Vec<(String, PathBuf)> {
         if is_link(&dir) {
             continue;
         }
-        for (name, kind) in entries(&dir) {
+        for (name, kind) in entries(&dir, true) {
             let path = dir.join(&name);
             let id = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
             if kind.is_dir() {
                 if !SKIPPED.iter().any(|other| name.eq_ignore_ascii_case(other)) {
                     folders.push_back((id, path));
                 }
-            } else if kind.is_file() && is_image(&name) {
+            } else {
                 found.push((id, path));
             }
         }

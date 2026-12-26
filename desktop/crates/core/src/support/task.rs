@@ -38,12 +38,16 @@ pub fn detach(name: &str, work: impl FnOnce() + Send + 'static) {
 }
 
 /// Runs the closures at the same time and returns their results in order.
+/// A lone job runs on the calling thread and propagates any panic to the caller.
 pub fn parallel<T: Send, F: FnOnce() -> T + Send>(work: Vec<F>, limit: usize) -> Vec<T> {
     let count = work.len();
+    if count < 2 {
+        return work.into_iter().map(|job| job()).collect();
+    }
     let queue = Mutex::new(work.into_iter().enumerate());
     let results = Mutex::new((0..count).map(|_| None).collect::<Vec<Option<T>>>());
     thread::scope(|scope| {
-        for _ in 0..limit.clamp(1, count.max(1)) {
+        for _ in 0..limit.clamp(1, count) {
             scope.spawn(|| {
                 loop {
                     let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();

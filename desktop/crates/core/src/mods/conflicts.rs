@@ -8,7 +8,7 @@ use std::{
 
 use super::ini_files::{self, Script};
 use crate::{
-    characters::directories,
+    characters::{directories, inventory::ModFolder},
     games::{definitions::DISABLED_PREFIX, pak::files as pak_files, settings},
     prelude::*,
 };
@@ -87,10 +87,25 @@ fn mod_folders(character_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     Ok(folders)
 }
 
+/// The page has already listed the primary loader's folders. Only those and the pending
+/// choices among them participate, never a companion loader's Mods.
+pub(super) fn from_listing(character_dir: &Path, folders: &[ModFolder], selected: &[String]) -> Result<Vec<Conflict>> {
+    let participating = folders.iter().filter(|folder| folder.enabled || selected.contains(&folder.mod_name));
+    let involved = participating.map(|folder| (folder.name.clone(), folder.path.clone())).collect::<Vec<_>>();
+    if involved.len() < 2 {
+        return Ok(Vec::new());
+    }
+    if selected.is_empty() { enabled_conflicts(character_dir, involved) } else { compare(involved) }
+}
+
 /// The conflicts between the enabled Mods in a character's folder.
 pub fn detect_conflicts(character_dir: &Path) -> Result<Vec<Conflict>> {
     let mut enabled = mod_folders(character_dir)?;
     enabled.retain(|(name, _)| !name.starts_with(DISABLED_PREFIX));
+    enabled_conflicts(character_dir, enabled)
+}
+
+fn enabled_conflicts(character_dir: &Path, enabled: Vec<(String, PathBuf)>) -> Result<Vec<Conflict>> {
     // A Mod's folder changes its time when a script directly inside it is replaced.
     let mut signature: Vec<_> = enabled
         .iter()
@@ -191,6 +206,9 @@ mod tests {
         let conflicts = detect_conflicts(folder.path()).unwrap();
         assert_eq!(conflicts, [Conflict { hash: "abcd1234".into(), mods: vec!["A".into(), "B".into()], ..Default::default() }]);
         let with = detect_conflicts_with(folder.path(), &["C".into()]).unwrap();
+        let listed = crate::characters::inventory::read_listing(folder.path()).unwrap().mods;
+        assert_eq!(from_listing(folder.path(), &listed, &[]).unwrap(), conflicts);
+        assert_eq!(from_listing(folder.path(), &listed, &["C".into()]).unwrap(), with);
         assert_eq!(with.iter().map(|item| (item.hash.as_str(), item.mods.join("/"))).collect::<Vec<_>>(), [
             ("abcd1234", "A/B".to_owned()),
             ("11112222", "A/C".to_owned()),

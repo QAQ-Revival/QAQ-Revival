@@ -6,7 +6,7 @@ use std::{
 };
 
 use super::{
-    appearance::{self, SectionQuery, resolve_section_id},
+    appearance::{SectionQuery, resolve_section_id},
     conflicts::{self, Conflict},
     hotkeys::{self, HotkeyGroup},
     ini_files,
@@ -195,8 +195,7 @@ pub fn list_mods(character_name: &str) -> Result<ModList> {
         item.added_at = added.get(character_name, &item.name, &item.path).ms;
     }
     let mods = arrange(mods, &keys);
-    let context = ToggleContext { game_id: game_id.clone(), character_name: character_name.to_owned(), auto_reload: false };
-    let mut mods = selection::snapshot(&context, mods);
+    let (mut mods, toggle_queue) = selection::for_listing(&game_id, &character_dir, &folders, mods);
     for item in &mut mods {
         item.marked = marked::is_mod_marked(&game_id, character_name, &item.name);
     }
@@ -216,7 +215,7 @@ pub fn list_mods(character_name: &str) -> Result<ModList> {
             .map(|section| section.section_id.clone())
             .collect(),
         sections,
-        toggle_queue: selection::queue_state(&context),
+        toggle_queue,
         loaders: loaders::describe(&game_id),
         character_aliases: catalog::alias_candidates(character_name, &game_id, None),
         covers_deferred,
@@ -376,13 +375,25 @@ pub(crate) fn mod_not_found() -> Error {
 
 /// The Mod a page addresses, in whichever loader it is.
 pub fn resolve_preview_mod(character_name: &str, mod_name: &str, game_id: &str) -> Result<PreviewMod> {
+    preview_with_key(character_name, mod_name, game_id).map(|(found, _)| found)
+}
+
+/// Resolve the character once for the loader route, the Mod and the legacy preview folder.
+fn preview_with_key(character_name: &str, mod_name: &str, game_id: &str) -> Result<(PreviewMod, String)> {
     let (character_name, mod_name) = (safe_character_name(character_name)?, safe_mod_name(mod_name)?);
-    if let Some(route) = loader_route(game_id, &character_name, &mod_name) {
+    let character = directories::resolve_character_folder(&character_name, game_id);
+    let root = character.as_ref().map(|entry| entry.root.as_path());
+    if let Some(route) = loaders::route(game_id, &character_name, &mod_name, root) {
         let options = loaders::preview_options(&route.loader_id, &route.item.path);
-        return Ok(PreviewMod { path: route.item.path.clone(), companion: Some(route), options });
+        return Ok((PreviewMod { path: route.item.path.clone(), companion: Some(route), options }, character_name));
     }
-    let found = appearance::resolve_existing_mod_directory(&character_name, &mod_name, game_id)?.ok_or_else(mod_not_found)?;
-    Ok(PreviewMod { path: found.mod_path, companion: None, options: PreviewOptions::default() })
+    let character = character.ok_or_else(mod_not_found)?;
+    let found = library_of(game_id)
+        .find_mod(&character.root, &mod_name)
+        .filter(|found| paths::is_inside(&found.path, &character.root))
+        .ok_or_else(mod_not_found)?;
+    let preview = PreviewMod { path: found.path, companion: None, options: PreviewOptions::default() };
+    Ok((preview, character.display_name))
 }
 
 /// Tells the windows that a Mod shows another picture. `gallery_changed` when it has one more.
@@ -406,14 +417,14 @@ pub fn notify_preview_changed(
 /// The pictures and keys of a Mod. With `refresh` other windows read its keys again too.
 pub fn mod_details(character_name: &str, mod_name: &str, refresh: bool, game_id: Option<&str>) -> Result<ModDetails> {
     let game_id = game_id.map_or_else(settings::active_game_id, str::to_owned);
-    let found = resolve_preview_mod(character_name, mod_name, &game_id)?;
+    let (found, character_key) = preview_with_key(character_name, mod_name, &game_id)?;
     let gallery = preview_gallery::list_images(&found.path, &found.options);
     let preview = gallery.selected_image().cloned();
     // Another loader binds its own keys; the page shows them from the Mod. Packages have none.
     if found.companion.is_some() || definitions::is_pak_game(&game_id) {
         return Ok(ModDetails { gallery, preview, hotkey_groups: Vec::new() });
     }
-    let preview = preview.or_else(|| old_preview(character_name, mod_name, &game_id));
+    let preview = preview.or_else(|| old_preview(&character_key, mod_name));
     // The scripts are read again whenever the details open.
     let hotkey_groups = hotkey_groups(&found.path, mod_name)?;
     if refresh {
@@ -423,8 +434,8 @@ pub fn mod_details(character_name: &str, mod_name: &str, refresh: bool, game_id:
 }
 
 /// A picture the first managers kept in the profile, by the Mod's name.
-fn old_preview(character_name: &str, mod_name: &str, game_id: &str) -> Option<ImageSource> {
-    let folder = images::images_dir().join(directories::canonical_character_key(character_name, game_id));
+fn old_preview(character_key: &str, mod_name: &str) -> Option<ImageSource> {
+    let folder = images::images_dir().join(character_key);
     let name: String = mod_name.chars().map(|letter| if r#"<>:"/\|?*"#.contains(letter) { '_' } else { letter }).collect();
     let start = format!("{name}_preview");
     let file = std::fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).find(|file| {
