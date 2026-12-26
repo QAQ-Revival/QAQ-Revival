@@ -1,11 +1,12 @@
 # Builds the release program and lays out a portable folder: the program, its resources and the loader packages.
-# -Program names the folder containing qaqr.exe and LICENSES.txt from build.ps1.
+# -Program names the folder containing qaqr.exe, mira-shortcut.exe and LICENSES.txt from build.ps1.
 # -Assets names the checkout whose built helper programs and local-components are taken; the default is this one.
 param(
-    [string]$Output = (Join-Path $PSScriptRoot '..\..\build\QAQ-Revival-portable'),
+    [string]$Output = (Join-Path $PSScriptRoot '..\..\build\Mira-portable'),
     [string]$Assets = (Join-Path $PSScriptRoot '..\..'),
     [switch]$SkipBuild,
-    [string]$Program
+    [string]$Program,
+    [switch]$Legacy
 )
 $ErrorActionPreference = 'Stop'
 $desktop = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -34,7 +35,13 @@ function Copy-Tree([string]$From, [string]$To, [string[]]$Except = @()) {
     $global:LASTEXITCODE = 0
 }
 
-Copy-Item (Join-Path $Program 'qaqr.exe') (Join-Path $Output 'QAQ-Revival.exe')
+# Older updaters allow only QAQ-Revival.exe at the root. They get this build under that name
+# and take the regular Mira package on their next update.
+$entry = if ($Legacy) { 'QAQ-Revival.exe' } else { 'Mira.exe' }
+Copy-Item (Join-Path $Program 'qaqr.exe') (Join-Path $Output $entry)
+if (-not $Legacy) {
+    Copy-Item (Join-Path $Program 'mira-shortcut.exe') (Join-Path $Output 'QAQ-Revival.exe')
+}
 Copy-Item (Join-Path $repository 'LICENSE') $Output
 $resources = Join-Path $Output 'resources'
 Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps1', 'press_f10.py', 'press_hotkey.ps1', 'press_hotkey.py', 'README.md')
@@ -48,7 +55,7 @@ Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-compo
 
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
 
-# The executable, archive, productName and manifest product are identifiers used by existing updaters.
+# The productName and manifest product are identifiers used by existing updaters.
 # Electron managers update to this release and installed Steam bridges start it only when they find the files of
 # an Electron application. The updater of this program reads its version from the same package.json.
 $app = Join-Path $resources 'app'
@@ -62,8 +69,7 @@ Set-Content -Encoding utf8 (Join-Path $Output 'README.txt') @"
 Mira v$version
 
 Windows x64 portable edition
-Extract the entire archive into a folder and run QAQ-Revival.exe.
-Mira keeps this filename for existing shortcuts, Steam and automatic updates.
+Extract the entire archive into a folder and run $entry.
 The executable requests administrator consent when required.
 User settings: %APPDATA%\QAQ-Revival
 Close the application before replacing its files.

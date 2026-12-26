@@ -14,7 +14,7 @@ use windows::Win32::{
 };
 
 use super::{
-    payload::{EXE, FileEntry, check_space, digest, fail, failure_of, file, read_json},
+    payload::{EXE, FileEntry, LEGACY_EXE, check_space, digest, fail, failure_of, file, read_json},
     transaction::{ENGINE, HOME, Job, apply, begin, read_state, record_failure, restore, slot_path, write_record},
 };
 use crate::{
@@ -80,22 +80,25 @@ pub fn is_alive(process: u32) -> bool {
 
 /// Whether the manager of this installation runs, under its own or a random name.
 fn is_manager_running(root: &Path) -> Result<bool> {
-    let is_manager = |name: &str| name.eq_ignore_ascii_case(EXE) || random_executable::is_random_name(&name.to_lowercase());
+    let is_manager = |name: &str| {
+        name.eq_ignore_ascii_case(EXE) || name.eq_ignore_ascii_case(LEGACY_EXE) || random_executable::is_random_name(&name.to_lowercase())
+    };
     Ok(processes_from(root)?.iter().any(|process| is_manager(&process.name)))
 }
 
 /// Copies this program into the slot. `current` are the files the installation is meant to hold.
 pub fn prepare(root: &Path, job: &Job, backup_bytes: u64, current: &BTreeMap<String, FileEntry>) -> Result<()> {
     let slot = slot_path(root, job)?;
-    let Some(program) = file(root, EXE)? else { return fail("badManifest", EXE) };
+    let source = if current.contains_key(EXE) { EXE } else { LEGACY_EXE };
+    let Some(program) = file(root, source)? else { return fail("badManifest", source) };
     check_space(root, program.size + backup_bytes)?;
     fs::create_dir(slot.join("engine"))?;
     let name = format!("engine/{EXE}");
-    fs::copy(root.join(EXE), slot.join(&name))?;
+    fs::copy(root.join(source), slot.join(&name))?;
     let never = CancelToken::new();
     let copied = digest(&slot, &name, &never)?.unwrap_or_default();
-    if current.get(EXE).is_none_or(|entry| entry.sha256 != copied) {
-        return fail("modifiedFile", EXE);
+    if current.get(source).is_none_or(|entry| entry.sha256 != copied) {
+        return fail("modifiedFile", source);
     }
     // For an update that was cut short so that the manager itself does not start.
     let recover = [
@@ -111,11 +114,16 @@ pub fn prepare(root: &Path, job: &Job, backup_bytes: u64, current: &BTreeMap<Str
     write_record(&slot.join(ENGINE), &owned)
 }
 
+/// Select the recorded engine, never an extra executable placed next to it.
+fn engine_name(owned: &BTreeMap<String, String>) -> &'static str {
+    if owned.contains_key(&format!("engine/{EXE}")) { EXE } else { LEGACY_EXE }
+}
+
 /// Fails unless the updater in the slot is as it was put there.
 pub fn verify(root: &Path, job: &Job) -> Result<()> {
     let slot = slot_path(root, job)?;
     let owned: BTreeMap<String, String> = read_json(&slot, ENGINE)?;
-    let program = format!("engine/{EXE}");
+    let program = format!("engine/{}", engine_name(&owned));
     let mut required = vec![program.as_str()];
     if owned.contains_key(LEGACY_SCRIPT) {
         required.extend(LEGACY_FILES);
@@ -136,7 +144,8 @@ pub fn launch(root: &Path, job: &Job, mode: Mode) {
     let start = || -> Result<()> {
         let slot = slot_path(root, job)?;
         let engine = slot.join("engine");
-        let program = Program::new(engine.join(EXE));
+        let owned = read_json(&slot, ENGINE)?;
+        let program = Program::new(engine.join(engine_name(&owned)));
         let program = if slot.join(LEGACY_SCRIPT).exists() {
             program.arg(slot.join(LEGACY_SCRIPT)).env("ELECTRON_RUN_AS_NODE", "1").env("NODE_OPTIONS", "")
         } else {
@@ -168,7 +177,7 @@ impl Manager for Installed<'_> {
     }
 
     fn start(&self, job: &Job) -> Result<()> {
-        Program::new(self.0.join(EXE))
+        Program::new(crate::runtime::manager_path(self.0))
             .arg(format!("{SWITCH}{}", job.slot))
             .folder(self.0)
             .without_env("ELECTRON_RUN_AS_NODE")

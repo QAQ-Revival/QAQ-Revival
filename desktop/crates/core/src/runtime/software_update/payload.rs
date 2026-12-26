@@ -33,7 +33,7 @@ use crate::{prelude::*, support::hash, task::CancelToken};
 pub const RELEASE: &str = "release-manifest.json";
 /// A copy of the manifest of the release an update installed.
 pub const INSTALLED: &str = "installed-payload-manifest.json";
-pub const EXE: &str = "QAQ-Revival.exe";
+pub use crate::runtime::{LEGACY_PROGRAM as LEGACY_EXE, PROGRAM as EXE};
 /// Names the product and its version, `{ "productName", "version", "main" }`. The Electron
 /// manager's updater reads it on both sides of an update, so releases keep carrying it.
 pub const PACKAGE: &str = "resources/app/package.json";
@@ -41,12 +41,13 @@ pub const UNRAR: &str = "resources/UnRAR.exe";
 pub const MAX_BYTES: u64 = 4 << 30;
 pub const MAX_MANIFEST: u64 = 16 << 20;
 /// Files a release cannot do without.
-const REQUIRED: [&str; 3] = [EXE, PACKAGE, UNRAR];
+const REQUIRED: [&str; 2] = [PACKAGE, UNRAR];
 /// Kept free beside what an update needs.
 const SPARE: u64 = 16 << 20;
 
-const ROOT_FILES: [&str; 23] = [
+const ROOT_FILES: [&str; 24] = [
     EXE,
+    LEGACY_EXE,
     "Start.cmd",
     "Start.ps1",
     "LICENSE",
@@ -293,7 +294,7 @@ pub fn check_space(root: &Path, bytes: u64) -> Result<()> {
 pub fn validate_app(root: &Path, version: &str) -> Result<()> {
     let app: Value = read_json(root, PACKAGE)?;
     let right = app["productName"] == "QAQ-Revival" && app["version"] == version && version_parts(version).is_some();
-    if right && file(root, EXE)?.is_some() { Ok(()) } else { fail("wrongVersion", "") }
+    if right && (file(root, EXE)?.is_some() || file(root, LEGACY_EXE)?.is_some()) { Ok(()) } else { fail("wrongVersion", "") }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -333,6 +334,9 @@ pub fn inventory(manifest: &str, version: &str, data: &Value) -> Result<Inventor
             }
             _ => return fail("badManifest", name),
         }
+    }
+    if !inventory.files.contains_key(EXE) && !inventory.files.contains_key(LEGACY_EXE) {
+        return fail("badManifest", EXE);
     }
     match REQUIRED.iter().find(|name| !inventory.files.contains_key(**name)) {
         Some(name) => fail("badManifest", name),
@@ -428,6 +432,28 @@ fn local_build(root: &Path, from: &str, base: &Document) -> Result<(BTreeMap<Str
     Ok((files, LocalBuild { original: data.original, overlay, receipt: record }))
 }
 
+/// Extracting Mira over an installation that previously self-updated leaves the old
+/// installed manifest behind. Only recognize the transition to the two-entry layout.
+/// The plan still verifies every destination and backs up both manifests for rollback.
+fn manual_upgrade(root: &Path, from: &str, release: &Document, installed: &Document) -> Result<bool> {
+    let Some(previous) = installed.data["version"].as_str() else { return Ok(false) };
+    if !is_later(from, previous) || file(root, RECEIPT)?.is_some() {
+        return Ok(false);
+    }
+    let old = inventory(INSTALLED, previous, &installed.data)?;
+    if old.files.contains_key(EXE) || !old.files.contains_key(LEGACY_EXE) {
+        return Ok(false);
+    }
+    let next = inventory(RELEASE, from, &release.data)?;
+    for name in [EXE, LEGACY_EXE] {
+        let Some(entry) = next.files.get(name) else { return Ok(false) };
+        if digest(root, name, &CancelToken::new())?.as_ref() != Some(&entry.sha256) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Reads what the installation is meant to hold. The manifest of the release stays the baseline
 /// also when a local build has replaced some of it.
 pub fn installed_files(root: &Path, from: &str) -> Result<InstalledFiles> {
@@ -437,6 +463,7 @@ pub fn installed_files(root: &Path, from: &str) -> Result<InstalledFiles> {
     let Some(base) = release.as_ref().or(installed.as_ref()) else { return fail("noManifest", "") };
     if let (Some(release), Some(installed)) = (&release, &installed)
         && release.sha256 != installed.sha256
+        && !manual_upgrade(root, from, release, installed)?
     {
         return fail("collision", RELEASE);
     }

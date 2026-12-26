@@ -1,4 +1,4 @@
-# Build both files on the same machine, where Cargo has the locked library sources.
+# Build the manager, shortcut launcher and licences on the same machine, where Cargo has the locked library sources.
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $desktop = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

@@ -4,6 +4,7 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../../vendor/gpui/resources/windows/gpui.manifest.xml");
     println!("cargo:rerun-if-changed=../../assets/icon/icon.ico");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -17,8 +18,18 @@ fn main() {
         .replace("{numbers}", &format!("{numbers},0"))
         .replace("{version}", &version);
     let file = output.join("qaqr.rc");
-    fs::write(&file, script).expect("the resource script is written");
+    fs::write(&file, &script).expect("the resource script is written");
     embed_resource::compile_for(&file, ["qaqr"], embed_resource::NONE).manifest_optional().expect("the resources are built");
+
+    // The shortcut launcher does not link GPUI. Give it the same icon and elevation level.
+    let launcher = output.join("launcher.rc");
+    let manifest = output.join("launcher.manifest");
+    let xml = include_str!("../../vendor/gpui/resources/windows/gpui.manifest.xml");
+    let level = if env::var_os("CARGO_FEATURE_INSTALLED").is_some() { "requireAdministrator" } else { "asInvoker" };
+    fs::write(&manifest, xml.replace("asInvoker", level)).unwrap();
+    let path = manifest.display().to_string().replace('\\', "/");
+    fs::write(&launcher, format!("{script}\n1 24 \"{path}\"\n")).unwrap();
+    embed_resource::compile_for(&launcher, ["mira-shortcut"], embed_resource::NONE).manifest_required().unwrap();
 }
 
 // RC terminates the first string before the second. Reserve space after that terminator

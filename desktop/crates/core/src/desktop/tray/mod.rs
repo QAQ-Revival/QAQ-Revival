@@ -36,11 +36,10 @@ pub use self::glyph::Glyph;
 use self::window::{Description, Entry, Event, Icon};
 use crate::{
     helpers,
-    runtime::random_executable::is_random_name,
+    runtime::{manager_path, random_executable::is_random_name},
     system::launch::{Program, Stream, Worker},
 };
 
-const PROGRAM: &str = "QAQ-Revival.exe";
 const START: Duration = Duration::from_secs(5);
 
 /// Called on a thread of the tray, so it must hand its work over to the window.
@@ -137,7 +136,7 @@ impl Shared {
 fn own_name() -> Option<PathBuf> {
     let current = std::env::current_exe().ok()?;
     let is_random = is_random_name(&current.file_name()?.to_string_lossy());
-    Some(current.with_file_name(PROGRAM)).filter(|program| is_random && program.is_file())
+    Some(manager_path(current.parent()?)).filter(|program| is_random && program.is_file())
 }
 
 impl Tray {

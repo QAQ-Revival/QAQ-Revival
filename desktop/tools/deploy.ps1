@@ -3,14 +3,17 @@
 # A manager that is running goes on with its old files; the next start is the new version.
 param(
     [Parameter(Mandatory)][string]$Installation,
-    [string]$Package = (Join-Path $PSScriptRoot '..\..\build\QAQ-Revival-portable'),
+    [string]$Package = (Join-Path $PSScriptRoot '..\..\build\Mira-portable'),
     [Parameter(Mandatory)][string]$Backup
 )
 $ErrorActionPreference = 'Stop'
 $Installation = (Resolve-Path $Installation).Path
 $Package = (Resolve-Path $Package).Path
 $Backup = [System.IO.Path]::GetFullPath($Backup)
-if (-not (Test-Path (Join-Path $Installation 'QAQ-Revival.exe'))) { throw "$Installation is not an installation" }
+if (-not ((Test-Path -LiteralPath (Join-Path $Installation 'Mira.exe') -PathType Leaf) -or
+          (Test-Path -LiteralPath (Join-Path $Installation 'QAQ-Revival.exe') -PathType Leaf))) {
+    throw "$Installation is not an installation"
+}
 if (-not (Test-Path (Join-Path $Package 'release-manifest.json'))) { throw "$Package is not a package" }
 if (Test-Path $Backup) { throw "$Backup exists" }
 if ((Split-Path -Qualifier $Backup) -ne (Split-Path -Qualifier $Installation)) { throw 'The backup has to be on the same drive' }

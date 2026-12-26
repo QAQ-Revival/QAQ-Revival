@@ -15,7 +15,7 @@ const MAX_BYTES = 4 * 1024 ** 3;
 const MAX_MANIFEST = 16 * 1024 ** 2;
 const HASH = /^[a-f0-9]{64}$/;
 const ROOT_FILES = new Set([
-  EXE, 'Start.cmd', 'Start.ps1', 'LICENSE', 'LICENSE.electron.txt', 'LICENSES.chromium.html',
+  EXE, 'Mira.exe', 'Start.cmd', 'Start.ps1', 'LICENSE', 'LICENSE.electron.txt', 'LICENSES.chromium.html',
   'README.txt', 'version', 'chrome_100_percent.pak', 'chrome_200_percent.pak', 'resources.pak',
   'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll', 'ffmpeg.dll', 'icudtl.dat', 'libEGL.dll',
   'libGLESv2.dll', 'snapshot_blob.bin', 'v8_context_snapshot.bin', 'vk_swiftshader_icd.json',

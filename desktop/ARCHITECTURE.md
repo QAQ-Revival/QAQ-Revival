@@ -72,6 +72,6 @@ Each key pairs a lowercase eight-digit IB hash with its decimal index count. Its
 
 ## Packaging and installing
 
-Mira keeps the `QAQ-Revival.exe` entry point, release archive name and manifest identifiers for the Steam bridge and existing updaters. Profiles, caches, loader protocols and repository addresses retain their existing names.
+`Mira.exe` is the main program in `Mira-<version>-win-x64-portable.rar`. `QAQ-Revival.exe` forwards existing shortcuts to it. The separate `QAQ-Revival-<version>-win-x64-portable.rar` carries the same manager under the old filename alone because earlier updaters reject `Mira.exe` at the root. Both packages retain the manifest identifiers, profiles and data paths. Clients that reject the GitHub repository redirect need one manual extraction of the Mira archive into the existing installation with the manager closed.
 
 `tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` names a checkout with built helper programs and `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.

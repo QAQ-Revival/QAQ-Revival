@@ -46,7 +46,7 @@ test('product metadata and executable resources contain no personal attribution'
   for (const module of ['DisclaimerModal.js', 'StartupNoticeModal.js']) assert.equal(fs.existsSync(path.join(__dirname, '../app/out/renderer/assets', module)), false);
 });
 test('release names follow the application manifest and reject unsafe versions', () => {
-  assert.deepEqual(releaseNames('1.0.0'), { version: '1.0.0', tag: 'v1.0.0', title: 'Mira v1.0.0', archive: 'QAQ-Revival-1.0.0-win-x64-portable.rar' });
+  assert.deepEqual(releaseNames('1.0.0'), { version: '1.0.0', tag: 'v1.0.0', title: 'Mira v1.0.0', archive: 'Mira-1.0.0-win-x64-portable.rar', legacyArchive: 'QAQ-Revival-1.0.0-win-x64-portable.rar' });
   for (const version of ['../1.0.0', '1.0.0\nother', '01.0.0', '65536.0.0', 'v1.0.0']) assert.throws(() => releaseNames(version));
 });
 test('distributed game metadata contains remote image references, never bundled game art', () => {

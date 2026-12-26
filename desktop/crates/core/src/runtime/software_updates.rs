@@ -131,6 +131,21 @@ impl Saved {
         let mut saved = Self::deserialize(&data)?;
         ensure!(is_interval(saved.interval_days), "invalid update preferences");
         if let Some(cached) = saved.release.take() {
+            // A cached tag from before the repository move isn't a download authority.
+            // Keep preferences but get a fresh release and ETag from the new repository.
+            let old = ["QAQ-Revival/QAQ-Revival", "QAQ-Revival/Mira"];
+            if parts(&cached.version).is_some() && old.iter().any(|repo| {
+                let version = cached.version.trim_start_matches('v');
+                cached.url == format!("https://github.com/{repo}/releases/tag/v{version}")
+            }) {
+                return Ok(Self {
+                    enabled: saved.enabled,
+                    interval_days: saved.interval_days,
+                    dismissed_version: saved.dismissed_version,
+                    other: saved.other,
+                    ..Self::default()
+                });
+            }
             let portable = cached.portable;
             let release = GithubRelease {
                 tag_name: cached.version,
@@ -629,6 +644,7 @@ mod tests {
             let file = request.url.rsplit('/').next().unwrap_or_default();
             Ok(match &request.url {
                 url if *url == format!("{REPOSITORY}latest") => respond(302, &[("location", &format!("{REPOSITORY}tag/v1.1.0"))], ""),
+                url if url.starts_with(REPOSITORY) && file.starts_with("Mira-") => respond(404, &[], ""),
                 url if url.starts_with(REPOSITORY) => {
                     respond(302, &[("location", &format!("https://release-assets.githubusercontent.com/x/{file}"))], "")
                 }
@@ -648,6 +664,18 @@ mod tests {
         let state = fixture.service().check(true).unwrap();
         assert!(state.error.is_some());
         assert_eq!(state.release.unwrap().version, "1.1.0");
+    }
+
+    #[test]
+    fn the_repository_move_does_not_disable_updates_or_change_preferences() {
+        let fixture = Fixture::new();
+        let cached = json!({ "enabled": false, "intervalDays": 7, "etag": "stale",
+            "release": { "version": "1.0.0", "portable": true, "url": "https://github.com/QAQ-Revival/QAQ-Revival/releases/tag/v1.0.0" } });
+        std::fs::write(fixture.file(), cached.to_string()).unwrap();
+        let service = fixture.service();
+        let state = service.state();
+        assert!(!state.enabled && state.interval_days == 7 && state.error.is_none() && state.release.is_none());
+        assert!(service.check(true).unwrap().update_available);
     }
 
     #[test]

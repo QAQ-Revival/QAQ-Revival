@@ -10,21 +10,26 @@ function releaseNames(version) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || version.split('.').some(n => Number(n) > 65535)) {
     throw Error('app/package.json version must be a Windows-compatible major.minor.patch version');
   }
-  // Installed updaters look up the archive and its checksum by their original names.
-  return { version, tag: `v${version}`, title: `Mira v${version}`, archive: `QAQ-Revival-${version}-win-x64-portable.rar` };
+  const suffix = `-${version}-win-x64-portable.rar`;
+  return { version, tag: `v${version}`, title: `Mira v${version}`, archive: 'Mira' + suffix, legacyArchive: 'QAQ-Revival' + suffix };
 }
 async function main() {
+  const legacy = process.argv.includes('--legacy');
   const names = releaseNames(version);
-  const stage = path.resolve(process.env.QAQR_BUILD_DIR || path.join(root, 'build/QAQ-Revival-portable'));
-  const output = path.join(path.resolve(process.env.QAQR_RELEASE_DIR || path.join(root, 'release')), names.archive);
+  const archive = legacy ? names.legacyArchive : names.archive;
+  const stage = path.resolve(process.env.QAQR_BUILD_DIR || path.join(root, 'build/Mira-portable')) + (legacy ? '-legacy' : '');
+  const output = path.join(path.resolve(process.env.QAQR_RELEASE_DIR || path.join(root, 'release')), archive);
   const rar = process.env.QAQR_RAR_EXE || path.join(root, '.cache/release-tools/winrar/Rar.exe');
-  if (fs.existsSync(output)) throw Error('Release archive already exists: ' + names.archive);
-  // Verify the same layout and file names accepted by the last Electron updater.
+  if (fs.existsSync(output)) throw Error('Release archive already exists: ' + archive);
+  // The compatibility package must pass the old root-file allowlist.
   updater.validateApp(stage, version);
   const { entries, files: listed } = updater.inventory(stage, updater.RELEASE, version);
-  const elevationCheck = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tools/stamp-manifest.ps1'), '-Executable', path.join(stage, 'QAQ-Revival.exe'), '-CheckOnly'], { encoding: 'utf8', windowsHide: true });
-  if (elevationCheck.error) throw elevationCheck.error;
-  if (elevationCheck.status !== 0) throw Error('Release EXE must request administrator privileges: ' + elevationCheck.stderr);
+  if (legacy === listed.has('Mira.exe')) throw Error('The portable folder does not match the requested archive');
+  for (const executable of legacy ? ['QAQ-Revival.exe'] : ['Mira.exe', 'QAQ-Revival.exe']) {
+    const elevationCheck = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tools/stamp-manifest.ps1'), '-Executable', path.join(stage, executable), '-CheckOnly'], { encoding: 'utf8', windowsHide: true });
+    if (elevationCheck.error) throw elevationCheck.error;
+    if (elevationCheck.status !== 0) throw Error(executable + ' must request administrator privileges: ' + elevationCheck.stderr);
+  }
   const required = [
     'LICENSE', 'README.txt', 'resources/app/resources/7za.exe', 'resources/app/resources/LICENSES.txt',
     'resources/app/resources/mega-worker/QAQRMegaWorker.exe', 'resources/app/resources/steam-bridge/steam-bridge.exe',
@@ -55,8 +60,8 @@ async function main() {
     if (result.status !== 0) throw Error('RAR packaging/validation failed: ' + result.status);
   }
   const digest = await hash(output);
-  fs.writeFileSync(output + '.sha256', digest + '  ' + names.archive + '\n');
-  console.log(JSON.stringify({ release: names.archive, sha256: digest, bytes: fs.statSync(output).size }));
+  fs.writeFileSync(output + '.sha256', digest + '  ' + archive + '\n');
+  console.log(JSON.stringify({ release: archive, sha256: digest, bytes: fs.statSync(output).size }));
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
 module.exports = { releaseNames };

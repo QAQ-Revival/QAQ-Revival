@@ -81,8 +81,8 @@ pub struct PortableAssets {
     pub checksum: Asset,
 }
 
-fn archive_name(version: &str) -> String {
-    format!("QAQ-Revival-{version}-win-x64-portable.rar")
+fn archive_names(version: &str) -> [String; 2] {
+    ["Mira", "QAQ-Revival"].map(|product| format!("{product}-{version}-win-x64-portable.rar"))
 }
 
 pub fn portable_assets(release: &GithubRelease) -> Option<PortableAssets> {
@@ -102,7 +102,10 @@ pub fn portable_assets(release: &GithubRelease) -> Option<PortableAssets> {
         };
         (asset.browser_download_url == url && uploaded).then_some(Asset { url, size, sha256 })
     };
-    let name = archive_name(version);
+    // A partial or invalid Mira release must not silently select a different archive.
+    let [primary, legacy] = archive_names(version);
+    let checksum_name = format!("{primary}.sha256");
+    let name = if release.assets.iter().any(|asset| asset.name == primary || asset.name == checksum_name) { primary } else { legacy };
     let archive = find(&name, 2 << 30)?;
     let checksum = find(&format!("{name}.sha256"), 512)?;
     Some(PortableAssets { name, archive, checksum })
@@ -143,16 +146,21 @@ fn linked_release(send: &Transport, timeout: Duration, cancel: &CancelToken) -> 
     let Some(version) = tag.strip_prefix('v').filter(|version| version_parts(version).is_some()) else {
         return fail("untrusted", "");
     };
-    let archive = archive_name(version);
-    let work = [archive.clone(), format!("{archive}.sha256")].map(|name| {
-        move || -> Result<Option<GithubAsset>> {
-            let url = format!("{REPOSITORY}download/{tag}/{name}");
-            let head = request_asset(send, &url, Method::HEAD, timeout, cancel)?;
-            let size = head.headers().get("content-length").and_then(|size| size.to_str().ok()?.parse().ok());
-            Ok((head.status() == 200).then_some(GithubAsset { name, browser_download_url: url, size, ..Default::default() }))
+    let mut assets = Vec::new();
+    for archive in archive_names(version) {
+        let work = [archive.clone(), format!("{archive}.sha256")].map(|name| {
+            move || -> Result<Option<GithubAsset>> {
+                let url = format!("{REPOSITORY}download/{tag}/{name}");
+                let head = request_asset(send, &url, Method::HEAD, timeout, cancel)?;
+                let size = head.headers().get("content-length").and_then(|size| size.to_str().ok()?.parse().ok());
+                Ok((head.status() == 200).then_some(GithubAsset { name, browser_download_url: url, size, ..Default::default() }))
+            }
+        });
+        assets = task::parallel(work.into(), 2).into_iter().collect::<Result<Vec<_>>>()?.into_iter().flatten().collect();
+        if !assets.is_empty() {
+            break;
         }
-    });
-    let assets = task::parallel(work.into(), 2).into_iter().collect::<Result<Vec<_>>>()?.into_iter().flatten().collect();
+    }
     Ok(GithubRelease { tag_name: tag.to_owned(), html_url: page.clone(), assets, ..Default::default() })
 }
 
@@ -369,7 +377,7 @@ mod tests {
 
     #[test]
     fn only_the_two_expected_files_of_a_stable_release_are_taken() {
-        let name = archive_name("1.1.0");
+        let [name, old] = archive_names("1.1.0");
         let asset = |name: String| GithubAsset {
             browser_download_url: format!("{REPOSITORY}download/v1.1.0/{name}"),
             size: Some(100),
@@ -384,6 +392,13 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(portable_assets(&release).unwrap().archive.sha256, Some("a".repeat(64)));
+        let mut both = release.clone();
+        both.assets.extend([asset(old.clone()), asset(format!("{old}.sha256"))]);
+        assert_eq!(portable_assets(&both).unwrap().name, name);
+        both.assets.remove(0);
+        assert!(portable_assets(&both).is_none());
+        both.assets.remove(0);
+        assert_eq!(portable_assets(&both).unwrap().name, old);
         let refused: [fn(&mut GithubRelease); 5] = [
             |release| release.assets.truncate(1),
             |release| release.assets[0].browser_download_url = "https://example.invalid/x".into(),

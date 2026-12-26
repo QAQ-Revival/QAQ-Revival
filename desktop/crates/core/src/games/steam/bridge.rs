@@ -178,7 +178,7 @@ fn request<'a>(game_id: &'a str, options: &'a SteamBridgeOptions) -> Result<Game
         game_id,
         game: settings::game_paths(game_id).game,
         // The name shortcuts know, not a random copy this process may run as.
-        qaqr_path: Some(paths::install_dir().join("QAQ-Revival.exe")),
+        qaqr_path: Some(crate::runtime::manager_path(paths::install_dir())),
         qaqr_user_data: Some(paths::profile_dir()),
         launch_method: options.launch_method,
         channel_id: if game_id == WUTHERING_WAVES { Some(ChannelId::Official) } else { options.channel_id },

@@ -13,10 +13,13 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use super::executable_name::{name_fields, name_length, unchanged_prefix, write_name};
+use super::{
+    LEGACY_PROGRAM, PROGRAM,
+    executable_name::{name_fields, name_length, unchanged_prefix, write_name},
+    manager_path,
+};
 use crate::{prelude::*, support::hash::hex, system::launch::Program};
 
-const PROGRAM: &str = "QAQ-Revival.exe";
 /// A copy this young may not have been opened by the process it was made for.
 const STARTING: i64 = 60_000;
 
@@ -171,7 +174,8 @@ fn read_record(executable: &Path, source: &Path) -> Option<Identity> {
         2 => is_digest(&identity.source_sha256),
         _ => false,
     };
-    (known && identity.source == file_name(source) && identity.executable == name && is_digest(&identity.sha256))
+    let matches_source = identity.source == file_name(source) || (source.ends_with(PROGRAM) && identity.source == LEGACY_PROGRAM);
+    (known && matches_source && identity.executable == name && is_digest(&identity.sha256))
         .then_some(identity)
 }
 
@@ -266,7 +270,7 @@ pub fn start_manager(arguments: Vec<OsString>, enabled: bool) -> Result<ManagerS
         return Ok(ManagerStart::Stay { name: None });
     }
     let current = env::current_exe()?;
-    let source = current.with_file_name(PROGRAM);
+    let source = if current.ends_with(LEGACY_PROGRAM) { current.clone() } else { manager_path(paths::install_dir()) };
     decide(&current, &source, arguments, enabled)
 }
 

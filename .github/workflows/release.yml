@@ -23,6 +23,7 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       title: ${{ steps.plan.outputs.title }}
       archive: ${{ steps.plan.outputs.archive }}
+      legacy_archive: ${{ steps.plan.outputs.legacyArchive }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -64,6 +65,7 @@ jobs:
           name: desktop
           path: |
             desktop/target/release/qaqr.exe
+            desktop/target/release/mira-shortcut.exe
             desktop/target/release/LICENSES.txt
           if-no-files-found: error
           overwrite: true
@@ -179,8 +181,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./desktop/tools/package.ps1 -Program build/desktop -Output $env:QAQR_BUILD_DIR
 
-      - name: Create the RAR archive and SHA-256 checksum
+      - name: Create the Mira archive and SHA-256 checksum
         run: node tools/package-release.cjs
+
+      - name: Package the same build for updaters that only accept the old filenames
+        run: |
+          ./desktop/tools/package.ps1 -Program build/desktop -Legacy -Output "$env:QAQR_BUILD_DIR-legacy"
+          node tools/package-release.cjs --legacy
 
       # A version built again, on a rerun or after its tag moved, replaces what it published:
       # the Release never keeps an archive of a commit the tag has left.
@@ -190,6 +197,7 @@ jobs:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_TITLE: ${{ needs.plan.outputs.title }}
           RELEASE_ARCHIVE: ${{ needs.plan.outputs.archive }}
+          LEGACY_ARCHIVE: ${{ needs.plan.outputs.legacy_archive }}
         run: |
           # The publisher pushes a lightweight tag with main. Check it again after the build.
           # Passing --target would require workflow write access if main's workflows changed meanwhile.
@@ -197,17 +205,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($tagCommit -ne $env:GITHUB_SHA) { throw "Release tag $env:RELEASE_TAG no longer points to $env:GITHUB_SHA" }
 
+          $assets = foreach ($name in $env:RELEASE_ARCHIVE, $env:LEGACY_ARCHIVE) {
+            "release/$name"
+            "release/$name.sha256"
+          }
           $releases = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($releases -contains $env:RELEASE_TAG) {
-            gh release upload $env:RELEASE_TAG "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --clobber
+            gh release upload $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --title $env:RELEASE_TITLE
             exit $LASTEXITCODE
           }
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
-          [System.IO.File]::WriteAllText($notesPath, '')
-          gh release create $env:RELEASE_TAG --verify-tag "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --title $env:RELEASE_TITLE --notes-file $notesPath
+          [System.IO.File]::WriteAllText($notesPath, '下载 ' + $env:RELEASE_ARCHIVE + '，解压后运行 Mira.exe。旧版若无法检查更新，请先关闭管理器，将此包覆盖解压到原目录。QAQ-Revival 文件名的包供旧版更新器使用。')
+          gh release create $env:RELEASE_TAG --verify-tag @assets --repo $env:GITHUB_REPOSITORY --title $env:RELEASE_TITLE --notes-file $notesPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   cleanup:

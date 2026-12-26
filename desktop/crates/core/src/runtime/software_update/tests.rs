@@ -9,7 +9,7 @@ use std::{
 use super::{
     InstallAction, InstallPhase, InstallStatus,
     download::{GithubAsset, GithubRelease, Latest, REPOSITORY, Request},
-    payload::{EXE, INSTALLED, PACKAGE, RELEASE, UNRAR, digest, document, failure_of, installed_files},
+    payload::{EXE, INSTALLED, LEGACY_EXE, PACKAGE, RELEASE, UNRAR, digest, document, failure_of, installed_files},
     receipt::{self, FORMAT, RECEIPT},
     service::{Environment, Installer, Offer},
     transaction::{HOME, Job, apply, begin, confirm, dry_run, new_slot, read_state, restore, retire, slot_path, write_record},
@@ -137,6 +137,56 @@ impl Manager for Offline {
     fn has_started(&self, _: &Job) -> Result<bool> {
         Ok(false)
     }
+}
+
+#[test]
+fn the_old_manager_updates_to_mira_and_rolls_back_with_its_shortcut_intact() {
+    let fixture = Fixture::new();
+    let root = &fixture.root;
+    fs::rename(root.join(EXE), root.join(LEGACY_EXE)).unwrap();
+    let mut manifest = document(root, RELEASE).unwrap().data;
+    manifest["files"][LEGACY_EXE] = manifest["files"][EXE].take();
+    manifest["files"].as_object_mut().unwrap().remove(EXE);
+    put(root, RELEASE, &manifest.to_string());
+    let (job, _) = fixture.stage("1.0.0", "1.1.0", &[(LEGACY_EXE, "forwarder")]);
+    let plan = preview(root, &job).unwrap();
+    worker::prepare(root, &job, plan.backup_bytes, &plan.current).unwrap();
+    worker::verify(root, &job).unwrap();
+    begin(root, &job).unwrap();
+    apply(root, &job).unwrap();
+    assert_eq!(crate::runtime::manager_path(root), root.join(EXE));
+    assert_eq!(content(root, LEGACY_EXE), "forwarder");
+    assert_eq!(content(root, EXE), "program 1.1.0");
+    confirm(root, &job).unwrap();
+    assert!(restore(root, &job.slot).unwrap());
+    assert!(!root.join(EXE).exists());
+    assert_eq!(crate::runtime::manager_path(root), root.join(LEGACY_EXE));
+    assert_eq!(content(root, LEGACY_EXE), "program 1.0.0");
+    fixture.personal_files_are_untouched();
+}
+
+#[test]
+fn extracting_mira_over_an_old_automatic_update_keeps_future_updates_working() {
+    let fixture = Fixture::new();
+    let root = &fixture.root;
+    let mut old = document(root, RELEASE).unwrap().data;
+    old["files"][LEGACY_EXE] = old["files"][EXE].take();
+    old["files"].as_object_mut().unwrap().remove(EXE);
+    put(root, INSTALLED, &old.to_string());
+    let fresh = fixture._folder.path().join("unpacked");
+    portable(&fresh, "1.1.0", &[(LEGACY_EXE, "forwarder")]);
+    for name in [RELEASE, EXE, LEGACY_EXE, PACKAGE, MAIN] {
+        put(root, name, &content(&fresh, name));
+    }
+    put(root, LEGACY_EXE, "unexpected");
+    fails_with(installed_files(root, "1.1.0"), "collision");
+    put(root, LEGACY_EXE, "forwarder");
+    let (job, _) = fixture.stage("1.1.0", "1.2.0", &[(LEGACY_EXE, "new forwarder")]);
+    preview(root, &job).unwrap();
+    begin(root, &job).unwrap();
+    apply(root, &job).unwrap();
+    assert_eq!(content(root, INSTALLED), content(root, RELEASE));
+    fixture.personal_files_are_untouched();
 }
 
 #[test]
@@ -450,7 +500,7 @@ fn nothing_is_replaced_before_the_manager_quits_and_every_step_can_be_taken_back
     assert_eq!(mode, Mode::Install);
     let engine = root.join(HOME).join(slot);
     assert_eq!(content(&engine, &format!("engine/{EXE}")), "program 1.0.1");
-    assert!(content(&engine, "Recover.cmd").contains(r#""%~dp0engine\QAQ-Revival.exe" --helper update recover"#));
+    assert!(content(&engine, "Recover.cmd").contains(r#""%~dp0engine\Mira.exe" --helper update recover"#));
     fixture.personal_files_are_untouched();
 }
 
@@ -463,6 +513,14 @@ fn going_back_needs_an_unchanged_updater_of_either_kind() {
     worker::verify(root, &job).unwrap();
 
     let mut owned: BTreeMap<String, String> = serde_json::from_str(&content(&slot, "engine.json")).unwrap();
+    // Slots written by both previous managers used the original executable name.
+    let old = format!("engine/{LEGACY_EXE}");
+    let new = format!("engine/{EXE}");
+    fs::rename(slot.join(&new), slot.join(&old)).unwrap();
+    let digest = owned.remove(&new).unwrap();
+    owned.insert(old, digest);
+    put(&slot, "engine.json", &serde_json::to_string(&owned).unwrap());
+    worker::verify(root, &job).unwrap();
     let mut add = |name: &str| {
         put(&slot, name, name);
         owned.insert(name.into(), sha256(name));
