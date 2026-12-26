@@ -116,7 +116,7 @@ impl Bar {
         let tasks = self.tasks.clone();
         let (running, fraction) = self.tasks.update(cx, |tasks, cx| (tasks.running(cx), tasks.fraction(cx)));
         let show = std::mem::take(&mut self.show_tasks);
-        let button = IconButton::new("tasks", Lucide::Download, t!("downloads.center.title"))
+        let button = IconButton::new("tasks", Lucide::ListChecks, t!("downloads.center.title"))
             .popover(move |_, _| tasks.clone())
             .align_end()
             .request_open(show)

@@ -332,7 +332,7 @@ impl Render for Tasks {
             .child(self.render_head(cx))
             .children(self.failure.clone().map(|failure| div().px(px(14.)).pb(px(8.)).child(InlineError::new(failure))))
             .when(empty, |panel| {
-                panel.child(div().py(px(28.)).child(EmptyState::new(Lucide::Download, t!("desktop.tasks.empty"))))
+                panel.child(div().py(px(28.)).child(EmptyState::new(Lucide::ListChecks, t!("desktop.tasks.empty"))))
             })
             .when(!empty, |panel| {
                 panel.child(
