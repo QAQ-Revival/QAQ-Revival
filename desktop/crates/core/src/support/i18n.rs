@@ -47,9 +47,22 @@ fn load(files: &[(&str, &str)]) -> Texts {
     texts
 }
 
+/// The Electron catalogues use the old desktop names. Only adapt their templates, never
+/// substituted paths, Mod names, QAQ accounts or environment variables like QAQR_DEVKIT_PATH.
+fn shared(files: &[(&str, &str)]) -> Texts {
+    let mut texts = load(files);
+    let names = regex::Regex::new(r"\b(?:QAQ-Revival|QAQR|QAQ)\b").expect("valid product names");
+    for (key, text) in &mut texts {
+        if text.contains("QAQ") && key != "backend.market.install.loginRequired" {
+            *text = names.replace_all(text, crate::APP_NAME).into_owned();
+        }
+    }
+    texts
+}
+
 fn texts(language: &str) -> &'static Texts {
     static CHINESE: LazyLock<Texts> = LazyLock::new(|| {
-        let mut texts = load(&locale!("zh-CN":
+        let mut texts = shared(&locale!("zh-CN":
             "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
             "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
         // Settings span several shared catalogues. Keep the keys used by pages, search and the overlay in sync.
@@ -60,7 +73,7 @@ fn texts(language: &str) -> &'static Texts {
         texts
     });
     static ENGLISH: LazyLock<Texts> = LazyLock::new(|| {
-        load(&locale!("en":
+        shared(&locale!("en":
             "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
             "market", "games", "native", "backend", "overlay", "gacha", "arknights"))
     });
@@ -142,6 +155,16 @@ macro_rules! t {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn desktop_name_does_not_change_identifiers_or_user_text() {
+        let detail = r"D:\QAQ-Revival\QAQR";
+        let advice = crate::t!("backend.developer.access.developerKitMissingAdvice", detail = detail);
+        assert!(advice.contains("QAQR_DEVKIT_PATH") && advice.contains(detail));
+        assert!(crate::t!("backend.market.install.loginRequired").contains("QAQ 账号"));
+        assert!(crate::t!("games.launch.efmrHint").contains(crate::APP_NAME));
+        assert!(crate::t!("settings.updates.automaticLabel").contains(crate::APP_NAME));
+    }
+
     #[test]
     fn texts_resolve_and_fill() {
         assert_eq!(crate::t!("common.actions.cancel"), "取消");

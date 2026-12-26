@@ -114,7 +114,7 @@ impl AboutPage {
                             .font_family(theme::FONT_DISPLAY)
                             .text_size(text::TITLE)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("QAQ-Revival"),
+                            .child(qaqr_core::APP_NAME),
                     )
                     .child(div().text_color(tone.color(&tokens)).child(line))
                     .when(state.last_checked_at > 0, |lines| {

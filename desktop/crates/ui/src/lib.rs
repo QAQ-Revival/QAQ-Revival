@@ -1,4 +1,4 @@
-//! How QAQ-Revival looks. See `desktop/DESIGN.md`.
+//! How Mira looks. See `desktop/DESIGN.md`.
 //!
 //! Pages `use qaqr_ui::prelude::*;` and build from these parts; they set no colours, radii or
 //! text sizes of their own.

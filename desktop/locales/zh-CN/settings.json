@@ -29,9 +29,9 @@
       "trayDescription": "关闭窗口后在后台运行，快捷键仍可用"
     },
     "randomLaunch": {
-      "manager": "随机化 QAQR 程序名",
+      "manager": "随机化 Mira 程序名",
       "managerHint": "每次启动时使用新的程序名和窗口标题",
-      "managerRestart": "已保存，重启 QAQR 后生效"
+      "managerRestart": "已保存，重启 Mira 后生效"
     },
     "persist": {
       "unlinkedHint": "找不到对应的 Mod，已保留记录",
@@ -53,7 +53,7 @@
       "description": "分享主题、强调色和壁纸取景，不含壁纸图片"
     },
     "compatibility": {
-      "description": "减少模糊和透明效果。切换到或退出极简模式时，需重启 QAQR",
+      "description": "减少模糊和透明效果。切换到或退出极简模式时，需重启 Mira",
       "minimalHint": "同时隐藏壁纸和背景光效"
     },
     "downloadStorage": {
@@ -65,7 +65,7 @@
       "reloadAfterPresetHint": "仅在悬浮窗中应用预设时生效",
       "clickModHotkeys": "点击执行 Mod 快捷键",
       "clickModHotkeysHint": "在悬浮窗的 Mod 详情中点击按键。需开启「切换 Mod 后自动重载」",
-      "previewHint": "预览时会最小化 QAQR 主窗口"
+      "previewHint": "预览时会最小化 Mira 主窗口"
     },
     "maintenance": {
       "helpHint": "排查加载器、路径和 Mod 问题",
@@ -95,7 +95,7 @@
       },
       "hints": {
         "xxmi": {
-          "reload": "QAQR 自动重载时也会使用这个键",
+          "reload": "Mira 自动重载时也会使用这个键",
           "wipe": "会清空所有 Mod 保存在 d3dx_user.ini 中的选项",
           "input": "暂停后，Mod 自带快捷键将不再响应"
         },
@@ -106,7 +106,7 @@
       }
     },
     "updates": {
-      "automaticLabel": "自动检查 QAQR 更新",
+      "automaticLabel": "自动检查 Mira 更新",
       "automaticDescription": "仅检查正式版，不会自动安装",
       "install": {
         "explain": "下载后先校验并列出文件变化，确认安装后才会替换文件",
@@ -117,7 +117,7 @@
         "localTitle": "替换本地版本",
         "localHint": "安装正式版前会备份当前程序和组件，可用备份恢复。个人文件不受影响",
         "localConsent": "我已核对文件变化，同意替换本地程序和组件",
-        "quit": "请完全退出 QAQR，留在托盘时不会安装。更新后会自动打开，恢复旧版后需手动打开",
+        "quit": "请完全退出 Mira，留在托盘时不会安装。更新后会自动打开，恢复旧版后需手动打开",
         "restoreHint": "只恢复本次更新的程序文件。若这些文件已被修改，恢复会停止",
         "errors": {
           "localOverride": "本地版本与安装记录不符，请将正式版解压到新目录",
@@ -139,7 +139,7 @@
         "description": "仅在直接启动游戏时生效"
       },
       "manual": {
-        "description": "等 QAQR 就绪后再手动启动。双生模式下请选择随机命名的副本"
+        "description": "等 Mira 就绪后再手动启动。双生模式下请选择随机命名的副本"
       },
       "network": {
         "description": "临时阻止游戏联网。退出游戏后自动恢复",
@@ -147,7 +147,7 @@
       },
       "blockedHint": "{{blockers}}",
       "session": {
-        "restoreHint": "退出游戏后自动还原临时改动。若未完成，下次启动 QAQR 时重试"
+        "restoreHint": "退出游戏后自动还原临时改动。若未完成，下次启动 Mira 时重试"
       },
       "original": {
         "description": "临时使用系统自带的渲染库，退出游戏后清理副本"
@@ -160,12 +160,12 @@
     "steam": {
       "description": "从 Steam 启动国服并记录游玩时长。同步或撤回时会备份配置并重启 Steam",
       "launchDescription": "选择从 Steam 启动游戏时打开的程序",
-      "currentManager": "使用 QAQR 的启动设置",
+      "currentManager": "使用 Mira 的启动设置",
       "detectLauncherHint": "自动检测有误时，请手动选择启动器程序",
       "gameExecutableHint": "优先使用已设置的游戏路径，否则自动检测",
-      "managedSession": "由 Steam 管理 QAQR",
-      "managedSessionHint": "先退出 QAQR，再以管理员身份启动 Steam。退出 Steam 时，QAQR 和游戏也会关闭",
-      "independentSessionHint": "游戏退出时停止计时，QAQR 可继续运行。不支持 Steam 叠加层",
+      "managedSession": "由 Steam 管理 Mira",
+      "managedSessionHint": "先退出 Mira，再以管理员身份启动 Steam。退出 Steam 时，Mira 和游戏也会关闭",
+      "independentSessionHint": "游戏退出时停止计时，Mira 可继续运行。不支持 Steam 叠加层",
       "autoSyncHint": "沿用上次的桥接设置，游戏运行或下载时暂缓同步"
     },
     "wuwaDx12": {
@@ -177,7 +177,7 @@
     "efmr": {
       "summary": "使用原生 Vulkan 加载终末地 Mod，仅支持 NVIDIA 显卡",
       "toggleDescription": "下次启动游戏时生效。停用后保留 Mod 和设置",
-      "installDescription": "安装到 QAQR 数据目录，不改动游戏文件",
+      "installDescription": "安装到 Mira 数据目录，不改动游戏文件",
       "repairDescription": "重新安装匹配的版本，保留 Mod 和设置",
       "updateHint": "下载并安装最新的 EFMR",
       "dataFolderHint": "包含加载器、设置和日志",
@@ -275,7 +275,7 @@
     "efmiVulkan": {
       "dx11Hint": "启动时自动使用 DX11，无需手动添加启动参数",
       "vulkanHint": "游戏使用 Vulkan，Mod 使用 DX12。需将 Vulkan 呈现方式设为 DXGI",
-      "legacyNative": "关闭终末地后重启 QAQR，将旧版原生 Vulkan 设置和已启用的 Mod 迁移到 EFMR",
+      "legacyNative": "关闭终末地后重启 Mira，将旧版原生 Vulkan 设置和已启用的 Mod 迁移到 EFMR",
       "runtimeDescription": "用于在 Vulkan 模式下加载 EFMI Mod",
       "confirmDescription": "本地 d3d11.dll 来源未知。切换到 Vulkan 会覆盖此文件，且无法恢复"
     },
@@ -293,7 +293,7 @@
       "menuOnly": "停用 Mod 自带快捷键",
       "menuOnlyHint": "依赖快捷键的菜单也会停用。EFF 控制面板和悬浮窗仍可用",
       "optionSaved": "已保存，重载 EFF Mod 后生效",
-      "installDescription": "安装到 QAQR 数据目录，不改动游戏文件",
+      "installDescription": "安装到 Mira 数据目录，不改动游戏文件",
       "runtimeDescription": "只有修复版支持将 EFF 数据保存在游戏目录外",
       "uninstallDescription": "移除 EFF 加载器和运行库，保留设置和 Mod",
       "modsFolder": "Mod 文件夹",
@@ -322,7 +322,7 @@
       "conflict": "有多种 HDR 方式同时开启，请重新选择一种",
       "componentDescription": "在组件目录中可查看配置和截图",
       "updateHint": "下载并安装最新的 HDR 组件",
-      "bundleMissing": "缺少 RenoDX 组件，请更新 QAQR。其他 HDR 方式仍可用"
+      "bundleMissing": "缺少 RenoDX 组件，请更新 Mira。其他 HDR 方式仍可用"
     },
     "loaders": {
       "description": "下次启动游戏时生效。停用后保留 {{loader}} 的 Mod 和设置",
@@ -339,7 +339,7 @@
     },
     "apmi": {
       "summary": "用于加载蓝色星原的模型和贴图 Mod",
-      "installHint": "首次通过 QAQR 启动游戏时会自动安装，也可立即安装",
+      "installHint": "首次通过 Mira 启动游戏时会自动安装，也可立即安装",
       "updateHint": "下次启动游戏前会自动更新，保留 Mod 和设置",
       "runtimeHint": "加载模型和贴图 Mod",
       "coreHint": "提供游戏所需的配置和着色器",
@@ -350,8 +350,8 @@
       "description": "估算 Mod 贴图的显存占用。处理前会备份原文件",
       "gpu": "{{name}} · 估计显存容量 {{size}}",
       "capacity": "{{name}} · 专用显存 {{size}}",
-      "processBudget": "{{name}} · QAQR 可用显存预算 {{size}}",
-      "adapterBudgets": "已检测 {{sampled}}/{{count}} 个显示适配器，QAQR 显存预算为 {{size}}",
+      "processBudget": "{{name}} · Mira 可用显存预算 {{size}}",
+      "adapterBudgets": "已检测 {{sampled}}/{{count}} 个显示适配器，Mira 显存预算为 {{size}}",
       "rangeShare": "预计占最低单卡预算的 {{percent}}%",
       "processHint": "预算会随系统负载变化，仅供参考。游戏的实际显存占用可能不同",
       "capacityHint": "未能读取显存预算，按显卡容量估算",
@@ -369,8 +369,8 @@
       },
       "converted": "已处理 {{count}} 张贴图并备份原件。重载 Mod 或重启游戏后生效",
       "noBackend": "贴图转换工具不可用，仍可扫描贴图",
-      "backendMissing": "缺少贴图转换工具，请重新安装 QAQR。仍可扫描贴图",
-      "backendChecksum": "贴图转换工具校验失败，请重新安装 QAQR。仍可扫描贴图",
+      "backendMissing": "缺少贴图转换工具，请重新安装 Mira。仍可扫描贴图",
+      "backendChecksum": "贴图转换工具校验失败，请重新安装 Mira。仍可扫描贴图",
       "discardDescription": "处理后的贴图会保留，删除备份后无法恢复原图"
     },
     "efmrKeys": {
@@ -509,19 +509,19 @@
       "hint": "退出游戏后可切换，下次启动时生效"
     },
     "window": {
-      "hint": "在窗口模式下拖动边缘或四角，保持画面比例。下次用 QAQR 启动时生效"
+      "hint": "在窗口模式下拖动边缘或四角，保持画面比例。下次用 Mira 启动时生效"
     },
     "originalHD": {
       "hint": "同时增强原版战斗和基建小人。首次生成缓存较慢，并会占用更多磁盘空间"
     },
     "mouse": {
-      "hint": "减少高回报率鼠标移动时的掉帧。下次用 QAQR 启动时生效"
+      "hint": "减少高回报率鼠标移动时的掉帧。下次用 Mira 启动时生效"
     },
     "settings": {
       "libraryHint": "存放干员、剧情等各类 Mod",
       "loaderHint": "用已启用的 Mod 生成资源包，无需启动游戏",
       "destinationHint": "同步已启用的 Mod，供生成游戏资源包时使用",
-      "readOnly": "生成的资源包保存在 QAQR 数据目录，游戏原文件保持不变"
+      "readOnly": "生成的资源包保存在 Mira 数据目录，游戏原文件保持不变"
     },
     "layout": {
       "backupHint": "保存了整理前 {{count}} 个 Mod 的目录结构，占用 {{size}}。退回旧版时可还原"
@@ -547,7 +547,7 @@
       "dollyZoom": "推拉变焦"
     },
     "advice": {
-      "managerIncomplete": "QAQR 文件不全，请重新解压完整安装包",
+      "managerIncomplete": "Mira 文件不全，请重新解压完整安装包",
       "configUnavailable": "无法读取设置，请检查配置文件和目录权限",
       "packageInvalid": "组件包校验失败，请检查文件权限或重新安装组件",
       "packageMissing": "找不到 EFMR 组件包，请更新 EFMR",
@@ -558,8 +558,8 @@
       "logMismatch": "加载器已变更，请重启游戏后重新检查",
       "externalLoaderMissing": "请重新安装 EFF 修复版以使用独立数据目录",
       "effVulkan": "若 EFF 和 Vulkan 一起使用时出现异常，可单独启用 EFF 排查",
-      "importerIncomplete": "加载器安装不完整，请在「组件」页安装，或用 QAQR 启动一次游戏",
-      "legacyNative": "请关闭终末地并重启 QAQR，将原生 Vulkan 配置迁移到 EFMR",
+      "importerIncomplete": "加载器安装不完整，请在「组件」页安装，或用 Mira 启动一次游戏",
+      "legacyNative": "请关闭终末地并重启 Mira，将原生 Vulkan 配置迁移到 EFMR",
       "hdrMismatch": "RenoDX 需配合 EFMI 的 DX11 模式使用。使用 EFMR 时请选择原生 HDR",
       "addonUnavailable": "请检查游戏目录，并确认 ReShade 已启用 WWMI DX12 插件",
       "buildUnsupported": "请更新明日方舟组件后再生成资源包",

@@ -174,7 +174,7 @@ impl SteamPage {
                 .description(t!("settings.steam.launchDescription"))
                 .control(
                     Segmented::new("method", method)
-                        .option(LaunchMethod::Qaqr, "QAQR")
+                        .option(LaunchMethod::Qaqr, qaqr_core::APP_NAME)
                         .hint(t!("settings.steam.currentManager"))
                         .option(LaunchMethod::Official, t!("settings.steam.officialLauncher"))
                         .hint(t!("settings.steam.officialLauncherHint"))

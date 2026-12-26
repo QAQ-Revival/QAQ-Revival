@@ -1,4 +1,4 @@
-# QAQ-Revival desktop
+# Mira desktop
 
 The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with GPUI, `crates/app` is the program. It has replaced the Electron manager in `../app`, which is only maintained on the branch `electron`. Both read and write the same files.
 
@@ -71,5 +71,7 @@ Some scripts draw native parts using only an index buffer hash and count. An ins
 Each key pairs a lowercase eight-digit IB hash with its decimal index count. Its folder can supply `index.ib` (u32 triangles), `position.buf` (three f32 values, Z up), `uv.buf` (two f32 values), a colour map (`diffuse.dds`, `diffuse.png`, `face.dds`, `iris.dds` or `hair.dds`) and optionally `normal.dds`. Only native draws take a replacement mesh. Re-exported components can take a missing colour map. The optional `shadows` list suppresses untextured hair and eyelid shadow geometry that would otherwise draw opaque. Use part names that identify approximate geometry. Keep local references out of source control and releases.
 
 ## Packaging and installing
+
+Mira keeps the `QAQ-Revival.exe` entry point, release archive name and manifest identifiers for the Steam bridge and existing updaters. Profiles, caches, loader protocols and repository addresses retain their existing names.
 
 `tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` names a checkout with built helper programs and `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.

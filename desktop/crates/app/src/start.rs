@@ -63,7 +63,7 @@ pub fn begin() -> Started {
     if let Err(error) = lifecycle::initialize() {
         fail(&profile_unreadable(&error));
     }
-    let title = name.unwrap_or_else(|| "QAQ-Revival".into());
+    let title = name.unwrap_or_else(|| qaqr_core::APP_NAME.into());
     // SAFETY: the text lives during the call.
     if let Err(error) = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(title.as_str())) } {
         log::warn!("the taskbar groups this program by its file: {error}");

@@ -564,7 +564,7 @@ fn summary() -> Map<String, Value> {
 
 /// Asks where to save the package and writes it. Nothing when the dialog was closed.
 pub fn export() -> Result<Option<ExportedDiagnostics>> {
-    let name = format!("QAQR-diagnostics-{}.zip", Utc::now().format("%Y%m%d-%H%M%S"));
+    let name = format!("{}-diagnostics-{}.zip", crate::APP_NAME, Utc::now().format("%Y%m%d-%H%M%S"));
     let options = PickOptions {
         title: t!("settings.maintenance.diagnosticsSaveTitle"),
         default_path: Some(super::windows::downloads_folder().join(name)),

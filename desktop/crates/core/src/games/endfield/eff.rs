@@ -596,7 +596,7 @@ impl EffService {
 
     fn write_switch(&self, enabled: bool) -> Result<()> {
         fs::create_dir_all(&self.folders.root)?;
-        write_atomic(&self.at(DISABLED), (!enabled).then_some(b"EFF is disabled by QAQR.\n".as_slice()))
+        write_atomic(&self.at(DISABLED), (!enabled).then_some(b"EFF is disabled by Mira.\n".as_slice()))
     }
 
     fn withdraw_launch(&self) {

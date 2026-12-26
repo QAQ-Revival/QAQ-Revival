@@ -77,7 +77,7 @@ pub fn initialize() {
         previous(panic);
     }));
     let machine = json!({ "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "executable": std::env::current_exe().ok() });
-    event(Area::System, Level::Info, concat!("QAQR ", env!("CARGO_PKG_VERSION")), machine);
+    event(Area::System, Level::Info, format!("{} {}", crate::APP_NAME, env!("CARGO_PKG_VERSION")), machine);
 }
 
 /// Records an operation. Details may hold local paths and archive passwords, so they go to the

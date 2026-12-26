@@ -1,7 +1,10 @@
-//! Everything QAQ-Revival does without a window.
+//! Everything Mira does without a window.
 //!
 //! The crate is synchronous: functions block, and callers put them on a worker with
 //! [`task::run`]. See `desktop/ARCHITECTURE.md`.
+
+/// The desktop product name. Profile paths and update identifiers stay compatible with older installations.
+pub const APP_NAME: &str = "Mira";
 
 #[macro_use]
 pub mod support;

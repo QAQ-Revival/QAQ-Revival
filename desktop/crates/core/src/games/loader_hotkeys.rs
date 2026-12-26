@@ -422,7 +422,7 @@ impl MigotoFiles {
             layout::remove_include_entry(includer, layout::HOTKEYS_SECTION)
         } else {
             let mut lines = vec![
-                "; Written by QAQ-Revival. Overrides key bindings in d3dx.ini; change them in QAQ-Revival.".to_owned(),
+                "; These bindings override d3dx.ini. Edit them in Mira.".to_owned(),
             ];
             for (section, title) in [("hunting/", "Hunting"), ("input/", "Input")] {
                 let own = overrides.0.iter().filter_map(|(key, value)| Some((key.strip_prefix(section)?, value)));

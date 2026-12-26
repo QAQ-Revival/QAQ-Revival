@@ -23,7 +23,7 @@ const CONNECT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(50);
 
 pub fn user_agent() -> String {
-    concat!("QAQ-Revival/", env!("CARGO_PKG_VERSION")).to_owned()
+    format!("{}/{}", crate::APP_NAME, env!("CARGO_PKG_VERSION"))
 }
 
 fn builder() -> ClientBuilder {

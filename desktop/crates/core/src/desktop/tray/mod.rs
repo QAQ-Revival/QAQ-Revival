@@ -2,7 +2,7 @@
 //!
 //! ```ignore
 //! let tray = Tray::start(TrayOptions {
-//!     tooltip: "QAQ-Revival".into(),
+//!     tooltip: qaqr_core::APP_NAME.into(),
 //!     icon: ICON_FILE.to_vec(),
 //!     entries: vec![
 //!         TrayEntry::item(t!("backend.desktop.windows.showWindow"), Glyph::Window, activate),

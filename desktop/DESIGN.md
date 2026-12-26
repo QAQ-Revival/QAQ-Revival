@@ -1,4 +1,4 @@
-# How QAQ-Revival looks
+# How Mira looks
 
 The program is a manager for pictures of characters. The pictures are the colour; everything around them is quiet glass over a soft light in the colours of the current game.
 

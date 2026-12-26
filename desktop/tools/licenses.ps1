@@ -25,7 +25,7 @@ while ($waiting.Count) {
 }
 
 $lines = [System.Collections.Generic.List[string]]::new()
-$lines.Add('QAQ-Revival contains these libraries. Their sources are at the addresses named here and at https://crates.io.')
+$lines.Add('Mira contains these libraries. Their sources are at the addresses named here and at https://crates.io.')
 $lines.Add('')
 $texts = [ordered]@{}
 foreach ($package in $seen | ForEach-Object { $packages[$_] } | Where-Object { $_.name -notlike 'qaqr*' } | Sort-Object name, version) {

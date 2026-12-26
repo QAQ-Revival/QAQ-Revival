@@ -217,7 +217,7 @@ fn make_tray(calls: async_channel::Sender<TrayCall>, dark: bool) -> qaqr_core::e
         }
     };
     let options = TrayOptions {
-        tooltip: "QAQ-Revival".into(),
+        tooltip: qaqr_core::APP_NAME.into(),
         icon: ICON.to_vec(),
         entries: vec![
             TrayEntry::item(t!("backend.desktop.windows.showWindow"), Glyph::Window, call(TrayCall::Show)),

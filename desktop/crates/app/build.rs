@@ -21,6 +21,8 @@ fn main() {
     embed_resource::compile_for(&file, ["qaqr"], embed_resource::NONE).manifest_optional().expect("the resources are built");
 }
 
+// RC terminates the first string before the second. Reserve space after that terminator
+// for the existing 11-character launch names without adding spaces to the displayed name.
 const RESOURCES: &str = r#"#pragma code_page(65001)
 1 ICON "{icon}"
 1 VERSIONINFO
@@ -33,10 +35,10 @@ BEGIN
   BEGIN
     BLOCK "080404b0"
     BEGIN
-      VALUE "FileDescription", "QAQ-Revival"
-      VALUE "ProductName", "QAQ-Revival"
-      VALUE "InternalName", "QAQ-Revival"
-      VALUE "OriginalFilename", "QAQ-Revival.exe"
+      VALUE "FileDescription", "Mira", "      "
+      VALUE "ProductName", "Mira", "      "
+      VALUE "InternalName", "Mira", "      "
+      VALUE "OriginalFilename", "Mira.exe", "      "
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
       VALUE "LegalCopyright", "MIT"

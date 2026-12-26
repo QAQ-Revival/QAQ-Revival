@@ -9,13 +9,13 @@
     "check": "检查更新",
     "checked": "已检查，最新版本为 {{version}}",
     "latest": "最新版本 {{version}}",
-    "externalProgram": "正在使用已有的 Aurora，可切换到 QAQR 管理的版本",
+    "externalProgram": "正在使用已有的 Aurora，可切换到 Mira 管理的版本",
     "install": "安装",
     "update": "更新至 {{version}}",
     "installAurora": "安装并使用",
     "useAurora": "改用 {{version}}",
-    "managed": "异环和白银之城共用，由 QAQR 管理",
-    "external": "切换到 QAQR 管理的版本，原有安装会保留",
+    "managed": "异环和白银之城共用，由 Mira 管理",
+    "external": "切换到 Mira 管理的版本，原有安装会保留",
     "aurora": "安装后可供异环和白银之城共用",
     "missingAurora": "未找到 Aurora，请在 Pak 设置中安装或选择已有程序。",
     "invalidAurora": "Aurora 便携包或安装目录不完整，已停止安装。",
@@ -205,7 +205,7 @@
   "wuwaDx12": {
     "startInProgress": "上一次 DX12 启动还没有结束，请稍候",
     "alreadyRunning": "鸣潮已经在运行",
-    "helperResultMissing": "DX12 启动辅助程序未返回结果，无法确认游戏已启动。请重试；若仍失败，请检查安全软件是否拦截了 QAQR"
+    "helperResultMissing": "DX12 启动辅助程序未返回结果，无法确认游戏已启动。请重试；若仍失败，请检查安全软件是否拦截了 Mira"
   },
   "presets": {
     "current": "当前状态",

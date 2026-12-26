@@ -143,7 +143,8 @@ fn run(shared: Shared, events: Box<dyn Fn(Event)>, ready: &mpsc::Sender<Result<i
             // Fails when an earlier icon of this process registered it, which is fine.
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(receive), hInstance: module.into(), lpszClassName: CLASS, ..Default::default() });
             // Not a message-only window: those do not hear that Explorer started again.
-            let window = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("QAQ-Revival"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
+            let title = HSTRING::from(crate::APP_NAME);
+            let window = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, &title, WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
             // Explorer has fewer rights than a manager that runs as administrator.
             for message in [taskbar_created, WM_ICON] {
                 let _ = ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, None);
@@ -462,7 +463,7 @@ mod tests {
     #[ignore = "adds an icon to the taskbar"]
     fn the_icon_reports_a_double_click_and_goes_away() {
         let icon = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/resources/icon.ico")).unwrap();
-        let description = Description { tooltip: "QAQ-Revival".into(), icon: BASE64_STANDARD.encode(icon), entries: Vec::new(), dark: true };
+        let description = Description { tooltip: crate::APP_NAME.into(), icon: BASE64_STANDARD.encode(icon), entries: Vec::new(), dark: true };
         let (sender, events) = mpsc::channel();
         let icon = Icon::show(description.clone(), move |event| sender.send(event).unwrap()).unwrap();
         icon.post(WM_ICON, 0, WM_LBUTTONDBLCLK as isize);

@@ -163,7 +163,7 @@ pub struct RuntimeInfo {
 
 pub fn get_runtime_info() -> RuntimeInfo {
     RuntimeInfo {
-        app_name: "QAQ-Revival".into(),
+        app_name: crate::APP_NAME.into(),
         app_version: env!("CARGO_PKG_VERSION").into(),
         elevated: windows::is_process_elevated(),
         is_packaged: paths::repository().is_none(),
@@ -256,7 +256,7 @@ pub fn clear_manager_logs() -> Result<()> {
 /// Asks for a file and writes every matching entry to it. Returns how many there were, or
 /// nothing when the dialog was closed.
 pub fn export_manager_logs(filter: &LogFilter) -> Result<Option<usize>> {
-    let name = format!("QAQR-{}.txt", chrono::Utc::now().format("%Y-%m-%d"));
+    let name = format!("{}-{}.txt", crate::APP_NAME, chrono::Utc::now().format("%Y-%m-%d"));
     let file = dialogs::save_file(&PickOptions {
         default_path: Some(windows::downloads_folder().join(name)),
         filters: vec![FileFilter { name: "Text".into(), extensions: vec!["txt".into()] }],

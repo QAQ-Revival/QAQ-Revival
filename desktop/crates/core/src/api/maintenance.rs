@@ -133,7 +133,7 @@ pub fn appearance_export(text: &str) -> Result<Option<PathBuf>> {
     operation_log::run("appearance:export", (), || {
         ensure!(text.len() as u64 <= APPEARANCE_FILE_LIMIT, t!("backend.ipc.settings.appearanceFileTooLarge"));
         let title = t!("backend.ipc.settings.exportAppearance");
-        let Some(file) = save_as(title, "QAQ-Revival-appearance.json".into(), "JSON", "json") else { return Ok(None) };
+        let Some(file) = save_as(title, format!("{}-appearance.json", crate::APP_NAME).into(), "JSON", "json") else { return Ok(None) };
         fs::write(&file, text).with_context(|| file.display().to_string())?;
         Ok(Some(file))
     })
@@ -152,7 +152,7 @@ pub fn appearance_import() -> Result<Option<String>> {
 pub fn config_export() -> Result<Option<PathBuf>> {
     let game_id = active_game_id();
     let now = Local::now();
-    let name = format!("QAQ-Revival_presets_{game_id}_{}.json", now.format("%Y-%m-%d"));
+    let name = format!("{}_presets_{game_id}_{}.json", crate::APP_NAME, now.format("%Y-%m-%d"));
     let Some(file) = save_as(t!("backend.ipc.settings.exportPresets"), name.into(), "JSON", "json") else { return Ok(None) };
     observe("config:export", &json!({ "path": file }), || {
         let data = json!({

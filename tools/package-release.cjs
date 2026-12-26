@@ -10,7 +10,8 @@ function releaseNames(version) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || version.split('.').some(n => Number(n) > 65535)) {
     throw Error('app/package.json version must be a Windows-compatible major.minor.patch version');
   }
-  return { version, tag: `v${version}`, title: `QAQ-Revival v${version}`, archive: `QAQ-Revival-${version}-win-x64-portable.rar` };
+  // Installed updaters look up the archive and its checksum by their original names.
+  return { version, tag: `v${version}`, title: `Mira v${version}`, archive: `QAQ-Revival-${version}-win-x64-portable.rar` };
 }
 async function main() {
   const names = releaseNames(version);
