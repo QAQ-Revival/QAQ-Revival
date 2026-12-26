@@ -8,6 +8,7 @@ use qaqr_core::{
 };
 use qaqr_ui::prelude::*;
 use qaqr_ui_arknights::{ArknightsPage, CompactOptions};
+use qaqr_ui_extras::efmr_diagnostics::DiagnosticsPanel;
 
 use crate::{
     chrome::{self, DOCK, DockItem},
@@ -29,6 +30,7 @@ pub enum Page {
     /// Buttons, sliders and keys that loaded Mods declare.
     Controls,
     Dlss5,
+    Diagnostics,
     Settings,
 }
 
@@ -43,6 +45,7 @@ struct Pages {
     presets: Option<Entity<PresetsPage>>,
     controls: Option<Entity<ControlsPage>>,
     dlss5: Option<Entity<Dlss5Page>>,
+    diagnostics: Option<Entity<DiagnosticsPanel>>,
     settings: Option<Entity<SettingsPage>>,
 }
 
@@ -71,6 +74,10 @@ impl OverlayView {
         })
         .detach();
         cx.subscribe_in(&cx.session(), window, |this, _, event: &SessionEvent, window, cx| {
+            if this.page == Page::Diagnostics && !has_efmr(cx) {
+                this.page = Page::Library;
+                cx.notify();
+            }
             if *event == SessionEvent::GameSwitched {
                 this.library = None;
                 this.pages = Pages::default();
@@ -114,6 +121,9 @@ impl OverlayView {
     /// The window is about to be shown.
     pub fn shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fill(window, cx);
+        if self.page == Page::Diagnostics {
+            self.refresh_diagnostics(cx);
+        }
         self.state.update(cx, |state, cx| state.shown(window, cx));
         if let Some(Library::Arknights(page)) = &self.library {
             page.update(cx, |page, cx| page.suspend(false, cx));
@@ -134,9 +144,17 @@ impl OverlayView {
     }
 
     pub fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if page == Page::Diagnostics {
+            self.refresh_diagnostics(cx);
+        }
         self.page = page;
         window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    fn refresh_diagnostics(&mut self, cx: &mut Context<Self>) {
+        let panel = self.pages.diagnostics.get_or_insert_with(|| DiagnosticsPanel::shared(cx));
+        panel.update(cx, |panel, cx| panel.refresh(cx));
     }
 
     /// Escape goes back one step, and from the library to the game.
@@ -167,6 +185,9 @@ impl OverlayView {
         if state.has_dlss() {
             items.push(item(Page::Dlss5, Lucide::Sparkles, "DLSS 5".into()));
         }
+        if has_efmr(cx) {
+            items.push(item(Page::Diagnostics, Lucide::Activity, t!("desktop.efmr.diagnostics.short")));
+        }
         items.push(item(Page::Settings, Lucide::Settings2, t!("desktop.overlay.pages.settings")));
         items
     }
@@ -193,12 +214,32 @@ impl OverlayView {
                 let page = self.pages.dlss5.get_or_insert_with(|| cx.new(|cx| Dlss5Page::new(state, cx)));
                 page.clone().into_any_element()
             }
+            Page::Diagnostics => {
+                let mark = icon(Lucide::Activity, px(22.), cx.tokens().accent_text);
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(chrome::header(mark, t!("desktop.efmr.diagnostics.title").into(), "EFMR".into(), &state, cx))
+                    .child(
+                        div().flex_1().min_h_0().child(ScrollArea::new("efmr-diagnostics").child(
+                            div().px(px(14.)).pt(px(4.)).pb(DOCK + px(14.)).children(self.pages.diagnostics.clone()),
+                        )),
+                    )
+                    .into_any_element()
+            }
             Page::Settings => {
                 let page = self.pages.settings.get_or_insert_with(|| cx.new(|cx| SettingsPage::new(state, cx)));
                 page.clone().into_any_element()
             }
         }
     }
+}
+
+fn has_efmr(cx: &App) -> bool {
+    cx.session().read(cx).game().is_some_and(|game| {
+        game.id == "endfield" && game.primary_loader.as_deref() == Some("efmr")
+    })
 }
 
 /// The ground of both windows. Windows blurs the game behind it.

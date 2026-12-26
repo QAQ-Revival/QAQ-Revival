@@ -1127,14 +1127,6 @@ fn conflicts(rows: &[KeyRow]) -> Vec<KeyConflict> {
     keys.into_iter().filter_map(conflict).collect()
 }
 
-/// Whether `efmr-hunting.ini` switches captures on.
-fn hunting_on(root: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(root.join("efmr-hunting.ini")) else { return false };
-    let script = efmr_key_files::read_script(&text, &[]);
-    let section = script.sections.iter().find(|section| section.name == "hunting");
-    section.and_then(|section| section.values("enabled").next()) == Some("1")
-}
-
 /// What a running game may answer. A test stands in for it.
 trait LiveKeys {
     fn hotkeys(&self) -> std::result::Result<Option<HotkeySnapshot>, ControlError>;
@@ -1214,7 +1206,7 @@ fn read_hotkeys(root: &Path, version: Option<&str>, game: &impl LiveKeys) -> Efm
         conflicts: Vec::new(),
     };
     facts.menu_only = runtime_menu_only.unwrap_or(menu_only);
-    facts.hunting = hunting_on(root);
+    facts.hunting = super::efmr_diagnostics::hunting_on(root, version);
     facts.options = options;
     (answer.rows, answer.conflicts) = summarize(&facts);
     answer

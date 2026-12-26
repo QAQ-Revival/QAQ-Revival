@@ -14,6 +14,7 @@ use std::{
 
 use super::{
     efmr_control::{self, LoadedScripts},
+    efmr_diagnostics::{self, DiagnosticChange, DiagnosticUpdate, Diagnostics},
     efmr_keys::{self, EfmrHotkeys},
     native_camera::{self, CameraField, CameraSettings, CameraValue},
     native_runtime::{LocalRuntime, RuntimeSnapshot},
@@ -414,6 +415,20 @@ impl EfmrService {
             || native_camera::set_camera(&self.root, changes, version.as_deref()),
             || native_camera::camera_settings(&self.root, version.as_deref()),
         )
+    }
+
+    pub fn diagnostics(&self) -> Result<Diagnostics> {
+        self.require_installed()?;
+        Ok(efmr_diagnostics::read(&self.root, self.version().as_deref()))
+    }
+
+    pub fn set_diagnostic(&self, change: DiagnosticChange) -> Result<DiagnosticUpdate> {
+        let version = self.version();
+        let settings = self.write(
+            || efmr_diagnostics::write(&self.root, change),
+            || efmr_diagnostics::read(&self.root, version.as_deref()),
+        )?;
+        Ok(efmr_diagnostics::apply(settings, change))
     }
 
     /// Every key of EFMR; the running game adds what it loaded.

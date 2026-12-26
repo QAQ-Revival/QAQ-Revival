@@ -12,6 +12,7 @@ pub use crate::games::endfield::{
     efmr::{EfmrPaths, EfmrStatus, EfmrUpdate, ProfileSettings},
     efmr_camera_pad::{self, CameraPad, PadField},
     efmr_control::LoadedScripts,
+    efmr_diagnostics::{Diagnostic, DiagnosticChange, DiagnosticUpdate, Diagnostics},
     efmr_keys::{
         EfmrHotkeys, FixedBy, FrameworkAction, Inactive, KeyConflict, KeyEdit, KeyGroup, KeyLayout, KeyOrigin, KeyRow,
         KeySource, KeySubject, MenuState, ModKeyKind, ScriptState,
@@ -84,6 +85,17 @@ pub fn efmr_runtime() -> Result<Option<RuntimeSnapshot>> {
 /// Whether the game that EFMR's loader started still runs. Cheap.
 pub fn efmr_is_running() -> bool {
     crate::games::endfield::efmr_control::control(&service::efmr().root).is_running()
+}
+
+pub fn efmr_diagnostics() -> Result<Diagnostics> {
+    operation_log::run("efmr:diagnostics", (), || service::efmr().diagnostics())
+}
+
+pub fn efmr_set_diagnostic(change: DiagnosticChange) -> Result<DiagnosticUpdate> {
+    operation_log::run("settings:efmr-diagnostic", change, || {
+        when_idle()?;
+        service::efmr().set_diagnostic(change)
+    })
 }
 
 /// Changes what shows of the profile. The game takes it over on its next start or reload, as it does the

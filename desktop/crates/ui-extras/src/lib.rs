@@ -1,5 +1,6 @@
-//! The wish history, the 3D Mod preview and the remembered values of Mod variables.
+//! The wish history, 3D Mod preview, remembered Mod variables and EFMR diagnostics.
 
+pub mod efmr_diagnostics;
 pub mod gacha;
 pub mod persist;
 pub mod preview3d;

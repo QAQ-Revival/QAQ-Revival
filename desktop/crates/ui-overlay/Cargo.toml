@@ -16,6 +16,7 @@ gpui-kit.workspace = true
 log = "0.4"
 qaqr-core = { path = "../core" }
 qaqr-ui = { path = "../ui" }
+qaqr-ui-extras = { path = "../ui-extras" }
 qaqr-ui-library = { path = "../ui-library" }
 qaqr-ui-arknights = { path = "../ui-arknights" }
 raw-window-handle = "0.6"

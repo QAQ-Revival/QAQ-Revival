@@ -188,6 +188,12 @@ impl OverviewPage {
         let field = OptionField::BlockLogUpload;
         let options = status.options.as_ref();
         SettingGroup::new(text("options.groups.diagnostics"))
+            .action(
+                Button::new("diagnostics", t!("desktop.efmr.diagnostics.title"))
+                    .small()
+                    .icon(Lucide::Activity)
+                    .on_click(|_, _, cx| session::open(Route::GameSettings(Some("efmr-diagnostics".into())), cx)),
+            )
             .children(
                 options
                     .filter(|options| options.read_only)

@@ -1,6 +1,7 @@
 //! EFMR, the native Vulkan loader. It reads its settings at the start of the game and on a reload.
 
 pub mod camera;
+mod diagnostics;
 pub mod keys;
 mod mods;
 mod overview;
@@ -83,6 +84,28 @@ pub fn pages() -> Vec<PageDef> {
             .finds("camera", &["settings.efmrKeys.sources.camera", "settings.efmrKeys.sources.cameraPad"])
             .finds("mod", &["settings.efmrKeys.sources.mod", "settings.efmr.options.menu_only"])
             .finds("conflict", &["settings.efmrKeys.conflictsTitle"]),
+        PageDef::game("efmr-diagnostics", |_, window, cx| {
+            cx.new(|cx| diagnostics::DiagnosticsPage::new(window, cx)).into()
+        })
+        .finds(
+            "",
+            &[
+                "desktop.efmr.diagnostics.log",
+                "desktop.efmr.diagnostics.probe",
+                "desktop.efmr.diagnostics.hunting",
+                "desktop.efmr.diagnostics.arguments",
+                "desktop.efmr.diagnostics.luminance",
+                "desktop.efmr.diagnostics.shaders",
+                "desktop.efmr.diagnostics.dispatches",
+                "desktop.efmr.diagnostics.streamline",
+                "desktop.efmr.diagnostics.statistics",
+                "desktop.efmr.diagnostics.slow",
+                "desktop.efmr.diagnostics.features",
+                "desktop.efmr.diagnostics.samples",
+                "desktop.efmr.diagnostics.menu",
+                "desktop.efmr.diagnostics.controls",
+            ],
+        ),
     ]
 }
 

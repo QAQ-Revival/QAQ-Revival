@@ -135,6 +135,7 @@ pub fn of_game(game_id: &str) -> Vec<Module> {
                     page("efmr-view", Lucide::Monitor, t!("settings.efmr.pages.view")),
                     page("efmr-camera", Lucide::Camera, t!("settings.efmr.pages.camera")),
                     hotkeys("efmr-hotkeys", "EFMR"),
+                    page("efmr-diagnostics", Lucide::Activity, t!("desktop.efmr.diagnostics.title")),
                 ],
             )
         });
@@ -272,6 +273,7 @@ mod tests {
                 "efmr-view",
                 "efmr-camera",
                 "efmr-hotkeys",
+                "efmr-diagnostics",
                 "loader-overview",
                 "loader-components",
                 "loader-hotkeys",
