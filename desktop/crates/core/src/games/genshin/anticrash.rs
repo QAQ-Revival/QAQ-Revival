@@ -59,7 +59,7 @@ pub struct AntiCrashChange {
     pub network_block: Option<bool>,
     pub original_dll: Option<bool>,
     pub custom_dll: Option<bool>,
-    /// An empty path goes back to the component shipped with the manager.
+    /// An empty path clears the selection.
     pub custom_dll_path: Option<PathBuf>,
 }
 
@@ -106,8 +106,6 @@ pub struct AntiCrashReport {
     pub revision: String,
     pub settings: AntiCrashSettings,
     pub custom_dll_path: Option<PathBuf>,
-    /// The custom component is the one shipped with the manager.
-    pub custom_dll_path_is_default: bool,
     pub ready: bool,
     pub blockers: Vec<String>,
     pub elevated: bool,
@@ -168,7 +166,7 @@ impl AntiCrashSettings {
             inject_mode: saved.get("injectMode").and_then(|mode| InjectMode::deserialize(mode).ok()).unwrap_or_default(),
             network_block: flag("networkBlock"),
             original_dll: flag("originalDll"),
-            custom_dll: flag("customDll"),
+            custom_dll: flag("customDll") && !chosen_dll(game).is_empty(),
         }
     }
 
@@ -177,14 +175,27 @@ impl AntiCrashSettings {
     }
 }
 
-/// The custom component the user chose, empty for the one shipped with the manager.
-pub(super) fn chosen_dll(game: &GameConfig) -> String {
+/// The path saved by the user. Empty means no custom runtime.
+pub(super) fn chosen_dll(game: &GameConfig) -> &str {
     let path = game.value("genshinAntiError").get("customDllPath").and_then(Value::as_str).unwrap_or_default();
-    path.trim().to_owned()
+    path.trim()
+}
+
+fn custom_dll(game: &GameConfig) -> Option<PathBuf> {
+    let chosen = chosen_dll(game);
+    if chosen.is_empty() {
+        return None;
+    }
+    // Only the former bundled XXMI copy follows the shared package.
+    if paths::same(chosen, paths::components_dir().join("d3d11-xxmi.dll")) {
+        let (bundle, _) = active_package(Component::XxmiRuntime).ok()?;
+        return bundle.files.get(RUNTIME).cloned();
+    }
+    Some(chosen.into())
 }
 
 /// `settings` as the configuration keeps them.
-pub(super) fn saved_settings(settings: &AntiCrashSettings, custom_dll_path: &str) -> impl Serialize {
+pub(super) fn saved_settings(settings: &AntiCrashSettings, custom_dll_path: &str) -> impl Serialize + use<> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Saved {
@@ -460,8 +471,6 @@ type Compared = (PathBuf, u64, SystemTime, bool);
 
 pub struct AntiCrash {
     state_dir: PathBuf,
-    /// The component shipped with the manager, used when the user chose none.
-    default_custom_dll: PathBuf,
     host: Box<dyn Host>,
     /// Held while the session changes.
     operation: Mutex<()>,
@@ -471,10 +480,9 @@ pub struct AntiCrash {
 }
 
 impl AntiCrash {
-    pub fn new(state_dir: PathBuf, default_custom_dll: PathBuf, host: impl Host + 'static) -> Arc<Self> {
+    pub fn new(state_dir: PathBuf, host: impl Host + 'static) -> Arc<Self> {
         Arc::new(Self {
             state_dir,
-            default_custom_dll,
             host: Box::new(host),
             operation: Mutex::new(()),
             watcher: Mutex::new(None),
@@ -498,19 +506,6 @@ impl AntiCrash {
         write_atomic(&self.session_file(), (serde_json::to_string_pretty(session)? + "\n").as_bytes())
     }
 
-    fn custom_dll(&self, game: &GameConfig) -> Option<PathBuf> {
-        let chosen = chosen_dll(game);
-        if chosen.is_empty() {
-            return Some(self.default_custom_dll.clone()).filter(|file| file.is_file());
-        }
-        // Only the former bundled copy follows the shared package. A DLL selected elsewhere belongs to the user.
-        if paths::same(&chosen, self.default_custom_dll.with_file_name("d3d11-xxmi.dll")) {
-            let (bundle, _) = active_package(Component::XxmiRuntime).ok()?;
-            return bundle.files.get(RUNTIME).cloned();
-        }
-        Some(chosen.into())
-    }
-
     /// Whether the copy is still what the session made. It is read again only when it changed.
     fn twin_ready(&self, session: &Session) -> bool {
         let Some(twin) = session.twin() else { return false };
@@ -529,7 +524,6 @@ impl AntiCrash {
     pub fn report(&self) -> Result<AntiCrashReport> {
         let game = self.host.game()?;
         let environment = Environment::of(&game)?;
-        let custom_dll_path = self.custom_dll(&game);
         let session = self.session().map(|session| SessionReport {
             twin_path: session.twin().unwrap_or_default(),
             twin_ready: self.twin_ready(&session),
@@ -546,8 +540,7 @@ impl AntiCrash {
         let mut report = AntiCrashReport {
             revision: String::new(),
             settings: AntiCrashSettings::of(&game),
-            custom_dll_path_is_default: custom_dll_path.is_some() && chosen_dll(&game).is_empty(),
-            custom_dll_path,
+            custom_dll_path: custom_dll(&game),
             ready: environment.blockers.is_empty(),
             blockers: environment.blockers,
             elevated: self.host.is_elevated(),
@@ -575,18 +568,20 @@ impl AntiCrash {
     pub fn prepare(&self, game: &GameConfig) -> Result<Option<Preparation>> {
         let Some(_operation) = self.operation() else { bail!(text!("operationInProgress")) };
         let settings = AntiCrashSettings::of(game);
-        let custom_dll = self.custom_dll(game);
         if let Some(existing) = self.session() {
             ensure!(!self.is_running(&existing), text!("previousGameRunning"));
             let cleanup = self.clean_up(true, true);
             ensure!(cleanup.cleaned, "{}{}", text!("previousCleanupIncomplete"), cleanup.notes.join("；"));
         }
-        let custom_dll = custom_dll.filter(|_| settings.custom_dll);
-        ensure!(!settings.custom_dll || custom_dll.is_some(), text!("customDllNotSelected"));
         if !settings.change_anything() {
             return Ok(None);
         }
         ensure!(!(settings.twin && settings.custom_dll), text!("incompatibleLaunchOptions"));
+        let custom_dll = if settings.custom_dll {
+            Some(custom_dll(game).with_context(|| text!("customDllNotSelected"))?)
+        } else {
+            None
+        };
         let environment = Environment::of(game)?;
         if let Some(blocker) = environment.blockers.first() {
             bail!(blocker.clone());
@@ -859,13 +854,8 @@ fn restore_launcher_config(session: &Session, notes: &mut Vec<String>) -> bool {
 const WATCH: [Duration; 2] = [Duration::from_secs(10), Duration::from_secs(5)];
 
 fn service() -> &'static Arc<AntiCrash> {
-    static SERVICE: LazyLock<Arc<AntiCrash>> = LazyLock::new(|| {
-        AntiCrash::new(
-            paths::profile_dir().join("genshin-anticrash"),
-            paths::components_dir().join("d3d11-nocheck.dll"),
-            System,
-        )
-    });
+    static SERVICE: LazyLock<Arc<AntiCrash>> =
+        LazyLock::new(|| AntiCrash::new(paths::profile_dir().join("genshin-anticrash"), System));
     &SERVICE
 }
 
@@ -962,7 +952,7 @@ mod tests {
             Self { folder, state, service }
         }
         fn service(root: &Path, state: &Arc<State>) -> Arc<AntiCrash> {
-            AntiCrash::new(root.join("state"), root.join("d3d11-nocheck.dll"), Fake(game(root), state.clone()))
+            AntiCrash::new(root.join("state"), Fake(game(root), state.clone()))
         }
         fn path(&self, relative: &str) -> PathBuf {
             paths::resolve(self.folder.path().join(relative))
@@ -1034,35 +1024,44 @@ mod tests {
     fn only_the_retired_xxmi_copy_follows_the_active_package() {
         let fixture = Fixture::new();
         let mut game = fixture.service.host.game().unwrap();
-        let old = fixture.path("D3D11-XXMI.dll");
+        let old = paths::components_dir().join("D3D11-XXMI.dll");
         game.set("genshinAntiError", json!({ "customDllPath": old }));
         let expected = active_package(Component::XxmiRuntime).ok().and_then(|(bundle, _)| bundle.files.get(RUNTIME).cloned());
-        assert_eq!(fixture.service.custom_dll(&game), expected);
+        assert_eq!(custom_dll(&game), expected);
 
         let own = fixture.path("custom/d3d11-xxmi.dll");
         game.set("genshinAntiError", json!({ "customDllPath": own }));
-        assert_eq!(fixture.service.custom_dll(&game), Some(own));
+        assert_eq!(custom_dll(&game), Some(own));
+    }
+
+    #[test]
+    fn a_saved_custom_plan_without_a_file_leaves_the_runtime_alone() {
+        let fixture = Fixture::new();
+        assert!(fixture.prepare(json!({ "customDll": true })).unwrap().is_none());
+        let report = fixture.service.report().unwrap();
+        assert!(!report.settings.custom_dll);
+        assert!(report.custom_dll_path.is_none());
+        assert_eq!(fixture.importer_dll(), library(""));
     }
 
     #[test]
     fn the_custom_runtime_and_the_original_beside_it_are_taken_back() {
         let fixture = Fixture::new();
-        assert!(fixture.prepare(json!({ "customDll": true })).is_err());
-        fs::write(fixture.path("d3d11-nocheck.dll"), library("shipped")).unwrap();
-        assert!(fixture.prepare(json!({ "customDll": true, "twin": true })).is_err());
-        let settings = json!({ "customDll": true, "originalDll": true, "injectMode": "hook" });
+        let own = fixture.path("own.dll");
+        fs::write(&own, library("own")).unwrap();
+        let conflict = json!({ "customDll": true, "customDllPath": own, "twin": true });
+        assert!(fixture.prepare(conflict).is_err());
+        let settings = json!({ "customDll": true, "customDllPath": own, "originalDll": true, "injectMode": "hook" });
         let prepared = fixture.prepare(settings).unwrap().unwrap();
         assert_eq!(prepared.launch.method, Some(InjectMode::Direct));
-        assert_eq!(fixture.importer_dll(), library("shipped"));
-        assert!(fixture.service.report().unwrap().custom_dll_path_is_default);
+        assert_eq!(fixture.importer_dll(), library("own"));
+        assert_eq!(fixture.service.report().unwrap().custom_dll_path, Some(own.clone()));
         assert!(fixture.path("GI-GIMI/original_d3d11.dll").exists());
         assert!(fixture.service.cleanup(false, false).cleaned);
         assert_eq!(fixture.importer_dll(), library(""));
         assert!(!fixture.path("GI-GIMI/original_d3d11.dll").exists());
 
-        // The user's own choice comes first, and files changed meanwhile are left alone.
-        let own = fixture.path("own.dll");
-        fs::write(&own, library("own")).unwrap();
+        // Keep files the user changed during a session.
         fs::write(fixture.path("GI-GIMI/original_d3d11.dll"), "mine").unwrap();
         fixture.prepare(json!({ "customDll": true, "customDllPath": own, "originalDll": true })).unwrap().unwrap();
         assert_eq!(fixture.importer_dll(), library("own"));

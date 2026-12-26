@@ -619,11 +619,8 @@
     },
     "custom": {
       "currentComponent": "当前组件",
-      "selectComponent": "选择",
-      "bundledComponentHint": "内置 d3d11-nocheck.dll",
-      "selectedComponentHint": "自选文件",
-      "directHint": "{{status}}，固定 Direct",
-      "componentRequired": "选择定制 DLL，或放入 local-components/d3d11-nocheck.dll"
+      "directHint": "自选文件，固定使用 Direct",
+      "componentRequired": "请选择本地 DLL 文件"
     },
     "extras": {
       "title": "附加项"

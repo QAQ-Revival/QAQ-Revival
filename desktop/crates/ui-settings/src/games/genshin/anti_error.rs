@@ -96,8 +96,14 @@ impl AntiErrorPage {
     fn choose_dll(&mut self, cx: &mut Context<Self>) {
         let work = task::attempt(genshin::genshin_select_custom_dll);
         let done = |page: &mut Self, path: Option<PathBuf>, cx: &mut Context<Self>| {
-            if path.is_some() {
-                page.save(AntiCrashChange { custom_dll_path: path, ..Default::default() }, cx);
+            if let Some(path) = path {
+                let change = AntiCrashChange {
+                    twin: Some(false),
+                    custom_dll: Some(true),
+                    custom_dll_path: Some(path),
+                    ..Default::default()
+                };
+                page.save(change, cx);
             }
         };
         act(self, "choose", work, done, cx);
@@ -200,6 +206,7 @@ impl AntiErrorPage {
         let busy = self.acting.is_busy();
         let settings = &report.settings;
         let chosen = plan(settings);
+        let needs_file = report.custom_dll_path.is_none();
         let list = RadioList::new("plan", chosen)
             .locked(busy)
             .option(Plan::None, t!("settings.genshin.plan.disable"))
@@ -207,7 +214,11 @@ impl AntiErrorPage {
             .description(t!("settings.genshin.plan.twinDescription"))
             .option(Plan::Custom, t!("settings.genshin.plan.customComponent"))
             .description(t!("settings.genshin.plan.customDescription"))
-            .on_change(cx.listener(|page, plan: &Plan, _, cx| {
+            .on_change(cx.listener(move |page, plan: &Plan, _, cx| {
+                if *plan == Plan::Custom && needs_file {
+                    page.choose_dll(cx);
+                    return;
+                }
                 let change = AntiCrashChange {
                     twin: Some(*plan == Plan::Twin),
                     custom_dll: Some(*plan == Plan::Custom),
@@ -223,32 +234,24 @@ impl AntiErrorPage {
             group = group.child(div().py(px(8.)).child(Notice::new(Tone::Warning, text)));
         }
         if settings.custom_dll {
-            let hint = match (&report.custom_dll_path, report.custom_dll_path_is_default) {
-                (None, _) => t!("settings.genshin.custom.componentRequired"),
-                (_, true) => t!(
-                    "settings.genshin.custom.directHint",
-                    status = t!("settings.genshin.custom.bundledComponentHint")
-                ),
-                (_, false) => t!(
-                    "settings.genshin.custom.directHint",
-                    status = t!("settings.genshin.custom.selectedComponentHint")
-                ),
+            let hint = if needs_file {
+                t!("settings.genshin.custom.componentRequired")
+            } else {
+                t!("settings.genshin.custom.directHint")
             };
             let title = t!("settings.genshin.custom.currentComponent");
-            let mut row = PathRow::new("custom-dll", title, report.custom_dll_path.as_deref())
+            let row = PathRow::new("custom-dll", title, report.custom_dll_path.as_deref())
                 .description(hint)
-                .busy(self.acting.is("choose"))
-                .on_choose(handler(cx, |page, _, cx| page.choose_dll(cx)));
-            if report.custom_dll_path.is_some() && !report.custom_dll_path_is_default {
-                row = row.action(
-                    Button::new("default-dll", t!("common.actions.restoreDefault")).disabled(busy).on_click(
-                        cx.listener(|page, _, _, cx| {
-                            let change = AntiCrashChange { custom_dll_path: Some("".into()), ..Default::default() };
-                            page.save(change, cx);
-                        }),
-                    ),
-                );
-            }
+                .busy(busy)
+                .on_choose(handler(cx, |page, _, cx| page.choose_dll(cx)))
+                .on_clear(handler(cx, |page, _, cx| {
+                    let change = AntiCrashChange {
+                        custom_dll: Some(false),
+                        custom_dll_path: Some(PathBuf::new()),
+                        ..Default::default()
+                    };
+                    page.save(change, cx);
+                }));
             group = group.child(row);
         }
         group

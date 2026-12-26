@@ -86,16 +86,17 @@ pub fn update_anti_crash(change: AntiCrashChange) -> Result<AntiCrashReport> {
     ensure!(change != AntiCrashChange::default() && path.as_ref().is_none_or(usable), text!("invalidAntiCrashSettings"));
     update(|game| {
         let saved = AntiCrashSettings::of(game);
+        let path = path.as_deref().unwrap_or_else(|| anticrash::chosen_dll(game)).trim();
         let settings = AntiCrashSettings {
             twin: change.twin.unwrap_or(saved.twin),
             manual_start: change.manual_start.unwrap_or(saved.manual_start),
             inject_mode: change.inject_mode.unwrap_or(saved.inject_mode),
             network_block: change.network_block.unwrap_or(saved.network_block),
             original_dll: change.original_dll.unwrap_or(saved.original_dll),
-            custom_dll: change.custom_dll.unwrap_or(saved.custom_dll),
+            custom_dll: change.custom_dll.unwrap_or(saved.custom_dll) && !path.is_empty(),
         };
-        let path = path.unwrap_or_else(|| anticrash::chosen_dll(game));
-        game.set("genshinAntiError", anticrash::saved_settings(&settings, path.trim()));
+        let next = anticrash::saved_settings(&settings, path);
+        game.set("genshinAntiError", next);
     })?;
     Ok(AntiCrashReport { message: Some(text!("antiCrashSettingsSaved")), ..anticrash::get()? })
 }
