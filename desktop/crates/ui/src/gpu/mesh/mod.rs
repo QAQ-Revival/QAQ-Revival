@@ -50,12 +50,34 @@ use renderer::{GpuModel, Pipeline, Placed, Target};
 /// Parts that are not drawn, by the number of their mesh and their own.
 pub type HiddenParts = Arc<HashSet<(usize, usize)>>;
 
+/// Fitting is more expensive than ordinary blend shapes. The editor prepares these on a worker
+/// and keeps the last completed pose on screen while another slider event is being handled.
+#[derive(Clone, Debug)]
+pub struct FittedPose {
+    pub weights: Arc<BTreeMap<String, f32>>,
+    points: Arc<Vec<Option<Arc<Vec<[f32; 3]>>>>>,
+}
+
+impl FittedPose {
+    pub fn new(scene: &Scene, weights: BTreeMap<String, f32>) -> Self {
+        let points = Arc::new(scene.fitted_positions(&weights));
+        Self { weights: Arc::new(weights), points }
+    }
+}
+
+impl PartialEq for FittedPose {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.points, &other.points)
+    }
+}
+
 /// How a model is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshOptions {
     pub hidden: HiddenParts,
     /// The weights of shapes, -1 to 1, by their ids.
     pub weights: Arc<BTreeMap<String, f32>>,
+    pub fitted: Option<FittedPose>,
     /// Lines instead of surfaces.
     pub wire: bool,
     /// Textures; without them everything is of one light colour.
@@ -72,6 +94,7 @@ impl Default for MeshOptions {
         Self {
             hidden: HiddenParts::default(),
             weights: Arc::default(),
+            fitted: None,
             wire: false,
             materials: true,
             normals: true,

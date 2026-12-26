@@ -30,6 +30,7 @@
     "unavailable": "未找到可以验证的发布包，请稍后再试。"
   },
   "previewDefault": "默认组合",
+  "previewFitted": "形态调节以默认体型为零点，衣物按包内数据跟随。仅影响预览，游戏动作、光照和动态材质可能不同。",
   "rail": {
     "library": "Mod 库",
     "downloads": "下载",

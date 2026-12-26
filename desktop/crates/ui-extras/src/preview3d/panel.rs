@@ -133,6 +133,7 @@ fn shapes(model: &Entity<Model>, this: &Model) -> AnyElement {
     let Some(shown) = &this.shown else { return div().into_any_element() };
     let rows = shown.controls.shapes.iter().map(|shape| {
         let (model, id) = (model.clone(), shape.id.clone());
+        let (lo, hi) = shown.mesh.scene().shape_range(&id);
         div()
             .id(SharedString::from(shape.id.clone()))
             .px(px(8.))
@@ -143,7 +144,7 @@ fn shapes(model: &Entity<Model>, this: &Model) -> AnyElement {
             .child(name(shape.name.clone()))
             .child(
                 Slider::new(SharedString::from(shape.id.clone()), f64::from(this.weight(&shape.id)))
-                    .range(-1., 1.)
+                    .range(f64::from(lo), f64::from(hi))
                     .step(0.01)
                     .marks([0.])
                     .format(|value| format!("{:.0} %", value * 100.))
@@ -311,7 +312,11 @@ fn footer(model: &Entity<Model>, this: &Model, tab: Tab, tokens: &Tokens) -> imp
             let lines = warnings.into_iter().map(|text| div().text_size(text::SMALL).text_color(tokens.fg2).child(text));
             footer.child(Disclosure::new("warnings", count).children(lines.take(12)))
         })
-        .child(note.child(t!("mods.efmr3d.static")))
+        .child(note.child(if this.scene().is_some_and(|scene| scene.has_fitting()) {
+            t!("desktop.previewFitted")
+        } else {
+            t!("mods.efmr3d.static")
+        }))
 }
 
 fn thousands(value: u64) -> String {

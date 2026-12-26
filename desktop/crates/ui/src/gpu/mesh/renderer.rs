@@ -486,10 +486,23 @@ impl GpuModel {
             return;
         }
         self.pose = Some((options.hidden.clone(), options.weights.clone()));
+        let computed;
+        let fitted = if let Some(pose) = &options.fitted {
+            &*pose.points
+        } else {
+            computed = scene.fitted_positions(&options.weights);
+            &computed
+        };
         for (index, (mesh, buffers)) in scene.meshes.iter().zip(&mut self.meshes).enumerate() {
             let shown = |part: usize| !options.hidden.contains(&(index, part));
-            let positions = mesh.deformed(&options.weights);
-            let original = matches!(positions, std::borrow::Cow::Borrowed(_)) && (0..mesh.parts.len()).all(shown);
+            if !(0..mesh.parts.len()).any(shown) { continue; }
+            let points = fitted.get(index).and_then(Option::as_ref);
+            let positions = match points {
+                Some(p) => std::borrow::Cow::Borrowed(p.as_slice()),
+                None => mesh.deformed(&options.weights),
+            };
+            let original = points.is_none() && matches!(positions, std::borrow::Cow::Borrowed(_))
+                && (0..mesh.parts.len()).all(shown);
             if original && buffers.original {
                 continue;
             }

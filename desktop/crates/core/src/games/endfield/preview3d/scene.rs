@@ -102,6 +102,7 @@ pub struct Scene {
     pub(super) declared: Values,
     /// A separately opened layer can be switched off in the default combination.
     pub(super) isolated: bool,
+    pub(super) fit: Option<Arc<super::fit::Fit>>,
 }
 
 /// A variable of the scripts that shows or hides parts.
@@ -262,6 +263,23 @@ impl Scene {
         Self { meshes: vec![mesh], ..Default::default() }
     }
 
+    pub fn shape_range(&self, id: &str) -> (f32, f32) {
+        self.fit.as_ref().and_then(|f| f.range(id)).unwrap_or((-1., 1.))
+    }
+
+    pub fn has_fitting(&self) -> bool {
+        self.fit.is_some()
+    }
+
+    /// One fit per position stream, shared by all of its material and visibility variants.
+    /// At rest the default fit is already in the vertex buffers.
+    pub fn fitted_positions(&self, weights: &BTreeMap<String, f32>) -> Vec<Option<Arc<Vec<[f32; 3]>>>> {
+        match &self.fit {
+            Some(fit) if weights.values().any(|v| *v != 0. && v.is_finite()) => fit.pose(&self.meshes, weights),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.meshes.iter().flat_map(|mesh| &mesh.parts)
     }
@@ -303,6 +321,9 @@ impl Scene {
             if !shapes.iter().any(|known| known.id == shape.id) {
                 shapes.push(ShapeControl { id: shape.id.clone(), name: shape.name.clone() });
             }
+        }
+        if let Some(fit) = &self.fit {
+            fit.extend_controls(&mut shapes);
         }
         Controls { switches, shapes, defaults }
     }

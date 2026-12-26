@@ -17,7 +17,7 @@ use qaqr_core::{
     task::{self, CancelToken},
 };
 use qaqr_ui::{
-    gpu::mesh::{Camera, HiddenParts, MeshModel, MeshOptions, Projection},
+    gpu::mesh::{Camera, FittedPose, HiddenParts, MeshModel, MeshOptions, Projection},
     motion,
     prelude::*,
 };
@@ -71,6 +71,8 @@ pub(super) struct Shown {
     pub mesh: MeshModel,
     pub controls: Controls,
     pub has_normals: bool,
+    pose: Option<FittedPose>,
+    fitting: Option<Task<()>>,
 }
 
 /// Which parts are drawn now.
@@ -240,7 +242,8 @@ impl Model {
 
     fn show(&mut self, scene: Scene, controls: Controls, cx: &mut Context<Self>) {
         let has_normals = scene.parts().any(|part| part.normal.is_some());
-        self.shown = Some(Shown { mesh: MeshModel::new(Arc::new(scene)), controls, has_normals });
+        self.shown = Some(Shown { mesh: MeshModel::new(Arc::new(scene)), controls, has_normals, pose: None, fitting: None });
+        self.request_fit(cx);
         self.status = Status::Ready;
         self.muted.clear();
         self.solo = None;
@@ -315,7 +318,40 @@ impl Model {
     pub fn set_weight(&mut self, id: String, weight: f32, cx: &mut Context<Self>) {
         self.solo = None;
         self.edits.weights.insert(id, weight);
+        self.request_fit(cx);
         self.changed(cx);
+    }
+
+    /// At most one solver per open scene. On completion pick up the latest slider values,
+    /// skipping any intermediate ones. Dropping Shown cancels the update on a model change.
+    fn request_fit(&mut self, cx: &mut Context<Self>) {
+        let Some(shown) = &mut self.shown else { return };
+        if !shown.mesh.scene().has_fitting() { return; }
+        if self.edits.weights.values().all(|v| *v == 0.) {
+            shown.pose = None;
+            shown.fitting = None;
+            return;
+        }
+        if shown.fitting.is_some() { return; }
+        let scene = shown.mesh.scene().clone();
+        let mut weights = self.edits.weights.clone();
+        shown.fitting = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let input = scene.clone();
+                let pose = task::run(move || FittedPose::new(&input, weights)).await;
+                let next = this.update(cx, |this, cx| {
+                    let shown = this.shown.as_mut()?;
+                    if !Arc::ptr_eq(shown.mesh.scene(), &scene) { return None; }
+                    let changed = *pose.weights != this.edits.weights;
+                    shown.pose = Some(pose);
+                    if !changed { shown.fitting = None; }
+                    cx.notify();
+                    changed.then(|| this.edits.weights.clone())
+                });
+                let Ok(Some(latest)) = next else { break };
+                weights = latest;
+            }
+        }));
     }
 
     pub fn is_hidden(&self, id: PartId) -> bool {
@@ -362,6 +398,7 @@ impl Model {
     pub fn restore(&mut self, cx: &mut Context<Self>) {
         self.comparing = false;
         self.edits = Edits::default();
+        self.request_fit(cx);
         self.muted.clear();
         self.solo = None;
         self.sort_out();
@@ -436,9 +473,18 @@ impl Model {
             [color.r, color.g, color.b, color.a]
         };
         let line = rgba(if tokens.dark { tokens.accent_text } else { tokens.fg2 });
+        let fitted = self.shown.as_ref().and_then(|s| s.pose.clone()).filter(|_| !self.comparing);
+        let weights = if let Some(pose) = &fitted {
+            pose.weights.clone()
+        } else if self.comparing || self.scene().is_some_and(|scene| scene.has_fitting()) {
+            Arc::default()
+        } else {
+            Arc::new(self.edits.weights.clone())
+        };
         MeshOptions {
             hidden: self.parts.hidden.clone(),
-            weights: Arc::new(if self.comparing { BTreeMap::new() } else { self.edits.weights.clone() }),
+            weights,
+            fitted,
             wire: self.look.wire,
             materials: self.look.materials,
             normals: self.look.normals,

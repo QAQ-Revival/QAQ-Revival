@@ -9,7 +9,7 @@ use std::{
 use regex::Regex;
 
 use super::conditions::{self, Condition, Values, identifier, is_lod, is_outfit, is_variable, local_name};
-use super::scene::Surface;
+use super::{fit, scene::Surface};
 use crate::{
     support::collate,
     mods::ini_files::{is_script_file, select_scripts},
@@ -36,6 +36,7 @@ macro_rules! pattern {
 mod bindings;
 mod coverage;
 mod defaults;
+mod fitting;
 mod reference;
 
 pub(super) fn limit() -> Error {
@@ -301,6 +302,8 @@ enum Field {
     Quantized,
     Run,
     Assignment,
+    Fit,
+    Coverage,
     Hash,
     IndexCount,
     Native,
@@ -429,6 +432,19 @@ fn parse(root: &Path, script: &ScriptFiles, files: &HashMap<String, PathBuf>) ->
             At::Section(section) => {
                 let constant = section.name.eq_ignore_ascii_case("constants")
                     && pattern!(r"^global\s+(?:persist\s+)?\$[A-Za-z0-9_]+$").is_match(&field);
+                if field == "cs" && {
+                    let name = value.to_ascii_lowercase();
+                    name.ends_with("legcontour.hlsl") || name.ends_with("clearanceunfoldapply.hlsl")
+                }
+                    || matches!(field.as_str(), "x78" | "y78" | "z78" | "w78" | "x79") && value.contains(" - ")
+                    || matches!(field.as_str(), "x88" | "y88") && value.to_ascii_lowercase().ends_with("\\thigh")
+                    || constant && matches!(field.split_whitespace().last(), Some("$thigh" | "$waist" | "$breast" | "$pregnant"))
+                {
+                    section.commands.push(Command { field: Field::Fit, value: line.to_owned() });
+                }
+                if value == "1" && pattern!(r"^[xyzw]1[45][0-9]$").is_match(&field) {
+                    section.commands.push(Command { field: Field::Coverage, value: field.clone() });
+                }
                 if constant && let Some(value) = default_number(value) {
                     let scope = if namespace.is_empty() { &relative } else { &namespace };
                     let variable = field.split_whitespace().last().unwrap_or_default();
@@ -588,6 +604,10 @@ struct Collector<'a> {
 impl<'a> Collector<'a> {
     fn resource(&self, value: &str) -> Option<Arc<Resource>> {
         let (owner, name) = self.bindings.reference(self.script, value)?;
+        if name == "resourceindex" && owner.namespace.ends_with("\\visibility") &&
+            owner.resources.get("resourcecoverage").is_some() {
+            return find_file(&owner.resources, "resourceoriginal");
+        }
         let mut resource = self.bindings.resolve(owner, &name)?;
         // The file behind a face recolour may only have a numeric component name.
         if name.starts_with("resourcevirtualface") && resource.name.to_lowercase() != name {
@@ -604,7 +624,7 @@ impl<'a> Collector<'a> {
         }
         // The immutable input of a generated ResourcePositionN or ResourceResultN is ResourceBaseN.
         let resource = find_file(table, &name).or_else(|| {
-            let plain = plain_name(&name);
+            let plain = plain_name(&name).replace("clothedposition", "position");
             let base = pattern!(r"(?:position|result)(_?[a-z]?[0-9]*)$").captures(&plain)?;
             let start = base.get(0)?.start();
             table.get(&format!("{}base{}", &plain[..start], &base[1])).cloned()
@@ -721,7 +741,7 @@ impl<'a> Collector<'a> {
                         cutout = None;
                     }
                 }
-                Field::Shape | Field::ShapeSparse | Field::Run | Field::Assignment | Field::Hash | Field::IndexCount | Field::Native | Field::Quantized => {}
+                Field::Shape | Field::ShapeSparse | Field::Run | Field::Fit | Field::Coverage | Field::Assignment | Field::Hash | Field::IndexCount | Field::Native | Field::Quantized => {}
                 Field::Draw | Field::DrawTranslucent => {
                     let Some(position) = position.as_ref().filter(|position| position.resource.file.is_some()) else {
                         continue;
@@ -924,7 +944,7 @@ impl Identity {
 
 /// Reads the scripts of a Mod and lists the models they draw, the most likely one first.
 /// `root` is a path from [`real_path`].
-pub(super) fn catalog(root: &Path, loader: Option<&Path>, cancel: &CancelToken) -> Result<(Vec<Model>, Values)> {
+pub(super) fn catalog(root: &Path, loader: Option<&Path>, cancel: &CancelToken) -> Result<(Vec<Model>, Values, fit::Sources)> {
     let Listing { files, scripts } = discover(root, cancel)?;
     let read = scripts.iter().map(|script| {
         let files = &files;
@@ -932,7 +952,8 @@ pub(super) fn catalog(root: &Path, loader: Option<&Path>, cancel: &CancelToken) 
     });
     let parsed: Vec<Option<Script>> = task::parallel(read.collect(), threads()).into_iter().collect::<Result<_>>()?;
     let parsed: Vec<Script> = parsed.into_iter().flatten().collect();
-    let declared = defaults::read(loader, &parsed, cancel)?;
+    let mut fitting = fitting::sources(root, &parsed);
+    let declared = defaults::read(loader, &parsed, &mut fitting, cancel)?;
     let bindings = bindings::Bindings::new(&parsed);
     let mut models: Vec<Model> = Vec::new();
     let mut seen = HashSet::new();
@@ -983,7 +1004,7 @@ pub(super) fn catalog(root: &Path, loader: Option<&Path>, cancel: &CancelToken) 
     models.sort_by(|a, b| rank(b).cmp(&rank(a)).then_with(|| collate::compare(&a.name, &b.name)));
     defaults::compose(&mut models, &declared, &parsed);
     reference::supplement(&parsed, &mut models);
-    Ok((models, declared))
+    Ok((models, declared, fitting))
 }
 
 /// The script's path without its extension and without the level of detail in it.

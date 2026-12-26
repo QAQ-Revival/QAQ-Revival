@@ -4,13 +4,13 @@ use super::super::scene::initial_value;
 use super::*;
 use crate::persist::{ini, layout};
 
-pub(super) fn read(loader: Option<&Path>, scripts: &[Script], cancel: &CancelToken) -> Result<Values> {
+pub(super) fn read(loader: Option<&Path>, scripts: &[Script], fitting: &mut fit::Sources, cancel: &CancelToken) -> Result<Values> {
     let mut wanted = HashSet::new();
     // Colour selectors can set a material for several draws, so they have to be known
     // before collecting the individual ranges.
     for script in scripts {
         for section in &script.sections {
-            if !section.commands.iter().any(|c| c.field.is_draw() || matches!(c.field, Field::Diffuse | Field::Index)) {
+            if !section.commands.iter().any(|c| c.field.is_draw() || matches!(c.field, Field::Diffuse | Field::Index | Field::Coverage)) {
                 continue;
             }
             for test in section.commands.iter().filter(|c| c.field == Field::Condition) {
@@ -20,6 +20,7 @@ pub(super) fn read(loader: Option<&Path>, scripts: &[Script], cancel: &CancelTok
             }
         }
     }
+    wanted.extend(fitting.weights.keys().map(|scope| format!("{scope}\\thigh")));
     let mut values = Values::new();
     for script in scripts {
         for (id, value) in &script.declared {
@@ -55,6 +56,9 @@ pub(super) fn read(loader: Option<&Path>, scripts: &[Script], cancel: &CancelTok
         }
         for declaration in ini::parse_declarations(&text) {
             let id = identifier(&declaration.normalized_name, namespace);
+            if let Some(body) = fitting.weights.get_mut(&format!("$\\{namespace}")) {
+                body.declare(&declaration.normalized_name, &declaration.default_value);
+            }
             if wanted.contains(id.as_str())
                 && let Some(value) = default_number(&declaration.default_value)
             {

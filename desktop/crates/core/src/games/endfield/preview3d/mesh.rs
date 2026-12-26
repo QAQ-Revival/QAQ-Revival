@@ -9,6 +9,7 @@ use std::{
 
 use super::{
     catalog::{Draw, Resource, ShapeSource, limit, safe_file, threads},
+    fit,
     scene::{Mesh, Part, Scene, Shape, Texture, add_normals},
 };
 use crate::{prelude::*, task, task::CancelToken, textures::formats::{self, Format}};
@@ -267,6 +268,44 @@ fn decode(root: &Path, group: Group, cancel: &CancelToken) -> Result<Decoded> {
         }
     }
     Ok(Decoded { mesh, draws, warnings })
+}
+
+/// Visibility masks assign a bitset of covering garments to each skin triangle.
+/// Group equal bitsets so changing a switch works without reading or rebuilding the buffers.
+fn split_coverage(group: &mut Decoded, bytes: &[u8], tests: &std::collections::BTreeMap<usize, Arc<super::conditions::Condition>>) {
+    use super::conditions::Condition;
+    let masks = bytes.as_chunks::<8>().0;
+    let mesh = &mut group.mesh;
+    let mut parts = Vec::new();
+    let mut draws = Vec::new();
+    let mut indices = Vec::with_capacity(mesh.indices.len());
+    for (part, draw) in mesh.parts.iter().zip(&group.draws) {
+        let start = draw.first as usize / 3;
+        let Some(bits) = masks.get(start..start + part.count as usize/3) else { return };
+        let mut groups = std::collections::BTreeMap::<u64, Vec<u32>>::new();
+        let range = part.offset as usize..(part.offset + part.count) as usize;
+        for (mask, triangle) in bits.iter().zip(mesh.indices[range].chunks_exact(3)) {
+            groups.entry(u64::from_le_bytes(*mask)).or_default().extend_from_slice(triangle);
+            if groups.len() > 1024 { return; }
+        }
+        for (bits, tris) in groups {
+            let mut sub = part.clone();
+            sub.offset = indices.len() as u32;
+            sub.count = tris.len() as u32;
+            let hidden: Vec<_> = tests.iter().filter(|(bit, _)| bits & (1u64 << **bit) != 0)
+                .map(|(_, test)| test.clone()).collect();
+            if !hidden.is_empty() {
+                let visible = Condition::Not(Arc::new(Condition::Any(hidden)));
+                sub.guard = Arc::new(Condition::All(vec![sub.guard, Arc::new(visible)]));
+            }
+            parts.push(sub);
+            draws.push(draw.clone());
+            indices.extend(tris);
+        }
+    }
+    mesh.parts = parts;
+    mesh.indices = indices;
+    group.draws = draws;
 }
 
 /// Appends the indices of a draw. False when its range or one of its vertices does not exist.
@@ -536,7 +575,7 @@ impl Textures<'_> {
 
 /// Reads one level of a model. A piece that cannot be read is left out with a warning; the call fails
 /// when nothing is left.
-pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: &CancelToken) -> Result<Scene> {
+pub(super) fn load(root: &Path, draws: &[Arc<Draw>], fitting: &fit::Sources, with_shapes: bool, cancel: &CancelToken) -> Result<Scene> {
     let mut warnings = Warnings::default();
     let mut groups: Vec<Vec<Arc<Draw>>> = Vec::new();
     let mut known = HashMap::new();
@@ -550,7 +589,7 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
     let mut limits = Limits { bytes: Budget(GEOMETRY_BUDGET), indices: Budget(MAX_INDICES) };
     let mut work = Vec::new();
     for draws in groups {
-        match plan(root, draws, with_shapes, &mut limits, &mut warnings) {
+        match plan(root, draws, with_shapes || fitting.enabled(), &mut limits, &mut warnings) {
             Ok(group) => work.push(move || decode(root, group, cancel)),
             Err(error) => warnings.add(describe(&error)),
         }
@@ -571,6 +610,15 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
     if decoded.is_empty() {
         bail!(warnings.0.into_iter().next().unwrap_or_else(|| t!("mods.efmr3d.noMesh")));
     }
+    for group in &mut decoded {
+        if let Some((path, tests)) = fitting.coverage.get(group.draws[0].index.path())
+            && let Ok(file) = safe_file(root, path)
+            && file.metadata().is_ok_and(|m| m.len() <= 32 << 20)
+            && let Ok(bytes) = fs::read(file)
+        {
+            split_coverage(group, &bytes, tests);
+        }
+    }
     let mut textures = Textures { root, budget: Budget(TEXTURE_BUDGET), plans: Vec::new(), by_file: HashMap::new() };
     // Colour and coverage maps come before the optional normal maps, in case not everything fits.
     for normals in [false, true] {
@@ -589,13 +637,21 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
     cancel.check()?;
     let (textures, places) = textures.load(&mut warnings, cancel);
     cancel.check()?;
+    let paths: Vec<_> = decoded.iter().map(|item| item.draws[0].position.path().to_owned()).collect();
     let mut meshes: Vec<_> = decoded.into_iter().map(|item| item.mesh).collect();
     for part in meshes.iter_mut().flat_map(|mesh| &mut mesh.parts) {
         for map in [&mut part.diffuse, &mut part.normal, &mut part.cutout, &mut part.mask] {
             *map = map.and_then(|index| places[index]);
         }
     }
-    Ok(Scene { meshes, textures, warnings: warnings.0, ..Default::default() })
+    let mut scene = Scene { meshes, textures, warnings: warnings.0, ..Default::default() };
+    fitting.prepare(root, &paths, &mut scene, with_shapes, cancel)?;
+    if !with_shapes {
+        for mesh in &mut scene.meshes {
+            mesh.shapes.clear();
+        }
+    }
+    Ok(scene)
 }
 
 #[cfg(test)]

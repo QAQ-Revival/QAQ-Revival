@@ -528,7 +528,8 @@ fn a_real_library_opens() {
                     };
                     let list = models.iter().map(level).collect::<Vec<_>>().join("|");
                     let scene = preview.load(0, models[0].lods[0], &cancel);
-                    println!("{path} {} + {} ms", read.as_millis(), (started.elapsed() - read).as_millis());
+                    println!("{path} {} + {} ms, fitted={}", read.as_millis(), (started.elapsed() - read).as_millis(),
+                        scene.as_ref().is_ok_and(|s| s.fit.is_some()));
                     match scene {
                         Ok(scene) => format!("{list} # {}", describe(scene)),
                         Err(error) => format!("{list} ! {error}"),
