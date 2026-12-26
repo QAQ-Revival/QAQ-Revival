@@ -54,6 +54,13 @@ test('404, rate limiting and untrusted release URLs have distinct safe outcomes'
   f.at(new Date(2026,9,7,1).getTime());f.response(()=>new Response(JSON.stringify({...release(),html_url:'https://evil.test/download'})));
   assert.match((await f.service.check({manual:true})).error,/地址无效/);assert.equal(f.service.getState().release,null);
 });
+test('a non-JSON API answer falls back to the published release', async t => {
+  const f = fixture(t);
+  f.response(url => url === API_URL ? new Response('<html>blocked</html>')
+    : url.endsWith('/latest') ? Response.redirect(release().html_url) : new Response(null, { status: 404 }));
+  assert.equal((await f.service.check()).release.version, '1.0.2');
+});
+
 test('an API cooldown survives restart without blocking checks through GitHub releases', async t => {
   const f = fixture(t);
   const repo = 'https://github.com/QAQ-Revival/QAQ-Revival/releases/';

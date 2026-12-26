@@ -75,14 +75,15 @@ async function latestRelease(fetch, api, signal, { etag, skipApi, limited } = {}
         headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(7000)])
       });
+      if (response.status === 200) {
+        const data = await response.json();
+        if (data?.tag_name) return { status: 200, data, etag: response.headers.get('etag') || '' };
+      }
+      if (response.status === 304) return { status: 304 };
+      if (response.status === 403 || response.status === 429) limited?.(response.headers);
     } catch (error) {
       signal.throwIfAborted();
       networkError = error;
-    }
-    if (response) {
-      if (response.status === 200) return { status: 200, data: await response.json(), etag: response.headers.get('etag') || '' };
-      if (response.status === 403 || response.status === 429) limited?.(response.headers);
-      else if (response.status < 500) return { status: response.status };
     }
   }
   try {

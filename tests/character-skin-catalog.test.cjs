@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { parseWikiPage, parseNteSkins, parseSilverPalaceSkins } = require('../app/src/main/characters/skin-sources.cjs');
+const { fetchSkinCatalog, parseWikiPage, parseNteSkins, parseSilverPalaceSkins } = require('../app/src/main/characters/skin-sources.cjs');
 const { createCharacterSkinCatalogService, mergeSkinCatalog } = require('../app/src/main/characters/skin-catalog-source.cjs');
 const image = 'https://static.wikia.nocookie.net/example/skin.png';
 const skin = (id, extra = {}) => ({ id, sectionId: 'skin:' + id, nameZh: id, nameEn: id, image, ...extra });
@@ -38,6 +38,26 @@ test('NTE excludes default, hidden and incomplete rows and keeps distinct outfit
   const merged = mergeSkinCatalog(base, incoming);
   assert.equal(merged.characters[0].skins.length, 2);
   assert.equal(merged.characters[0].skins[0].id, 'nte-fashion-first');
+});
+
+test('NTE reads all three tables at the same main commit when the API is limited', async () => {
+  const revision = 'a'.repeat(40);
+  const seen = [];
+  const fetchCatalog = branch => fetchSkinCatalog('neverness-to-everness', {}, {}, async url => {
+    if (url.startsWith('https://api.github.com/')) return new Response('', { status: 403 });
+    if (url.endsWith('/tree/main')) return Response.json({ refInfo: { name: branch, currentOid: revision } });
+    seen.push(url);
+    const outfit = { AppearanceType: 'EAppearanceType::Fashion', CharacterID: '1', IsCharacterShow: true,
+      Name: { SourceString: '外观' }, AppearanceData: { PlayerAppearanceAsset: { AssetPathName: 'model' } },
+      PortraitImg: { AssetPathName: '/Game/UI/outfit' } };
+    const rows = url.endsWith('/DT_Character.json') ? { 1: { ItemName: { SourceString: '角色' } } }
+      : url.endsWith('/DT_AppearanceData.json') ? { Fashion: outfit } : {};
+    return Response.json([{ Rows: rows }]);
+  });
+  await assert.rejects(fetchCatalog('other'));
+  assert.equal((await fetchCatalog('main')).source.revision, revision);
+  assert.equal(seen.length, 3);
+  assert.ok(seen.every(url => url.startsWith(`https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/${revision}/`)));
 });
 
 test('Silver Palace lists outfits beyond the default one and skips trial copies', () => {

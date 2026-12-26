@@ -244,15 +244,51 @@ async function downloadPackage(url) {
   }
 }
 
-async function acceptOfficialRuntime(git, node, api, download = downloadPackage) {
+async function readReleasePage(url) {
+  const response = await fetch(url, { headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw Error('Cannot read the official release page: HTTP ' + response.status);
+  return response.text();
+}
+
+// The public listing has pre-releases too. Read the assets only for the first tag the fork contains.
+async function runtimeReleases(repository, api, page) {
+  try {
+    const listed = await api(`/repos/${repository}/releases?per_page=10`);
+    if (Array.isArray(listed) && listed.length && listed.every(item => typeof item?.tag_name === 'string')) return listed;
+  } catch { /* A public release can still be read while the API is unavailable. */ }
+  const base = '/' + repository + '/releases';
+  const html = await page('https://github.com' + base);
+  const releases = [];
+  for (const [, path, tag] of html.matchAll(/<include-fragment\b[^>]*\ssrc=["'](?:https:\/\/github\.com)?(\/[^"']+\/releases)\/expanded_assets\/(v[\w.-]+)["']/gi)) {
+    if (path === base) releases.push({ tag_name: tag });
+  }
+  if (!releases.length) throw Error('No official release found on the release page for ' + repository);
+  return releases;
+}
+
+async function runtimeAsset(repository, tag, pattern, page) {
+  const base = '/' + repository + '/releases';
+  const html = await page('https://github.com' + base + '/expanded_assets/' + tag);
+  const prefix = base + '/download/' + tag + '/';
+  for (const [, row] of html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) {
+    const link = /<a\b[^>]*\shref=["'](?:https:\/\/github\.com)?(\/[^"']+)["']/i.exec(row)?.[1];
+    if (!link?.startsWith(prefix)) continue;
+    const name = link.slice(prefix.length);
+    const digest = /\bsha256:[a-f0-9]{64}\b/i.exec(row)?.[0].toLowerCase();
+    if (digest && pattern.test(name)) return { name, digest, browser_download_url: 'https://github.com' + link };
+  }
+}
+
+async function acceptOfficialRuntime(git, node, api, download = downloadPackage, page = readReleasePage) {
   const directory = node.directory, file = path.join(directory, 'qaqr/changes.json'), pattern = new RegExp(node.officialRuntime, 'i');
-  for (const release of await api(`/repos/${node.upstream}/releases?per_page=10`)) {
-    if (!/^v[\w.-]+$/.test(release.tag_name)) continue;
+  for (const release of await runtimeReleases(node.upstream, api, page)) {
+    if (release.draft || !/^v[\w.-]+$/.test(release.tag_name)) continue;
     const commit = git(directory, ['rev-parse', '-q', '--verify', `refs/tags/${release.tag_name}^{commit}`], { allowed: [0, 1, 128] });
     if (commit.status || !contains(git, directory, commit.stdout, 'HEAD')) continue;
-    const asset = release.assets.find(item => pattern.test(item.name));
-    if (!asset || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || '')) throw Error(`${release.tag_name} has no official package with a recorded digest`);
-    if (!asset.browser_download_url.startsWith(`https://github.com/${node.upstream}/releases/download/`)) throw Error('Unexpected official package address');
+    const listed = Array.isArray(release.assets) && release.assets.find(item => pattern.test(item?.name));
+    const asset = /^sha256:[0-9a-f]{64}$/.test(listed?.digest) ? listed : await runtimeAsset(node.upstream, release.tag_name, pattern, page);
+    if (!asset) throw Error(`${release.tag_name} has no official package with a recorded digest`);
+    if (asset.browser_download_url !== `https://github.com/${node.upstream}/releases/download/${release.tag_name}/${asset.name}`) throw Error('Unexpected official package address');
     const bytes = await download(asset.browser_download_url);
     if ('sha256:' + sha256(bytes) !== asset.digest) throw Error('The official package does not match its recorded digest');
     const runtime = sha256(zipMember(bytes, 'd3d11.dll'));

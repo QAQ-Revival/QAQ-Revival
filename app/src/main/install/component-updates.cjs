@@ -159,7 +159,7 @@ function createComponentUpdates({ name, label = "", repository, storeDir, bundle
         let found = null;
         try {
           // /releases/latest would do, but the list also survives an upstream-style release landing in the fork.
-          const response = await fetchImpl(`https://api.github.com/repos/${repository}/releases?per_page=10`, { signal: controller.signal, headers: { Accept: "application/vnd.github+json" } });
+          const response = await fetchImpl(`https://api.github.com/repos/${repository}/releases?per_page=10`, { signal: AbortSignal.timeout(7000), headers: { Accept: "application/vnd.github+json" } });
           if (!response.ok) throw failure("updateCheckFailed", { status: response.status });
           const releases = await response.json();
           for (const release of Array.isArray(releases) ? releases : []) if ((found = releaseInfo(release, name))) break;
