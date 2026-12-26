@@ -18,7 +18,7 @@ function validVersion(version) {
     && version.split('.').every(n => Number(n) <= 65535);
 }
 function checkName(name) {
-  if (name.toLowerCase() === 'local-components/d3d11-xxmi.dll') fail('obsoleteRuntime', name);
+  if (/^local-components\/d3d11-[^/]*\.dll$/i.test(name)) fail('obsoleteRuntime', name);
   const parts = name.split('/');
   for (const part of parts) {
     if (!part || /[\\:*?"<>|\x00-\x1f]|[. ]$|~\d/i.test(part)

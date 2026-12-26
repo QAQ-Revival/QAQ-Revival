@@ -5,7 +5,7 @@ const path = require('node:path');
 const { releaseNames } = require('../tools/package-release.cjs');
 const { inventory, RELEASE } = require('../tools/lib/portable-manifest.cjs');
 
-test('the portable manifest rejects a second, loose XXMI runtime', () => {
+test('the portable manifest accepts packaged runtimes and rejects loose D3D11 variants', () => {
   const entry = { size: 1, sha256: 'a'.repeat(64) };
   const files = Object.fromEntries([
     'Mira.exe', 'QAQ-Revival.exe', 'resources/UnRAR.exe', 'resources/app/package.json',
@@ -14,8 +14,11 @@ test('the portable manifest rejects a second, loose XXMI runtime', () => {
   ].map(name => [name, entry]));
   const read = () => inventory('.', RELEASE, '2.0.3', { product: 'QAQ-Revival', architecture: 'x64', version: '2.0.3', files });
   assert.ok(read().files.has('local-components/xxmi-runtime/d3d11.dll'));
-  files['local-components/D3D11-XXMI.dll'] = entry;
-  assert.throws(read, { code: 'obsoleteRuntime' });
+  for (const file of ['local-components/D3D11-XXMI.dll', 'local-components/d3d11-custom.DLL']) {
+    files[file] = entry;
+    assert.throws(read, { code: 'obsoleteRuntime' });
+    delete files[file];
+  }
 });
 
 test('release names follow the application manifest and reject unsafe versions', () => {

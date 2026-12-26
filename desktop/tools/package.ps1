@@ -51,7 +51,7 @@ $helpers = Join-Path $resources 'app\resources'
 foreach ($name in 'mega-worker', 'steam-bridge') { Copy-Tree (Join-Path $Assets "build\helpers\$name") (Join-Path $helpers $name) }
 Copy-Item (Join-Path $Assets 'node_modules\7zip-bin\win\x64\7za.exe') $helpers
 Copy-Item (Join-Path $Program 'LICENSES.txt') $helpers
-Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer', 'd3d11-giml.dll', 'd3d11-xxmi.dll')
+Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer', 'd3d11-*.dll')
 
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
 
