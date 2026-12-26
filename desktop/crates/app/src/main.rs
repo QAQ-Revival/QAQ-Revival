@@ -14,9 +14,19 @@ fn main() {
         std::process::exit(code);
     }
     let started = start::begin();
-    services::prepare();
-    gpui_kit::application().with_assets(qaqr_ui::Assets).run(|cx| {
+    // GPUI starts DirectWrite and D3D on this thread before the callback. The games can be
+    // configured in the meantime, but must be ready before the session asks for its first list.
+    let preparing = std::thread::Builder::new().name("prepare".into()).spawn(services::prepare);
+    gpui_kit::application().with_assets(qaqr_ui::Assets).run(move |cx| {
         gpui_kit::init(cx);
+        match preparing {
+            Ok(thread) => {
+                if let Err(panic) = thread.join() {
+                    std::panic::resume_unwind(panic);
+                }
+            }
+            Err(_) => services::prepare(),
+        }
         qaqr_ui::init(cx);
         qaqr_ui_downloads::market::init(cx);
         window::open(started, cx);

@@ -14,7 +14,8 @@ use regex::Regex;
 use super::present_method::Vendor;
 use crate::{
     characters::shelves,
-    install::mi_forks::{RuntimeBackend, runtime_backend},
+    games::settings::efmi_backend_at,
+    install::mi_forks::RuntimeBackend,
     prelude::*,
     support::paths,
     system::files::copy_directory_recursive,
@@ -53,7 +54,7 @@ pub(super) struct Migrated {
 }
 
 pub(super) fn has_legacy_runtime(efmi: &Path) -> bool {
-    fs::read(efmi.join("d3d11.dll")).is_ok_and(|bytes| runtime_backend(&bytes) == RuntimeBackend::VulkanNative)
+    efmi_backend_at(efmi) == Some(RuntimeBackend::VulkanNative)
 }
 
 fn move_path(source: &Path, target: &Path) -> Result<()> {

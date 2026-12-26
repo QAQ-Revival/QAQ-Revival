@@ -129,6 +129,7 @@ pub fn game_add(new: &NewGame) -> Result<GameInfo> {
             let mut games: Vec<Value> = config.get("games");
             games.push(Value::Object(game.0.clone()));
             config.set("games", games);
+            crate::persist::settings::migrate_persist_settings(config);
             if config.active_game_id().is_none() {
                 config.set("activeGameId", &id);
             }

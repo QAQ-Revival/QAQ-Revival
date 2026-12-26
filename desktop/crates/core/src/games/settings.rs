@@ -112,6 +112,12 @@ pub fn initialize() -> Result<()> {
 
 /// Adds built-in games that are missing and repairs the fields of the others.
 pub fn ensure_built_in_games_configured() -> Result<()> {
+    // Only the startup repair runs once. The list still reads the current games and their loaders,
+    // and a failed startup repair is retried when the list is requested.
+    static READY: AtomicBool = AtomicBool::new(false);
+    if READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
     move_legacy_arknights()?;
     let folders = config::update(|config| {
         let folders = configure(config);
@@ -121,6 +127,7 @@ pub fn ensure_built_in_games_configured() -> Result<()> {
     for folder in folders {
         fs::create_dir_all(&folder).with_context(|| folder.display().to_string())?;
     }
+    READY.store(true, Ordering::Release);
     Ok(())
 }
 
@@ -298,6 +305,11 @@ pub fn settings_game(game_id: Option<&str>) -> Result<GameConfig> {
 
 /// The primary loader in use, also for a game without a configuration.
 pub fn primary_loader(game_id: &str) -> Option<&'static LoaderDefinition> {
+    let mut primaries = definitions::primary_loaders(game_id);
+    let first = primaries.next()?;
+    if primaries.next().is_none() {
+        return Some(first);
+    }
     let picked = game(game_id).map(|game| game.text("primaryLoader")).unwrap_or_default();
     definitions::primary_loader_named(game_id, &picked)
 }
@@ -345,37 +357,46 @@ pub fn switch(game_id: &str) -> Result<GameConfig> {
 
 pub fn games_changed() -> GamesChanged {
     let config = config::current();
-    GamesChanged {
-        active_game_id: config.active_game_id(),
-        active_game: config.active_game().map(|game| game_info(&game)),
-        games: config.games().iter().map(game_info).collect(),
-    }
+    let active_game_id = config.active_game_id();
+    let games: Vec<_> = config.games().iter().map(game_info).collect();
+    let active_game = active_game_id.as_ref().and_then(|id| games.iter().find(|game| game.id == *id)).cloned();
+    GamesChanged { active_game_id, active_game, games }
 }
 
 pub fn notify_games_changed() {
     GAMES_CHANGED.emit(games_changed());
 }
 
-/// The runtime in EFMI's folder. The answer is kept for as long as the file stays the same.
-pub fn efmi_backend(game: &GameConfig) -> RuntimeBackend {
-    static KNOWN: Mutex<Option<(PathBuf, SystemTime, u64, RuntimeBackend)>> = Mutex::new(None);
-    let read = || {
-        let file = path_of(game, "modFolderPath")?.parent()?.join("d3d11.dll");
-        let data = fs::metadata(&file).ok().filter(fs::Metadata::is_file)?;
-        let modified = data.modified().ok()?;
-        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((name, time, size, backend)) = known.as_ref()
-            && *name == file
-            && *time == modified
-            && *size == data.len()
-        {
-            return Some(*backend);
-        }
-        let backend = mi_forks::runtime_backend(&fs::read(&file).ok()?);
-        *known = Some((file, modified, data.len(), backend));
-        Some(backend)
+/// The migration check, library startup and game list ask about the same DLL at the same time.
+/// A replacement can keep the file size and modification time. Check identity and change time too.
+pub(super) fn efmi_backend_at(folder: &Path) -> Option<RuntimeBackend> {
+    use arknights::stat::{self, Kind, Stat};
+    static KNOWN: Mutex<Option<(PathBuf, Stat, RuntimeBackend)>> = Mutex::new(None);
+    let file = folder.join("d3d11.dll");
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let stamp = match stat::read(&file) {
+        Ok(None) => return None,
+        Ok(Some(stamp)) if stamp.kind == Kind::File => stamp,
+        // A link's own times say nothing about its target.
+        _ => return fs::read(file).ok().map(|bytes| mi_forks::runtime_backend(&bytes)),
     };
-    read().unwrap_or(RuntimeBackend::Dx11)
+    if let Some((name, previous, backend)) = known.as_ref()
+        && *name == file
+        && *previous == stamp
+    {
+        return Some(*backend);
+    }
+    let backend = mi_forks::runtime_backend(&fs::read(&file).ok()?);
+    if stat::read(&file).ok().flatten() == Some(stamp) {
+        *known = Some((file, stamp, backend));
+    }
+    Some(backend)
+}
+
+pub fn efmi_backend(game: &GameConfig) -> RuntimeBackend {
+    path_of(game, "modFolderPath")
+        .and_then(|mods| efmi_backend_at(mods.parent()?))
+        .unwrap_or(RuntimeBackend::Dx11)
 }
 
 /// A game with everything the pages show of it.
@@ -645,6 +666,23 @@ mod tests {
     fn config_of(value: Value) -> Config {
         let Value::Object(fields) = value else { unreachable!() };
         Config(fields)
+    }
+
+    #[test]
+    fn a_replacement_runtime_with_the_same_size_and_timestamp_is_detected() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("d3d11.dll");
+        let replacement = folder.path().join("other.dll");
+        let marker: Vec<u8> = mi_forks::VULKAN_MARK.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        fs::write(&file, vec![0; marker.len()]).unwrap();
+        let time = fs::metadata(&file).unwrap().modified().unwrap();
+        assert_eq!(efmi_backend_at(folder.path()), Some(RuntimeBackend::Dx11));
+        fs::write(&replacement, marker).unwrap();
+        fs::OpenOptions::new().write(true).open(&replacement).unwrap().set_modified(time).unwrap();
+        fs::rename(replacement, &file).unwrap();
+        assert_eq!(efmi_backend_at(folder.path()), Some(RuntimeBackend::Vulkan));
+        fs::remove_file(&file).unwrap();
+        assert_eq!(efmi_backend_at(folder.path()), None);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::{
     collections::HashMap,
     fmt::Display,
-    sync::{OnceLock, RwLock},
+    sync::{LazyLock, RwLock},
 };
 
 use super::events::Topic;
@@ -46,19 +46,23 @@ fn load(files: &[(&str, &str)]) -> Texts {
     texts
 }
 
-fn languages() -> &'static [(&'static str, Texts)] {
-    static LANGUAGES: OnceLock<Vec<(&'static str, Texts)>> = OnceLock::new();
-    LANGUAGES.get_or_init(|| {
-        let mut chinese = load(&locale!("zh-CN":
+fn texts(language: &str) -> &'static Texts {
+    static CHINESE: LazyLock<Texts> = LazyLock::new(|| {
+        let mut texts = load(&locale!("zh-CN":
             "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
             "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
-        // Texts only the GPUI desktop has.
-        chinese.extend(load(&[("desktop", include_str!("../../../../locales/zh-CN/desktop.json"))]));
-        let english = load(&locale!("en":
+        texts.extend(load(&[("desktop", include_str!("../../../../locales/zh-CN/desktop.json"))]));
+        texts
+    });
+    static ENGLISH: LazyLock<Texts> = LazyLock::new(|| {
+        load(&locale!("en":
             "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
-            "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
-        vec![(DEFAULT_LANGUAGE, chinese), ("en", english)]
-    })
+            "market", "games", "native", "backend", "overlay", "gacha", "arknights"))
+    });
+    match language {
+        "en" => &ENGLISH,
+        _ => &CHINESE,
+    }
 }
 
 static CURRENT: RwLock<&'static str> = RwLock::new(DEFAULT_LANGUAGE);
@@ -81,10 +85,12 @@ pub fn set_language(code: &str) {
 
 fn text(key: &str) -> Option<&'static str> {
     let current = language();
-    let find = |language: &str| {
-        languages().iter().find(|item| item.0 == language).and_then(|item| item.1.get(key)).map(String::as_str)
-    };
-    find(current).or_else(|| find(DEFAULT_LANGUAGE))
+    let found = texts(current).get(key);
+    match (found, current) {
+        (None, code) if code != DEFAULT_LANGUAGE => texts(DEFAULT_LANGUAGE).get(key),
+        _ => found,
+    }
+    .map(String::as_str)
 }
 
 pub fn exists(key: &str) -> bool {
