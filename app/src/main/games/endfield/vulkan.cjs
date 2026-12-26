@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const {
   loadBundle,
   replaceFiles,
-  FORK_MARK,
+  hasForkMark,
   runtimeBackend
 } = require("../../install/mi-forks.cjs");
 const { runningPrograms } = require("../running-programs.cjs");
@@ -69,7 +69,7 @@ function createEfmiVulkanService({
     if (backend === 'vulkan-native') return { backend, enabled: true, channel: 'native', legacyNative: true };
     if (fork && fork.manifest.files[RUNTIME] === current) return { backend, enabled: true, channel: 'fork' };
     if (packages.selected().files[RUNTIME] === current || packages.pending()?.files[RUNTIME] === current) return { backend, enabled: true, channel: 'official' };
-    return { backend, enabled: true, channel: bytes.includes(FORK_MARK) ? 'outdated' : 'other' };
+    return { backend, enabled: true, channel: hasForkMark(bytes) ? 'outdated' : 'other' };
   }
   async function status() {
     const { miRoot, gamePath } = installation();

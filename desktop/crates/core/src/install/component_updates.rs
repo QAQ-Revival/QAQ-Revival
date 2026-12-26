@@ -415,8 +415,16 @@ impl ComponentUpdates {
         }
         fs::write(incoming.join("component.json"), manifest_bytes)?;
         // Read back the way it will be read from now on, so a package that would later be refused never lands.
-        let bundle = self.kind.load(incoming, true).map_err(invalid)?;
-        if manifest.version == Some(self.kind.number(&bundle)) { Ok(()) } else { Err(failure(INVALID_PACKAGE)) }
+        let bundle = self.kind.load(incoming, true).map_err(|error| {
+            warn!("[{}] downloaded component failed validation: {error:#}", self.kind.name);
+            coded(INVALID_PACKAGE, t!("desktop.packages.unrecognizedComponent", name = self.kind.label))
+        })?;
+        let actual = self.kind.number(&bundle);
+        let expected = manifest.version.as_deref().ok_or_else(|| failure(INVALID_PACKAGE))?;
+        if actual != expected {
+            return Err(coded(INVALID_PACKAGE, t!("desktop.packages.versionMismatch", actual = actual, expected = expected)));
+        }
+        Ok(())
     }
 
     fn remove_folders(&self, unwanted: impl Fn(&str) -> bool) {

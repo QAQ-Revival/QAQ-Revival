@@ -30,7 +30,7 @@ function addAdvice(report) {
 
 function formatText({ manager, components, games, loaders, findings }) {
   const lines = [
-    "QAQ-Revival 离线诊断（磁盘状态，未检查运行中的游戏或在线更新）",
+    "Mira 离线诊断（磁盘状态，未检查运行中的游戏或在线更新）",
     "管理器 " + version(manager) + "  程序 " + flag(manager.executable, "存在", "缺失") +
       "  主进程文件 " + flag(manager.main, "存在", "缺失") + "  配置 " + status[manager.config],
     "当前游戏 " + (manager.activeGameId || "未知") + "  终末地启动方式 " + (games.find(game => game.id === "endfield").launchMode || "未知"),

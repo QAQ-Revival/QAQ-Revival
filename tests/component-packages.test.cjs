@@ -5,11 +5,12 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { createComponentPackages, PACKAGES } = require('../app/src/main/install/component-packages.cjs');
-const { FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK } = require('../app/src/main/install/mi-forks.cjs');
+const { VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK } = require('../app/src/main/install/mi-forks.cjs');
 const { createZip } = require('../tools/publish-component.cjs');
 const components = require('../tools/component-repositories.json');
 const { buildTargets } = require('../tools/build-components.cjs');
 const { reuseRelease, collect } = require('../tools/portable-components.cjs');
+const FORK_MARK = Buffer.from('https://github.com/Mira-Tools/XXMI-Libs-Vulkan', 'utf16le');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 // The least each package holds to be taken for its component, with the number it ships under and a later one.
@@ -114,6 +115,16 @@ test('each component takes a later release of its fork and from then on reads it
     f.install(pack(name, next, 'b'.repeat(40)));
     assert.equal(updates.active().origin, 'bundled', name);
   }
+});
+
+test('the Vulkan bridge accepts a downloaded release made before the organization rename', async t => {
+  const f = fixture(t), name = 'xxmi-runtime-vulkan', updates = f.packages(name);
+  const source = 'https://github.com/QAQ-Revival/XXMI-Libs-Vulkan';
+  const files = { 'd3d11.dll': Buffer.concat([Buffer.from(source, 'utf16le'), VULKAN_MARK]) };
+  f.release(pack(name, '4.3.0.88', 'a'.repeat(40), { source, files }));
+  await updates.check({ force: true });
+  await updates.update();
+  assert.equal(updates.active().manifest.version, '4.3.0.88');
 });
 
 test('a download that is not the component it claims to be never replaces the bundled copy', async t => {

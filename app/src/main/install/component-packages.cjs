@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const i18n = require("../../shared/i18n/core.cjs");
-const { bundleDirectory, loadBundleAt, runtimePackage, FORK_MARK, VULKAN_MARK, EFMR_MARK, runtimeBackend } = require("./mi-forks.cjs");
+const { bundleDirectory, loadBundleAt, runtimePackage, hasForkMark, EFMR_MARK, runtimeBackend } = require("./mi-forks.cjs");
 const { createComponentUpdates } = require("./component-updates.cjs");
 const invalid = () => Object.assign(Error(i18n.t("settings.mi.fork.invalidBundle")), { code: "invalidBundle" });
 // A bundled copy from before packages were numbered ranks below every release.
@@ -35,7 +35,7 @@ const PACKAGES = {
     if (bundle.manifest.backend !== "vulkan") return false;
     if (!downloaded) return true;
     const bytes = fs.readFileSync(bundle.files["d3d11.dll"]);
-    return bytes.includes(FORK_MARK) && runtimeBackend(bytes) === "vulkan";
+    return hasForkMark(bytes) && runtimeBackend(bytes) === "vulkan";
   }),
   "wwmi-dx12-qaqr": described("Mira-Tools/wwmi-dx12", ["wwmi_dx12.addon64"]),
   eff: described("Mira-Tools/EFF", ["EFFLoader.exe", "plugin/eff.dll"]),

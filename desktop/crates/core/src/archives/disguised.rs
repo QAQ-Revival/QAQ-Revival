@@ -460,18 +460,25 @@ fn videos_folder() -> Option<PathBuf> {
     }
 }
 
-/// A random video of the user's `Videos\QAQ-Revival` folder, from `长视频` for a large Mod.
+/// Prefer Mira's cover folder and keep existing collections in the old folder usable.
 pub fn pick_cover_video(mod_bytes: u64) -> Option<PathBuf> {
-    let folder = videos_folder()?.join("QAQ-Revival");
+    cover_in(&videos_folder()?, mod_bytes)
+}
+
+fn cover_in(root: &Path, mod_bytes: u64) -> Option<PathBuf> {
     let videos = |folder: &Path| -> Vec<PathBuf> {
         let entries = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
         entries.filter(|file| extension(file) == "mp4").collect()
     };
-    let mut choice = if mod_bytes >= LONG_VIDEO_THRESHOLD { videos(&folder.join("长视频")) } else { Vec::new() };
-    if choice.is_empty() {
-        choice = videos(&folder);
-    }
-    choice.choose(&mut rand::rng()).cloned()
+    [crate::APP_NAME, "QAQ-Revival"].iter().find_map(|name| {
+        let folder = root.join(name);
+        let pick = |dir: &Path| videos(dir).choose(&mut rand::rng()).cloned();
+        if mod_bytes >= LONG_VIDEO_THRESHOLD {
+            pick(&folder.join("长视频")).or_else(|| pick(&folder))
+        } else {
+            pick(&folder)
+        }
+    })
 }
 
 /// How 7-Zip is told to pack a Mod: the folder to run in and the pattern to add.
@@ -640,6 +647,23 @@ pub fn write_encoded_zip(source: &Path, entry_name: &str, output: &mut impl Writ
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_videos_prefer_mira_and_fall_back_to_the_old_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let legacy = root.join("QAQ-Revival/old.mp4");
+        let current = root.join("Mira/new.mp4");
+        let long = root.join("Mira/长视频/long.mp4");
+        fs::create_dir(root.join("QAQ-Revival")).unwrap();
+        fs::create_dir_all(root.join("Mira/长视频")).unwrap();
+        fs::write(&legacy, []).unwrap();
+        assert_eq!(cover_in(root, 0), Some(legacy));
+        fs::write(&current, []).unwrap();
+        fs::write(&long, []).unwrap();
+        assert_eq!(cover_in(root, 0), Some(current));
+        assert_eq!(cover_in(root, LONG_VIDEO_THRESHOLD), Some(long));
+    }
 
     #[test]
     fn the_last_marker_is_found_across_a_border_between_parts() {

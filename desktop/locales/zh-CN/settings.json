@@ -595,6 +595,11 @@
     }
   },
   "backend": {
+    "system": {
+      "windows": {
+        "protectedPathAdvice": "该目录受 Windows 保护。请把游戏、Mod 或加载器移到可写目录（如 D:\\Games 或 D:\\Mods），或用管理员权限运行 Mira 后重试。"
+      }
+    },
     "overlay": {
       "window": {
         "autoReloadRequired": "请先开启「切换 Mod 后自动重载」，再点击快捷键"

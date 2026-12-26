@@ -28,8 +28,7 @@ const systemFiles = require("../system/files.cjs");
 const DISGUISE_PASSWORD = "qsl";
 const DISGUISE_XOR_KEY = Buffer.from([165, 163, 127, 209, 142, 66, 185, 106, 240, 29, 83, 200, 116, 43, 230, 145]);
 const DISGUISE_MAGIC = Buffer.from("QAQM0002", "ascii");
-const EXPORT_ENCRYPT_VIDEO_DIR = path.join(electron.app.getPath("videos"), "QAQ-Revival");
-const EXPORT_ENCRYPT_LONG_VIDEO_DIR = path.join(EXPORT_ENCRYPT_VIDEO_DIR, "长视频");
+const EXPORT_VIDEO_DIRS = ["Mira", "QAQ-Revival"].map(name => path.join(electron.app.getPath("videos"), name));
 const EXPORT_ENCRYPT_LONG_VIDEO_THRESHOLD = 512 * 1024 * 1024;
 const EXPORT_ENCRYPT_DIRECT_7Z_THRESHOLD = 1024 * 1024 * 1024;
 function isStandardZipPrefix(buf, bytesRead = buf.length) {
@@ -570,23 +569,13 @@ function getMp4FilesFromDir(dirPath) {
 }
 function pickExportEncryptVideo(modStats) {
   const useLongVideo = (modStats?.size || 0) >= EXPORT_ENCRYPT_LONG_VIDEO_THRESHOLD;
-  const preferredDir = useLongVideo ? EXPORT_ENCRYPT_LONG_VIDEO_DIR : EXPORT_ENCRYPT_VIDEO_DIR;
-  let videos = getMp4FilesFromDir(preferredDir);
-  let selectedDir = preferredDir;
-  if (!videos.length && useLongVideo) {
-    videos = getMp4FilesFromDir(EXPORT_ENCRYPT_VIDEO_DIR);
-    selectedDir = EXPORT_ENCRYPT_VIDEO_DIR;
+  for (const dir of EXPORT_VIDEO_DIRS) {
+    for (const selectedDir of useLongVideo ? [path.join(dir, "长视频"), dir] : [dir]) {
+      const videos = getMp4FilesFromDir(selectedDir);
+      if (videos.length) return { videoPath: videos[Math.floor(Math.random() * videos.length)], useLongVideo, selectedDir };
+    }
   }
-  if (!videos.length) return {
-    videoPath: null,
-    useLongVideo,
-    selectedDir: null
-  };
-  return {
-    videoPath: videos[Math.floor(Math.random() * videos.length)],
-    useLongVideo,
-    selectedDir
-  };
+  return { videoPath: null, useLongVideo, selectedDir: null };
 }
 function run7zSync(sevenZipPath, args, timeout = 30 * 60 * 1e3, cwd = void 0) {
   try {

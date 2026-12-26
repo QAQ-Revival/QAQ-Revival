@@ -61,6 +61,28 @@ function fixture(t) {
   return { root, at, write, run, pack, efmr };
 }
 
+test("a legacy executable is sufficient only in a legacy installation", t => {
+  const { write, run, at } = fixture(t);
+  const executable = () => run(["--json"]).manager.executable;
+  assert.equal(executable(), true);
+  write("release-manifest.json", { files: { "Mira.exe": {}, "QAQ-Revival.exe": {} } });
+  assert.equal(executable(), false);
+  write("Mira.exe", "main");
+  fs.unlinkSync(at("QAQ-Revival.exe"));
+  assert.equal(executable(), true);
+});
+
+test("offline diagnostics identify XXMI builds under either organization and reject unrelated forks", t => {
+  const { write, run } = fixture(t);
+  write("profile/config.json", { games: [{ id: "endfield" }] });
+  write("store/XXMI/EFMI/d3dx.ini", "");
+  for (const name of ["Mira-Tools", "QAQ-Revival", "unrelated"]) {
+    write("store/XXMI/EFMI/d3d11.dll", Buffer.from(name + "/XXMI-Libs-Package", "utf16le"));
+    const { backend, fork } = run(["--json"]).loaders.efmi;
+    assert.deepEqual([backend, fork], name === "unrelated" ? [null, null] : ["dx11", true]);
+  }
+});
+
 test("offline report separates selected package, disk files, last log, and launch switches", t => {
   const { write, run, efmr } = fixture(t);
   efmr(253, "a".repeat(40));

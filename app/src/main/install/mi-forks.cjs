@@ -10,7 +10,10 @@ const RUNTIME_FILE = "d3d11.dll";
 const EFMI_FILES = ["Core/EFMI/MergedSkeleton.ini", "Core/EFMI/Shaders/MergedSkeleton_InstanceConfigOverrider_ConstantBuffer.hlsl", "Core/EFMI/Shaders/MergedSkeleton_InstanceConfigOverrider_ConstantBuffer.cs_5_0.8000.bin"];
 // Every build of the forks carries its repository in the version resource, so older builds still identify themselves.
 // The DX11 fork is XXMI-Libs-Package and the Vulkan one XXMI-Libs-Vulkan, which was a branch of the former until 2026-11.
-const FORK_MARK = Buffer.from("QAQ-Revival/XXMI-Libs-", "utf16le");
+const FORK_MARKS = ["Mira-Tools", "QAQ-Revival"].map(owner => Buffer.from(`${owner}/XXMI-Libs-`, "utf16le"));
+function hasForkMark(bytes) {
+  return FORK_MARKS.some(mark => bytes.includes(mark));
+}
 // Only builds with the Vulkan backend read this setting, whichever branch or release they came from.
 const VULKAN_MARK = Buffer.from("extended_rendering", "utf16le");
 // The native Vulkan runtime as EFMI's d3d11.dll, before it became EFMR. Only recognised so it can be moved out.
@@ -100,7 +103,7 @@ const runtimePackage = {
     if (bundle.manifest.activityProtocol !== 1 || !bundle.files[RUNTIME_FILE] || !Array.isArray(bundle.manifest.compatibleRuntimeHashes)) throw error("invalidBundle");
     if (downloaded) {
       const bytes = fs.readFileSync(bundle.files[RUNTIME_FILE]);
-      if (!bytes.includes(FORK_MARK) || runtimeBackend(bytes) !== "dx11" || peVersion(bytes) !== bundle.manifest.version) throw error("invalidBundle");
+      if (!hasForkMark(bytes) || runtimeBackend(bytes) !== "dx11" || peVersion(bytes) !== bundle.manifest.version) throw error("invalidBundle");
     }
     return bundle;
   },
@@ -171,7 +174,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, officialRuntim
     }
     const local = officialBytes && hash(officialBytes) === current ? { kind: "official", version: official.version }
       : forkBytes && hash(forkBytes) === current ? { kind: "fork", ...fork }
-      : bytes.includes(FORK_MARK) ? { kind: "outdated", version: peVersion(bytes) }
+      : hasForkMark(bytes) ? { kind: "outdated", version: peVersion(bytes) }
       : bundle?.manifest.compatibleRuntimeHashes.includes(current) ? { kind: "official", version: officialVersion(bytes) }
       : { kind: "other", version: peVersion(bytes) };
     return item({
@@ -278,4 +281,4 @@ function createMiForksService({ bundleRoots, resolveInstallation, officialRuntim
   return { status, change, dx11Runtime, preferForks };
 }
 
-module.exports = { createMiForksService, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK, runtimeBackend, peVersion, writeAtomic, plain };
+module.exports = { createMiForksService, bundleDirectory, loadBundle, loadBundleAt, replaceFiles, runtimePackage, hasForkMark, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK, runtimeBackend, peVersion, writeAtomic, plain };

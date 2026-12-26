@@ -158,7 +158,8 @@ fn runtime_with(version: &str, commit: char, dll: Vec<u8>, extra: Value) -> Pack
 }
 
 fn runtime(patch: u32, commit: char) -> Package {
-    runtime_with(&format!("1.3.3.{patch}"), commit, dll([1, 3, 3, patch], FORK_MARK), json!({}))
+    let url = "https://github.com/Mira-Tools/XXMI-Libs-Package";
+    runtime_with(&format!("1.3.3.{patch}"), commit, dll([1, 3, 3, patch], url), json!({}))
 }
 
 struct Fixture {
@@ -237,6 +238,8 @@ fn a_release_counts_only_with_both_files_their_digests_and_its_own_tag() {
 #[test]
 fn a_newer_release_is_verified_kept_and_read_in_place_of_the_shipped_copy() {
     let test = fixture();
+    let shipped = test.root.join("shipped/d3d11.dll");
+    let original = fs::read(&shipped).unwrap();
     assert_eq!(test.state(), PackageUpdates::default());
     test.github.release(RUNTIME, &runtime(15, 'b'));
     test.updates.check(false);
@@ -250,7 +253,7 @@ fn a_newer_release_is_verified_kept_and_read_in_place_of_the_shipped_copy() {
     assert_eq!(test.update().unwrap(), installed);
     assert_eq!(test.version(), "1.3.3.15");
     assert_eq!(test.stored(), ["b".repeat(40), "catalog.json".into()]);
-    assert_eq!(fs::read(test.root.join("shipped/d3d11.dll")).unwrap(), dll([1, 3, 3, 14], FORK_MARK));
+    assert_eq!(fs::read(&shipped).unwrap(), original);
     assert_eq!(error_code(&test.update().unwrap_err()), Some(NOTHING_NEW));
 
     // What was found and what was downloaded survive a restart.

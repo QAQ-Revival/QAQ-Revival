@@ -5,7 +5,7 @@ use std::{fs, sync::LazyLock};
 use super::{
     component_updates::{ComponentPackage, ComponentUpdates, PackageKind},
     github::Hosts,
-    mi_forks::{self, Bundle, EFMR_MARK, FORK_MARK, RuntimeBackend, contains_wide, pe_version, runtime_backend},
+    mi_forks::{self, Bundle, EFMR_MARK, RuntimeBackend, contains_wide, is_xxmi_fork, pe_version, runtime_backend},
 };
 use crate::{prelude::*, runtime::data_paths};
 
@@ -35,14 +35,14 @@ fn is_runtime(bundle: &Bundle, downloaded: bool) -> bool {
     mi_forks::is_runtime_package(bundle)
         && (!downloaded
             || bundle.read(RUNTIME).is_some_and(|bytes| {
-                contains_wide(&bytes, FORK_MARK)
+                is_xxmi_fork(&bytes)
                     && runtime_backend(&bytes) == RuntimeBackend::Dx11
                     && pe_version(&bytes) == bundle.manifest.version
             }))
 }
 
 fn is_vulkan_runtime(bundle: &Bundle, downloaded: bool) -> bool {
-    let is_build = |bytes: Vec<u8>| contains_wide(&bytes, FORK_MARK) && runtime_backend(&bytes) == RuntimeBackend::Vulkan;
+    let is_build = |bytes: Vec<u8>| is_xxmi_fork(&bytes) && runtime_backend(&bytes) == RuntimeBackend::Vulkan;
     is_backend(bundle, "vulkan") && (!downloaded || bundle.read(RUNTIME).is_some_and(is_build))
 }
 
@@ -191,7 +191,7 @@ mod tests {
             ),
             // Its upstream went from 1.3.4-nhd.N to numbers of its own.
             Component::XxmiRuntimeVulkan => (
-                vec![(RUNTIME, wide(&format!("{FORK_MARK}Vulkan {mark}"))), ("dxcompiler.dll", b"dxc".into())],
+                vec![(RUNTIME, wide(&format!("https://github.com/Mira-Tools/XXMI-Libs-Vulkan {mark}"))), ("dxcompiler.dll", b"dxc".into())],
                 json!({ "backend": "vulkan" }),
                 ["1.3.4-nhd.44.76", "2.0.0.77"],
             ),
@@ -274,7 +274,7 @@ mod tests {
         let vulkan = mi_forks::VULKAN_MARK;
         let cases: [(Component, Vec<(&str, Vec<u8>)>); 6] = [
             // A DX11 build under the Vulkan runtime's name, and one that is not a build of the fork.
-            (XxmiRuntimeVulkan, dll(FORK_MARK.into())),
+            (XxmiRuntimeVulkan, dll(mi_forks::FORK_MARK.into())),
             (XxmiRuntimeVulkan, dll(vulkan.into())),
             // EFMR without its loader, and the native runtime from before EFMR under the new name.
             (Efmr, vec![("efmr.dll", wide(EFMR_MARK))]),

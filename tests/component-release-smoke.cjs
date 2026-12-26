@@ -11,7 +11,7 @@ module.exports = async ({ electron, runtimeRequire, handlers, mi, runtimeBundle,
   const call = (name, ...args) => handlers.get(name)({}, ...args);
   const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
   const { runtimeUpdates } = runtimeRequire('./out/main/install/xxmi.cjs');
-  const repository = 'QAQ-Revival/XXMI-Libs-Package', bundleDir = path.dirname(runtimeBundle);
+  const repository = 'Mira-Tools/XXMI-Libs-Package', bundleDir = path.dirname(runtimeBundle);
   const store = path.join(process.env.QAQR_DATA_DIR, 'Components/xxmi-runtime');
   const onDisk = () => fs.readFileSync(path.join(mi, 'd3d11.dll'));
   const bundledManifest = JSON.parse(fs.readFileSync(path.join(bundleDir, 'component.json'), 'utf8')), bundledDll = fs.readFileSync(runtimeBundle);

@@ -248,9 +248,9 @@ fn an_earlier_repair_moves_either_way_and_unknown_files_only_when_confirmed() {
 fn a_build_of_the_fork_with_its_mark_is_an_older_one_and_vulkan_belongs_to_the_renderer_switch() {
     let test = fixture();
     let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
-    write(&test.root.join(RUNTIME), [wide(FORK_MARK), numbered("", [1, 3, 3])].concat());
+    write(&test.root.join(RUNTIME), [wide(mi_forks::FORK_MARK), numbered("", [1, 3, 3])].concat());
     assert_eq!(test.local(Runtime), (LocalKind::Outdated, some("1.3.3.0")));
-    write(&test.root.join(RUNTIME), [wide(FORK_MARK), wide(mi_forks::VULKAN_MARK)].concat());
+    write(&test.root.join(RUNTIME), [wide(mi_forks::FORK_MARK), wide(mi_forks::VULKAN_MARK)].concat());
     let runtime = test.part(Runtime);
     assert_eq!((runtime.local.kind, runtime.can_use_fork, runtime.can_use_official), (LocalKind::Vulkan, false, false));
     assert_eq!(runtime.reason, Some(t!("settings.mi.fork.vulkanActive")));

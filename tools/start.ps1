@@ -1,8 +1,9 @@
 param([string]$RuntimePath)
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$runtime = if ($RuntimePath) { [System.IO.Path]::GetFullPath($RuntimePath) } else { Join-Path $taskRoot 'build\QAQ-Revival-portable' }
-$exe = Join-Path $runtime 'QAQ-Revival.exe'
+$runtime = if ($RuntimePath) { [System.IO.Path]::GetFullPath($RuntimePath) } else { Join-Path $taskRoot 'build\Mira-portable' }
+$exe = Join-Path $runtime 'Mira.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { $exe = Join-Path $runtime 'QAQ-Revival.exe' }
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Build first: npm run build' }
 $profile = Join-Path $env:APPDATA 'QAQ-Revival'
 $env:ELECTRON_RUN_AS_NODE = $null

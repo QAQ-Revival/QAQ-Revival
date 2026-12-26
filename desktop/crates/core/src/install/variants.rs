@@ -4,7 +4,7 @@
 use std::fs;
 
 use super::{
-    mi_forks::{self, Bundle, FORK_MARK, Replacement, RuntimeBackend, contains_wide, pe_version, runtime_backend, sha256},
+    mi_forks::{self, Bundle, Replacement, RuntimeBackend, is_xxmi_fork, pe_version, runtime_backend, sha256},
     official_packages::official_package,
     xxmi::{ImporterComponent, ImporterPart, LocalBuild, LocalKind, OfficialRelease, RepairedBuild, Variant},
 };
@@ -211,7 +211,7 @@ impl Variants {
         reading.local.kind = match (&official, &repaired) {
             (Some(official), _) if official.bytes == bytes => LocalKind::Official,
             (_, Ok((.., fork))) if *fork == bytes => LocalKind::Fork,
-            _ if contains_wide(&bytes, FORK_MARK) => LocalKind::Outdated,
+            _ if is_xxmi_fork(&bytes) => LocalKind::Outdated,
             (_, Ok((bundle, ..))) if lists_runtime(bundle, &bytes) => LocalKind::Official,
             _ => LocalKind::Other,
         };

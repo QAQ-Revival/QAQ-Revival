@@ -29,7 +29,7 @@ use crate::{
     install::{
         component_packages::{Component, active_package},
         mi_forks::{
-            self, BUNDLE_MISSING, Bundle, EFMR_MARK, FORK_MARK, Manifest, RuntimeBackend, contains_wide, pe_version, runtime_backend,
+            self, BUNDLE_MISSING, Bundle, EFMR_MARK, Manifest, RuntimeBackend, contains_wide, is_xxmi_fork, pe_version, runtime_backend,
         },
     },
     overlay::activity_channel::supports_activity_channel,
@@ -332,7 +332,7 @@ fn inspect_importer(root: Option<&Path>, bundles: &Bundles, enabled: Option<bool
     let runtime = bytes.as_deref().filter(|bytes| !bytes.is_empty());
     let version = runtime.and_then(pe_version);
     // Another program's d3d11.dll has neither a version nor our mark.
-    let is_ours = runtime.is_some_and(|bytes| version.is_some() || contains_wide(bytes, FORK_MARK));
+    let is_ours = runtime.is_some_and(|bytes| version.is_some() || is_xxmi_fork(bytes));
     let backend = runtime.map(runtime_backend).filter(|backend| *backend != RuntimeBackend::Dx11 || is_ours);
     let package = match backend {
         Some(RuntimeBackend::Dx11) => bundles.get("xxmi-runtime"),

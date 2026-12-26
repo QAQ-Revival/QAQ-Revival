@@ -6,7 +6,7 @@ use std::sync::{
 use super::*;
 use crate::install::{
     component_updates::{InstalledPackage, compare_versions},
-    mi_forks::{VULKAN_MARK, load_bundle_at},
+    mi_forks::{FORK_MARK, VULKAN_MARK, load_bundle_at},
 };
 
 /// Releases of a component: the copy at hand, and one that an update puts in its place.

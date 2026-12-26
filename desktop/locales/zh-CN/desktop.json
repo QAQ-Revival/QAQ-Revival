@@ -33,6 +33,8 @@
     "modelHint": "安装后，终末地和鸣潮共用同一份模型",
     "installedModel": "DLSS 5 模型已安装，下次启动游戏时生效",
     "unknown": "无法确认现有版本",
+    "unrecognizedComponent": "文件哈希已匹配，但未能识别为有效的 {{name}} 组件，未安装",
+    "versionMismatch": "组件版本为 {{actual}}，清单要求 {{expected}}，未安装",
     "newer": "本机已有相同或更新的版本，无需更新。",
     "refresh": "版本已变动，请重新检查更新。",
     "unavailable": "未找到可以验证的发布包，请稍后再试。"

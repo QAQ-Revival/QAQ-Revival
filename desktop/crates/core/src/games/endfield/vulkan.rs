@@ -15,7 +15,7 @@ use crate::{
     install::{
         component_packages::{Component, component_package},
         component_updates::{ComponentPackage, PackageUpdates},
-        mi_forks::{Bundle, FORK_MARK, Replacement, RuntimeBackend, contains_wide, file_sha256, replace_files, runtime_backend, sha256},
+        mi_forks::{Bundle, Replacement, RuntimeBackend, file_sha256, is_xxmi_fork, replace_files, runtime_backend, sha256},
         xxmi::{self, COMPONENTS_CHANGED, ComponentSource, ComponentsChanged, ImporterPart, Variant},
     },
     prelude::*,
@@ -29,7 +29,7 @@ const ENDFIELD_PROGRAM: &str = "Endfield.exe";
 #[serde(rename_all = "camelCase")]
 pub enum RuntimeChannel {
     Official,
-    /// QAQ-Revival's repaired build.
+    /// Mira's repaired build.
     Fork,
     /// An older build of the fork.
     Outdated,
@@ -196,7 +196,7 @@ impl Service {
                 RuntimeChannel::Fork
             } else if is_official(self.packages.selected()) || self.packages.pending().is_some_and(is_official) {
                 RuntimeChannel::Official
-            } else if contains_wide(&bytes, FORK_MARK) {
+            } else if is_xxmi_fork(&bytes) {
                 RuntimeChannel::Outdated
             } else {
                 RuntimeChannel::Other

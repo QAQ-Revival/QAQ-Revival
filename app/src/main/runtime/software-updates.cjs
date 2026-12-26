@@ -48,9 +48,7 @@ function createSoftwareUpdates({
   onChange = () => {}
 }) {
   const file = path.join(userData, 'software-updates.json');
-  let state = {
-    enabled: true,
-    intervalDays: 1,
+  const emptyCache = {
     lastAttemptDay: null,
     lastAttemptAt: 0,
     lastCheckedAt: 0,
@@ -58,16 +56,21 @@ function createSoftwareUpdates({
     noRelease: false,
     etag: '',
     error: '',
-    dismissedVersion: '',
-    retryAfter: 0
+    retryAfter: 0,
+    webAttemptAt: 0
   };
+  let state = { enabled: true, intervalDays: 1, dismissedVersion: '', ...emptyCache };
   let storageError = '',
     checking = null;
   try {
     const saved = readJsonFileSync(file);
     if (typeof saved.enabled !== 'boolean' || !Number.isInteger(saved.intervalDays) || saved.intervalDays < 1 || saved.intervalDays > 365) throw Error(i18n.t("backend.softwareUpdates.invalidUpdatePreferences"));
-    if (saved.release) {
-      const cached = saved.release;
+    const cached = saved.release;
+    const parts = typeof cached?.version === 'string' && versionParts(cached.version);
+    // Old tags belong to this installation, but only a fresh lookup can authorize a download.
+    if (parts && ['QAQ-Revival', 'Mira'].some(repo => cached.url === `https://github.com/QAQ-Revival/${repo}/releases/tag/v${parts.join('.')}`)) {
+      Object.assign(saved, emptyCache);
+    } else if (cached) {
       saved.release = normalizeRelease({
         tag_name: cached.version,
         html_url: cached.url,

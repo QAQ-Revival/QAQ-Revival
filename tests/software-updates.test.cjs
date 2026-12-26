@@ -116,6 +116,26 @@ test('scheduler checks on startup, calendar polling and resume, then cleans up',
   const stop=startUpdateChecks({check:async()=>{calls++}},{powerMonitor,setInterval:(callback,ms)=>{tick=callback;assert.equal(ms,60000);return{unref(){}}},clearInterval:()=>cleared=true});
   await Promise.resolve();powerMonitor.emit('resume');tick();assert.equal(calls,3);stop();tick();powerMonitor.emit('resume');assert.equal(calls,3);assert.ok(cleared);
 });
+test('a cached tag from a former repository preserves preferences but forces a fresh lookup', async t => {
+  const f = fixture(t), file = path.join(f.userData, 'software-updates.json');
+  await f.service.check();
+  const saved = JSON.parse(fs.readFileSync(file));
+  for (const repo of ['QAQ-Revival', 'Mira']) {
+    const url = 'https://github.com/QAQ-Revival/' + repo + '/releases/tag/v1.0.2';
+    fs.writeFileSync(file, JSON.stringify({ ...saved, intervalDays: 7, dismissedVersion: '1.0.2', release: { ...saved.release, url } }));
+    const service = createSoftwareUpdates(f.options);
+    assert.equal(service.getState().release, null);
+    assert.equal(service.due(), true);
+    const state = await service.check();
+    assert.equal(state.intervalDays, 7);
+    assert.equal(state.dismissedVersion, '1.0.2');
+    assert.equal(state.release.url, release().html_url);
+    assert.equal(f.calls.at(-1).options.headers['If-None-Match'], undefined);
+  }
+  fs.writeFileSync(file, JSON.stringify({ ...saved, release: { ...saved.release, url: 'https://github.com/QAQ-Revival/Mira/releases/tag/v9.0.0' } }));
+  await assert.rejects(createSoftwareUpdates(f.options).check({ manual: true }));
+});
+
 test('damaged update preferences are preserved without automatic requests',async t=>{
   const f=fixture(t),file=path.join(f.userData,'software-updates.json');fs.writeFileSync(file,'broken');const service=createSoftwareUpdates(f.options);
   assert.match(service.getState().error,/原文件已保留/);await assert.rejects(service.check());assert.equal(f.calls.length,0);assert.equal(fs.readFileSync(file,'utf8'),'broken');

@@ -8,7 +8,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { bundledPackage } = require("../games/importer-launch.cjs");
 const { PACKAGES, createComponentPackages } = require("../install/component-packages.cjs");
-const { bundleDirectory, peVersion, runtimeBackend, EFMR_MARK, FORK_MARK } = require("../install/mi-forks.cjs");
+const { bundleDirectory, peVersion, runtimeBackend, EFMR_MARK, hasForkMark } = require("../install/mi-forks.cjs");
 const { BUILTIN_GAMES, BUILTIN_GAME_MAP, currentPrimaryLoader } = require("../games/definitions.cjs");
 const { IMPORTERS } = require("../runtime/data-paths.cjs");
 const { getDirectLaunchMode } = require("./launch.cjs");
@@ -173,13 +173,14 @@ function inspectMi(id, root, bundles) {
   const installed = root ? both(present(file), present(localPath("d3dx.ini", root))) : null;
   const version = bytes && peVersion(bytes);
   const detected = bytes?.length ? runtimeBackend(bytes) : null;
-  const backend = detected === "dx11" && !version && !bytes.includes(FORK_MARK) ? null : detected;
+  const marked = bytes && hasForkMark(bytes);
+  const backend = detected === "dx11" && !version && !marked ? null : detected;
   const pkg = backend === "dx11" ? "xxmi-runtime" : backend === "vulkan" ? "xxmi-runtime-vulkan" : null;
   const matchesPackage = matches(bytes, bundles[pkg]?.manifest.files["d3d11.dll"]);
   const activityChannel = bytes?.length && bytes.length <= 32 * 1024 * 1024 ? supportsActivityChannel(root) : null;
   const info = {
     installed, version, backend, matchesPackage,
-    fork: matchesPackage === true || bytes?.includes(FORK_MARK) ? true : null,
+    fork: matchesPackage === true || marked ? true : null,
     capabilities: loaderCapabilities(id, { activityChannel })
   };
   if (id === "efmi") info.core = inspectCore(root, bundles["efmi-core"]);
@@ -247,6 +248,15 @@ function inspectDx12(game, bundle) {
   };
 }
 
+function managerExecutable(installRoot) {
+  const mira = present(localPath("Mira.exe", installRoot));
+  if (mira !== false) return mira;
+  // When both names ship, QAQ-Revival.exe is only a shortcut forwarder.
+  const manifest = json(localPath("release-manifest.json", installRoot)) ?? json(localPath("installed-payload-manifest.json", installRoot));
+  if (Object.hasOwn(manifest?.files ?? {}, "Mira.exe")) return false;
+  return present(localPath("QAQ-Revival.exe", installRoot));
+}
+
 function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "data"), userData }) {
   const app = localPath("resources/app", installRoot);
   const version = versionOf(json(localPath("package.json", app))?.version);
@@ -254,7 +264,7 @@ function inspectInstallation({ installRoot, dataRoot = path.join(installRoot, "d
   const config = json(file);
   const games = Array.isArray(config?.games) ? config.games : [];
   const manager = {
-    version, executable: present(localPath("QAQ-Revival.exe", installRoot)),
+    version, executable: managerExecutable(installRoot),
     main: present(localPath("out/main/index.js", app)),
     config: present(file) === false ? "missing" : Array.isArray(config?.games) ? "ok" : "invalid",
     activeGameId: BUILTIN_GAME_MAP.has(config?.activeGameId) ? config.activeGameId : null

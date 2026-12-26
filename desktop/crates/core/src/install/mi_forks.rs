@@ -13,7 +13,8 @@ use crate::{json_store, prelude::*};
 
 /// Every build of the forks names its repository in the version resource.
 /// The DX11 fork is XXMI-Libs-Package, the Vulkan one XXMI-Libs-Vulkan.
-pub const FORK_MARK: &str = "QAQ-Revival/XXMI-Libs-";
+pub const FORK_MARK: &str = "Mira-Tools/XXMI-Libs-";
+const LEGACY_FORK_MARK: &str = "QAQ-Revival/XXMI-Libs-";
 /// Only builds with the Vulkan backend read this setting, whichever branch or release they came from.
 pub const VULKAN_MARK: &str = "extended_rendering";
 /// The native Vulkan runtime as EFMI's `d3d11.dll`, before it became EFMR. Known so it can be moved out.
@@ -33,6 +34,11 @@ fn failure(code: &'static str) -> Error {
 pub fn contains_wide(bytes: &[u8], text: &str) -> bool {
     let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     memmem::find(bytes, &wide).is_some()
+}
+
+/// The version script embeds the Git remote at build time. Installed DLLs may predate the organization rename.
+pub fn is_xxmi_fork(bytes: &[u8]) -> bool {
+    contains_wide(bytes, FORK_MARK) || contains_wide(bytes, LEGACY_FORK_MARK)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,6 +301,17 @@ mod tests {
         assert!(load_bundle_at(folder.path(), "EFF").is_err());
         write("https://github.com/elsewhere/EFF");
         assert!(load_bundle_at(folder.path(), "EFF").is_err());
+    }
+
+    #[test]
+    fn xxmi_version_resources_identify_both_organization_names() {
+        for repo in ["XXMI-Libs-Package", "XXMI-Libs-Vulkan"] {
+            for owner in ["Mira-Tools", "QAQ-Revival", "other"] {
+                let url = format!("https://github.com/{owner}/{repo}");
+                let bytes: Vec<u8> = url.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                assert_eq!(is_xxmi_fork(&bytes), owner != "other", "{url}");
+            }
+        }
     }
 
     #[test]

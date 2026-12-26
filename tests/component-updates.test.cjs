@@ -5,13 +5,13 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { createComponentUpdates, compareVersions, releaseInfo } = require('../app/src/main/install/component-updates.cjs');
-const { createMiForksService, loadBundle, runtimePackage, FORK_MARK, VULKAN_MARK } = require('../app/src/main/install/mi-forks.cjs');
+const { createMiForksService, loadBundle, runtimePackage, VULKAN_MARK } = require('../app/src/main/install/mi-forks.cjs');
 const { createZip } = require('../tools/publish-component.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const REPOSITORY = 'QAQ-Revival/XXMI-Libs-Package';
+const REPOSITORY = 'Mira-Tools/XXMI-Libs-Package';
 
 // Enough of a DLL for QAQR to identify: the fork's repository and a version resource. Never loaded.
-function dll(version, { mark = FORK_MARK, salt = '' } = {}) {
+function dll(version, { mark = Buffer.from(REPOSITORY, 'utf16le'), salt = '' } = {}) {
   const [major, minor, revision, build] = version.split('.').map(Number), info = Buffer.alloc(16);
   info.writeUInt32LE(0xfeef04bd, 0);
   info.writeUInt32LE(major * 65536 + minor, 8);
@@ -75,6 +75,13 @@ function fixture(t, { bundledVersion = '1.3.3.14' } = {}) {
   const stored = () => fs.existsSync(store) ? fs.readdirSync(store).sort() : [];
   return { root, app, store, write, install, bundled, network, release, create, updates, version, stored, advance: ms => { clock += ms; } };
 }
+
+test('a downloaded DX11 package built before the organization rename stays usable', t => {
+  const f = fixture(t), source = 'https://github.com/QAQ-Revival/XXMI-Libs-Package';
+  const old = build('1.3.3.15', 'b'.repeat(40), { source, runtime: dll('1.3.3.15', { mark: Buffer.from(source, 'utf16le') }) });
+  f.install(old, path.join(f.store, old.commit));
+  assert.equal(f.version(), old.version);
+});
 
 test('versions compare by their numbers, upstream suffixes included', () => {
   assert.equal(compareVersions('1.3.3.15', '1.3.3.14'), 1);
