@@ -3,7 +3,7 @@
   "productName": "QAQ-Revival",
   "version": "2.0.3",
   "license": "MIT",
-  "description": "QAQ-Revival — locally maintained Mod manager",
+  "description": "Mira desktop Mod manager",
   "main": "./out/main/index.js",
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.0",

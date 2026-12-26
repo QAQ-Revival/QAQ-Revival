@@ -29,7 +29,7 @@ Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core
 - **Texts.** `t!("same.key", name = value)`. The base translations in `../app/src/shared/i18n/locales` are shared with Electron. Leave those files unchanged. New desktop keys live in `locales/zh-CN/desktop.json`. The settings pages and overlay override existing keys by their full paths in `locales/zh-CN/settings.json`.
 - **Processes.** Start them through `system::launch`; no console window may flash.
 - **Paths.** `paths::*`, and `comparable`, `same`, `is_inside` to compare. File names are not always valid UTF-8 in archives, but Windows paths are kept as `PathBuf`; a path stored in JSON is text.
-- `native/character-index` and the C# helpers of `native/windows-helpers` (key helper, tray host) are part of this program now: the index is a module, the helper is the same executable started with `--helper <name>`. The scripts `press_*.ps1`, `press_*.py` are not used any more. Loaders and tools that run by themselves (`ArknightsTools.exe`, `EFMRLoader.exe`, `texconv.exe`, `UnRAR.exe`, `7za.exe`, the MEGA worker, the Steam bridge) stay separate programs, called as before.
+- `native/character-index` and the Electron branch’s C# helpers (key helper, tray host) are part of this program now: the index is a module, the helper is the same executable started with `--helper <name>`. The scripts `press_*.ps1`, `press_*.py` are not used any more. Loaders and tools that run by themselves (`ArknightsTools.exe`, `EFMRLoader.exe`, `texconv.exe`, `UnRAR.exe`, `7za.exe`, the MEGA worker, the Steam bridge) stay separate programs, called as before.
 
 ## Porting rules
 

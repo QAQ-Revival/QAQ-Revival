@@ -2,10 +2,6 @@
 	path = native/steam-bridge
 	url = https://github.com/QAQ-Revival/Steam-Bridge.git
 	branch = main
-[submodule "native/windows-helpers"]
-	path = native/windows-helpers
-	url = https://github.com/QAQ-Revival/Windows-Helpers.git
-	branch = main
 [submodule "bridges/mega"]
 	path = bridges/mega
 	url = https://github.com/QAQ-Revival/MEGA-Worker.git
