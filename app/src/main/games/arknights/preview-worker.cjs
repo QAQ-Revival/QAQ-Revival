@@ -37,6 +37,8 @@ function createPreviewWorker({ executable, spawnProcess = spawn, idle = IDLE, ti
     pending = "";
     const decoder = new StringDecoder("utf8");
     worker.stdout.on("data", chunk => {
+      // A timed-out worker may still flush bytes after the next one starts.
+      if (worker !== child) return;
       pending += decoder.write(chunk);
       let end;
       while ((end = pending.indexOf("\n")) >= 0) {
@@ -91,7 +93,12 @@ function createPreviewWorker({ executable, spawnProcess = spawn, idle = IDLE, ti
       pump();
     });
   }
-  return { request, stop };
+  return { request, stop() {
+    const error = Error(i18n.t("arknights.errors.workerFailed"));
+    for (const entry of queue.splice(0)) entry.reject(error);
+    stop();
+    if (current) settle(error);
+  } };
 }
 
 module.exports = { createPreviewWorker };

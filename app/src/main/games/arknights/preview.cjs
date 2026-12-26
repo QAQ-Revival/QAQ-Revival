@@ -396,15 +396,18 @@ function createModPreview({ paths, resolveMod, inspectMod = modSource, inspectBu
       try { return JSON.parse(await fs.promises.readFile(path.join(directory, id, "result.json"), "utf8")); }
       catch { return null; }
     };
-    const cached = repair === true ? new Map() : new Map(await Promise.all(ids.map(async id => [id, await read(id)])));
+    // Cards and details can ask for the same items in different orders.
+    // Keep the caller's order in results, and share a single worker request.
+    const requested = ids.length > 1 ? [...new Set(ids)].sort() : ids;
+    const cached = repair === true ? new Map() : new Map(await Promise.all(requested.map(async id => [id, await read(id)])));
     // Older workers saved missing-file errors under the otherwise valid
     // content key. Repair only those markers, leaving the other items intact.
-    const expired = ids.filter(id => {
+    const expired = requested.filter(id => {
       const entry = cached.get(id);
       return /^\[(?:Errno 2|WinError [23])\]/.test(entry?.error) || (entry?.model && !entry.modelVersion);
     });
     for (const id of expired) cached.delete(id);
-    const missing = ids.filter(id => !cached.get(id));
+    const missing = requested.filter(id => !cached.get(id));
     if (missing.length) {
       const written = await once(key + (enabled ? ":hd:" : ":raw:") + missing.join(","), () => {
         // The worker also trusts result.json. A failed local read can mean

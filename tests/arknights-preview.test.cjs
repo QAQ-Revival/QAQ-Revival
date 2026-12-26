@@ -316,6 +316,65 @@ test('a preview is read once per state of the Mod and its items are written once
   assert.notEqual((await renamed.open({ kind: 'mod', characterName: 'Demo', modName: 'Mod' })).key, opened.key);
 });
 
+test('the same requested pages share an extraction regardless of order or repeated ids', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-pages-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const library = path.join(root, 'Mods'), mod = path.join(library, 'Demo', 'Art');
+  fs.mkdirSync(mod, { recursive: true });
+  fs.writeFileSync(path.join(mod, 'art.png'), 'unchanged');
+  const source = { kind: 'mod', characterName: 'Demo', modName: 'Art' };
+  const first = 'a'.repeat(16), second = 'b'.repeat(16);
+  let release, calls = 0;
+  const wait = new Promise(resolve => { release = resolve; });
+  const preview = createModPreview({
+    paths: () => ({ root, library, gamePath: '' }), resolveMod: () => mod,
+    supported: () => true, characterIds: () => [], sections: () => [],
+    ask: async request => {
+      if (request.action === 'preview-index') return { items: [] };
+      calls++;
+      assert.deepEqual(request.items, [first, second]);
+      await wait;
+      return { results: { [first]: { model: 'a.json' }, [second]: { image: 'b.png' } } };
+    }
+  });
+  const { key } = await preview.open(source);
+  const extract = ids => preview.extract({ source, key, ids, repair: true, enhance: true });
+  const results = Promise.all([extract([second, first, second]), extract([first, second])]);
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  const [a, b] = await results;
+  assert.equal(calls, 1);
+  assert.deepEqual(a.results, b.results);
+  assert.deepEqual(Object.keys(a.results), [second, first]);
+});
+
+test('a stopped preview worker cannot start queued work or corrupt a new answer', async () => {
+  const { EventEmitter } = require('node:events');
+  const { createPreviewWorker } = require('../app/src/main/games/arknights/preview-worker.cjs');
+  const children = [];
+  const worker = createPreviewWorker({
+    executable: () => 'ArknightsTools.exe',
+    spawnProcess: () => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: new EventEmitter(), kill() {}
+      });
+      child.stdin.write = line => { child.id = JSON.parse(line).id; };
+      children.push(child);
+      return child;
+    }
+  });
+  const pending = Promise.allSettled([worker.request({}), worker.request({}, 'background')]);
+  worker.stop();
+  children[0].emit('exit', 1);
+  assert.equal(children.length, 1);
+  assert.deepEqual((await pending).map(p => p.status), ['rejected', 'rejected']);
+  const next = worker.request({});
+  children[0].stdout.emit('data', Buffer.from('partial'));
+  children[1].stdout.emit('data', Buffer.from(JSON.stringify({ id: children[1].id, result: { success: true } }) + '\n'));
+  assert.deepEqual(await next, { success: true });
+  worker.stop();
+});
+
 test('a preview recovers an old missing-file marker and a rename while extraction is queued', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qaqr-preview-toggle-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
