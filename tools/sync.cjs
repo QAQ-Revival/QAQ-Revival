@@ -468,8 +468,9 @@ function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/QA
     if (targets.length ? !targets.includes(target) : !/^(local-components|app\/resources)\//.test(options.output)) continue;
     if (!/^(local-components|app\/resources)\//.test(options.output)) throw Error(target + ' is not a deployable package');
     const source = path.join(base, component.source), current = path.join(base, options.output);
-    const revision = git(source, ['rev-parse', 'HEAD']);
-    if (git(source, ['status', '--porcelain', '--ignore-submodules=all'])) {
+    // Helpers kept in the manager use the source directory's tree, so unrelated changes don't rebuild them.
+    const revision = git(source, ['rev-parse', fs.existsSync(path.join(source, '.git')) ? 'HEAD' : 'HEAD:./']);
+    if (git(source, ['status', '--porcelain', '--ignore-submodules=all', '--', '.'])) {
       if (targets.includes(target)) throw Error('Commit the changes in ' + component.source + ' before deploying ' + target);
       log(`${target}: skipped, ${component.source} has uncommitted changes`);
       continue;

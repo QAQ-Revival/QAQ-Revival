@@ -65,18 +65,7 @@
   },
   "windows-helpers": {
     "source": "native/windows-helpers",
-    "repository": "QAQ-Revival/Windows-Helpers",
-    "branch": "main",
     "build": "build.cjs",
-    "exports": [
-      "key-helper",
-      "tray-host",
-      "build.cjs",
-      "README.md",
-      "LICENSE",
-      ".gitignore",
-      ".github"
-    ],
     "targets": {
       "key-helper": {
         "component": "key-helper",
