@@ -3,13 +3,15 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const REPOSITORY = 'QAQ-Revival/QAQ-Revival';
+const REPOSITORY = 'QAQ-Revival/Mira';
+// DPAPI entropy must remain identical for registrations saved before the rename.
+const KEY_CONTEXT = 'QAQ-Revival/QAQ-Revival';
 function settingsPath() {
   if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) throw Error('Windows credential storage is required');
   return path.join(process.env.LOCALAPPDATA, 'QAQ-Revival', 'GitHubApp', 'auth.json');
 }
 function protect(value, decrypt = false) {
-  const script = `Add-Type -AssemblyName System.Security; $inputValue = [Console]::In.ReadToEnd(); $entropy = [Text.Encoding]::UTF8.GetBytes('${REPOSITORY}'); ` + (decrypt
+  const script = `Add-Type -AssemblyName System.Security; $inputValue = [Console]::In.ReadToEnd(); $entropy = [Text.Encoding]::UTF8.GetBytes('${KEY_CONTEXT}'); ` + (decrypt
     ? '$plain = [Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($inputValue), $entropy, [Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Write([Text.Encoding]::UTF8.GetString($plain));'
     : '$cipher = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($inputValue), $entropy, [Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Write([Convert]::ToBase64String($cipher));');
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { input: value, encoding: 'utf8', windowsHide: true });
@@ -29,7 +31,7 @@ function readRegistration() {
   let record;
   try { record = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); }
   catch { throw Error('Configure the project GitHub App before pushing'); }
-  if (record.repository !== REPOSITORY) throw Error('GitHub App repository mismatch');
+  if (record.repository !== REPOSITORY && record.repository !== KEY_CONTEXT) throw Error('GitHub App repository mismatch');
   return { id: record.appId, slug: record.slug, pem: protect(record.protectedKey, true) };
 }
 function createJwt(app, now = Date.now()) {
@@ -51,7 +53,7 @@ async function installationToken(app, fetchFn = fetch) {
   if (!response.ok) throw Error(`GitHub App token request failed (HTTP ${response.status})`);
   const result = await response.json();
   if (!result.token || result.permissions?.contents !== 'write' || result.permissions?.workflows !== 'write') throw Error('GitHub App does not have the required project permissions');
-  return { token: result.token, expiresAt: result.expires_at, installationId: installation.id, slug: app.slug };
+  return { token: result.token, expiresAt: result.expires_at, installationId: installation.id, slug: installation.app_slug || app.slug };
 }
 function matchesRepository(input) {
   return input.protocol === 'https' && input.host === 'github.com' && String(input.path || '').replace(/\.git$/, '').toLowerCase() === REPOSITORY.toLowerCase();

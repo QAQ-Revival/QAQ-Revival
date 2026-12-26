@@ -7,7 +7,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { RELEASE, MAX_BYTES, MAX_MANIFEST, validVersion, inspect, digest, checkSpace, checkName, fail } = require('./payload.cjs');
 
-const REPO = 'https://github.com/QAQ-Revival/QAQ-Revival/releases/';
+const REPO = 'https://github.com/QAQ-Revival/Mira/releases/';
 function portableAssets(release) {
   const version = release.tag_name?.slice(1);
   if (!validVersion(version) || release.tag_name !== 'v' + version || release.html_url !== REPO + 'tag/v' + version
