@@ -121,6 +121,7 @@ pub(super) trait EfmrHost: Send + Sync {
     fn assert_stopped(&self) -> Result<()>;
     /// The loader needs administrator rights.
     fn start_loader(&self, program: &Path, folder: &Path, arguments: &[String]) -> Result<()>;
+    fn has_legacy_runtime(&self) -> bool;
     fn is_current(&self) -> bool;
     fn is_enabled(&self) -> bool;
     fn changed(&self);
@@ -341,7 +342,14 @@ impl EfmrService {
         let read = |relative: &String| -> Result<Replacement> {
             Ok(Replacement::write(relative, package.read(relative).ok_or_else(|| failure("packageMissing"))?))
         };
-        let plans = package.files.keys().filter(wanted).map(read).collect::<Result<Vec<_>>>()?;
+        let mut plans = package.files.keys().filter(wanted).map(read).collect::<Result<Vec<_>>>()?;
+        // A repair must not recreate settings the user removed. Migration brings its own files from EFMI.
+        if !self.at(RUNTIME).exists() && !self.at(LOADER).exists() && !self.host.has_legacy_runtime() {
+            let settings = native_settings::initial_settings(package.manifest.version.as_deref())
+                .into_iter()
+                .chain([native_camera::initial_settings()]);
+            plans.extend(settings.filter(|plan| !self.at(&plan.relative).exists()));
+        }
         fs::create_dir_all(&self.root)?;
         mi_forks::replace_files(&self.root, &plans)?;
         fs::create_dir_all(self.at("Mods"))?;

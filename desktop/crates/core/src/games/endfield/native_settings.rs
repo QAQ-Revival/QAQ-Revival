@@ -9,7 +9,10 @@ use super::{
     runtime_version::{Version, at_least},
     settings_file::{self, Contents, Document, Extent},
 };
-use crate::{install::mi_forks::write_atomic, prelude::*};
+use crate::{
+    install::mi_forks::{Replacement, write_atomic},
+    prelude::*,
+};
 
 const UID_FILE: &str = "efmr-uid.ini";
 const NAMES_FILE: &str = "efmr-names.ini";
@@ -335,6 +338,44 @@ const OPTIONS: Group<OptionField> = Group {
     default_value: OptionField::default_value,
     complete: false,
 };
+
+/// QAQR's choices on first install. Missing entries in existing files still mean the runtime's defaults.
+pub(super) fn initial_settings(version: Option<&str>) -> [Replacement; 3] {
+    use OptionField::*;
+
+    let hidden = |group: &Group<Place>| {
+        let entries = group.fields.iter().map(|place| ((group.name)(*place), Visibility::Hide.name().to_owned()));
+        Replacement::write(group.file, settings_file::new_text(group.section, entries).into_bytes())
+    };
+    let options = [
+        (Shortcut(efmr_shortcuts::Shortcut::HudKey), "add"),
+        (Shortcut(efmr_shortcuts::Shortcut::OutlineKey), "subtract"),
+        (Menu, "on"),
+        (MenuOnly, "off"),
+        (Proportions, "on"),
+        (Lod0, "on"),
+        (NoFade, "on"),
+        (Glow, "on"),
+        (Rain, "on"),
+        (Translucency, "on"),
+        (TextureMaxSize, "off"),
+        (RadialBlur, "on"),
+        (Outline, "on"),
+        (OutlineColor, "FFFFFF"),
+        (OutlineWidth, "0.02"),
+        (SquadRain, "1"),
+        (SquadWet, "off"),
+        (SquadWetGlobal, "1"),
+        (SquadSnow, "off"),
+    ];
+    let any_shortcut = at_least(version, ANY_SHORTCUT);
+    let entries = options
+        .into_iter()
+        .filter(|(field, value)| field.is_read_by(version) && field.accepts(value, any_shortcut))
+        .map(|(field, value)| (field.name(), value.to_owned()));
+    let options = settings_file::new_text(OPTIONS.section, entries);
+    [hidden(&UIDS), hidden(&NAMES), Replacement::write(OPTIONS.file, options.into_bytes())]
+}
 
 struct Current<F> {
     values: BTreeMap<F, String>,

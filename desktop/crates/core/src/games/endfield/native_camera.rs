@@ -11,7 +11,11 @@ use super::{
     runtime_version::{Version, at_least},
     settings_file::{self, Contents, Document, Extent},
 };
-use crate::{install::mi_forks::write_atomic, prelude::*, support::js};
+use crate::{
+    install::mi_forks::{Replacement, write_atomic},
+    prelude::*,
+    support::js,
+};
 
 const FILE: &str = "efmr-camera.ini";
 const SECTION: &str = "[camera]";
@@ -553,6 +557,19 @@ fn feature_conflict(feature: CameraFeature, values: &Values, bound: &Bound) -> O
             other = other,
         ))
     })
+}
+
+/// On a new installation the camera is available from the keyboard and gamepad.
+pub(super) fn initial_settings() -> Replacement {
+    let entries = BASE.map(|field| {
+        let value = match field {
+            CameraField::Action(CameraAction::Toggle) => "f7".into(),
+            CameraField::MoveSpeed => "10".into(),
+            _ => field.default_value().text(),
+        };
+        (field.name(), value)
+    });
+    Replacement::write(FILE, settings_file::new_text(SECTION, entries).into_bytes())
 }
 
 /// The camera as the installed runtime reads it.

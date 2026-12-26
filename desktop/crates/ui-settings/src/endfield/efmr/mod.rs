@@ -90,8 +90,12 @@ pub fn pages() -> Vec<PageDef> {
 fn switch_row<P>(efmr: &Entity<Efmr>, field: OptionField, options: &NativeOptions, _: &Context<P>) -> SettingRow {
     let name = field.name();
     let efmr = efmr.downgrade();
+    let hint = match field {
+        OptionField::Outline => t!("desktop.efmr.outlineHint"),
+        _ => t!(format!("settings.efmr.options.hints.{name}")),
+    };
     SettingRow::new(name, t!(format!("settings.efmr.options.{name}")))
-        .description(t!(format!("settings.efmr.options.hints.{name}")))
+        .description(hint)
         .control(Switch::new(name, options.is_on(field)).on_change(move |on: &bool, _, cx| {
             let value = if *on { "on" } else { "off" };
             let _ = efmr.update(cx, |efmr, cx| efmr.set_option(field, value, cx));

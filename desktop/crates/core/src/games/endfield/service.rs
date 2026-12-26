@@ -97,6 +97,9 @@ impl EfmrHost for Endfield {
     fn start_loader(&self, program: &Path, folder: &Path, arguments: &[String]) -> Result<()> {
         launch::start_elevated(program, folder, arguments)
     }
+    fn has_legacy_runtime(&self) -> bool {
+        efmi_root().is_some_and(|root| has_legacy_runtime(&root))
+    }
     fn is_current(&self) -> bool {
         is_efmr_current()
     }
@@ -218,9 +221,15 @@ fn choose_loader() -> Result<()> {
         let picked = settings::game(ENDFIELD).is_some_and(|game| game.flag("loaderPicked", false));
         efmr_migration::falls_back_to_efmi(is_efmr_current(), picked, vendor)
     };
-    // The card is only asked for when the answer could change something.
-    if falls_back(Vendor::Other) && falls_back(present_method::vendor()) {
+    // Only a default choice needs the startup check. A manual switch prepares its own files.
+    if !falls_back(Vendor::Other) {
+        return Ok(());
+    }
+    if falls_back(present_method::vendor()) {
         settings::update_game(ENDFIELD, |game| game.set("primaryLoader", "efmi"))?;
+    } else if is_efmr_current() && loaders::primary_enabled(ENDFIELD) && !efmr().is_installed() {
+        // Make the settings available before the first game launch.
+        efmr().prepare_launch()?;
     }
     Ok(())
 }

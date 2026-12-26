@@ -73,6 +73,7 @@ struct State {
     root: PathBuf,
     game: PathBuf,
     running: AtomicBool,
+    legacy: AtomicBool,
     present: Mutex<PresentMethod>,
     started: Mutex<Vec<Vec<String>>>,
     answer: Mutex<Answer>,
@@ -99,6 +100,9 @@ impl EfmrHost for Host {
             fs::write(self.0.root.join(STATUS), status.to_string()).unwrap();
         }
         Ok(())
+    }
+    fn has_legacy_runtime(&self) -> bool {
+        self.0.legacy.load(Ordering::SeqCst)
     }
     fn is_current(&self) -> bool {
         true
@@ -144,6 +148,7 @@ impl Fixture {
             root: root.clone(),
             game,
             running: AtomicBool::new(false),
+            legacy: AtomicBool::new(false),
             present: Mutex::new(PresentMethod { vendor: Vendor::Nvidia, ..Default::default() }),
             started: Mutex::default(),
             answer: Mutex::new(Box::new(|request| Ok(Some(json!({ "request": request, "state": "loaded", "pid": 42, "error": 0 }))))),
@@ -170,6 +175,72 @@ impl Fixture {
 
 fn failed(status: &EfmrStatus) -> Vec<&str> {
     status.checks.iter().filter(|check| !check.ok).map(|check| check.id.as_str()).collect()
+}
+
+#[test]
+fn a_new_installation_has_the_manager_settings_before_the_first_launch() {
+    use crate::games::endfield::{
+        efmr_shortcuts::Shortcut,
+        efmr_weather::{self, Snow, Water},
+        native_camera::CameraAction,
+    };
+
+    let efmr = Fixture::new(None);
+    efmr.pack(288, "[Include]\n", "c");
+    efmr.service.prepare_launch().unwrap();
+    let status = efmr.service.status();
+    assert!(status.enabled && status.ready);
+    let options = status.options.unwrap();
+    for field in [
+        OptionField::Menu, OptionField::Proportions, OptionField::Lod0, OptionField::NoFade, OptionField::Glow,
+        OptionField::Rain, OptionField::Translucency, OptionField::RadialBlur, OptionField::Outline,
+    ] {
+        assert!(options.is_on(field), "{field}");
+    }
+    assert_eq!(options.get(OptionField::TextureMaxSize), Some("off"));
+    assert_eq!(options.get(OptionField::OutlineColor), Some("FFFFFF"));
+    assert_eq!(options.get(OptionField::OutlineWidth), Some("0.02"));
+    assert_eq!(options.shortcut(Shortcut::OutlineKey), Some("subtract"));
+    assert_eq!(options.shortcut(Shortcut::HudKey), Some("add"));
+    assert_eq!(efmr_weather::water(&options), (Water::Running, 1.));
+    assert_eq!(options.get(OptionField::SquadWetGlobal), Some("1"));
+    assert_eq!(efmr_weather::snow(&options), (Snow::Game, 1.));
+    let uid = status.uid.unwrap();
+    let names = status.names.unwrap();
+    assert_eq!([uid.watermark, uid.menu, uid.card, names.menu, names.card], [Visibility::Hide; 5]);
+
+    let camera = status.camera.unwrap();
+    assert!(camera.is_on(CameraField::Enabled) && camera.is_on(CameraField::PadToggle));
+    assert_eq!(camera.word(CameraField::Action(CameraAction::Toggle)), Some("f7"));
+    assert_eq!(camera.word(CameraField::Action(CameraAction::Hold)), Some("f6"));
+    assert_eq!(camera.number(CameraField::MoveSpeed), Some(10.));
+    assert_eq!(camera.number(CameraField::MouseTurn), Some(0.1));
+    for field in [CameraField::Follow, CameraField::Fov, CameraField::Dof, CameraField::Path] {
+        assert_eq!(camera.word(field), Some("off"));
+    }
+}
+
+#[test]
+fn installation_preserves_existing_settings_and_leaves_room_for_migration() {
+    let efmr = Fixture::new(None);
+    let service = &efmr.service;
+    fs::create_dir_all(&service.root).unwrap();
+    let custom = "[native]\n; user setting\nmenu=off\n";
+    fs::write(service.at("efmr-options.ini"), custom).unwrap();
+    service.install().unwrap();
+    assert_eq!(efmr.text("efmr-options.ini"), custom);
+    fs::remove_file(service.at("efmr-camera.ini")).unwrap();
+    efmr.pack(288, "[Include]\n", "d");
+    service.prepare_launch().unwrap();
+    assert_eq!(efmr.text("efmr-options.ini"), custom);
+    assert!(!service.at("efmr-camera.ini").exists());
+
+    let migrating = Fixture::new(None);
+    migrating.state.legacy.store(true, Ordering::SeqCst);
+    migrating.service.prepare_launch().unwrap();
+    for file in ["efmr-options.ini", "efmr-camera.ini", "efmr-uid.ini", "efmr-names.ini"] {
+        assert!(!migrating.service.at(file).exists());
+    }
 }
 
 #[test]

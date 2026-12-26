@@ -260,6 +260,7 @@
   },
   "efmr": {
     "wholeSquad": "全队",
+    "outlineHint": "用游戏拍照模式的描边效果突出队伍中的四名角色。首次安装 EFMR 时默认开启",
     "apply": "应用到游戏",
     "applyHint": "让正在运行的游戏重载 Mod，读取刚才的改动",
     "applied": "游戏已读取新设置",
