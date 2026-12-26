@@ -111,8 +111,8 @@ impl Detail {
             // The covers and the tools for this operator come before those of the others.
             let name = name.to_string();
             task::detach("arknights-operator", move || {
-                arknights_preview_warm(None);
                 arknights_preview_prioritize(&name);
+                arknights_preview_warm(None);
             });
             this.read_mods(false, cx);
             this.read_game(cx);

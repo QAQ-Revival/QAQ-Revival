@@ -162,6 +162,11 @@ impl SpriteFrame {
         for corner in 1..(polygon.len() as u32).saturating_sub(1) {
             self.indices.extend([first, first + corner, first + corner + 1]);
         }
+        self.finish_clip();
+    }
+
+    /// Begins a clip from the triangles just appended, already a fan of the outline.
+    pub fn finish_clip(&mut self) {
         self.end(Kind::Clip);
     }
 
@@ -309,6 +314,7 @@ struct Uploaded {
     textures: Vec<Option<ID3D11ShaderResourceView>>,
     vertices: DynamicBuffer,
     indices: DynamicBuffer,
+    topology: Vec<u32>,
     buffers: (Option<ID3D11Buffer>, Option<ID3D11Buffer>),
     revision: Option<u64>,
 }
@@ -353,18 +359,30 @@ impl Painter {
         }
         let uploaded = uploaded.get(&frame.device, |_| {
             Ok(Uploaded {
-                textures: textures.iter().map(|texture| upload(frame, &texture.0)).collect::<Result<_>>()?,
+                textures: vec![None; textures.len()],
                 vertices: DynamicBuffer::default(),
                 indices: DynamicBuffer::default(),
+                topology: Vec::new(),
                 buffers: (None, None),
                 revision: None,
             })
         })?;
         if uploaded.revision != Some(*revision) {
-            uploaded.buffers = (
-                uploaded.vertices.write(frame, D3D11_BIND_VERTEX_BUFFER, &triangles.vertices)?,
-                uploaded.indices.write(frame, D3D11_BIND_INDEX_BUFFER, &triangles.indices)?,
-            );
+            // Only pages of the current pose need a texture. Other animations may never be opened.
+            for batch in &triangles.batches {
+                if let Kind::Draw { texture, .. } = batch.kind
+                    && let Some(slot) = uploaded.textures.get_mut(texture)
+                    && slot.is_none()
+                {
+                    *slot = upload(frame, &textures[texture].0)?;
+                }
+            }
+            uploaded.buffers.0 = uploaded.vertices.write(frame, D3D11_BIND_VERTEX_BUFFER, &triangles.vertices)?;
+            // Motion usually changes positions but leaves every triangle intact.
+            if uploaded.topology != triangles.indices {
+                uploaded.buffers.1 = uploaded.indices.write(frame, D3D11_BIND_INDEX_BUFFER, &triangles.indices)?;
+                uploaded.topology.clone_from(&triangles.indices);
+            }
             uploaded.revision = Some(*revision);
         }
         PIPELINE.with_borrow_mut(|pipeline| {

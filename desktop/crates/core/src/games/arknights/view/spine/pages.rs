@@ -50,7 +50,9 @@ impl PageImage {
 fn premultiply(pixels: &mut [u8]) {
     for pixel in pixels.chunks_exact_mut(4) {
         let alpha = u32::from(pixel[3]);
-        if alpha != 255 {
+        if alpha == 0 {
+            pixel[..3].fill(0);
+        } else if alpha != 255 {
             for channel in &mut pixel[..3] {
                 *channel = ((u32::from(*channel) * alpha + 127) / 255) as u8;
             }

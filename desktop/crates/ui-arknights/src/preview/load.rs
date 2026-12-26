@@ -9,19 +9,15 @@ use qaqr_core::{
         arknights_preview_extract, arknights_preview_open,
     },
     error::{Error, Result},
-    games::arknights::view::{
-        spine::{SpineModel, SpinePlayer},
-        tree::{self, Shown},
-    },
+    games::arknights::view::tree::{self, Shown},
     task,
 };
 use qaqr_ui::{
-    gpu::sprites::{Alpha, SpriteTexture, Sprites},
     prelude::*,
     viewer::ViewerState,
 };
 
-use super::{KEPT, Kept, Place, Previewer, model::Model, portrait::Portrait};
+use super::{KEPT, Kept, Model, Place, Prepared, Previewer, portrait::Portrait};
 use crate::library::ArknightsLibrary;
 
 /// What one item is shown with.
@@ -36,7 +32,7 @@ pub(super) enum Stage {
 enum Made {
     Picture(std::path::PathBuf, Option<Size<Pixels>>),
     Portrait(Arc<ItemFiles>),
-    Model { player: Box<SpinePlayer>, pages: Vec<SpriteTexture>, borrowed: bool },
+    Model { prepared: Box<Prepared>, borrowed: bool },
     Text { text: String, note: Option<String> },
 }
 
@@ -76,24 +72,15 @@ pub(super) fn extract(
     Ok(found.into_iter().map(Arc::new).collect())
 }
 
-fn make(source: &PreviewSource, key: &str, item: &PreviewItem, priority: Priority) -> Result<Made> {
-    let files = extract(source, key, vec![item.id.clone()], priority)?.remove(0);
+fn make(item: &PreviewItem, files: Arc<ItemFiles>) -> Result<Made> {
     if let Some(error) = &files.error {
         return Err(Error::msg(error.clone()));
     }
     let unreadable = || Error::msg(t!("arknights.preview.errors.unreadable"));
     Ok(match item.kind {
         ItemKind::Spine => {
-            let model = SpineModel::load(&files, item.role)?;
-            let decode = model.pages.iter().map(|page| || page.decode()).collect();
-            let pages: Result<Vec<_>> = task::parallel(decode, 4).into_iter().collect();
-            let textures = pages?.into_iter().map(|page| {
-                let image = image::RgbaImage::from_raw(page.width, page.height, page.pixels).unwrap_or_default();
-                SpriteTexture::new(image, Alpha::Premultiplied)
-            });
-            let pages = textures.collect();
-            let player = Box::new(SpinePlayer::new(model));
-            Made::Model { pages, player, borrowed: files.origins.borrowed() }
+            let file = files.model.as_ref().map(|name| files.path(name)).ok_or_else(unreadable)?;
+            Made::Model { prepared: Prepared::read(&file, item.role)?, borrowed: files.origins.borrowed() }
         }
         ItemKind::Portrait if files.variants.is_empty() => return Err(unreadable()),
         ItemKind::Portrait => Made::Portrait(files),
@@ -139,9 +126,7 @@ impl Stage {
         match made {
             Made::Picture(file, size) => Self::Picture { file, size },
             Made::Portrait(files) => Self::Portrait(Portrait::new(files)),
-            Made::Model { player, pages, borrowed } => {
-                Self::Model(Box::new(Model::new(*player, Sprites::new(pages), borrowed)))
-            }
+            Made::Model { prepared, borrowed } => Self::Model(Box::new(Model::new(prepared, borrowed))),
             Made::Text { text, note } => Self::Text { text: text.into(), note: note.map(Into::into) },
         }
     }
@@ -175,6 +160,7 @@ impl Previewer {
             }
             Err(error) => {
                 self.listing = None;
+                self.selected = Shown::Nothing;
                 self.error = Some(error.to_string().into());
             }
         }
@@ -184,7 +170,7 @@ impl Previewer {
     /// Gets what the open tab shows.
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
         match self.shown() {
-            Shown::Item(item) => self.load(item, Priority::User, cx),
+            Shown::Item(item) => self.load(item, None, cx),
             Shown::Sounds(sounds) => {
                 let mut lines = tree::sound_lines(self.items(), &sounds);
                 if let ([line], Some(name)) = (&mut lines[..], &self.options.sound) {
@@ -206,15 +192,21 @@ impl Previewer {
         cx.notify();
     }
 
-    fn load(&mut self, item: usize, priority: Priority, cx: &mut Context<Self>) {
+    fn load(&mut self, item: usize, ready_files: Option<Arc<ItemFiles>>, cx: &mut Context<Self>) {
         let Some(listing) = self.listing.clone() else { return };
         if self.loading.contains_key(&item) || self.failed.contains_key(&item) || self.kept(item).is_some() {
             return;
         }
         let source = self.source.clone();
         let ready = cx.spawn(async move |this, cx| {
-            let key = listing.key.clone();
-            let made = task::attempt(move || make(&source, &key, &listing.items[item], priority)).await;
+            let made = task::attempt(move || {
+                let item = &listing.items[item];
+                let files = match ready_files {
+                    Some(files) => files,
+                    None => extract(&source, &listing.key, vec![item.id.clone()], Priority::User)?.remove(0),
+                };
+                make(item, files)
+            }).await;
             let _ = this.update(cx, |this, cx| {
                 this.loading.remove(&item);
                 match made {
@@ -242,14 +234,32 @@ impl Previewer {
         // The other side of a figure or the other picture of an outfit is one click away. A page
         // may hold a hundred figures, so only the nearest are made ready.
         if self.options.place == Place::Card && self.shown() == Shown::Item(item) && self.ahead.is_none() {
-            let near: Vec<_> = self.tree.items().into_iter().filter(|other| *other != item).take(KEPT - 1).collect();
+            let mut near = Vec::with_capacity(KEPT);
+            self.tree.collect_items(&mut near, KEPT);
+            near.retain(|at| *at != item && matches!(self.items()[*at].kind, ItemKind::Image | ItemKind::Spine));
+            near.truncate(KEPT - 1);
+            if near.is_empty() {
+                return;
+            }
             self.ahead = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                // The tools process one request at a time. Unpack the adjacent items together,
+                // leaving anything the user has since picked to its higher-priority request.
+                let Ok(Some((source, key, ids))) = this.update(cx, |this, _| {
+                    let listing = this.listing.as_ref()?;
+                    near.retain(|at| !this.loading.contains_key(at)
+                        && !this.kept.iter().any(|kept| kept.item == *at)
+                        && !this.failed.contains_key(at));
+                    if near.is_empty() {
+                        return None;
+                    }
+                    let ids = near.iter().map(|at| listing.items[*at].id.clone()).collect();
+                    Some((this.source.clone(), listing.key.clone(), ids))
+                }) else { return };
+                let Ok(files) = task::attempt(move || extract(&source, &key, ids, Priority::Prefetch)).await else { return };
                 let _ = this.update(cx, |this, cx| {
-                    for other in near {
-                        if matches!(this.items()[other].kind, ItemKind::Image | ItemKind::Spine) {
-                            this.load(other, Priority::Prefetch, cx);
-                        }
+                    for (other, files) in near.into_iter().zip(files) {
+                        this.load(other, Some(files), cx);
                     }
                 });
             }));
@@ -265,6 +275,7 @@ impl Previewer {
                 // The same contents are unpacked with other pixels.
                 this.kept.clear();
                 this.loading.clear();
+                this.ahead = None;
                 this.show(cx);
             }
             let changed = match (event, &this.source) {

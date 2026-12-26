@@ -26,7 +26,7 @@ pub use full::open_file;
 pub use sounds::stop_sounds;
 
 use load::Stage;
-pub(crate) use model::Model;
+pub(crate) use model::{Model, Prepared};
 
 /// Models and pictures one previewer keeps ready, the last ones it showed.
 const KEPT: usize = 4;
@@ -85,6 +85,7 @@ pub struct Previewer {
     error: Option<SharedString>,
     tree: Node,
     path: Vec<String>,
+    selected: Shown,
     kept: Vec<Kept>,
     /// The size of what was ready last, for while the next thing is being read.
     measured: Option<Size<Pixels>>,
@@ -128,6 +129,7 @@ impl Previewer {
             error: None,
             tree: tree::build(&[], false, |_| true),
             path: Vec::new(),
+            selected: Shown::Nothing,
             kept: Vec::new(),
             measured: None,
             loading: HashMap::new(),
@@ -148,7 +150,7 @@ impl Previewer {
     }
 
     fn shown(&self) -> Shown {
-        tree::open(&self.tree, self.items(), &self.path).1
+        self.selected.clone()
     }
 
     /// Whether there is nothing to show, once that is known.
@@ -173,6 +175,7 @@ impl Previewer {
         {
             self.path = tree::path_to(&tree, first);
         }
+        self.selected = tree::open(&tree, &listing.items, &self.path).1;
         self.tree = tree;
         self.listing = Some(listing);
     }
@@ -185,6 +188,7 @@ impl Previewer {
             path.extend(rows.iter().take(depth).map(|row| row.node().id.clone()));
             path.extend(rows.get(depth).and_then(|row| row.options.get(option)).map(|node| node.id.clone()));
         }
+        self.selected = tree::open(&self.tree, self.items(), &path).1;
         self.path = path;
         self.sounds.stop();
         self.show(cx);

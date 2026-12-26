@@ -103,7 +103,7 @@ impl<H: Host> Previews<H> {
         let Some(item) = items::representative(&listing, part).filter(|_| !cancel.is_canceled()) else { return Ok(None) };
         let mut request = ExtractRequest::new(source.clone(), listing.key.clone(), vec![item.id.clone()]);
         request.priority = Priority::Prefetch;
-        let files = self.extract(&request)?.remove(&item.id).unwrap_or_default();
+        let files = self.extract_with(&request, Some(&resolved))?.remove(&item.id).unwrap_or_default();
         if files.error.is_some() {
             return Ok(None);
         }

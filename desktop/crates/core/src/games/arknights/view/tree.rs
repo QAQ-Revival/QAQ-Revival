@@ -30,6 +30,8 @@ pub struct Node {
     pub content: Content,
     /// One of a gallery of loose pictures, which are paged through instead of named one by one.
     pub picture: bool,
+    /// Computed once when a listing with replacements is opened.
+    pub replaced: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,11 +42,11 @@ pub enum Content {
 
 impl Node {
     fn leaf(items: &[PreviewItem], at: usize, label: impl Into<String>) -> Self {
-        Self { id: items[at].id.clone(), label: label.into(), content: Content::Item(at), picture: false }
+        Self { id: items[at].id.clone(), label: label.into(), content: Content::Item(at), picture: false, replaced: false }
     }
 
     fn row(id: impl Into<String>, label: impl Into<String>, children: Vec<Node>) -> Self {
-        Self { id: id.into(), label: label.into(), content: Content::Row(children), picture: false }
+        Self { id: id.into(), label: label.into(), content: Content::Row(children), picture: false, replaced: false }
     }
 
     pub fn item(&self) -> Option<usize> {
@@ -61,9 +63,26 @@ impl Node {
 
     /// Every item in the order its tabs are laid out, for preparing them ahead.
     pub fn items(&self) -> Vec<usize> {
+        let mut items = Vec::new();
+        self.collect_items(&mut items, usize::MAX);
+        items
+    }
+
+    /// Only traverse as far as the preloader can keep.
+    pub fn collect_items(&self, items: &mut Vec<usize>, limit: usize) {
+        if items.len() >= limit {
+            return;
+        }
         match &self.content {
-            Content::Item(at) => vec![*at],
-            Content::Row(children) => children.iter().flat_map(Node::items).collect(),
+            Content::Item(at) => items.push(*at),
+            Content::Row(children) => {
+                for child in children {
+                    child.collect_items(items, limit);
+                    if items.len() >= limit {
+                        break;
+                    }
+                }
+            }
         }
     }
 }
@@ -561,6 +580,7 @@ pub fn put_replaced_first(
     match &mut tree.content {
         Content::Item(at) => {
             let item = &items[*at];
+            tree.replaced = replacements_of(item, replacements).is_some_and(|mods| !mods.is_empty());
             let stem = if item.subject.is_empty() { &item.name } else { &item.subject }.to_lowercase();
             let stem = ["front_", "back_", "build_"].iter().find_map(|side| stem.strip_prefix(side)).unwrap_or(&stem);
             if let Some(name) = names.and_then(|names| names.tokens.get(stem).or_else(|| names.enemies.get(stem))) {
@@ -572,7 +592,8 @@ pub fn put_replaced_first(
                 put_replaced_first(child, items, replacements, names);
             }
             // The bundles' own contents stay behind what they are for.
-            children.sort_by_key(|child| (child.id == RAW, !is_replaced(child, items, replacements)));
+            tree.replaced = children.iter().any(|child| child.replaced);
+            children.sort_by_key(|child| (child.id == RAW, !child.replaced));
         }
     }
 }
@@ -741,10 +762,16 @@ mod tests {
         assert!(!is_replaced(&tree.children()[0], &items, &changes));
         assert!(is_replaced(&tree.children()[1], &items, &changes));
         put_replaced_first(&mut tree, &items, &changes, None);
+        assert!(tree.replaced && tree.children()[0].replaced);
         assert_eq!(resolve(&tree, &[]).0[1].node().items(), [2]);
+        let mut first = Vec::new();
+        tree.collect_items(&mut first, 1);
+        assert_eq!(first, [2]);
         // An item that is said to be untouched counts before its bundle.
         changes.insert("s".into(), Vec::new());
         assert!(!is_replaced(&tree, &items, &changes));
+        put_replaced_first(&mut tree, &items, &changes, None);
+        assert!(!tree.replaced);
     }
 
     #[test]

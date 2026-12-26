@@ -22,7 +22,7 @@ fn clock(seconds: f64) -> String {
 impl Previewer {
     /// The rows of tabs. A single tab needs no row, except for a summon, whose name it is.
     pub(super) fn rows(&self, floating: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some(listing) = &self.listing else { return Vec::new() };
+        if self.listing.is_none() { return Vec::new() }
         let items = self.items();
         let (rows, _) = tree::open(&self.tree, items, &self.path);
         let mut strips = Vec::new();
@@ -46,8 +46,7 @@ impl Previewer {
                 strip = strip.floating();
             }
             for option in row.options {
-                let marked =
-                    listing.replacements.as_ref().is_some_and(|changes| tree::is_replaced(option, items, changes));
+                let marked = option.replaced;
                 strip = strip.choice(option.label.clone()).marked(marked);
                 if marked {
                     strip = strip.hint(t!("arknights.preview.moddedTab"));
@@ -248,8 +247,7 @@ impl Previewer {
             return div().into_any_element();
         };
         let player = &model.player;
-        let names: Vec<SharedString> =
-            player.animations().iter().map(|animation| animation.name.clone().into()).collect();
+        let names = model.animation_names.clone();
         let chosen =
             player.animation().and_then(|shown| player.animations().iter().position(|other| other.name == shown.name));
         let (time, duration) = (player.time(), player.duration());
@@ -280,7 +278,7 @@ impl Previewer {
             .child(
                 ChoiceStrip::new("animations", chosen.unwrap_or_default())
                     .label(t!("arknights.preview.animation"))
-                    .choices(names.clone())
+                    .choices(names.iter().cloned())
                     .on_change(cx.listener(move |this, index: &usize, _, cx| {
                         this.options.clock.clone().choose(names[*index].to_string(), cx);
                     })),

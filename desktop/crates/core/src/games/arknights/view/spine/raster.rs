@@ -51,19 +51,23 @@ impl PageImage {
     /// The picture at half its size, each pixel the mean of the four it covers.
     fn halved(&self) -> Self {
         let (width, height) = ((self.width / 2).max(1), (self.height / 2).max(1));
-        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        let mut pixels = vec![0; width as usize * height as usize * 4];
         let row = |y: u32| &self.pixels[y.min(self.height - 1) as usize * self.width as usize * 4..][..self.width as usize * 4];
-        for y in 0..height {
-            let (upper, lower) = (row(y * 2), row(y * 2 + 1));
-            for x in 0..width as usize {
-                let (left, right) = (x * 8, (x * 2 + 1).min(self.width as usize - 1) * 4);
-                pixels.extend((0..4).map(|channel| {
-                    let sum = [upper[left + channel], upper[right + channel], lower[left + channel], lower[right + channel]]
-                        .into_iter()
-                        .map(u16::from)
-                        .sum::<u16>();
-                    ((sum + 2) / 4) as u8
-                }));
+        for (y, output) in pixels.chunks_exact_mut(width as usize * 4).enumerate() {
+            let (above, below) = (row(y as u32 * 2), row(y as u32 * 2 + 1));
+            if self.width == 1 {
+                for c in 0..4 {
+                    output[c] = ((u16::from(above[c]) + u16::from(below[c]) + 1) / 2) as u8;
+                }
+                continue;
+            }
+            // A mip level drops the last column of an odd-width page.
+            let pairs = above.as_chunks::<8>().0.iter().zip(below.as_chunks::<8>().0);
+            for (pixel, (a, b)) in output.as_chunks_mut::<4>().0.iter_mut().zip(pairs) {
+                for c in 0..4 {
+                    let sum = u16::from(a[c]) + u16::from(a[c + 4]) + u16::from(b[c]) + u16::from(b[c + 4]);
+                    pixel[c] = ((sum + 2) / 4) as u8;
+                }
             }
         }
         Self { width, height, pixels }
@@ -265,7 +269,8 @@ fn render(geometry: &Geometry, textures: &[Texture], camera: Camera, width: u32,
             band.pixels.into_iter().flat_map(straight).collect::<Vec<u8>>()
         }
     });
-    let pixels = task::parallel(bands.collect(), threads).concat();
+    let mut stripes = task::parallel(bands.collect(), threads);
+    let pixels = if stripes.len() == 1 { stripes.pop().unwrap_or_default() } else { stripes.concat() };
     RgbaImage::from_raw(width, height, pixels).unwrap_or_else(|| RgbaImage::new(width, height))
 }
 

@@ -297,8 +297,9 @@ impl Skeleton {
         self.reset_pose();
         let data = self.data.clone();
         if let Some(animation) = animation {
+            let time = single(time);
             for timeline in &data.animations[animation].timelines {
-                self.apply(&data, timeline, single(time));
+                self.apply(&data, timeline, time);
             }
         }
         for at in 0..self.reset.len() {
@@ -434,14 +435,14 @@ impl Skeleton {
         bone.applied = pose;
         bone.applied_valid = true;
         let Pose { x, y, rotation, scale_x, scale_y, shear_x, shear_y } = pose;
-        let rotation_y = single(rotation + 90.) + shear_y;
-        let own = || Matrix {
-            a: cos_degrees(rotation + shear_x) * scale_x,
-            b: cos_degrees(rotation_y) * scale_y,
-            c: sin_degrees(rotation + shear_x) * scale_x,
-            d: sin_degrees(rotation_y) * scale_y,
-            x,
-            y,
+        let own = || {
+            // Unturned bones still use Spine's single-precision angle for the second axis.
+            let (rx, ry) = (rotation + shear_x, single(rotation + 90.) + shear_y);
+            let (a, c) = if rx == 0. { (scale_x, rx * scale_x) }
+                else { (cos_degrees(rx) * scale_x, sin_degrees(rx) * scale_x) };
+            let (b, d) = if ry == 90. { (cos_degrees(90.) * scale_y, sin_degrees(90.) * scale_y) }
+                else { (cos_degrees(ry) * scale_y, sin_degrees(ry) * scale_y) };
+            Matrix { a, b, c, d, x, y }
         };
         let Some(parent) = parent else {
             bone.world = own();
@@ -624,20 +625,24 @@ impl Skeleton {
         }
     }
 
+    /// The four corners of a flat region. Keep these on the stack when posing and framing.
+    pub(super) fn region(&self, slot: usize, corners: &[f32; 8]) -> [[f32; 2]; 4] {
+        let bone = self.bones[self.data.slots[slot].bone].world;
+        std::array::from_fn(|at| {
+            let (x, y) = (f64::from(corners[at * 2]), f64::from(corners[at * 2 + 1]));
+            [(x * bone.a + y * bone.b + bone.x) as f32, (x * bone.c + y * bone.d + bone.y) as f32]
+        })
+    }
+
     /// The outline an attachment is drawn with now.
     pub(super) fn attachment_vertices(&self, slot: usize, attachment: usize, out: &mut Vec<f32>) {
         let own = &self.data.attachments[attachment];
-        out.clear();
-        if own.shape != Shape::Region {
+        if own.shape == Shape::Region {
+            out.clear();
+            out.extend_from_slice(self.region(slot, &own.corners).as_flattened());
+        } else {
             out.resize(own.vertices.length, 0.);
             self.world_vertices(slot, attachment, 0, out);
-            return;
-        }
-        let bone = self.bones[self.data.slots[slot].bone].world;
-        for corner in own.corners.chunks_exact(2) {
-            let (x, y) = (f64::from(corner[0]), f64::from(corner[1]));
-            out.push((x * bone.a + y * bone.b + bone.x) as f32);
-            out.push((x * bone.c + y * bone.d + bone.y) as f32);
         }
     }
 }

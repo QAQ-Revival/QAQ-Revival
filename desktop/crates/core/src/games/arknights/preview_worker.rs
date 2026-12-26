@@ -69,6 +69,13 @@ impl Worker {
     fn request(&'static self, payload: Value, priority: Priority) -> Result<Value> {
         let (answer, answered) = mpsc::channel();
         let mut state = self.state();
+        // Warming is a hint. The first request will start the same worker if a card
+        // or a selection is already waiting, and the tools retain their catalogue.
+        if payload["action"] == "preview-warm"
+            && (!state.queue.is_empty() || state.child.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None))))
+        {
+            return Ok(json!({"success": true}));
+        }
         let place = state.queue.iter().position(|other| other.priority > priority).unwrap_or(state.queue.len());
         state.queue.insert(place, Request { payload, priority, answer });
         if !state.serving {

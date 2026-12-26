@@ -1,6 +1,6 @@
 //! A model on a stage: which animation plays, where it is, what the camera frames.
 
-use std::{ops::Range, sync::Arc};
+use std::{ops::Range, sync::{Arc, OnceLock}};
 
 use super::{
     data::{Blend, ModelFile, Shape, SkeletonData},
@@ -23,6 +23,8 @@ pub struct SpineModel {
     data: Arc<SkeletonData>,
     /// What the game's camera shows of a moving illustration.
     view: Option<Bounds>,
+    /// Framing an animation samples the pose eight times. The result belongs to the model, not the player.
+    frames: Vec<OnceLock<Bounds>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,7 +158,8 @@ impl SpineModel {
             _ => None,
         });
         let data = Arc::new(SkeletonData::new(model.skeleton, model.atlas, &sizes, role)?);
-        Ok(Arc::new(Self { pages, role, data, view }))
+        let frames = (0..=data.animations.len()).map(|_| OnceLock::new()).collect();
+        Ok(Arc::new(Self { pages, role, data, view, frames }))
     }
 
     /// Pictures the model names and its atlas does not have.
@@ -202,6 +205,7 @@ pub struct SpinePlayer {
     /// The stage in pixels.
     size: (f64, f64),
     geometry: Geometry,
+    drawn: Option<(Option<usize>, f64)>,
     outline: Vec<f32>,
 }
 
@@ -227,6 +231,7 @@ impl SpinePlayer {
             bounds: Bounds::default(),
             size: (1., 1.),
             geometry: Geometry::default(),
+            drawn: None,
             outline: Vec::new(),
             model,
         };
@@ -254,7 +259,9 @@ impl SpinePlayer {
     fn play(&mut self, animation: Option<usize>) {
         self.animation = animation;
         self.time = 0.;
-        self.bounds = self.framing();
+        let model = self.model.clone();
+        let index = animation.map_or(0, |at| self.order[at] + 1);
+        self.bounds = *model.frames[index].get_or_init(|| self.framing());
         self.reset_camera();
     }
 
@@ -312,11 +319,19 @@ impl SpinePlayer {
         let (mut right, mut top) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
         for shown in self.skeleton.shown() {
             let Some(attachment) = shown.attachment else { continue };
-            if self.model.data.attachments[attachment].page.is_none() {
+            let own = &self.model.data.attachments[attachment];
+            if own.page.is_none() {
                 continue;
             }
-            self.skeleton.attachment_vertices(shown.slot, attachment, &mut self.outline);
-            for point in self.outline.chunks_exact(2) {
+            let corners;
+            let points = if own.shape == Shape::Region {
+                corners = self.skeleton.region(shown.slot, &own.corners);
+                corners.as_slice()
+            } else {
+                self.skeleton.attachment_vertices(shown.slot, attachment, &mut self.outline);
+                self.outline.as_chunks::<2>().0
+            };
+            for point in points {
                 left = left.min(point[0]);
                 right = right.max(point[0]);
                 bottom = bottom.min(point[1]);
@@ -330,6 +345,11 @@ impl SpinePlayer {
 
     /// The triangles of this moment. The buffers are used again for the next frame.
     pub fn frame(&mut self) -> &Geometry {
+        let moment = (self.animation, self.time);
+        if self.drawn == Some(moment) {
+            return &self.geometry;
+        }
+        self.drawn = Some(moment);
         self.pose(self.time);
         let data = self.model.data.clone();
         self.geometry.clear();
@@ -352,22 +372,23 @@ impl SpinePlayer {
                         let (tint, color) = (own.color, shown.color);
                         let alpha = color[3] * tint[3];
                         if alpha > 0. {
-                            self.skeleton.attachment_vertices(shown.slot, attachment, &mut self.outline);
                             let light = |at: usize| (color[at] * tint[at] * alpha) as f32;
                             let light = [light(0), light(1), light(2), alpha as f32];
                             let dark = shown.dark.unwrap_or_default().map(|channel| (channel * alpha) as f32);
-                            let points = self.outline.chunks_exact(2).zip(own.uvs.chunks_exact(2));
-                            let vertices = points.map(|(point, uv)| Vertex {
-                                position: [point[0], point[1]],
-                                uv: [uv[0], uv[1]],
-                                light,
-                                dark,
-                                bounds: region.bounds,
-                            });
                             let kind = DrawKind::Triangles { page: region.page, blend: data.slots[shown.slot].blend };
-                            const QUAD: [u16; 6] = [0, 1, 2, 2, 3, 0];
-                            let triangles = if own.shape == Shape::Region { &QUAD[..] } else { &own.triangles[..] };
-                            self.geometry.push(kind, vertices, triangles.iter().map(|at| u32::from(*at)));
+                            let vertex = |position, uv| Vertex { position, uv, light, dark, bounds: region.bounds };
+                            if own.shape == Shape::Region {
+                                let points = self.skeleton.region(shown.slot, &own.corners);
+                                let verts = points.into_iter().enumerate().map(|(i, position)| {
+                                    vertex(position, [own.uvs[2 * i], own.uvs[2 * i + 1]])
+                                });
+                                self.geometry.push(kind, verts, [0, 1, 2, 2, 3, 0].into_iter());
+                            } else {
+                                self.skeleton.attachment_vertices(shown.slot, attachment, &mut self.outline);
+                                let points = self.outline.as_chunks::<2>().0.iter().zip(own.uvs.as_chunks::<2>().0);
+                                let verts = points.map(|(&position, &uv)| vertex(position, uv));
+                                self.geometry.push(kind, verts, own.triangles.iter().map(|at| u32::from(*at)));
+                            }
                         }
                     }
                     _ => {}

@@ -3,8 +3,7 @@
 use qaqr_core::{
     api::arknights_preview::ComparedContent,
     error::Result,
-    games::arknights::view::spine::{Bounds, PageImage, SpineModel, SpinePlayer},
-    task,
+    games::arknights::view::spine::{Bounds, PageImage},
 };
 use qaqr_ui::{
     gpu::sprites::{Alpha, Blend, SpriteTexture, SpriteView, Sprites, WHITE, WHOLE},
@@ -12,12 +11,12 @@ use qaqr_ui::{
     viewer::ViewTransform,
 };
 
-use crate::preview::Model;
+use crate::preview::{Model, Prepared};
 
 /// What a worker reads for one side.
 pub(super) enum Read {
     Picture(SpriteTexture),
-    Model { player: Box<SpinePlayer>, pages: Vec<SpriteTexture> },
+    Model(Box<Prepared>),
 }
 
 fn texture(page: PageImage) -> SpriteTexture {
@@ -28,13 +27,7 @@ fn texture(page: PageImage) -> SpriteTexture {
 pub(super) fn read(content: ComparedContent) -> Result<Read> {
     Ok(match content {
         ComparedContent::Image(file) => Read::Picture(texture(PageImage::open(&file, true)?)),
-        ComparedContent::Model(file) => {
-            let model = SpineModel::open(&file, None)?;
-            let decode = model.pages.iter().map(|page| || page.decode()).collect();
-            let pages: Result<Vec<_>> = task::parallel(decode, 4).into_iter().collect();
-            let pages = pages?.into_iter().map(texture).collect();
-            Read::Model { pages, player: Box::new(SpinePlayer::new(model)) }
-        }
+        ComparedContent::Model(file) => Read::Model(Prepared::read(&file, None)?),
     })
 }
 
@@ -59,9 +52,9 @@ impl Side {
                 });
                 Self { model: None, sprites, size, world }
             }
-            Read::Model { player, pages } => {
-                let size = pages.first().map(SpriteTexture::size).unwrap_or_default();
-                let model = Box::new(Model::new(*player, Sprites::new(pages), false));
+            Read::Model(prepared) => {
+                let size = prepared.size();
+                let model = Box::new(Model::new(prepared, false));
                 Self { sprites: model.sprites().clone(), model: Some(model), size, world: [0., 0., 1., 1.] }
             }
         }

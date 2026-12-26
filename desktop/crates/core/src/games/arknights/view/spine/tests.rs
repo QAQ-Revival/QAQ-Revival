@@ -234,6 +234,15 @@ fn a_clip_wraps_what_is_drawn_until_its_slot() {
     assert_eq!(kinds, [(DrawKind::ClipStart, 6), mesh(Blend::Normal), (DrawKind::ClipEnd, 0), mesh(Blend::Additive)]);
     // The samples of a small figure stay half a texel inside its region.
     assert_eq!(geometry.vertices[4].bounds, [0.0625, 0.0625, 0.1875, 0.4375]);
+    let first = geometry.vertices.clone();
+    assert_eq!(player.frame().vertices, first);
+    player.set_animation("bend");
+    assert_ne!(player.frame().vertices, first);
+    player.set_animation("turn");
+    assert_eq!(player.frame().vertices, first);
+    let mut other = SpinePlayer::new(player.model().clone());
+    assert_eq!(other.bounds(), player.bounds());
+    assert_eq!(other.frame().vertices, first);
 }
 
 #[test]

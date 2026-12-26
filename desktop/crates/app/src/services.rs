@@ -74,6 +74,9 @@ pub fn start() {
 
 fn open_arknights() {
     if games::settings::active_game_id() == games::definitions::ARKNIGHTS {
+        // Start the preview process while the operator list is being prepared. A first
+        // selection can then use it without paying for interpreter startup on the same click.
+        task::detach("arknights-preview-warm", arknights::preview::warm);
         arknights::service::initialize();
         arknights::thumbnails::sweep();
     }

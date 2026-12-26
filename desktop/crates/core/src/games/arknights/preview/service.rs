@@ -342,21 +342,26 @@ impl<H: Host> Previews<H> {
         let (folder, file) = (root.join(key), root.join(key).join("index.json"));
         self.lists.once(key, || {
             // Another program or a repair can have replaced the list.
-            let now = stamp(&file);
+            let mut now = stamp(&file);
             if let Some(list) = self.kept(&root).recall(key, now.as_deref()) {
                 return Ok(list);
             }
             files::assert_outside_game(&folder, self.host.paths().game.as_deref())?;
+            // Touch before reading. The access marker changes both timestamps in the cache key.
+            if now.is_some() {
+                let used = self.kept(&root).recent.get(key).copied();
+                if used.is_none_or(|used| used.elapsed().is_ok_and(|age| age > Duration::from_secs(30))) {
+                    touch(&file);
+                    now = stamp(&file);
+                }
+            }
             let text = match fs::read(&file) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
                 text => text.unwrap_or_default(),
             };
             // A list that was cut short is read anew.
             if let Ok(list) = serde_json::from_slice(&text).map(Arc::new) {
-                let used = self.kept(&root).hold(key, &list, text.len(), now);
-                if used.is_none_or(|used| used.elapsed().is_ok_and(|age| age > Duration::from_secs(30))) {
-                    touch(&file);
-                }
+                self.kept(&root).hold(key, &list, text.len(), now);
                 return Ok(list);
             }
             let mut answer = self.ask(source, resolved, json!({ "action": "preview-index" }), priority)?;
@@ -512,13 +517,25 @@ impl<H: Host> Previews<H> {
     }
 
     pub fn extract(&self, request: &ExtractRequest) -> Result<HashMap<String, ItemFiles>> {
+        self.extract_with(request, None)
+    }
+
+    /// A single read can list and unpack a source without walking every file in it twice.
+    pub(super) fn extract_with(&self, request: &ExtractRequest, known: Option<&Resolved>) -> Result<HashMap<String, ItemFiles>> {
         let ExtractRequest { source, key, ids, priority, repair, enhance } = request;
         if !is_key(key) || ids.is_empty() || ids.len() > 64 || !ids.iter().all(|id| is_id(id)) {
             return Err(error("invalid"));
         }
-        let resolved = self.resolve(source)?;
+        let current;
+        let resolved = match known {
+            Some(resolved) => resolved,
+            None => {
+                current = self.resolve(source)?;
+                &current
+            }
+        };
         if source.is_effective() {
-            return self.extract_merged(request, &resolved);
+            return self.extract_merged(request, resolved);
         }
         if resolved.key != *key {
             return Err(error("changed"));
@@ -527,7 +544,7 @@ impl<H: Host> Previews<H> {
             if ids.is_empty() {
                 return Ok(HashMap::new());
             }
-            self.extract_group(&Group { source, resolved: &resolved, ids, priority: *priority, repair: *repair, enhance })
+            self.extract_group(&Group { source, resolved, ids, priority: *priority, repair: *repair, enhance })
         };
         if let Some(enhance) = enhance {
             return group(*enhance, ids);
@@ -537,7 +554,7 @@ impl<H: Host> Previews<H> {
             return group(quality.enabled, ids);
         }
         let opening = Opening { priority: Priority::Prefetch, comparison: true };
-        let parts = self.open_resolved(source, &resolved, opening)?.part_keys;
+        let parts = self.open_resolved(source, resolved, opening)?.part_keys;
         let whole = resolved.bundle.as_deref().unwrap_or_default();
         let (enhanced, raw): (Vec<String>, Vec<String>) =
             ids.iter().cloned().partition(|id| quality::permits(&quality, parts.get(id).map_or(whole, String::as_str)));
@@ -562,14 +579,14 @@ impl<H: Host> Previews<H> {
             let mods: Vec<_> = state.mods.iter().filter(|own| own.parts.iter().any(|part| part.bundle == bundle)).collect();
             if mods.is_empty() {
                 let own_art = bundle.starts_with("chararts/char_") || bundle.starts_with("skinpack/char_");
-                results.extend(self.extract(&ExtractRequest {
+                results.extend(self.extract_with(&ExtractRequest {
                     source: request.source.original(),
                     key: resolved.key.clone(),
                     ids,
                     priority: request.priority,
                     repair: request.repair,
                     enhance: if state.original_hd && own_art { None } else { Some(false) },
-                })?);
+                }, Some(resolved))?);
                 continue;
             }
             let stamp = digest(&[json!("merged"), json!(request.key), json!(bundle)]);
@@ -751,8 +768,8 @@ impl Kept {
         Some(list)
     }
 
-    /// Keeps a list in memory and returns when its folder was last used.
-    fn hold(&mut self, key: &str, list: &Arc<Stored>, bytes: usize, stamp: Option<String>) -> Option<SystemTime> {
+    /// Keeps a list in memory.
+    fn hold(&mut self, key: &str, list: &Arc<Stored>, bytes: usize, stamp: Option<String>) {
         self.forget(key);
         if let Some(stamp) = stamp {
             self.bytes += bytes;
@@ -762,7 +779,7 @@ impl Kept {
                 self.bytes -= held.bytes;
             }
         }
-        self.recent.insert(key.to_owned(), SystemTime::now())
+        self.recent.insert(key.to_owned(), SystemTime::now());
     }
 }
 
