@@ -67,7 +67,11 @@ impl Fixture {
         let switches = Switches::default();
         let host = |directory| Box::new(Fake { switches: switches.clone(), directory }) as Box<dyn Host>;
         let hosts = vec![(ENDFIELD, host(None)), (WUWA, host(Some(game)))];
-        let service = OptiScaler::new(folder.path().join("data"), package, hosts, signer_of);
+        let mut service = OptiScaler::new(folder.path().join("data"), package, hosts, signer_of);
+        service.version_of = |file| {
+            let text = fs::read_to_string(file).ok()?;
+            text.contains("DLSSNR").then(|| if text.contains("upgrade") { "310.10.0" } else { "310.9.16" }.into())
+        };
         let fixture = Self { folder, switches, service };
         fixture.pack(1);
         write(&fixture.model_file(), "weights DLSSNR weights");
@@ -182,13 +186,36 @@ fn dlss5_needs_the_card_the_driver_and_a_model_nvidia_signed() {
         assert_eq!(unsigned.status(ENDFIELD).model, None);
     }
     f.service.import_model(&f.model_file()).unwrap();
-    assert!(f.status(ENDFIELD).model.is_some());
+    assert_eq!(f.status(ENDFIELD).model.unwrap().version.as_deref(), Some("310.9.16"));
+    let next = f.at("other.dll");
+    write(&next, "new DLSSNR");
+    let install = |v| f.service.install_model(&next, hash::sha256("new DLSSNR"), Some(v), &CancelToken::new());
+    assert!(install("310.10.0").is_err());
+    assert!(install("310.9.16").is_err());
+    assert_eq!(text(&f.service.model()), "weights DLSSNR weights");
     f.set(ENDFIELD, OptiScalerChange { values: vec![(P::Scale, 0.75)], ..neural(true) }).unwrap();
     let settings = f.status(ENDFIELD).settings;
     assert!(settings.neural && settings.values.get(P::Scale) == 0.75 && settings.values.get(P::Skin) == -1.);
     assert!(f.at("data/games/endfield/nvngx_dlssnr.dll").exists());
     for wrong in [(P::Scale, 2.), (P::Strength, 9.), (P::Skin, -0.5), (P::Style, 3.), (P::AutoMask, 2.)] {
         assert!(f.set(ENDFIELD, values(&[wrong])).is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
+fn a_shared_model_upgrade_replaces_both_links_at_next_launch() {
+    let f = Fixture::new(signed);
+    f.service.import_model(&f.model_file()).unwrap();
+    for game in [WUWA, ENDFIELD] {
+        f.set(game, neural(true)).unwrap();
+    }
+    let new = f.at("upgrade.dll");
+    write(&new, "upgrade DLSSNR");
+    f.service.install_model(&new, hash::sha256("upgrade DLSSNR"), Some("310.10.0"), &CancelToken::new()).unwrap();
+    for (game, linked) in [(WUWA, "game"), (ENDFIELD, "data/games/endfield")] {
+        assert_eq!(text(&f.at(linked).join(MODEL)), "weights DLSSNR weights");
+        f.service.prepare_launch(game).unwrap();
+        assert_eq!(text(&f.at(linked).join(MODEL)), "upgrade DLSSNR");
     }
 }
 

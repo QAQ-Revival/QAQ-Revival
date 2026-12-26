@@ -45,6 +45,8 @@ pub enum ComponentSource {
     Hdr,
     /// `wwmi-dx12` and ReShade for Wuthering Waves.
     Dx12,
+    Aurora,
+    Dlss5,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

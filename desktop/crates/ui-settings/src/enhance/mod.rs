@@ -9,6 +9,7 @@ use std::time::Duration;
 use qaqr_core::{
     api::{
         games::GameInfo,
+        install::ComponentSource,
         graphics::{
             self, Dlss5Panel, Dlss5Parameter, DlssFrames, DlssModel, DlssQuality, DriverChange, EnhanceView, HostKind,
             OptiScalerChange, Upscaler,
@@ -112,7 +113,7 @@ impl EnhancePage {
             game_id: game.id.clone(),
             game_name: if game.short_name.is_empty() { game.name.clone() } else { game.short_name.clone() },
             // The NVIDIA App and the game's own files change outside of the manager, so every visit reads them again.
-            status: Status::new(&[], move || graphics::enhance_status(&id), window, cx),
+            status: Status::new(&[ComponentSource::Dlss5], move || graphics::enhance_status(&id), window, cx),
             panel: None,
             values: Outbox::default(),
             progress: None,
@@ -233,14 +234,15 @@ impl EnhancePage {
 
     fn download_model(&mut self, cx: &mut Context<Self>) {
         self.progress = None;
-        self.change("download", graphics::enhance_download_model, text("modelImported"), cx);
+        self.change("download", graphics::enhance_download_model, t!("desktop.packages.installedModel"), cx);
         // The job list carries the bytes; the call itself ends when the file is in place.
         cx.spawn(async move |this, cx| {
             let mut changes = JOBS_CHANGED.stream();
             while let Some(jobs) = changes.next().await {
                 let step = jobs.iter().find_map(|job| {
                     let progress = job.progress.as_ref().filter(|progress| progress.total > 0)?;
-                    let own = job.kind == "component-update" && job.status == JobStatus::Running;
+                    let own = job.kind == "component-update" && job.status == JobStatus::Running
+                        && job.values.get("name") == Some(&t!("backend.enhance.download.name"));
                     own.then(|| progress.done as f32 / progress.total as f32)
                 });
                 let go_on = this.update(cx, |this, cx| {

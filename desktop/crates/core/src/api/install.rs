@@ -59,6 +59,17 @@ pub fn game_update_configure(game_id: &str, enabled: bool, region: ClientRegion)
     })
 }
 
+/// The client and update rows from one read of the installed client.
+pub fn game_update_overview(game_id: &str) -> Result<(GameUpdates, Vec<UpdateItem>)> {
+    let state = game_update_state(game_id)?;
+    let items = updates::available_for(game_id, Ok(state.clone()));
+    Ok((state, items))
+}
+
+pub fn check_shared_package(game_id: &str) -> Result<String> {
+    operation_log::run("game-updates:check-package", game_id, || updates::check_shared(game_id))
+}
+
 /// Everything of a game with a newer version.
 pub fn game_updates_available(game_id: &str) -> Vec<UpdateItem> {
     updates::available(game_id)

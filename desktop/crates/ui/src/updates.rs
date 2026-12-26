@@ -216,7 +216,10 @@ impl Updates {
             let result = task::attempt(move || {
                 let counts = install::game_update_counts();
                 Ok(match game {
-                    Some(game) => (Some(install::game_update_state(&game)?), install::game_updates_available(&game), counts),
+                    Some(game) => {
+                        let (record, items) = install::game_update_overview(&game)?;
+                        (Some(record), items, counts)
+                    }
                     None => (None, Vec::new(), counts),
                 })
             })

@@ -60,8 +60,9 @@ impl Host for AuroraGame {
     fn mods_root(&self) -> PathBuf {
         loaders::loader_mods_root(self.game_id, "pak")
     }
-    fn is_hidden(&self, character: &str) -> bool {
-        hidden::is_character_hidden(character, self.game_id)
+    fn hidden(&self) -> Box<dyn Fn(&str) -> bool + '_> {
+        let hidden = hidden::HiddenNames::of(self.game_id);
+        Box::new(move |character| hidden.contains(character))
     }
     fn running(&self, names: &[&str]) -> Result<HashSet<String>> {
         let programs = running_programs::running_programs(names)?;
@@ -124,6 +125,7 @@ pub fn status(game_id: &str) -> Result<PakStatus> {
 
 /// Starts the game with its enabled Mods. The answer is what to say about Mods that were left out.
 pub fn launch(game_id: &str) -> Result<Option<String>> {
+    let _operation = aurora::OPERATION.begin().with_context(|| t!("backend.pak.busy"))?;
     service(game_id)?.launch()
 }
 
@@ -132,8 +134,25 @@ pub fn restore(game_id: &str) -> Result<PakStatus> {
     service(game_id)?.restore()
 }
 
+pub(crate) fn loader(game_id: &str) -> Result<PakLoader> {
+    Ok(service(game_id)?.loader())
+}
+
+pub(crate) fn install_aurora(game_id: &str) -> Result<()> {
+    let operation = aurora::OPERATION.begin().with_context(|| t!("backend.pak.busy"))?;
+    let before = loader(game_id)?;
+    aurora::install(Some(&before.path))?;
+    if before.custom {
+        settings::update_game(game_id, |game| game.set("pakLoaderPath", ""))?;
+    }
+    drop(operation);
+    crate::install::external::AURORA.changed();
+    Ok(())
+}
+
 /// Uses this loader, or the one that is found when there is none.
 pub fn select_loader(game_id: &str, file: Option<&Path>) -> Result<PakStatus> {
+    let _operation = aurora::OPERATION.begin().with_context(|| t!("backend.pak.busy"))?;
     let service = service(game_id)?;
     if let Some(file) = file
         && !(file.is_file() && file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe")))

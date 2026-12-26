@@ -10,7 +10,8 @@ use qaqr_core::{
 use qaqr_ui::prelude::*;
 
 use super::{EnhancePage, text, upscaling::last_upscaler};
-use crate::status::handler;
+use crate::status::{act, handler, say};
+use qaqr_core::api::install;
 
 /// How DLSS 5 stands in the running game.
 fn live_words(live: &LiveState) -> (Tone, String) {
@@ -71,8 +72,7 @@ impl EnhancePage {
         cx: &mut Context<Self>,
     ) -> SettingRow {
         let offer = &view.download;
-        let version = status.model.as_ref().map(|model| model.version.clone().unwrap_or_else(|| "—".into()));
-        let current = version.as_ref().is_some_and(|version| version.starts_with(&offer.version));
+        let version = status.model.as_ref().and_then(|model| model.version.as_ref());
         let row = SettingRow::new("model-file", text("modelFileTitle"));
         if self.acting.is("download") {
             let percent = self.progress.map_or_else(|| "…".into(), |done| format!("{:.0} %", done * 100.));
@@ -87,29 +87,44 @@ impl EnhancePage {
         let locked = self.acting.is_busy() || live;
         let words = match &version {
             Some(version) => t!("settings.enhance.modelFileReady", version = version),
-            None => text("modelFileHint"),
+            None if status.model.is_some() => t!("desktop.packages.unknown"),
+            None => t!("desktop.packages.modelHint"),
         };
         let page = offer.page.clone();
-        let mut row = row.description(words).control(
-            Button::new("choose-model", text(if version.is_some() { "replaceModel" } else { "chooseModel" }))
+        let mut row = row.description(words)
+            .control(Button::new("check-model", t!("desktop.packages.check"))
+                .icon(Lucide::RefreshCw)
+                .loading(self.acting.is("check-model"))
+                .disabled(self.acting.is_busy())
+                .on_click(cx.listener(|page, _, _, cx| {
+                    let id = page.game_id.clone();
+                    act(page, "check-model", task::attempt(move || install::check_shared_package(&id)),
+                        |_, version, cx| say(t!("desktop.packages.checked", version = version), cx), cx);
+                })));
+        if status.model.is_none() || offer.update_available || version.is_none() {
+            let label = match &offer.version {
+                Some(version) if offer.update_available => t!("desktop.packages.update", version = version),
+                _ => t!("desktop.packages.install"),
+            };
+            row = row
+                .control(Button::new("download-model", label)
+                    .icon(Lucide::Download)
+                    .disabled(locked)
+                    .on_click(cx.listener(|page, _, _, cx| page.download_model(cx))))
+                .note(Tone::Neutral, text("modelSource"));
+        } else if let Some(version) = &offer.version {
+            row = row.note(Tone::Neutral, t!("desktop.packages.latest", version = version));
+        }
+        row = row.control(
+            Button::new("choose-model", text(if status.model.is_some() { "replaceModel" } else { "chooseModel" }))
+                .ghost().small()
                 .loading(self.acting.is("import"))
                 .disabled(locked)
                 .on_click(cx.listener(|page, _, _, cx| page.import_model(cx))),
+        ).control(
+            IconButton::new("model-source", Lucide::ExternalLink, text("modelSourceLink"))
+                .on_click(move |_, _, cx| cx.open_url(&page)),
         );
-        if !current {
-            row = row
-                .control(
-                    Button::new("download-model", t!("settings.enhance.downloadModel", version = offer.version))
-                        .icon(Lucide::Download)
-                        .disabled(locked)
-                        .on_click(cx.listener(|page, _, _, cx| page.download_model(cx))),
-                )
-                .note(Tone::Neutral, text("modelSource"))
-                .control(
-                    IconButton::new("model-source", Lucide::ExternalLink, text("modelSourceLink"))
-                        .on_click(move |_, _, cx| cx.open_url(&page)),
-                );
-        }
         row
     }
 

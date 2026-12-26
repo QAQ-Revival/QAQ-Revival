@@ -2,7 +2,7 @@
 //! The Mods stay in the library and are in the game's folder only while the game runs.
 
 use qaqr_core::{
-    api::games::{self, GameInfo, PakStatus},
+    api::{games::{self, GameInfo, PakStatus}, install::{self, ComponentSource}},
     error::Result,
     task,
 };
@@ -35,7 +35,7 @@ fn facts(status: &PakStatus) -> Vec<(bool, String)> {
             let parts = [region.unwrap_or_default(), status.client.version.clone()];
             parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
         }),
-        ("loader", "Aurora".to_owned(), status.loader.found, String::new()),
+        ("loader", "Aurora".to_owned(), status.loader.found, status.loader.version.clone().unwrap_or_default()),
         ("mods", "Mod".to_owned(), true, {
             t!("settings.pak.modCount", enabled = status.mods.enabled, total = status.mods.total)
         }),
@@ -64,7 +64,7 @@ impl PakPage {
         let id = game.id.clone();
         Self {
             game_id: game.id.clone(),
-            status: Status::new(&[], move || games::pak_status(&id), window, cx),
+            status: Status::new(&[ComponentSource::Aurora], move || games::pak_status(&id), window, cx),
             acting: Acting::default(),
         }
     }
@@ -122,7 +122,7 @@ impl Render for PakPage {
 
         let mut program = PathRow::new("aurora", "Aurora.exe", Some(status.loader.path.as_path()))
             .description(t!("settings.pak.programHint"))
-            .busy(self.acting.is("loader"))
+            .busy(self.acting.is("loader") || self.acting.is("install-aurora"))
             .on_choose(handler(cx, move |page, _, cx| {
                 page.change("loader", games::pak_select_loader, saved(), cx);
             }));
@@ -135,22 +135,57 @@ impl Render for PakPage {
                 )),
             );
         }
-        // The way to get the loader is the page's main action only while it is missing.
-        let releases = Button::new("releases", t!("settings.pak.openReleases")).icon(Lucide::ExternalLink).on_click(
-            cx.listener(|page, _, _, cx| {
+        let releases = Button::new("releases", t!("settings.pak.openReleases")).icon(Lucide::ExternalLink)
+            .small().ghost().disabled(busy).on_click(cx.listener(|page, _, _, cx| {
                 page.change("page", |game| games::pak_open_loader_page(game).map(Some), None, cx);
-            }),
-        );
-        let mut aurora = SettingGroup::new("Aurora");
-        if status.loader.found {
-            aurora = aurora.action(releases.ghost().small());
+            }));
+        let loader = &status.loader;
+        let external = loader.found && (!loader.managed || loader.custom);
+        let hint = if external && loader.version.is_some() && !loader.update_available {
+            t!("desktop.packages.externalProgram")
+        } else if external {
+            t!("desktop.packages.external")
+        } else if loader.found {
+            t!("desktop.packages.managed")
         } else {
-            aurora = aurora.child(
-                SettingRow::new("get", t!("settings.pak.getAurora"))
-                    .description(t!("settings.pak.getAuroraHint"))
-                    .control(releases.primary()),
-            );
+            t!("desktop.packages.aurora")
+        };
+        let release_title = match &loader.version {
+            Some(version) => format!("Aurora {version}"),
+            None if loader.found => t!("desktop.packages.unknown"),
+            None => t!("settings.pak.getAurora"),
+        };
+        let mut row = SettingRow::new("aurora-release", release_title)
+            .description(hint)
+            .control(Button::new("check-aurora", t!("desktop.packages.check"))
+                .icon(Lucide::RefreshCw)
+                .loading(self.acting.is("check-aurora"))
+                .disabled(busy)
+                .on_click(cx.listener(|page, _, _, cx| {
+                    let id = page.game_id.clone();
+                    act(page, "check-aurora", task::attempt(move || install::check_shared_package(&id)),
+                        |_, version, cx| say(t!("desktop.packages.checked", version = version), cx), cx);
+                })));
+        if let Some(version) = &loader.latest {
+            row = row.note(if loader.update_available { Tone::Info } else { Tone::Neutral },
+                t!("desktop.packages.latest", version = version));
         }
+        if !loader.found || loader.version.is_none() || loader.update_available {
+            let label = match &loader.latest {
+                Some(version) if loader.update_available && external => t!("desktop.packages.useAurora", version = version),
+                Some(version) if loader.update_available => t!("desktop.packages.update", version = version),
+                _ if external => t!("desktop.packages.installAurora"),
+                _ => t!("desktop.packages.install"),
+            };
+            row = row.control(Button::new("install-aurora", label).primary().icon(Lucide::Download)
+                .disabled(busy || status.session.running)
+                .loading(self.acting.is("install-aurora"))
+                .on_click(cx.listener(|page, _, _, cx| {
+                    page.change("install-aurora", |game| games::pak_install_aurora(game).map(Some),
+                        Some(t!("desktop.packages.installed")), cx);
+                })));
+        }
+        let aurora = SettingGroup::new("Aurora").action(releases).child(row);
 
         let session = &status.session;
         let (tone, left) = match (session.running, session.deployed) {

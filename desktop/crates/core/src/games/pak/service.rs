@@ -49,6 +49,10 @@ pub struct PakLoader {
     pub path: PathBuf,
     /// The user picked it.
     pub custom: bool,
+    pub managed: bool,
+    pub version: Option<String>,
+    pub latest: Option<String>,
+    pub update_available: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +75,7 @@ pub(super) trait Host: Send + Sync {
     /// The loader the user picked, or the one that was found, and which of the two it is.
     fn loader(&self) -> (Option<PathBuf>, bool);
     fn mods_root(&self) -> PathBuf;
-    fn is_hidden(&self, character: &str) -> bool;
+    fn hidden(&self) -> Box<dyn Fn(&str) -> bool + '_>;
     /// Which of the programs run, in lower case.
     fn running(&self, names: &[&str]) -> Result<HashSet<String>>;
     /// Readies the loader for the game and returns the words to start it with.
@@ -99,24 +103,18 @@ pub(super) struct Service {
 }
 
 fn failure(key: &str) -> Error {
-    Error::msg(t!(format!("backend.pak.{key}")))
+    Error::msg(if key == "loaderMissing" { t!("desktop.packages.missingAurora") } else { t!(format!("backend.pak.{key}")) })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn folders(folder: &Path) -> Vec<String> {
+fn folders(folder: &Path) -> impl Iterator<Item = String> + use<> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
     let names = folders.map(|entry| entry.file_name().to_string_lossy().into_owned());
-    names.filter(|name| !name.starts_with('.')).collect()
-}
-
-/// A Mod of the library.
-struct LibraryMod {
-    enabled: bool,
-    item: DeployedMod,
+    names.filter(|name| !name.starts_with('.'))
 }
 
 impl Service {
@@ -139,50 +137,58 @@ impl Service {
         })
     }
 
-    fn mods(&self) -> Vec<LibraryMod> {
+    fn mods(&self) -> Vec<DeployedMod> {
+        let hidden = self.host.hidden();
         let items = shelves::items(&self.host.mods_root()).unwrap_or_default();
         let of_character = |Item { name: character, root: folder, .. }: Item| {
-            folders(&folder).into_iter().map(move |entry| {
-                let name = entry.strip_prefix(DISABLED_PREFIX);
-                LibraryMod {
-                    enabled: name.is_none(),
-                    item: DeployedMod {
-                        character: character.clone(),
-                        name: name.unwrap_or(&entry).to_owned(),
-                        path: folder.join(&entry),
-                    },
-                }
+            folders(&folder).filter(|entry| !entry.starts_with(DISABLED_PREFIX)).map(move |entry| DeployedMod {
+                character: character.clone(),
+                path: folder.join(&entry),
+                name: entry,
             })
         };
-        items.into_iter().flat_map(of_character).collect()
+        items.into_iter().filter(|item| !hidden(&item.name)).flat_map(of_character)
+            .filter(|item| files::has_packages(&item.path)).collect()
     }
 
     fn game_running(&self) -> Result<bool> {
         Ok(!self.host.running(&[self.process])?.is_empty())
     }
 
+    pub fn loader(&self) -> PakLoader {
+        let (file, custom) = self.host.loader();
+        let path = file.unwrap_or_default();
+        let found = path.is_file();
+        let managed = found && paths::same(&path, aurora::managed());
+        let version = aurora::version(&path);
+        let latest = crate::install::external::AURORA.latest();
+        let update_available = latest.as_ref().zip(version.as_ref())
+            .is_some_and(|(latest, installed)| crate::install::external::newer(latest, installed));
+        PakLoader { found, path, custom, managed, version, latest, update_available }
+    }
+
     pub fn status(&self) -> PakStatus {
         let client = self.host.client();
-        let (file, custom) = self.host.loader();
-        let found = file.as_ref().is_some_and(|file| file.is_file());
-        let path = file.unwrap_or_default();
-        let mods = self.mods();
+        let loader = self.loader();
+        let mut mods = PakMods { root: self.host.mods_root(), ..Default::default() };
+        for item in shelves::items(&mods.root).unwrap_or_default() {
+            for entry in folders(&item.root) {
+                mods.total += 1;
+                mods.enabled += usize::from(!entry.starts_with(DISABLED_PREFIX));
+            }
+        }
         let check = |id: &str, ok: bool, ready: &Path| Check {
             id: id.into(),
             title: t!(format!("backend.pak.{id}Title")),
             ok,
-            message: if ok { ready.display().to_string() } else { t!(format!("backend.pak.{id}Missing")) },
+            message: if ok { ready.display().to_string() } else { failure(&format!("{id}Missing")).to_string() },
         };
         PakStatus {
             game_id: self.game_id.into(),
-            checks: vec![check("client", client.found, &client.root), check("loader", found, &path)],
+            checks: vec![check("client", client.found, &client.root), check("loader", loader.found, &loader.path)],
             client,
-            loader: PakLoader { found, path, custom },
-            mods: PakMods {
-                root: self.host.mods_root(),
-                total: mods.len(),
-                enabled: mods.iter().filter(|item| item.enabled).count(),
-            },
+            loader,
+            mods,
             session: PakSession {
                 running: self.game_running().unwrap_or(false),
                 deployed: self.deployment.read().map_or(0, |record| record.files),
@@ -258,13 +264,7 @@ impl Service {
             let loader = self.host.loader().0.filter(|file| file.is_file()).ok_or_else(|| failure("loaderMissing"))?;
             ensure!(!self.game_running()?, failure("gameRunning"));
             self.stop();
-            let mods: Vec<_> = self
-                .mods()
-                .into_iter()
-                .filter(|item| item.enabled && !self.host.is_hidden(&item.item.character))
-                .map(|item| item.item)
-                .filter(|item| files::has_packages(&item.path))
-                .collect();
+            let mods = self.mods();
             let skipped = self.deploy_and_start(&client, &loader, &mods)?;
             self.follow(false);
             Ok((!skipped.is_empty()).then(|| t!("backend.pak.incomplete", names = skipped.join("、"))))
@@ -370,8 +370,8 @@ mod tests {
         fn mods_root(&self) -> PathBuf {
             self.0.join("lib")
         }
-        fn is_hidden(&self, character: &str) -> bool {
-            character == "隐藏"
+        fn hidden(&self) -> Box<dyn Fn(&str) -> bool + '_> {
+            Box::new(|character| character == "隐藏")
         }
         fn running(&self, names: &[&str]) -> Result<HashSet<String>> {
             let running = lock(&self.1.running);

@@ -27,10 +27,12 @@ use super::{
     optiscaler_ini as ini,
 };
 use crate::{
-    install::mi_forks::{Manifest, Replacement, replace_files},
+    games::update_versions::compare,
+    install::{external::{Staging, newer}, mi_forks::{Manifest, Replacement, ensure_plain, replace_files}},
     json_store,
     prelude::*,
     support::{hash, js},
+    task::CancelToken,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,7 +107,7 @@ impl NeuralBlocked {
         match self {
             Self::Card => t!("backend.enhance.neural.card"),
             Self::Driver => t!("backend.enhance.neural.driver", driver = MODEL_DRIVER),
-            Self::Model => t!("backend.enhance.neural.model"),
+            Self::Model => t!("desktop.packages.model"),
         }
     }
 }
@@ -341,12 +343,13 @@ pub(super) struct OptiScaler {
     package: PathBuf,
     hosts: Vec<(&'static str, Box<dyn Host>)>,
     signer_of: SignerOf,
+    version_of: fn(&Path) -> Option<String>,
     busy: Mutex<()>,
 }
 
 impl OptiScaler {
     pub fn new(root: PathBuf, package: PathBuf, hosts: Vec<(&'static str, Box<dyn Host>)>, signer_of: SignerOf) -> Self {
-        Self { root, package, hosts, signer_of, busy: Mutex::new(()) }
+        Self { root, package, hosts, signer_of, version_of: super::dlss_files::model_version, busy: Mutex::new(()) }
     }
 
     /// The DLSS 5 model in use.
@@ -482,7 +485,7 @@ impl OptiScaler {
             settings: self.settings(game_id),
             version: package.as_ref().and_then(|package| package.manifest.version.clone()),
             build: package.as_ref().map(|package| package.manifest.build()),
-            model: self.model_record().map(|record| ModelFile { path: self.model(), version: record.version }),
+            model: self.model().is_file().then(|| ModelFile { path: self.model(), version: self.model_version() }),
             neural_blocked: self.neural_blocked(gpu),
             live: self.running(game_id),
             hotkey: self.hotkey(),
@@ -506,22 +509,24 @@ impl OptiScaler {
         let size = |file: &Path| fs::metadata(file).ok().filter(fs::Metadata::is_file).map(|data| data.len());
         let (Some(a), Some(b)) = (size(file), size(&model)) else { return false };
         file_identity(file).is_some_and(|found| file_identity(&model) == Some(found))
-            || a == b && file_digest(file) == file_digest(&model)
+            || a == b && file_digest(file).is_some_and(|held| file_digest(&model) == Some(held))
     }
 
     /// The model is 260 MB. A second name for the same file costs nothing where the disk allows one.
     fn link_model(&self, directory: &Path) -> Result<()> {
         let (model, target) = (self.model(), directory.join(MODEL));
-        if !model.is_file() || self.is_model(&target) {
-            return Ok(());
+        let staged = crate::system::files::temporary_beside(&target, "placing");
+        let result = (|| -> Result<()> {
+            if fs::hard_link(&model, &staged).is_err() {
+                fs::copy(&model, &staged)?;
+            }
+            fs::rename(&staged, &target)?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&staged);
         }
-        if target.exists() {
-            fs::remove_file(&target)?;
-        }
-        if fs::hard_link(&model, &target).is_err() {
-            fs::copy(&model, &target)?;
-        }
-        Ok(())
+        result
     }
 
     /// Brings the files of a game up to the package and the settings. Returns the DLL a loader takes along.
@@ -540,7 +545,7 @@ impl OptiScaler {
         package.copy(DLL, &home.join(DLL))?;
         package.copy(FORWARDER, &home.join(FORWARDER))?;
         replace(&home.join(CONFIG), text)?;
-        if settings.neural {
+        if settings.neural && self.model().is_file() && !self.is_model(&home.join(MODEL)) {
             self.link_model(&home)?;
         }
         Ok(Some(home.join(DLL)))
@@ -560,7 +565,8 @@ impl OptiScaler {
             if !file.is_file() {
                 continue;
             }
-            let digest = if name == MODEL && self.is_model(&file) { model_digest.clone() } else { file_digest(&file) };
+            let same_file = name == MODEL && file_identity(&file).is_some_and(|id| file_identity(&self.model()) == Some(id));
+            let digest = if same_file { model_digest.clone() } else { file_digest(&file) };
             let ours = digest.filter(|digest| files.get(name).is_some_and(|known| known.contains(digest)));
             held.insert(name, ours.ok_or_else(|| foreign(name))?);
         }
@@ -578,14 +584,16 @@ impl OptiScaler {
         };
         expect(PROXY, Some(package.digest(DLL)));
         expect(FORWARDER, Some(package.digest(FORWARDER)));
-        if settings.neural && self.model().is_file() {
+        let needs_model = settings.neural && self.model().is_file();
+        let place_model = needs_model && (model_digest.is_none() || held.get(MODEL) != model_digest.as_ref());
+        if needs_model {
             expect(MODEL, model_digest);
         }
         record.placed = Some(Placed { directory: target.to_owned(), files });
         self.save_record(game_id, &record)?;
         package.copy(DLL, &target.join(PROXY))?;
         package.copy(FORWARDER, &target.join(FORWARDER))?;
-        if settings.neural {
+        if place_model {
             self.link_model(target)?;
         }
         replace(&target.join(CONFIG), text)
@@ -690,21 +698,65 @@ impl OptiScaler {
         })
     }
 
+    pub fn model_version(&self) -> Option<String> {
+        (self.version_of)(&self.model())
+    }
+
+    pub fn assert_model_idle(&self) -> Result<()> {
+        for (game, host) in &self.hosts {
+            ensure!(self.running(game).is_none(), t!("backend.enhance.closeGame"));
+            host.assert_stopped()?;
+        }
+        Ok(())
+    }
+
     pub fn import_model(&self, file: &Path) -> Result<()> {
+        self.assert_model_idle()?;
+        let stage = Staging::new(&self.model())?;
+        let copy = stage.0.join(MODEL);
+        fs::copy(file, &copy)?;
+        let digest = hash::sha256_file(&copy)?;
+        self.install_model(&copy, digest, None, &CancelToken::new())
+    }
+
+    /// The file is already on the destination volume. Keep the previous DLL on disk for rollback.
+    pub(super) fn install_model(&self, file: &Path, digest: String, expected: Option<&str>, cancel: &CancelToken) -> Result<()> {
+        let version = inspect_model(file, self.signer_of, self.version_of)?;
+        ensure!(expected.is_none_or(|v| compare(v, &version) == Some(std::cmp::Ordering::Equal)),
+            t!("backend.enhance.download.mismatch"));
         self.locked(|| {
-            // A loaded library cannot be replaced.
-            let in_use = self.hosts.iter().any(|(game_id, _)| self.running(game_id).is_some());
-            ensure!(!in_use, t!("backend.enhance.closeGame"));
-            let bytes = fs::read(file)?;
-            let version = inspect_model(file, &bytes, self.signer_of)?;
-            let record = js::stringify(&ModelRecord { version, sha256: Some(hash::sha256(&bytes)) }) + "\n";
-            let record = Replacement::write(format!("{MODEL}.json"), record.into_bytes());
-            replace_files(&self.root.join("model"), &[Replacement::write(MODEL, bytes), record])
+            let model = self.model();
+            ensure_plain(&model)?;
+            if expected.is_some() && let Some(held) = self.model_version() {
+                ensure!(newer(&version, &held), t!("desktop.packages.newer"));
+            }
+            self.assert_model_idle()?;
+            let backup = file.with_file_name("previous.dll");
+            let previous = model.try_exists()?;
+            if previous && fs::hard_link(&model, &backup).is_err() {
+                fs::copy(&model, &backup)?;
+            }
+            cancel.check()?;
+            fs::rename(file, &model)?;
+            let record = ModelRecord { version: Some(version), sha256: Some(digest) };
+            if let Err(error) = json_store::write(&model.with_file_name(format!("{MODEL}.json")), &record) {
+                if previous {
+                    fs::rename(&backup, &model)?;
+                } else {
+                    fs::remove_file(&model)?;
+                }
+                return Err(error);
+            }
+            Ok(())
         })
     }
 
     /// Before a launch: the DLLs the loader takes along. A game that does not need OptiScaler gets none.
     pub fn prepare_launch(&self, game_id: &str) -> Result<Vec<PathBuf>> {
+        self.locked(|| self.prepare_when_idle(game_id))
+    }
+
+    fn prepare_when_idle(&self, game_id: &str) -> Result<Vec<PathBuf>> {
         if self.find_host(game_id).is_none() || !self.record(game_id).enabled {
             return Ok(Vec::new());
         }

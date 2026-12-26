@@ -1,12 +1,11 @@
 //! The picture enhancement page and what a launch takes from it.
 
 use std::{
-    fs,
     sync::{LazyLock, Mutex, PoisonError},
 };
 
 use super::{
-    dlss_files::{SIGNER_OF, find_dlss},
+    dlss_files::{DlssFiles, SIGNER_OF, find_dlss},
     dlss5::{Dlss5Hotkey, Dlss5Parameter},
     driver_profile::{self, DlssFrames, DlssModel, DriverChange, DriverState},
     model_download,
@@ -22,6 +21,7 @@ use crate::{
         running_programs::running_programs,
         settings,
     },
+    install::external::{DLSS5, Staging, newer},
     prelude::*,
     support::jobs::{self, JobProgress, JobSpec},
     task::CancelToken,
@@ -48,7 +48,8 @@ pub struct GameFiles {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelOffer {
-    pub version: String,
+    pub version: Option<String>,
+    pub update_available: bool,
     pub page: String,
     /// A download is running.
     pub active: bool,
@@ -163,7 +164,7 @@ fn running_download() -> Option<CancelToken> {
     DOWNLOAD.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-fn view(game_id: &str, driver: Result<DriverState>) -> EnhanceView {
+fn view(game_id: &str, driver: Result<DriverState>, files: DlssFiles) -> EnhanceView {
     let (state, error) = match driver {
         Ok(state) => (state, None),
         Err(error) => {
@@ -172,46 +173,59 @@ fn view(game_id: &str, driver: Result<DriverState>) -> EnhanceView {
             (unknown, Some(t!("backend.enhance.driverUnreadable")))
         }
     };
-    let files = find_dlss(&game_folder(game_id));
+    let injection = optiscaler().status(game_id, Some(&state));
+    let version = injection.as_ref().and_then(|_| DLSS5.latest());
+    let installed = injection.as_ref().and_then(|s| s.model.as_ref()?.version.as_deref());
+    let update_available = version.as_deref().zip(installed).is_some_and(|(latest, old)| newer(latest, old));
     EnhanceView {
         game_id: game_id.to_owned(),
-        injection: optiscaler().status(game_id, Some(&state)),
+        injection,
         driver: DriverView { state, error },
         files: GameFiles { upscaling: files.upscaling.is_some(), frame_generation: files.frame_generation.is_some() },
         download: ModelOffer {
-            version: model_download::VERSION.to_owned(),
-            page: model_download::PAGE.to_owned(),
+            page: version.as_ref().map(|v| format!("https://github.com/RankFTW/rhi-repo/releases/tag/dlssnr-{v}-nvidia"))
+                .unwrap_or_else(|| model_download::PAGE.to_owned()),
+            version,
+            update_available,
             active: running_download().is_some(),
         },
     }
 }
 
 pub fn status(game_id: &str) -> Result<EnhanceView> {
-    Ok(view(game_id, driver_profile::read(executable(game_id)?)))
+    Ok(view(game_id, driver_profile::read(executable(game_id)?), find_dlss(&game_folder(game_id))))
 }
 
 /// The model and multiplier NVIDIA's newest DLL offers on this card. Frame generation itself stays the game's
 /// switch.
 pub fn recommend(game_id: &str) -> Result<EnhanceView> {
     let before = driver_profile::read(executable(game_id)?)?;
-    let has_frames = before.max_frames > 2 && find_dlss(&game_folder(game_id)).frame_generation.is_some();
+    let files = find_dlss(&game_folder(game_id));
+    let has_frames = before.max_frames > 2 && files.frame_generation.is_some();
     let frames = has_frames.then_some(DlssFrames::Fixed(4));
-    set_driver(game_id, &DriverChange { model: Some(DlssModel::Latest), quality: None, frames })
+    write_driver(game_id, &DriverChange { model: Some(DlssModel::Latest), quality: None, frames }, files)
 }
 
 pub fn set_driver(game_id: &str, change: &DriverChange) -> Result<EnhanceView> {
+    write_driver(game_id, change, find_dlss(&game_folder(game_id)))
+}
+
+fn write_driver(game_id: &str, change: &DriverChange, files: DlssFiles) -> Result<EnhanceView> {
     let state = driver_profile::write(executable(game_id)?, change).map_err(|error| {
         warn!("[Enhance] writing the NVIDIA profile failed: {error:#}");
         Error::msg(t!("backend.enhance.driverRefused", reason = error))
     })?;
-    Ok(view(game_id, Ok(state)))
+    Ok(view(game_id, Ok(state), files))
 }
 
 pub fn set_options(game_id: &str, change: &OptiScalerChange) -> Result<EnhanceView> {
     let turns_on = change.neural == Some(true);
     let gpu = if turns_on { Some(driver_profile::read(executable(game_id)?)?) } else { None };
     optiscaler().set_options(game_id, change, gpu.as_ref())?;
-    status(game_id)
+    match gpu {
+        Some(gpu) => Ok(view(game_id, Ok(gpu), find_dlss(&game_folder(game_id)))),
+        None => status(game_id),
+    }
 }
 
 /// Nothing when the user picks no file.
@@ -223,11 +237,12 @@ pub fn import_model(game_id: &str) -> Result<Option<EnhanceView>> {
     };
     let Some(file) = dialogs::pick_file(&options) else { return Ok(None) };
     optiscaler().import_model(&file)?;
+    DLSS5.changed();
     status(game_id).map(Some)
 }
 
 /// Forgets the running download when it ends, however it does.
-struct Downloading(PathBuf);
+struct Downloading;
 
 impl Downloading {
     fn begin(cancel: &CancelToken) -> Result<Self> {
@@ -236,33 +251,54 @@ impl Downloading {
             return Err(failure("busy"));
         }
         *running = Some(cancel.clone());
-        Ok(Self(optiscaler().model().with_file_name(".incoming")))
+        Ok(Self)
     }
 }
 
 impl Drop for Downloading {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
         *DOWNLOAD.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
-pub fn download_model(game_id: &str) -> Result<EnhanceView> {
+pub(crate) fn installed_model() -> Option<String> {
+    optiscaler().model_version()
+}
+
+pub(crate) fn install_model() -> Result<()> {
     let cancel = CancelToken::new();
     let downloading = Downloading::begin(&cancel)?;
+    optiscaler().assert_model_idle()?;
+    let installed = installed_model();
+    // A fresh installation can still use the pinned model if the catalogue is unavailable.
+    let release = match DLSS5.check(false) {
+        Ok(release) => release,
+        Err(_) if installed.is_none() && DLSS5.latest().is_none() => model_download::pinned(),
+        Err(error) => return Err(error),
+    };
+    ensure!(installed.is_none_or(|old| newer(&release.version, &old)), t!("desktop.packages.newer"));
+    cancel.check()?;
+    let stage = Staging::new(&optiscaler().model())?;
     let job = JobSpec::new("component-update", "downloads.jobs.kinds.componentUpdate")
         .value("name", t!("backend.enhance.download.name"))
-        .value("version", model_download::VERSION)
+        .value("version", &release.version)
         .cancel(&cancel);
     jobs::track(job, |job| {
-        let file = model_download::download(&downloading.0, &cancel, |done, total| {
+        let (file, digest) = model_download::download(&release, &stage.0, &cancel, |done, total| {
             let progress = JobProgress::phase("downloads.jobs.phases.download");
             job.progress(progress.of(done, total.unwrap_or_default()).bytes());
         })?;
         job.progress(JobProgress::phase("downloads.jobs.phases.install"));
-        optiscaler().import_model(&file)
+        optiscaler().install_model(&file, digest, Some(&release.version), &cancel)
     })?;
     drop(downloading);
+    DLSS5.changed();
+    Ok(())
+}
+
+pub fn download_model(game_id: &str) -> Result<EnhanceView> {
+    ensure!(matches!(game_id, ENDFIELD | WUTHERING_WAVES), failure("unsupported"));
+    install_model()?;
     status(game_id)
 }
 

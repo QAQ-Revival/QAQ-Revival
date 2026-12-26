@@ -442,6 +442,10 @@ pub fn pak_status(game_id: &str) -> Result<PakStatus> {
     operation_log::run("pak:status", game_id, || pak::status(game_id))
 }
 
+pub fn pak_install_aurora(game_id: &str) -> Result<()> {
+    operation_log::run("pak:install-aurora", game_id, || pak::install_aurora(game_id))
+}
+
 /// Lets the user pick the loader. Nothing when canceled.
 pub fn pak_select_loader(game_id: &str) -> Result<Option<PakStatus>> {
     operation_log::run("pak:select-loader", game_id, || {

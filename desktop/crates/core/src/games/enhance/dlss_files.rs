@@ -2,15 +2,12 @@
 
 use std::{fs, sync::LazyLock};
 
-use memchr::memmem;
 use regex::Regex;
 
-use crate::{install::mi_forks::pe_version, prelude::*, system::windows::trusted_organization};
+use crate::{prelude::*, system::windows::{file_version, trusted_organization}};
 
 /// The DLSS 5 model.
 pub const MODEL: &str = "nvngx_dlssnr.dll";
-/// What the model's library is told by.
-const MODEL_MARK: &[u8] = b"DLSSNR";
 const NVIDIA: &str = "NVIDIA Corporation";
 const MAX_DEPTH: usize = 9;
 const MAX_FOLDERS: usize = 4000;
@@ -60,6 +57,7 @@ pub fn find_dlss(root: &Path) -> DlssFiles {
                         next.push(entry.path());
                     }
                 } else if kind.is_file()
+                    && name.as_bytes().get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"nvngx_"))
                     && let Some(slot) = found.slot(&name.to_lowercase())
                 {
                     slot.get_or_insert_with(|| entry.path());
@@ -74,20 +72,26 @@ pub fn find_dlss(root: &Path) -> DlssFiles {
     found
 }
 
-/// Reads who signed a file, for tests to replace.
+/// Read the Windows version resource, not the first occurrence of a byte pattern in model data.
+pub(super) fn model_version(file: &Path) -> Option<String> {
+    let info = file_version(file)?;
+    let [major, minor, patch, build] = info.numbers;
+    if !info.product_name.eq_ignore_ascii_case("NVIDIA DLSSNR") || major == 0 {
+        return None;
+    }
+    Some(if build == 0 { format!("{major}.{minor}.{patch}") } else { info.text() })
+}
+
 pub(super) type SignerOf = fn(&Path) -> Option<String>;
 pub(super) const SIGNER_OF: SignerOf = trusted_organization;
 
-/// The model runs inside the game, so only NVIDIA's own file is taken: signed, unchanged and the right
-/// library. Returns its version.
-pub(super) fn inspect_model(file: &Path, bytes: &[u8], signer_of: SignerOf) -> Result<Option<String>> {
-    if memmem::find(bytes, MODEL_MARK).is_none() {
-        bail!(t!("backend.enhance.model.notModel"));
-    }
-    if !signer_of(file).is_some_and(|organization| organization.eq_ignore_ascii_case(NVIDIA)) {
-        bail!(t!("backend.enhance.model.notSigned"));
-    }
-    Ok(pe_version(bytes))
+pub(super) fn inspect_model(file: &Path, signer_of: SignerOf, version_of: fn(&Path) -> Option<String>) -> Result<String> {
+    let version = version_of(file).with_context(|| t!("backend.enhance.model.notModel"))?;
+    ensure!(
+        signer_of(file).is_some_and(|organization| organization.eq_ignore_ascii_case(NVIDIA)),
+        t!("backend.enhance.model.notSigned")
+    );
+    Ok(version)
 }
 
 #[cfg(test)]

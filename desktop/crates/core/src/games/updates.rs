@@ -11,7 +11,10 @@ use super::{
         hdr, service as endfield,
         vulkan::{self, RuntimeChannel},
     },
+    definitions::{ENDFIELD, NEVERNESS, SILVER_PALACE, WUTHERING_WAVES},
+    enhance::service as enhance,
     launch::{self, LaunchRequest},
+    pak,
     settings,
     update_versions::{self as versions, Ask, ClientFiles, LocalClient},
     wuwa::{
@@ -20,6 +23,7 @@ use super::{
     },
 };
 use crate::{
+    install::external::{AURORA, DLSS5, Package, newer},
     install::xxmi::{self, ComponentSource, ImporterPart, ImporterStatus, LocalKind, OfficialRelease, Variant},
     json_store,
     prelude::*,
@@ -236,6 +240,39 @@ fn sources(game_id: &str) -> Vec<&'static Source> {
         "wuthering-waves" => vec![&DX12],
         _ => Vec::new(),
     }
+}
+
+fn shared(game_id: &str) -> Option<&'static Package> {
+    match game_id {
+        ENDFIELD | WUTHERING_WAVES => Some(&DLSS5),
+        NEVERNESS | SILVER_PALACE => Some(&AURORA),
+        _ => None,
+    }
+}
+
+pub fn check_shared(game_id: &str) -> Result<String> {
+    let package = shared(game_id).with_context(|| t!("desktop.packages.unavailable"))?;
+    let latest = package.check(true)?.version;
+    package.changed();
+    Ok(latest)
+}
+
+fn shared_item(game_id: &str) -> Option<UpdateItem> {
+    let package = shared(game_id)?;
+    let (installed, latest, name, page, updatable) = match package.source {
+        ComponentSource::Aurora => {
+            let loader = pak::loader(game_id).ok()?;
+            (loader.version?, loader.latest?, "Aurora", "pak", loader.managed && !loader.custom)
+        }
+        ComponentSource::Dlss5 => (enhance::installed_model()?, package.latest()?, "DLSS 5", "enhance", true),
+        _ => return None,
+    };
+    if !newer(&latest, &installed) {
+        return None;
+    }
+    let mut item = component_item(package.id, package.source, name, None, page, (Some(installed), Some(latest)));
+    item.updatable = updatable;
+    Some(item)
 }
 
 fn has_importer(game_id: &str) -> bool {
@@ -691,13 +728,25 @@ fn look(
     let (client, importer, others) = std::thread::scope(|scope| {
         let client = scope.spawn(|| versions::check_client(game_id, &before.local, ask));
         let importer = importer.map(|check| scope.spawn(move || check(game_id, manual)));
-        let others: Vec<_> = sources
+        let mut others: Vec<_> = sources
             .iter()
             .map(|source| {
                 let check = source.check;
                 (source.id, scope.spawn(move || check(manual)))
             })
             .collect();
+        if let Some(package) = shared(game_id) {
+            others.push((package.source, scope.spawn(move || {
+                let installed = match package.source {
+                    ComponentSource::Aurora => pak::loader(game_id)?.found,
+                    _ => enhance::installed_model().is_some(),
+                };
+                if manual || installed {
+                    package.check(manual)?;
+                }
+                Ok(true)
+            })));
+        }
         (
             client.join().ok(),
             importer.map(|check| {
@@ -827,8 +876,12 @@ pub fn refresh_importer(game_id: &str) {
 /// What can be updated, from the files on disk and the last check. Nothing is asked for. A component that cannot be
 /// read is left out and named in the log.
 pub fn available(game_id: &str) -> Vec<UpdateItem> {
+    available_for(game_id, state(game_id))
+}
+
+pub(crate) fn available_for(game_id: &str, state: Result<GameUpdates>) -> Vec<UpdateItem> {
     let mut items = Vec::new();
-    match state(game_id) {
+    match state {
         Ok(state) if state.client.update_available => items.push(UpdateItem {
             id: CLIENT.into(),
             source: UpdateSource::Client,
@@ -843,6 +896,7 @@ pub fn available(game_id: &str) -> Vec<UpdateItem> {
         Ok(_) => {}
         Err(error) => warn!("[updates] {game_id}: {error:#}"),
     }
+    items.extend(shared_item(game_id));
     let mut add = |id: ComponentSource, found: Result<Vec<UpdateItem>>| match found {
         Ok(found) => items.extend(found),
         Err(error) => warn!("[updates] {game_id} {id:?}: {error:#}"),
@@ -872,6 +926,10 @@ pub fn stored_counts() -> BTreeMap<String, usize> {
 pub fn update(game_id: &str, item: &str) -> Result<()> {
     if item == CLIENT {
         return launch::launch(LaunchRequest::Official, Some(game_id)).map(drop);
+    }
+    if item == AURORA.id || item == DLSS5.id {
+        ensure!(shared_item(game_id).is_some_and(|found| found.id == item && found.updatable), t!("desktop.packages.refresh"));
+        return if item == AURORA.id { pak::install_aurora(game_id) } else { enhance::install_model() };
     }
     for source in sources(game_id) {
         if (source.items)()?.iter().any(|found| found.id == item) {

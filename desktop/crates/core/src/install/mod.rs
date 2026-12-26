@@ -2,6 +2,7 @@
 
 pub mod component_packages;
 pub mod component_updates;
+pub(crate) mod external;
 pub mod github;
 pub mod managed;
 pub mod mi_forks;
