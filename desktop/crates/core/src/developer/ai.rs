@@ -169,7 +169,7 @@ fn providers(settings: &BTreeMap<String, String>) -> Vec<Provider> {
 
 fn configured_providers() -> Vec<Provider> {
     let folders = match paths::repository() {
-        Some(repository) => [Some(repository.into()), Some(repository.join("app")), repository.parent().map(Path::to_owned)],
+        Some(repository) => [Some(repository.into()), None, repository.parent().map(Path::to_owned)],
         None => {
             let resources = paths::resources_dir();
             [Some(resources.into()), Some(resources.join("app")), Some(paths::install_dir().into())]

@@ -1,6 +1,6 @@
 # Mira desktop
 
-The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with GPUI, `crates/app` is the program. It has replaced the Electron manager in `../app`, which is only maintained on the branch `electron`. Both read and write the same files.
+The manager is a Rust application. The desktop crates ship together. Node.js is used for component builds, packaging and maintenance tools.
 
 ## Crates
 
@@ -16,30 +16,29 @@ The manager in Rust: `crates/core` does the work, the `ui-*` crates draw it with
 
 ## Core
 
-Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core/` became `support/`. The handlers of `ipcMain` became `api/`, one file per file of `../app/src/shared/ipc`, one function per declared method: `window.api.getModDetails(...)` is `api::mods::get_mod_details(...)`. Pages call only `api`.
+Pages call the typed functions in `api/`. General services live in `support/`.
 
 - **Blocking.** Functions read, write and wait on the calling thread. A view runs them with `task::attempt(|| ...).await`, which also turns a panic into an error; `task::run` is for work that cannot fail. No async in core.
-- **Types.** Every request and answer is a struct with named fields, `#[derive(Clone, Debug, Serialize, Deserialize)]` and `#[serde(rename_all = "camelCase")]`, so what is written to disk keeps the names the JavaScript used. Never hand `serde_json::Value` to a page. A file other software or the old manager also reads keeps its exact format, and fields we do not know survive.
+- **Types.** Every request and answer is a struct with named fields, `#[derive(Clone, Debug, Serialize, Deserialize)]` and `#[serde(rename_all = "camelCase")]`, so existing files keep their field names. Never hand `serde_json::Value` to a page. A file other software or the old manager also reads keeps its exact format, and fields we do not know survive.
 - **Errors.** `Result<T>` instead of `{ success: false, error }`. The message is for the user, from `t!`. `coded(code, message)` when the caller must tell cases apart, `task::CancelToken` and `is_canceled` for work the user stopped.
 - **Events.** `webContents.send` became a `pub static NAME: Topic<T>` beside the code that emits it; `api` re-exports it.
-- **State.** JavaScript ran on one thread. State that lived in module variables is a `static` with a `Mutex` or `RwLock`, and a sequence that must not interleave holds a lock for its whole length. Never hold a lock while asking the user, waiting for the network or emitting an event.
+- **State.** Shared state lives in a `static` with a `Mutex` or `RwLock`, and a sequence that must not interleave holds a lock for its whole length. Never hold a lock while asking the user, waiting for the network or emitting an event.
 - **Configuration.** `config::read` and `config::update`. Never write the file any other way.
 - **Operation log.** An `api` call that can fail goes through `operation_log::run(channel, input, || ..)`: changes are always recorded, reading calls only when they fail. `observe` also keeps the identifying fields of the result, `choose` is for dialogs. Never pass a password or key as input.
-- **Dialogs.** Electron's `dialog` is `support::dialogs`.
-- **Texts.** `t!("same.key", name = value)`. The base translations in `../app/src/shared/i18n/locales` are shared with Electron. Leave those files unchanged. New desktop keys live in `locales/zh-CN/desktop.json`. The settings pages and overlay override existing keys by their full paths in `locales/zh-CN/settings.json`.
+- **Dialogs.** Use `support::dialogs`.
+- **Texts.** `t!("same.key", name = value)`. The base translations live in `locales/base`. New desktop keys live in `locales/zh-CN/desktop.json`. The settings pages and overlay override existing keys by their full paths in `locales/zh-CN/settings.json`.
 - **Processes.** Start them through `system::launch`; no console window may flash.
 - **Paths.** `paths::*`, and `comparable`, `same`, `is_inside` to compare. File names are not always valid UTF-8 in archives, but Windows paths are kept as `PathBuf`; a path stored in JSON is text.
-- `native/character-index` and the Electron branch’s C# helpers (key helper, tray host) are part of this program now: the index is a module, the helper is the same executable started with `--helper <name>`. The scripts `press_*.ps1`, `press_*.py` are not used any more. Loaders and tools that run by themselves (`ArknightsTools.exe`, `EFMRLoader.exe`, `texconv.exe`, `UnRAR.exe`, `7za.exe`, the MEGA worker, the Steam bridge) stay separate programs, called as before.
+- `native/character-index` and the desktop helpers (key helper, tray host) are part of this program now: the index is a module, the helper is the same executable started with `--helper <name>`. The scripts `press_*.ps1`, `press_*.py` are not used any more. Loaders and tools that run by themselves (`ArknightsTools.exe`, `EFMRLoader.exe`, `texconv.exe`, `UnRAR.exe`, `7za.exe`, the MEGA worker, the Steam bridge) stay separate programs, called as before.
 
-## Porting rules
+## Development
 
-1. The JavaScript is the specification. Read the whole file before writing its counterpart, then its tests in `../tests`. Carry over every behaviour, including the odd ones with a comment explaining them; leave out only what existed for Electron or Node (window lookup, IPC checks, worker plumbing, compile cache).
-2. Write Rust, not translated JavaScript: enums for string states, iterators, `Option`, early returns with `?`, small modules. No `unwrap` on anything that can fail at run time.
-3. Same cost or better. A step that reads only what changed must still read only what changed. Large directory walks list each folder once; hashing and decoding use several threads.
-4. `todo!()` marks what is not written yet. Nothing with `todo!()` is finished.
-5. Port the tests that pin down rules a reader could get wrong (formats, matching, migration, ordering). Skip tests of Electron, of source text and of trivia. A few good tests per module are enough.
-6. Tests and trial runs never touch real data: set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to temporary folders. `D:\QAQ-Revival`, `%APPDATA%\QAQ-Revival` and game folders are read-only. Never start or stop the installed manager or a game.
-7. Comments state facts a reader needs and cannot see. No history, no "ported from" remarks, no names of people.
+1. Use idiomatic Rust with enums for string states, iterators, `Option`, early returns with `?`, small modules. No `unwrap` on anything that can fail at run time.
+2. Same cost or better. A step that reads only what changed must still read only what changed. Large directory walks list each folder once; hashing and decoding use several threads.
+3. `todo!()` marks what is not written yet. Nothing with `todo!()` is finished.
+4. Test formats, matching, migration and ordering where the rules are easy to misread. A few good tests per module are enough.
+5. Tests and trial runs never touch real data: set `QAQR_USER_DATA` and `QAQR_DATA_DIR` to temporary folders. `D:\Mira`, `%APPDATA%\QAQ-Revival` and game folders are read-only. Never start or stop the installed manager or a game.
+6. Comments state facts a reader needs and cannot see. No history, no "ported from" remarks, no names of people.
 
 ## The program
 
@@ -74,4 +73,4 @@ Each key pairs a lowercase eight-digit IB hash with its decimal index count. Its
 
 `Mira.exe` is the main program in `Mira-<version>-win-x64-portable.rar`. `QAQ-Revival.exe` forwards existing shortcuts to it. The separate `QAQ-Revival-<version>-win-x64-portable.rar` carries the same manager under the old filename alone because earlier updaters reject `Mira.exe` at the root. Both packages retain the manifest identifiers, profiles and data paths. Clients that reject the GitHub repository redirect need one manual extraction of the Mira archive into the existing installation with the manager closed.
 
-`tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` names a checkout with built helper programs and `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.
+`tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` defaults to the current checkout. Run `npm ci` at its root for the locked dependencies. Helpers are built under `build/helpers` and loader packages under `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.
