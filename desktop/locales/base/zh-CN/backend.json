@@ -308,7 +308,8 @@
     }
   },
   "steamBridge": {
-    "unsupportedGame": "Steam 桥接目前支持终末地和鸣潮",
+    "unsupportedGame": "此游戏暂不支持 Steam 桥接",
+    "noneReady": "没有已就绪的游戏，请检查 Steam 游戏库记录、版本缓存和游戏路径",
     "invalidOptions": "Steam 桥接选项无效",
     "invalidLaunchMode": "请选择有效的启动方式",
     "invalidServer": "请选择有效的服务器",
@@ -326,9 +327,9 @@
     "restoreAction": "撤回",
     "applyAction": "设置 / 同步",
     "confirmOperation": "{{label}}{{path}}的 Steam 桥接？",
-    "confirmationDetail": "此操作会正常退出并重新启动 Steam。首次设置会备份原安装记录和启动选项，之后可以撤回。请先结束游戏和相关启动器。",
+    "confirmationDetail": "首次设置会备份原安装记录和启动选项。建议先手动退出 Steam，以免它覆盖更改。桥接不会自动启动或关闭 Steam。",
     "continue": "继续",
-    "chooseOfficialLauncher": "选择官方启动器（Launcher.exe）",
+    "chooseOfficialLauncher": "选择官方启动器",
     "launcherFilter": "启动器"
   },
   "developer": {

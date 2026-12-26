@@ -97,7 +97,7 @@ pub fn of_game(game_id: &str) -> Vec<Module> {
     let mut modules = Vec::new();
 
     let mut game = vec![page("game-paths", Lucide::Folder, t!("settings.game.pathAndUpdate"))];
-    if endfield || game_id == "wuthering-waves" {
+    if qaqr_core::api::games::supports_steam_bridge(game_id) {
         game.push(page("steam-bridge", Lucide::Link, t!("settings.game.steamBridge")));
     }
     modules.push(module("game", t!("settings.game.gameModule"), game));
@@ -248,6 +248,13 @@ mod tests {
 
     #[test]
     fn games_have_the_pages_that_fit_them() {
+        for id in GAMES {
+            assert_eq!(
+                ids(&of_game(id)).contains(&"steam-bridge"),
+                matches!(id, "endfield" | "wuthering-waves" | "zzz" | "neverness-to-everness"),
+                "{id}"
+            );
+        }
         assert_eq!(
             ids(&of_game("endfield")),
             [

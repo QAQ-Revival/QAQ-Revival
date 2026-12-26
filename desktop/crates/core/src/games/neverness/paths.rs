@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub const PROCESS: &str = "HTGame.exe";
-const STEAM_APP: &str = "4508340";
+pub(crate) const STEAM_APPS: [u32; 2] = [4508340, 4706890];
 /// Region, launcher and the launcher's data folder.
 const REGIONS: [(&str, &str, &str); 3] = [
     ("cn", "NTELauncher.exe", "NTE"),
@@ -131,7 +131,7 @@ pub fn game_path_candidates() -> Vec<PathBuf> {
     let bases = DRIVES.iter().flat_map(|drive| [PathBuf::from(drive), Path::new(drive).join("Program Files")]);
     let roots = bases.flat_map(|base| NAMES.map(|name| base.join(name)));
     roots
-        .chain(installed_programs::steam_folder(STEAM_APP))
+        .chain(STEAM_APPS.into_iter().filter_map(|id| installed_programs::steam_folder(&id.to_string())))
         .flat_map(|root| LAUNCHERS.map(|name| [root.join(name), root.join(stem(name)).join(name)]))
         .flatten()
         .collect()

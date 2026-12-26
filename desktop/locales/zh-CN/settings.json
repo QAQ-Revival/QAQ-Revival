@@ -158,7 +158,7 @@
       }
     },
     "steam": {
-      "description": "从 Steam 启动国服并记录游玩时长。同步或撤回时会备份配置并重启 Steam",
+      "description": "从 Steam 启动游戏并记录游玩时长。可在 Steam 关闭时设置，变更在下次打开 Steam 时生效",
       "launchDescription": "选择从 Steam 启动游戏时打开的程序",
       "currentManager": "使用 Mira 的启动设置",
       "detectLauncherHint": "自动检测有误时，请手动选择启动器程序",

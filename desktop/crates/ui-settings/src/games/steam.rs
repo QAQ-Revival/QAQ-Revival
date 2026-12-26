@@ -35,19 +35,23 @@ fn requirements(game: &SteamGameStatus) -> [(bool, String, String); 4] {
     let library = match (game.account_known, game.owned) {
         (true, true) => t!("settings.steam.gameOwned"),
         (true, false) => t!("settings.steam.addToLibrary"),
-        (false, _) => game.account_error.clone().unwrap_or_else(|| t!("settings.steam.waitingLogin")),
+        (false, _) => game.account_error.clone().unwrap_or_else(|| t!("settings.steam.noLibrary")),
     };
-    let steam = if game.steam_root.is_some() { "detected" } else { "installAndLogin" };
+    let steam = if game.steam_installed() { "detected" } else { "notDetected" };
     let client = match game.client_ready {
         true => t!("settings.steam.ready"),
         false => game.client_status.clone().unwrap_or_else(|| t!("settings.steam.gamePathRequired")),
     };
-    let version = if game.metadata_ready { "cacheAvailable" } else { "refreshMetadataHint" };
+    let version = if game.metadata_ready {
+        t!("settings.steam.cacheAvailable")
+    } else {
+        game.metadata_error.clone().unwrap_or_else(|| t!("settings.steam.refreshMetadataHint"))
+    };
     [
-        (game.steam_root.is_some(), "Steam".into(), t!(format!("settings.steam.{steam}"))),
+        (game.steam_installed(), "Steam".into(), t!(format!("settings.steam.{steam}"))),
         (game.account_known && game.owned, t!("settings.steam.library"), library),
         (game.client_ready, t!("settings.steam.client"), client),
-        (game.metadata_ready, t!("settings.steam.version"), t!(format!("settings.steam.{version}"))),
+        (game.metadata_ready, t!("settings.steam.version"), version),
     ]
 }
 
@@ -137,7 +141,8 @@ impl SteamPage {
 
     fn open_library(&mut self, cx: &mut Context<Self>) {
         let game_id = self.game_id.clone();
-        let work = task::attempt(move || games::steam_bridge_open_library(&game_id));
+        let app_id = self.status.read(cx).value().and_then(|status| status.game.app_id);
+        let work = task::attempt(move || games::steam_bridge_open_library(&game_id, app_id));
         act(self, "library", work, |_, (), _| {}, cx);
     }
 
@@ -242,7 +247,7 @@ impl SteamPage {
                     .on_click(cx.listener(|page, _, _, cx| page.apply(false, cx))),
             )
             .child(
-                Button::new("apply-all", t!("settings.steam.applyBoth"))
+                Button::new("apply-all", t!("settings.steam.applyReady"))
                     .loading(self.acting.is("apply-all"))
                     .disabled(busy)
                     .on_click(cx.listener(|page, _, _, cx| page.apply(true, cx))),

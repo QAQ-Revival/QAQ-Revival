@@ -14,8 +14,8 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use crate::{
     dialogs::{self, Message, MessageKind},
     games::{
-        definitions::{ENDFIELD, WUTHERING_WAVES},
-        settings,
+        definitions::{ENDFIELD, NEVERNESS, WUTHERING_WAVES, ZENLESS_ZONE_ZERO},
+        neverness, official_launcher, settings,
     },
     json_store,
     prelude::*,
@@ -23,7 +23,16 @@ use crate::{
 };
 
 /// The games the bridge knows: name and app of Steam.
-const GAMES: [(&str, &str, u32); 2] = [(ENDFIELD, "终末地", 4732690), (WUTHERING_WAVES, "鸣潮", 3513350)];
+const GAMES: &[(&str, &str, u32)] = &[
+    (ENDFIELD, "终末地", 4732690),
+    (WUTHERING_WAVES, "鸣潮", 3513350),
+    (ZENLESS_ZONE_ZERO, "绝区零", 4162040),
+    (NEVERNESS, "异环", neverness::paths::STEAM_APPS[0]),
+];
+
+pub fn supports(game_id: &str) -> bool {
+    GAMES.iter().any(|game| game.0 == game_id)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -57,6 +66,7 @@ pub struct SteamBridgeOptions {
 #[serde(rename_all = "camelCase", default)]
 pub struct SteamGameStatus {
     pub game_id: String,
+    pub app_id: Option<u32>,
     pub game_path: Option<String>,
     /// Empty when Steam was not found.
     pub steam_root: Option<String>,
@@ -69,8 +79,25 @@ pub struct SteamGameStatus {
     pub client_ready: bool,
     pub client_status: Option<String>,
     pub metadata_ready: bool,
+    pub metadata_error: Option<String>,
     pub options: SteamBridgeOptions,
     pub error: Option<String>,
+}
+
+impl SteamGameStatus {
+    pub fn steam_installed(&self) -> bool {
+        self.steam_root.as_deref().is_some_and(|root| !root.trim().is_empty())
+    }
+
+    fn ready(&self) -> bool {
+        self.steam_installed()
+            && self.account_known
+            && self.owned
+            && self.client_ready
+            && self.metadata_ready
+            && self.error.is_none()
+            && (!self.installed || self.phase.as_deref() == Some("enabled"))
+    }
 }
 
 /// The last automatic synchronisation that had something to say.
@@ -131,6 +158,8 @@ struct GameRequest<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     game: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    suggested_launcher: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     qaqr_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     qaqr_user_data: Option<&'a Path>,
@@ -173,15 +202,21 @@ impl Answer {
 fn request<'a>(game_id: &'a str, options: &'a SteamBridgeOptions) -> Result<GameRequest<'a>> {
     let launcher = options.launcher.as_deref().unwrap_or_default();
     check_launcher(launcher)?;
-    settings::settings_game(Some(game_id))?;
+    let config = settings::settings_game(Some(game_id))?;
+    let game = settings::game_paths(game_id).game;
+    let suggested_launcher = match game_id {
+        ZENLESS_ZONE_ZERO | NEVERNESS => official_launcher::official_launcher(&config, game.as_deref()),
+        _ => None,
+    };
     Ok(GameRequest {
         game_id,
-        game: settings::game_paths(game_id).game,
+        game,
+        suggested_launcher,
         // The name shortcuts know, not a random copy this process may run as.
         qaqr_path: Some(crate::runtime::manager_path(paths::install_dir())),
         qaqr_user_data: Some(paths::profile_dir()),
         launch_method: options.launch_method,
-        channel_id: if game_id == WUTHERING_WAVES { Some(ChannelId::Official) } else { options.channel_id },
+        channel_id: if game_id == ENDFIELD { options.channel_id } else { Some(ChannelId::Official) },
         launcher: Some(launcher).filter(|launcher| !launcher.is_empty()),
         qaqr_steam_managed: options.qaqr_steam_managed,
         auto_sync: options.auto_sync,
@@ -257,9 +292,16 @@ pub fn status(game_id: &str, options: &SteamBridgeOptions) -> Result<SteamBridge
     Ok(SteamBridgeStatus { game, automation: automation().clone() })
 }
 
-fn change(action: Action, ids: &[&str], games: Vec<GameRequest>) -> Result<Option<SteamBridgeChange>> {
+fn change(action: Action, mut games: Vec<GameRequest>, only_ready: bool) -> Result<Option<SteamBridgeChange>> {
     let _changing = CHANGING.begin().ok_or_else(|| failure("operationInProgress"))?;
-    let names: Vec<&str> = ids.iter().filter_map(|id| Some(game_info(id).ok()?.1)).collect();
+    if only_ready {
+        let check = Request { action: Action::Status, games };
+        let statuses = run(&program(), &check)?.accepted()?.games;
+        games = check.games;
+        games.retain(|game| statuses.iter().any(|state| state.game_id == game.game_id && state.ready()));
+        ensure!(!games.is_empty(), failure("noneReady"));
+    }
+    let names: Vec<&str> = games.iter().filter_map(|game| Some(game_info(game.game_id).ok()?.1)).collect();
     let label = if action == Action::Restore { "restoreAction" } else { "applyAction" };
     let answer = dialogs::show(Message {
         kind: MessageKind::Question,
@@ -284,17 +326,22 @@ fn change(action: Action, ids: &[&str], games: Vec<GameRequest>) -> Result<Optio
 /// Asks, then sets the bridge up for a game, or for all of them with what is known of the others.
 pub fn apply(game_id: &str, options: &SteamBridgeOptions, all: bool) -> Result<Option<SteamBridgeChange>> {
     game_info(game_id)?;
-    let ids: Vec<&str> = if all { GAMES.iter().map(|game| game.0).collect() } else { vec![game_id] };
     let unchosen = SteamBridgeOptions::default();
-    let games = ids.iter().map(|id| request(id, if *id == game_id { options } else { &unchosen }));
-    let games = games.collect::<Result<Vec<_>>>()?;
-    change(Action::Apply, &ids, games)
+    let mut games = vec![request(game_id, options)?];
+    if all {
+        for &(id, _, _) in GAMES {
+            if id != game_id && settings::game(id).is_some() {
+                games.push(request(id, &unchosen)?);
+            }
+        }
+    }
+    change(Action::Apply, games, all)
 }
 
 /// Asks, then removes the bridge of a game.
 pub fn restore(game_id: &str) -> Result<Option<SteamBridgeChange>> {
     game_info(game_id)?;
-    change(Action::Restore, &[game_id], vec![GameRequest { game_id, ..Default::default() }])
+    change(Action::Restore, vec![GameRequest { game_id, ..Default::default() }], false)
 }
 
 /// Lets the user pick the publisher's launcher. Nothing when canceled.
@@ -308,27 +355,32 @@ pub fn select_launcher(game_id: &str) -> Result<Option<String>> {
         }],
         ..Default::default()
     });
-    let Some(picked) = picked.map(|file| file.to_string_lossy().into_owned()) else { return Ok(None) };
+    let Some(picked) = picked.map(|file| file.to_string_lossy().into_owned()) else {
+        return Ok(None);
+    };
     check_launcher(&picked)?;
     Ok(Some(picked))
 }
 
 /// The page of a game in the Steam library.
-pub fn library_url(game_id: &str) -> Result<String> {
-    Ok(format!("steam://nav/games/details/{}", game_info(game_id)?.2))
+pub fn library_url(game_id: &str, detected: Option<u32>) -> Result<String> {
+    let app = detected
+        .filter(|id| game_id == NEVERNESS && neverness::paths::STEAM_APPS.contains(id))
+        .unwrap_or(game_info(game_id)?.2);
+    Ok(format!("steam://nav/games/details/{app}"))
 }
 
 /// Brings installed bridges up to date. Returns how long to leave the program alone afterwards.
 fn auto_sync() -> Option<Duration> {
     const LATER: Duration = Duration::from_secs(300);
     let _changing = CHANGING.begin()?;
-    let games = GAMES.map(|game| GameRequest {
+    let games = GAMES.iter().map(|game| GameRequest {
         game_id: game.0,
         qaqr_user_data: Some(paths::profile_dir()),
         ..Default::default()
     });
     let now = chrono::Utc::now().timestamp_millis();
-    let answer = match run(&program(), &Request { action: Action::AutoSync, games: games.into() }) {
+    let answer = match run(&program(), &Request { action: Action::AutoSync, games: games.collect() }) {
         Ok(answer) => answer,
         Err(error) => {
             let error = Some(format!("{error:#}"));
@@ -375,6 +427,34 @@ pub fn initialize() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_links_follow_the_detected_edition_of_the_game() {
+        for (game, app) in
+            [(ENDFIELD, 4732690), (WUTHERING_WAVES, 3513350), (ZENLESS_ZONE_ZERO, 4162040), (NEVERNESS, 4508340)]
+        {
+            assert_eq!(library_url(game, Some(1)).unwrap(), format!("steam://nav/games/details/{app}"));
+        }
+        assert_eq!(library_url(NEVERNESS, Some(4706890)).unwrap(), "steam://nav/games/details/4706890");
+        assert!(library_url("arknights", None).is_err());
+    }
+
+    #[test]
+    fn batch_requires_a_real_steam_root_and_a_ready_game() {
+        let mut status = SteamGameStatus {
+            steam_root: Some(String::new()),
+            account_known: true,
+            owned: true,
+            client_ready: true,
+            metadata_ready: true,
+            ..Default::default()
+        };
+        assert!(!status.ready());
+        status.steam_root = Some(r"D:\Steam".into());
+        assert!(status.ready());
+        status.owned = false;
+        assert!(!status.ready());
+    }
 
     #[test]
     fn requests_have_the_names_the_program_reads() {

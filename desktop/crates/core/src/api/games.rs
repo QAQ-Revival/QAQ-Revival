@@ -488,6 +488,8 @@ pub fn apmi_install() -> Result<ApmiStatus> {
     operation_log::run("apmi:install", (), promilia::service::install)
 }
 
+pub use bridge::supports as supports_steam_bridge;
+
 /// The state of the Steam bridge. `options` are choices not applied yet.
 pub fn steam_bridge_status(game_id: &str, options: Option<&SteamBridgeOptions>) -> Result<SteamBridgeStatus> {
     operation_log::run("steam-bridge:status", json!({ "gameId": game_id }), || {
@@ -512,9 +514,9 @@ pub fn steam_bridge_select_launcher(game_id: &str) -> Result<Option<String>> {
     })
 }
 
-pub fn steam_bridge_open_library(game_id: &str) -> Result<()> {
+pub fn steam_bridge_open_library(game_id: &str, app_id: Option<u32>) -> Result<()> {
     operation_log::run("steam-bridge:open-library", json!({ "gameId": game_id }), || {
-        system::files::open_url(&bridge::library_url(game_id)?)
+        system::files::open_url(&bridge::library_url(game_id, app_id)?)
     })
 }
 
