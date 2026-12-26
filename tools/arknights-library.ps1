@@ -1,5 +1,5 @@
 # Run from the checkout. Audit uses a private copy of the manager database and WAL.
-# .\tools\arknights-library.ps1 -Mode Audit -DataRoot D:\QAQ-Revival\data -Plan D:\Records\ark.json
+# .\tools\arknights-library.ps1 -Mode Audit -DataRoot D:\Mira\data -Plan D:\Records\ark.json
 # Use the same paths with Apply or Rollback. The default backup is D:\Records\ark.recovery.sqlite.
 [CmdletBinding()]
 param(

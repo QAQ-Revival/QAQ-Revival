@@ -47,7 +47,7 @@ impl Render for Fields {
                 this.author = text.clone();
                 cx.notify();
             }));
-        let folder = "D:\\QAQ-Revival\\data\\EFMR\\Mods";
+        let folder = "D:\\Mira\\data\\EFMR\\Mods";
         div()
             .child(
                 shelf("文字", cx).child(

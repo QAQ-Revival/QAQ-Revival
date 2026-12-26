@@ -451,7 +451,7 @@ const sameTree = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.str
 
 // Rebuilds each component whose source is no longer the commit its package came from, then swaps the
 // package into the workspace, the portable build and the installed application, or into none of them.
-function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/QAQ-Revival', force = false, dryRun = false, log = console.log, base = root, components = require('./component-repositories.json'), build = require('./build-components.cjs').buildComponent } = {}) {
+function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/Mira', force = false, dryRun = false, log = console.log, base = root, components = require('./component-repositories.json'), build = require('./build-components.cjs').buildComponent } = {}) {
   const cache = path.join(base, '.cache/sync'), stateFile = path.join(cache, 'deployed.json');
   fs.mkdirSync(path.join(cache, 'swap'), { recursive: true });
   const deployed = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {};
