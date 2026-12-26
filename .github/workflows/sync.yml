@@ -42,7 +42,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      # Reads GitHub only. When nothing has moved, the run ends here within seconds.
+      # A clean status skips all builds, but can still resolve a previous alert after a manual merge.
       - name: Ask GitHub what is waiting
         id: status
         run: node tools/sync.cjs status
@@ -64,17 +64,19 @@ jobs:
           exit 0
 
       - name: Report what was held back
-        if: steps.sync.outcome == 'success'
+        if: steps.sync.outcome == 'success' || (steps.sync.outcome == 'skipped' && steps.status.outputs.pending == 'false')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $title = 'Upstream sync needs attention'
-          $issues = gh issue list --repo $env:GITHUB_REPOSITORY --state open --limit 100 --json number,title
+          $issues = gh api "repos/$env:GITHUB_REPOSITORY/issues?state=open&per_page=100"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $open = ($issues | ConvertFrom-Json | Where-Object title -eq $title | Select-Object -First 1).number
+          $open = ($issues | ConvertFrom-Json | Where-Object {
+            !$_.pull_request -and $_.user.login -eq 'github-actions[bot]' -and $_.title -ceq $title
+          } | Select-Object -First 1).number
           $held = if ('${{ steps.sync.outputs.held }}' -eq 'true') { (Get-Content .cache/sync/held.md -Raw).Trim() } else { '' }
           if (-not $held) {
-            if ($open) { gh issue close $open --repo $env:GITHUB_REPOSITORY --comment 'The latest run went through.' }
+            if ($open) { gh issue close $open --repo $env:GITHUB_REPOSITORY --reason completed }
             exit $LASTEXITCODE
           }
           $body = @(
