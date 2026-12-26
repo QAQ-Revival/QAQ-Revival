@@ -118,7 +118,7 @@ function detectMisplacedModTarget(folderName, sourceCharacterName = "", gameId2 
 function createMisplacedItemId(sourceCharacterName, targetCharacterName, name) {
   return createLooseItemId("misplaced", "directory", name, `${sourceCharacterName || "Mods 根目录"}>${targetCharacterName}`);
 }
-function scanLooseCharacterEntries(characterPath, characterName = "", gameId2 = gamesSettings.getActiveGameScopeId()) {
+function scanLooseCharacterEntries(characterPath, characterName = "") {
   const entries = [];
   try {
     for (const entry of fs.readdirSync(characterPath, {
@@ -142,6 +142,7 @@ function scanLooseCharacterEntries(characterPath, characterName = "", gameId2 = 
       }
       if (!entry.isDirectory() || isGeneratedLooseQuarantineDir(entry.name)) continue;
       if (!systemFiles.directoryHasAnyFile(fullPath)) continue;
+      // Any other folder is a Mod, whatever it is called. Most authors name theirs in Latin letters.
       if (isLooseCharacterResourceDir(entry.name)) {
         entries.push({
           id: createLooseItemId("character", "directory", entry.name, characterName),
@@ -150,19 +151,6 @@ function scanLooseCharacterEntries(characterPath, characterName = "", gameId2 = 
           relativePath: entry.name,
           type: "directory",
           reason: "resource-directory",
-          defaultSelected: true
-        });
-        continue;
-      }
-      if (detectMisplacedModTarget(entry.name, characterName, gameId2)) continue;
-      if (!containsChineseCharacter(entry.name)) {
-        entries.push({
-          id: createLooseItemId("character", "directory", entry.name, characterName),
-          name: entry.name,
-          path: fullPath,
-          relativePath: entry.name,
-          type: "directory",
-          reason: "non-chinese-folder",
           defaultSelected: true
         });
       }
@@ -239,7 +227,7 @@ function scanLooseRootModFolders(modsPath, gameId2 = gamesSettings.getActiveGame
     const fullPath = entry.root || path.join(modsPath, entry.name);
     const knownCharacterName = entry.tab ? entry.name : charactersOrganization.getKnownCharacterDisplayName(entry.name, gameId2);
     if (knownCharacterName) {
-      const looseEntries = scanLooseCharacterEntries(fullPath, knownCharacterName, gameId2);
+      const looseEntries = scanLooseCharacterEntries(fullPath, knownCharacterName);
       if (looseEntries.length > 0) {
         result.characterGroups.push({
           characterName: knownCharacterName,

@@ -195,8 +195,6 @@ export function useCharacterOrganization({
       .map((item) => item.id);
   }
   function getLooseIssueReason(item) {
-    if (item.reason === "non-chinese-folder")
-      return t("characters.organization.nonChineseReason");
     if (item.reason === "resource-directory")
       return t("characters.organization.resourcesAtCategoryRoot");
     if (item.reason === "loose-file")
