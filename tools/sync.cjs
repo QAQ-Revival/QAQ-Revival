@@ -457,8 +457,8 @@ function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/Mi
   const deployed = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {};
   const python = path.join(base, '.cache/python312/python.exe');
   if (!process.env.QAQR_PYTHON && fs.existsSync(python)) process.env.QAQR_PYTHON = python;
-  const applications = [path.join(base, 'build/QAQ-Revival-local'), install && path.resolve(install)].filter(directory => directory && fs.existsSync(path.join(directory, 'resources/app/package.json')));
-  const place = (application, output) => output.startsWith('local-components/') ? path.join(application, output) : path.join(application, 'resources', output);
+  const applications = [path.join(base, 'build/Mira-portable'), install && path.resolve(install)].filter(directory => directory && fs.existsSync(path.join(directory, 'resources/app/package.json')));
+  const place = (application, output) => output.startsWith('local-components/') ? path.join(application, output) : path.join(application, 'resources/app/resources', path.basename(output));
   const git = (directory, args) => {
     const result = spawnSync('git', args, { cwd: directory, encoding: 'utf8', windowsHide: true });
     if (result.status) throw Error('Git ' + args[0] + ' failed in ' + directory);
@@ -467,8 +467,8 @@ function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/Mi
   const swaps = [], built = {};
   let planned = 0;
   for (const component of Object.values(components)) for (const [target, options] of Object.entries(component.targets)) {
-    if (targets.length ? !targets.includes(target) : !/^(local-components|app\/resources)\//.test(options.output)) continue;
-    if (!/^(local-components|app\/resources)\//.test(options.output)) throw Error(target + ' is not a deployable package');
+    if (targets.length ? !targets.includes(target) : !/^(local-components|build\/helpers)\//.test(options.output)) continue;
+    if (!/^(local-components|build\/helpers)\//.test(options.output)) throw Error(target + ' is not a deployable package');
     const source = path.join(base, component.source), current = path.join(base, options.output);
     const revision = git(source, ['rev-parse', 'HEAD']);
     if (git(source, ['status', '--porcelain', '--ignore-submodules=all'])) {

@@ -5,8 +5,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
-const runtime = path.resolve(process.env.QAQR_BUILD_DIR || path.join(root, 'build/QAQ-Revival-local'));
-const executable = path.join(runtime, 'QAQ-Revival.exe');
+const runtime = path.resolve(process.env.QAQR_BUILD_DIR || path.join(root, 'build/Mira-portable'));
+const executable = path.join(runtime, 'Mira.exe');
 fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
 function runScript(args) {
   const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tools/stamp-manifest.ps1'), ...args], { encoding: 'utf8', windowsHide: true });
@@ -25,12 +25,12 @@ function codeHash(file) {
   }
   return hashes;
 }
-test('packaged EXE requests administrator in its real RT_MANIFEST resource', { skip: process.platform !== 'win32' }, () => {
+test('packaged EXE requests administrator in its real RT_MANIFEST resource', { skip: process.platform !== 'win32' || !fs.existsSync(executable) }, () => {
   const manifests = runScript(['-Executable', executable, '-CheckOnly']);
   assert.ok(manifests.length > 0);
   for (const manifest of manifests) assert.equal(manifest.Level, 'requireAdministrator');
 });
-test('manifest stamping preserves application code and all other manifest declarations', { skip: process.platform !== 'win32' }, () => {
+test('manifest stamping preserves application code and all other manifest declarations', { skip: process.platform !== 'win32' || !fs.existsSync(executable) }, () => {
   const directory = fs.mkdtempSync(path.join(root, 'test-results/manifest-'));
   const copy = path.join(directory, 'fixture.exe');
   fs.copyFileSync(executable, copy);
@@ -45,7 +45,7 @@ test('manifest stamping preserves application code and all other manifest declar
   assert.deepEqual(after, before);
   assert.deepEqual(codeHash(copy), codeBefore);
 });
-test('Windows rejects non-elevated CreateProcess with ERROR_ELEVATION_REQUIRED', { skip: process.platform !== 'win32' }, t => {
+test('Windows rejects non-elevated CreateProcess with ERROR_ELEVATION_REQUIRED', { skip: process.platform !== 'win32' || !fs.existsSync(executable) }, t => {
   // UseShellExecute=false cannot display or approve UAC. The OS must reject startup.
   const literal = executable.replace(/'/g, "''");
   const testProfile = path.join(root, 'test-results/native-elevation-profile').replace(/'/g, "''");

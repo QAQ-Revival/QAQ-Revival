@@ -17,8 +17,8 @@ function githubFetch(url, options) {
 // Use the same digest, archive and package checks as the updater, in a fresh build-only store.
 // A fork keeps only its latest release, which may already be ahead of this manager tag.
 async function reuseRelease(entry, revision, { base = root, fetch = githubFetch, log = console.log } = {}) {
-  const { createComponentUpdates } = require('../app/src/main/install/component-updates.cjs');
-  const { PACKAGES } = require('../app/src/main/install/component-packages.cjs');
+  const { createComponentUpdates } = require('./lib/install/component-updates.cjs');
+  const { PACKAGES } = require('./lib/install/component-packages.cjs');
   const name = path.basename(entry.output);
   const pkg = PACKAGES[name];
   if (!entry.release || !pkg || pkg.repository !== entry.repository) {
@@ -68,7 +68,7 @@ function collect(base = root) {
 async function main([command, target]) {
   const output = (key, value) => fs.appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   if (command === 'plan') {
-    const names = releaseNames(require('../app/package.json').version);
+    const names = releaseNames(require('../package.json').version);
     if (process.env.GITHUB_REF_NAME !== names.tag) throw Error('Expected release tag ' + names.tag);
     for (const [key, value] of Object.entries(names)) output(key, value);
     output('matrix', JSON.stringify({ include: targets }));

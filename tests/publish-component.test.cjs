@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const AdmZip = require('../app/node_modules/adm-zip');
+const AdmZip = require('adm-zip');
 const { plan, createZip, readPackage, publish } = require('../tools/publish-component.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const REPOSITORY = 'Mira-Tools/XXMI-Libs-Package';

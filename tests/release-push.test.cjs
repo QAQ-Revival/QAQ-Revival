@@ -33,7 +33,7 @@ function fixture(t) {
   function commit(subject, version = '1.2.3') {
     fs.mkdirSync(path.join(local, 'desktop'), { recursive: true });
     fs.writeFileSync(path.join(local, 'desktop/Cargo.toml'), '[workspace.package]\nversion = "' + version + '"\n');
-    for (const name of ['package.json', 'app/package.json', 'package-lock.json', 'app/package-lock.json']) {
+    for (const name of ['package.json', 'package-lock.json']) {
       const file = path.join(local, name); fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ version, ...(name.endsWith('lock.json') ? { packages: { '': { version } } } : {}) }));
     }
@@ -52,7 +52,7 @@ test('ordinary commits and non-main pushes create no release tags', t => {
 });
 test('release pushes atomically publish main and the version from the committed manifests', t => {
   const f = fixture(t), head = f.commit('[P] Release v1.2.3.');
-  fs.writeFileSync(path.join(f.local, 'app/package.json'), JSON.stringify({ version: '9.9.9' }));
+  fs.writeFileSync(path.join(f.local, 'package.json'), JSON.stringify({ version: '9.9.9' }));
   const args = releasePushArguments(['push', 'origin', '--set-upstream', 'main'], f.git);
   assert(args.includes('--atomic')); assert(args.includes(head + ':refs/tags/v1.2.3'));
   f.git(args);

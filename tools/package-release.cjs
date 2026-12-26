@@ -3,12 +3,12 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { inventory, hash } = require('./package-files.cjs');
 const root = path.resolve(__dirname, '..');
-const { version } = require('../app/package.json');
+const { version } = require('../package.json');
 const { isDeepStrictEqual } = require('node:util');
-const updater = require('../app/src/main/runtime/software-update/payload.cjs');
+const updater = require('./lib/portable-manifest.cjs');
 function releaseNames(version) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || version.split('.').some(n => Number(n) > 65535)) {
-    throw Error('app/package.json version must be a Windows-compatible major.minor.patch version');
+    throw Error('package.json version must be a Windows-compatible major.minor.patch version');
   }
   const suffix = `-${version}-win-x64-portable.rar`;
   return { version, tag: `v${version}`, title: `Mira v${version}`, archive: 'Mira' + suffix, legacyArchive: 'QAQ-Revival' + suffix };

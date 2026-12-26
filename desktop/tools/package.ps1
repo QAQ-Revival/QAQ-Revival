@@ -48,8 +48,8 @@ Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps
 # Where Electron managers have their helper programs: their updater accepts files in no other place, and shortcuts in
 # Steam name the bridge there.
 $helpers = Join-Path $resources 'app\resources'
-foreach ($name in 'mega-worker', 'steam-bridge') { Copy-Tree (Join-Path $Assets "app\resources\$name") (Join-Path $helpers $name) }
-Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $helpers
+foreach ($name in 'mega-worker', 'steam-bridge') { Copy-Tree (Join-Path $Assets "build\helpers\$name") (Join-Path $helpers $name) }
+Copy-Item (Join-Path $Assets 'node_modules\7zip-bin\win\x64\7za.exe') $helpers
 Copy-Item (Join-Path $Program 'LICENSES.txt') $helpers
 Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer')
 

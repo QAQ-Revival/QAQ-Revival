@@ -17,14 +17,12 @@ function releasePushArguments(args, git) {
   const subject = git(['show', '-s', '--format=%s', commit]).stdout;
   if (!subject.startsWith('[P] ')) return args;
   const manifest = file => JSON.parse(git(['show', `${commit}:${file}`]).stdout);
-  const version = manifest('app/package.json').version;
+  const version = manifest('package.json').version;
   const { tag } = releaseNames(version);
   if (subject !== `[P] Release ${tag}.`) throw Error('Use the release commit subject: [P] Release ' + tag + '.');
-  for (const file of ['package.json', 'package-lock.json', 'app/package-lock.json']) {
-    const data = manifest(file);
-    if (data.version !== version || file.endsWith('lock.json') && data.packages?.['']?.version !== version) {
-      throw Error('Release versions differ in ' + file);
-    }
+  const lock = manifest('package-lock.json');
+  if (lock.version !== version || lock.packages?.['']?.version !== version) {
+    throw Error('Release versions differ in package-lock.json');
   }
   const cargo = git(['show', commit + ':desktop/Cargo.toml']).stdout;
   if (/^version = "([^"]+)"/m.exec(cargo)?.[1] !== version) throw Error('Release versions differ in desktop/Cargo.toml');

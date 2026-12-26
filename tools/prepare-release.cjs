@@ -21,22 +21,9 @@ async function download(url, file, expected) {
   if (digest(file) !== expected) throw Error('Checksum mismatch: ' + path.basename(file));
 }
 function digest(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
-async function prepareElectron() {
-  const archive = `electron-v${config.electronVersion}-win32-x64.zip`;
-  const base = `https://github.com/electron/electron/releases/download/v${config.electronVersion}`;
-  const sums = await fetch(`${base}/SHASUMS256.txt`);
-  if (!sums.ok) throw Error('Could not read Electron checksums');
-  const expected = (await sums.text()).split('\n').map(line => line.trim().split(/\s+/))
-    .find(parts => parts[1]?.replace(/^\*/, '') === archive)?.[0];
-  if (!/^[a-f0-9]{64}$/.test(expected || '')) throw Error('Electron checksum missing');
-  await download(`${base}/${archive}`, path.join(cache, archive), expected);
-  const runtime = path.join(root, `.cache/electron-${config.electronVersion}-win32-x64`);
-  run(path.join(root, 'app/node_modules/7zip-bin/win/x64/7za.exe'), ['x', '-y', '-bso0', '-bsp0', `-o${runtime}`, path.join(cache, archive)]);
-}
 async function main() {
   if (process.platform !== 'win32') throw Error('Windows is required for the portable build');
   fs.mkdirSync(cache, { recursive: true });
-  if (!process.argv.includes('--rar-only')) await prepareElectron();
   const rarInstaller = path.join(cache, 'winrar.exe');
   await download(config.rarInstallerUrl, rarInstaller, config.rarInstallerSha256);
   const rarDir = path.join(cache, 'winrar');

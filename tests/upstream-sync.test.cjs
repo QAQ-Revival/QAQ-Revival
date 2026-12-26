@@ -337,7 +337,7 @@ test('deployment rebuilds only a package whose source moved and replaces every c
   const temporary = fs.realpathSync(os.tmpdir());
   const base = fs.mkdtempSync(path.join(temporary, 'qaqr-deploy-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(base)), temporary); clearReadOnly(base); fs.rmSync(base, { recursive: true, force: true }); });
-  const source = path.join(base, 'native/part'), portable = path.join(base, 'build/QAQ-Revival-local'), installed = path.join(base, 'installed');
+  const source = path.join(base, 'native/part'), portable = path.join(base, 'build/Mira-portable'), installed = path.join(base, 'installed');
   const git = args => {
     const result = spawnSync('git', ['-c', 'user.name=mira-publisher[bot]', '-c', 'user.email=338412940+mira-publisher[bot]@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, 0, result.stderr);

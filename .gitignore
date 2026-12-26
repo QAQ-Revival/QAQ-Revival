@@ -5,10 +5,6 @@ node_modules/
 /build/
 /release/
 /test-results/
-/app/resources/mega-worker/
-/app/resources/steam-bridge/
-/app/resources/tray-host/
-# Keyboard helper executables are compiled from native/windows-helpers.
 /runtime-resources/QaqmKeyHelper.exe
 /runtime-resources/QaqrKeyHelper.exe
 coverage/
@@ -39,7 +35,5 @@ QAQM_DownloadCache/
 Thumbs.db
 Desktop.ini
 
-# Application output is generated from app/src.
-/app/out/
 # Private components (included in local release builds; never commit)
 /local-components/

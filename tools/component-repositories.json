@@ -58,7 +58,7 @@
     ],
     "targets": {
       "steam-bridge": {
-        "output": "app/resources/steam-bridge",
+        "output": "build/helpers/steam-bridge",
         "testOutput": "build/steam-bridge-tests"
       }
     }
@@ -88,7 +88,7 @@
     ],
     "targets": {
       "mega-worker": {
-        "output": "app/resources/mega-worker",
+        "output": "build/helpers/mega-worker",
         "testOutput": "build/mega-worker-test",
         "work": "build/mega-worker"
       }

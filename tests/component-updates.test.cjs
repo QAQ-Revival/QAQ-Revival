@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { createComponentUpdates, compareVersions, releaseInfo } = require('../app/src/main/install/component-updates.cjs');
-const { createMiForksService, loadBundle, runtimePackage, VULKAN_MARK } = require('../app/src/main/install/mi-forks.cjs');
+const { createComponentUpdates, compareVersions, releaseInfo } = require('../tools/lib/install/component-updates.cjs');
+const { loadBundle, runtimePackage, VULKAN_MARK } = require('../tools/lib/install/mi-forks.cjs');
 const { createZip } = require('../tools/publish-component.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const REPOSITORY = 'Mira-Tools/XXMI-Libs-Package';
@@ -261,33 +261,4 @@ test('a missing bundled copy is replaced by a downloaded one, and reported when 
   assert.equal(f.updates.state(null).updateAvailable, true);
   await f.updates.update(null);
   assert.equal(f.version(), '1.3.3.15');
-});
-
-test('the switch between the official runtime and the fix follows the downloaded package', async t => {
-  const f = fixture(t), miRoot = path.join(f.root, 'WWMI'), download = path.join(f.root, 'download/d3d11.dll');
-  f.write(path.join(miRoot, 'd3dx.ini'), '[Constants]\n');
-  f.write(path.join(miRoot, 'd3d11.dll'), 'official');
-  f.write(download, 'official');
-  const service = createMiForksService({ bundleRoots: [f.app], resolveInstallation: () => ({ miRoot }), officialRuntime: () => ({ version: '1.3.3', file: download }), runtimeBundle: () => f.updates.active() });
-  const runtime = () => service.status('wuthering-waves').components.find(item => item.id === 'runtime');
-  const onDisk = () => fs.readFileSync(path.join(miRoot, 'd3d11.dll'));
-
-  service.change('wuthering-waves', 'runtime', 'fork');
-  assert.deepEqual(runtime().local, { kind: 'fork', version: '1.3.3.14', build: 'a'.repeat(12) });
-
-  const next = build('1.3.3.15', 'b'.repeat(40), { hashes: [sha('official')] });
-  f.network.releases = [f.release(next)];
-  await f.updates.check();
-  await f.updates.update(runtime().fork.version);
-  assert.deepEqual(runtime().local, { kind: 'outdated', version: '1.3.3.14' }, 'the fix in the game folder is now an older build');
-  assert.deepEqual(runtime().fork, { version: '1.3.3.15', build: 'b'.repeat(12) });
-  assert.deepEqual(onDisk(), f.bundled.contents['d3d11.dll'], 'downloading replaces nothing in the game folder');
-  service.change('wuthering-waves', 'runtime', 'fork');
-  assert.deepEqual(onDisk(), next.contents['d3d11.dll']);
-  assert.equal(runtime().local.kind, 'fork');
-
-  service.change('wuthering-waves', 'runtime', 'official');
-  assert.equal(onDisk().toString(), 'official');
-  service.change('wuthering-waves', 'runtime', 'fork');
-  assert.deepEqual(onDisk(), next.contents['d3d11.dll']);
 });

@@ -85,6 +85,12 @@ pub fn resources_dir() -> &'static Path {
 /// A helper program shipped with the manager. An installation has them where Electron managers had theirs: the
 /// updater of those accepts no other place, and shortcuts in Steam name the bridge there.
 pub fn helper_program(name: &str) -> PathBuf {
+    if let Some(repository) = repository() {
+        let built = repository.join("build/helpers").join(name);
+        if built.is_file() {
+            return built;
+        }
+    }
     let installed = resources_dir().join(r"app\resources").join(name);
     if installed.is_file() { installed } else { resources_dir().join(name) }
 }

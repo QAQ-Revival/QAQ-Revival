@@ -190,7 +190,7 @@ fn request<'a>(game_id: &'a str, options: &'a SteamBridgeOptions) -> Result<Game
 
 fn program() -> PathBuf {
     match paths::repository() {
-        Some(repository) => repository.join(r"app\resources\steam-bridge\steam-bridge.exe"),
+        Some(repository) => repository.join(r"build\helpers\steam-bridge\steam-bridge.exe"),
         None => paths::helper_program(r"steam-bridge\steam-bridge.exe"),
     }
 }
