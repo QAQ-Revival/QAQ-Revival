@@ -45,15 +45,18 @@ function matchesStatus(entry, status) {
 }
 
 // What the game shows in each story, counted once per catalogue: its pictures, its
-// portraits, and the part whose picture stands for the story where no Mod gives one.
+// portraits, cover and the ordered keys needed when opening the story.
 const counted = new WeakMap();
 function storyCounts(index) {
-  if (!index.stories || counted.has(index.stories)) return counted.get(index.stories) || new Map();
+  const owner = index.stories || index;
+  const saved = counted.get(owner);
+  if (saved && saved.albums === index.albums && saved.refs === index.refs) return saved.counts;
   const counts = new Map();
   const rank = key => key.startsWith("avg/characters/") ? 1 : /\/avg_img_ep_\d+\.ab/.test(key) ? 2 : /^avg\/(?:bg|backgrounds)\/|::bg_/.test(key) ? 3 : 4;
   const add = (id, key) => {
-    if (!counts.has(id)) counts.set(id, { cg: 0, portraits: 0, cover: "", rank: 0 });
+    if (!counts.has(id)) counts.set(id, { cg: 0, portraits: 0, cover: "", rank: 0, keys: [] });
     const entry = counts.get(id);
+    entry.keys.push(key);
     if (key.startsWith("avg/characters/")) entry.portraits++;
     else entry.cg++;
     if (rank(key) > entry.rank) Object.assign(entry, { cover: key, rank: rank(key) });
@@ -64,8 +67,12 @@ function storyCounts(index) {
     for (const [picture, ids] of Object.entries(images)) for (const id of ids) add(id, album ? key + "::picture::" + picture : key);
   }
   for (const [key, ref] of Object.entries(index.refs || {})) if (!index.albums?.[key]) for (const id of ref.storyIds || []) add(id, key);
-  counted.set(index.stories, counts);
+  counted.set(owner, { albums: index.albums, refs: index.refs, counts });
   return counts;
+}
+
+export function storyPartKeys(index, id) {
+  return index && id !== "unassigned" ? storyCounts(index).get(id)?.keys || [] : [];
 }
 
 // A story no Mod touches yet: listed so that what is still to be made can be seen, and opened

@@ -2,6 +2,7 @@ import { t } from "../../../shared/i18n/index.mjs";
 import { pictureTitle } from "../../../shared/arknights-art.mjs";
 import { targetsOverlap } from "../../../shared/arknights-library.mjs";
 import { subjectName } from "../characters/model/arknightsCategories.js";
+import { storyPartKeys } from "../characters/model/arknightsStories.js";
 import { resourceParts } from "./modLibrary.js";
 
 // A part is what the game shows as one thing: an outfit's artwork, its battle
@@ -152,12 +153,7 @@ export function storyParts({ story, index, operators = new Map() }) {
     if (!parts.has(key)) parts.set(key, { key, bundle, picture, kind: storyKind(bundle, picture), skin: "", ...extra, items: [], versions: [] });
     return parts.get(key);
   };
-  const albums = index?.albums || {};
-  if (story.id !== "unassigned") {
-    for (const [bundle, images] of Object.entries(albums)) for (const [picture, ids] of Object.entries(images))
-      if (ids.includes(story.id)) part(/^avg\/(?:imgs|bg)\//.test(bundle) ? bundle + "::picture::" + picture : bundle);
-    for (const [key, ref] of Object.entries(index?.refs || {})) if (!albums[key] && ref.storyIds?.includes(story.id)) part(key);
-  }
+  for (const key of storyPartKeys(index, story.id)) part(key);
   for (const mod of story.mods || []) {
     const owner = { characterName: mod.characterName, modName: mod.modName };
     const id = owner.characterName + "/" + owner.modName;
