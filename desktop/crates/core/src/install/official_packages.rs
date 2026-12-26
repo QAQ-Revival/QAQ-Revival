@@ -125,21 +125,33 @@ fn from_api(releases: &[ListedRelease], archive: &str) -> Vec<Release> {
     releases.iter().filter(|listed| !listed.draft).filter_map(release).collect()
 }
 
+/// The tag and the author's signature must come from the very same release.
+fn from_page(text: &str) -> Vec<Release> {
+    static ROW: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?s)<section\b[^>]*\bid="release-v?([0-9.]+)"[^>]*>(.*?)</section>"#).unwrap()
+    });
+    ROW.captures_iter(text).filter_map(|row| signed_release(&row[1], &row[2])).collect()
+}
+
+fn signed_release(version: &str, notes: &str) -> Option<Release> {
+    static NOTES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(r"<h2>Signature</h2>\s*<ul>\s*<li>({BASE64})</li>")).expect("a valid expression")
+    });
+    let signature = NOTES.captures(notes)?[1].to_owned();
+    is_version(version).then(|| Release { version: version.into(), signature })
+}
+
 /// The feed of a repository's releases has the same notes and no hourly limit on anonymous requests.
 fn from_feed(text: &str) -> Vec<Release> {
     static ENTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<entry>(.*?)</entry>").expect("a valid expression"));
     static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)/releases/tag/v?([\d.]+)""#).expect("a valid expression"));
     static CONTENT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?s)<content[^>]*>(.*?)</content>").expect("a valid expression"));
-    static NOTES: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(&format!(r"<h2>Signature</h2>\s*<ul>\s*<li>({BASE64})</li>")).expect("a valid expression")
-    });
     let release = |entry: &str| {
         let version = TAG.captures(entry)?[1].to_owned();
         // The notes are HTML inside XML, so characters are escaped twice.
         let content = unescape(&unescape(&CONTENT.captures(entry)?[1]));
-        let signature = NOTES.captures(&content)?[1].to_owned();
-        is_version(&version).then_some(Release { version, signature })
+        signed_release(&version, &content)
     };
     ENTRY.captures_iter(text).filter_map(|entry| release(&entry[1])).collect()
 }
@@ -257,11 +269,16 @@ impl OfficialPackage {
         {
             return Ok(found);
         }
-        // Limited or blocked. The feed says the same.
-        let url = format!("{}/{repository}/releases.atom", self.hosts.site);
-        let feed = github::request(&url, None, 8 << 20, PATIENCE, |_, _| {})
+        let url = format!("{}/{repository}/releases", self.hosts.site);
+        if let Ok(feed) = github::request(&format!("{url}.atom"), None, 8 << 20, PATIENCE, |_, _| {}) {
+            let found = from_feed(&String::from_utf8_lossy(&feed));
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+        let page = github::request(&url, Some("text/html"), 8 << 20, PATIENCE, |_, _| {})
             .map_err(|error| failure_for(REQUEST_FAILED, &github::reason(&error)))?;
-        Ok(from_feed(&String::from_utf8_lossy(&feed)))
+        Ok(from_page(&String::from_utf8_lossy(&page)))
     }
 
     /// Asks for a newer release. Without `force` an answer less than a minute old stands. Without a network, what is

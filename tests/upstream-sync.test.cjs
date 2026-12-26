@@ -426,4 +426,23 @@ test('the runtime of the newest release the fork contains is recorded once, and 
   assert.equal(f.run(['status', '--porcelain']), '');
   assert.equal(await acceptOfficialRuntime(f.git, node, api, download), false);
   assert.deepEqual(downloads.map(url => url.split('/').at(-1)), Array(3).fill('XXMI-PACKAGE-v1.2.3.zip'));
+
+  const base = 'https://github.com/up/runtime/releases', root = '/up/runtime/releases/download/v1.2.3';
+  const limited = async () => { throw Error('HTTP 403'); };
+  const row = (link, digest) => `<li><a href="${link}">package</a><span>sha256:${digest}</span></li>`;
+  const file = root + '/XXMI-PACKAGE-v1.2.3.zip';
+  const calls = [];
+  const page = async url => {
+    calls.push(url);
+    if (url === base) return ['v9.9.9', 'v1.2.3'].map(tag => `<include-fragment loading="lazy" src="${base}/expanded_assets/${tag}">`).join('');
+    assert.equal(url, base + '/expanded_assets/v1.2.3');
+    return row(file + '.asc', '1'.repeat(64)) + row(file, sha(archive));
+  };
+  assert.equal(await acceptOfficialRuntime(f.git, node, limited, download, page), false);
+  assert.deepEqual(calls, [base, base + '/expanded_assets/v1.2.3']);
+  assert.equal(downloads.at(-1), 'https://github.com' + file);
+  const incomplete = async () => [release('v1.2.3', null)];
+  await assert.rejects(acceptOfficialRuntime(f.git, node, incomplete, download, async () =>
+    row(file.replace('/up/', '/other/'), sha(archive)) + row(file + '.asc', sha(archive))), /no official package/);
+  assert.equal(downloads.length, 4);
 });

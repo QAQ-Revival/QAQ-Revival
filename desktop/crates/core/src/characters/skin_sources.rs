@@ -57,13 +57,32 @@ struct Outfit {
     skin: CatalogSkin,
 }
 
-fn fetch_json(url: &str, max_bytes: u64) -> Result<Value> {
-    let bytes = fetch::get(url, Duration::from_secs(15), max_bytes).map_err(|error| match error {
+fn fetch_bytes(url: &str, max_bytes: u64) -> Result<Vec<u8>> {
+    fetch::get(url, Duration::from_secs(15), max_bytes).map_err(|error| match error {
         FetchError::Status(status) => Error::msg(t!("backend.characterSkinSources.requestFailed", status = status)),
         FetchError::TooLarge => Error::msg(t!("backend.characterSkinSources.responseTooLarge")),
         FetchError::Other(error) => error,
-    })?;
-    Ok(serde_json::from_slice(&bytes)?)
+    })
+}
+
+fn fetch_json(url: &str, max_bytes: u64) -> Result<Value> {
+    Ok(serde_json::from_slice(&fetch_bytes(url, max_bytes)?)?)
+}
+
+/// This repository publishes tables on main, without releases. Pin all three to the same commit.
+fn nte_revision(get: impl Fn(&str, u64) -> Result<Vec<u8>>) -> Result<String> {
+    let api = "https://api.github.com/repos/Waifus-Grace/NTE_Assets/commits/main";
+    let commit = get(api, 8 * MB).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    if let Some(sha) = commit.as_ref().map(|commit| text(commit, "/sha")).filter(|sha| crate::install::mi_forks::is_hex(sha, 40)) {
+        return Ok(sha.to_owned());
+    }
+    static MAIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#""refInfo":\{"name":"main",[^{}]*?"currentOid":"([0-9a-f]{40})""#).unwrap()
+    });
+    let page = get("https://github.com/Waifus-Grace/NTE_Assets/tree/main", 8 * MB)?;
+    MAIN.captures(&String::from_utf8_lossy(&page))
+        .map(|found| found[1].to_owned())
+        .with_context(|| t!("backend.characterSkinSources.invalidNevernessDataVersion"))
 }
 
 fn text<'a>(value: &'a Value, path: &str) -> &'a str {
@@ -544,15 +563,10 @@ pub(super) fn fetch_skin_catalog(game_id: &str, base: &SkinCatalog, config: &Cha
         }
         "silver-palace" => parse_silver_palace_skins(&fetch_json(SILVER_PALACE_SOURCE, 24 * MB)?, base, config),
         "neverness-to-everness" => {
-            let commit = fetch_json("https://api.github.com/repos/Waifus-Grace/NTE_Assets/commits/main", 8 * MB)?;
-            let revision = text(&commit, "/sha");
-            ensure!(
-                revision.len() == 40 && revision.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
-                t!("backend.characterSkinSources.invalidNevernessDataVersion")
-            );
+            let revision = nte_revision(fetch_bytes)?;
             let tables = [NTE_APPEARANCES, NTE_CHARACTERS, NTE_DEFAULTS];
             let tables = fetch_all(&tables.map(|file| format!("{NTE_REPO}/{revision}/{file}")))?;
-            parse_nte_skins([&tables[0], &tables[1], &tables[2]], revision, base, config)
+            parse_nte_skins([&tables[0], &tables[1], &tables[2]], &revision, base, config)
         }
         _ => bail!(t!("backend.characterSkinSources.gameSourceUnavailable")),
     }
@@ -562,6 +576,19 @@ pub(super) fn fetch_skin_catalog(game_id: &str, base: &SkinCatalog, config: &Cha
 mod tests {
     use super::*;
     use crate::characters::{catalog::ManualMapping, skin_catalog_source::merge_skin_catalog};
+
+    #[test]
+    fn nte_uses_the_main_commit_from_the_page_when_the_api_fails() {
+        let sha = "a".repeat(40);
+        let revision = nte_revision(|url, _| {
+            if url.contains("api.github.com") {
+                bail!("limited");
+            }
+            Ok(json!({"refInfo": {"name":"main", "currentOid":sha}}).to_string().into_bytes())
+        });
+        assert_eq!(revision.unwrap(), sha);
+        assert!(nte_revision(|_, _| Ok(json!({"refInfo":{"name":"other","currentOid":sha}}).to_string().into_bytes())).is_err());
+    }
 
     fn page(text: &str) -> Value {
         json!({ "pageid": 42, "title": "New Outfit", "revisions": [{ "slots": { "main": { "content": text } } }] })

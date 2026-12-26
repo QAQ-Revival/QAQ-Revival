@@ -48,12 +48,20 @@ function fromApi(releases, asset) {
 }
 // The feed of a repository's releases has the same notes and no hourly limit on anonymous requests.
 const unescape = text => text.replace(/&(lt|gt|quot|amp|#(\d+));/g, (_, name, code) => code ? String.fromCharCode(code) : { lt: "<", gt: ">", quot: "\"", amp: "&" }[name]);
+const SIGNATURE = new RegExp(`<h2>Signature</h2>\\s*<ul>\\s*<li>(${BASE64})</li>`);
+function signedRelease(version, notes) {
+  const signature = SIGNATURE.exec(notes)?.[1];
+  return VERSION.test(version || "") && signature ? { version, signature } : null;
+}
 function fromFeed(text) {
   return [...text.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, entry]) => {
     const version = /\/releases\/tag\/v?([\d.]+)"/i.exec(entry)?.[1];
-    const signature = new RegExp(`<h2>Signature</h2>\\s*<ul>\\s*<li>(${BASE64})</li>`).exec(unescape(unescape(/<content[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1] || "")))?.[1];
-    return VERSION.test(version || "") && signature ? { version, signature } : null;
+    return signedRelease(version, unescape(unescape(/<content[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1] || "")));
   }).filter(Boolean);
+}
+function fromPage(text) {
+  return [...text.matchAll(/<section\b[^>]*\bid="release-v?([\d.]+)"[^>]*>([\s\S]*?)<\/section>/g)]
+    .map(([, version, notes]) => signedRelease(version, notes)).filter(Boolean);
 }
 // Files of an archive by their path. Anything that would leave the folder it is unpacked into spoils the package.
 function unpack(bytes) {
@@ -101,7 +109,12 @@ function createOfficialPackage(name, { storeRoot, fetch: fetchImpl, now = Date.n
       const found = fromApi(JSON.parse(await text(`https://api.github.com/repos/${repository}/releases?per_page=10`, "application/vnd.github+json")), asset);
       if (found.length) return found;
     } catch { /* Limited or blocked; the feed says the same. */ }
-    return fromFeed(await text(`https://github.com/${repository}/releases.atom`));
+    const page = `https://github.com/${repository}/releases`;
+    try {
+      const found = fromFeed(await text(page + ".atom"));
+      if (found.length) return found;
+    } catch { /* The release page carries the same signed notes. */ }
+    return fromPage(await text(page, "text/html"));
   }
   // Never rejects. Without a network, what is on disk goes on being used and the row says the check failed.
   function check({ force = false } = {}) {

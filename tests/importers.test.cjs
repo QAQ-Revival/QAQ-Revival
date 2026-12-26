@@ -71,6 +71,15 @@ test("official packages are taken from GitHub only with the author's signature, 
   assert.throws(() => open().active(), { code: "missing" });
 });
 
+test("the release page keeps a signature with its tag when both API and feed fail", async t => {
+  const signature = "QUJD".repeat(10);
+  const fetch = async url => url === "https://github.com/SpectrumQT/EFMI-Package/releases"
+    ? new Response(`<section id="release-v9.9"></section><section id="release-v1.5.1"><h2>Signature</h2><ul><li>${signature}</li></ul></section>`)
+    : new Response("", { status: 429 });
+  const pkg = createOfficialPackages({ storeRoot: workspace(t), fetch })("EFMI");
+  assert.deepEqual((await pkg.check()).latest, { version: "1.5.1", signature });
+});
+
 test("a release counts only with a signature and its own archive, from the API or from the feed", () => {
   const signature = "QUJD".repeat(10), body = `x\r\n## Signature\r\n- ${signature}\r\n`, assets = [{ name: "P-v2.0.0.zip" }];
   assert.deepEqual(fromApi([

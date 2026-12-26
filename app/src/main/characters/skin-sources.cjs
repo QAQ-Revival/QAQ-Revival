@@ -22,7 +22,7 @@ const SILVER_PALACE_ART = 'https://raw.githubusercontent.com/mc-ctrl/SilverPalac
 const key = value => String(value || '').replace(/_/g, ' ').trim().toLowerCase();
 const unique = values => [...new Set(values.filter(Boolean))];
 const clean = value => String(value || '').replace(/\[\[(?:[^|\]]+\|)?([^\]]+)\]\]/g, '$1').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
-async function fetchJson(url, fetchFn, maxBytes = 8 * 1024 * 1024) {
+async function fetchText(url, fetchFn, maxBytes = 8 * 1024 * 1024) {
   const response = await fetchFn(url, {
     signal: AbortSignal.timeout(15000)
   });
@@ -49,7 +49,21 @@ async function fetchJson(url, fetchFn, maxBytes = 8 * 1024 * 1024) {
   } finally {
     await reader.cancel();
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks).toString('utf8');
+}
+async function fetchJson(url, fetchFn, maxBytes) {
+  return JSON.parse(await fetchText(url, fetchFn, maxBytes));
+}
+// The tables follow the main branch. Pin them all to its commit even when the API is unavailable.
+async function nteRevision(fetchFn) {
+  try {
+    const commit = await fetchJson('https://api.github.com/repos/Waifus-Grace/NTE_Assets/commits/main', fetchFn);
+    if (typeof commit?.sha === 'string' && /^[a-f0-9]{40}$/.test(commit.sha)) return commit.sha;
+  } catch { /* The branch page also names the commit. */ }
+  const page = await fetchText('https://github.com/Waifus-Grace/NTE_Assets/tree/main', fetchFn);
+  const revision = /"refInfo":\{"name":"main",[^{}]*?"currentOid":"([a-f0-9]{40})"/.exec(page)?.[1];
+  if (!revision) throw Error(i18n.t("backend.characterSkinSources.invalidNevernessDataVersion"));
+  return revision;
 }
 function fields(text, template) {
   const body = new RegExp('\\{\\{' + template + '\\b([\\s\\S]*?)^\\}\\}', 'mi').exec(text)?.[1];
@@ -333,10 +347,9 @@ async function fetchSkinCatalog(gameId, base, config, fetchFn = fetch) {
   if (WIKIS[gameId]) return fetchWikiSkins(gameId, base, config, fetchFn);
   if (gameId === 'silver-palace') return parseSilverPalaceSkins(await fetchJson(SOURCES[gameId][0], fetchFn, 24 * 1024 * 1024), base, config);
   if (gameId !== 'neverness-to-everness') throw Error(i18n.t("backend.characterSkinSources.gameSourceUnavailable"));
-  const commit = await fetchJson('https://api.github.com/repos/Waifus-Grace/NTE_Assets/commits/main', fetchFn);
-  if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw Error(i18n.t("backend.characterSkinSources.invalidNevernessDataVersion"));
-  const data = await Promise.all(['DataTable/Character/Appearance/DT_AppearanceData.json', 'DataTable/Character/DT_Character.json', 'DataTable/Character/Appearance/DT_DefaultAppearanceData.json'].map(file => fetchJson(NTE_REPO + commit.sha + '/' + file, fetchFn)));
-  return parseNteSkins(...data, commit.sha, base, config);
+  const revision = await nteRevision(fetchFn);
+  const data = await Promise.all(['DataTable/Character/Appearance/DT_AppearanceData.json', 'DataTable/Character/DT_Character.json', 'DataTable/Character/Appearance/DT_DefaultAppearanceData.json'].map(file => fetchJson(NTE_REPO + revision + '/' + file, fetchFn)));
+  return parseNteSkins(...data, revision, base, config);
 }
 module.exports = {
   fetchSkinCatalog,

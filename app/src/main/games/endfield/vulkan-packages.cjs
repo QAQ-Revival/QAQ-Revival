@@ -137,13 +137,14 @@ function createEfmiVulkanPackages({
       try {
         // /releases/latest skips pre-releases, which QAQR takes as soon as they are out.
         const response = await fetchImpl(`https://api.github.com/repos/${REPOSITORY}/releases?per_page=10`, {
-          signal: controller.signal,
+          signal: AbortSignal.timeout(7000),
           headers: { Accept: 'application/vnd.github+json' }
         });
         if (!response.ok) throw Error(i18n.t("backend.efmiVulkan.updateCheckFailed", { status: response.status }));
         const releases = await response.json();
         release = Array.isArray(releases) ? releases.find(item => !item?.draft && tagged(item?.tag_name)) : null;
-        if (!release) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
+        const runtime = release?.assets?.find(asset => asset.name === 'd3d11.dll');
+        if (!/^(?:sha256:)?[a-f0-9]{64}$/.test(runtime?.digest || '')) throw Error(i18n.t("backend.efmiVulkan.invalidRelease"));
       } catch {
         release = await releasePage(fetchImpl, controller.signal);
       }

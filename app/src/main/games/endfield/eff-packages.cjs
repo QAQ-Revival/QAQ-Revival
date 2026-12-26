@@ -126,7 +126,7 @@ function createEffPackages({ cacheDir, fetch: fetchImpl }) {
       try {
         // /releases/latest skips pre-releases, which QAQR takes as soon as they are out.
         const response = await fetchImpl(`https://api.github.com/repos/${REPOSITORY}/releases?per_page=10`, {
-          signal: controller.signal,
+          signal: AbortSignal.timeout(7000),
           headers: { Accept: "application/vnd.github+json" }
         });
         if (!response.ok) throw Error(i18n.t("backend.eff.updateCheckFailed", { status: response.status }));

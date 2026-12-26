@@ -189,7 +189,15 @@ fn newest_release() -> Result<Release> {
     let found = listed.ok().and_then(|releases| {
         releases.into_iter().find(|release| !release.draft && numbers(&release.tag_name).is_some())
     });
-    match found {
+    // A partial API answer may name the tag while omitting attachments or their digests.
+    match found.filter(|release| {
+        release.assets.iter().any(|asset| asset.name == RUNTIME)
+            && release.assets.iter().filter(|asset| asset.name.ends_with(".dll")).all(|asset| {
+                asset.digest.as_deref().is_some_and(|digest| {
+                    crate::install::mi_forks::is_hex(digest.strip_prefix("sha256:").unwrap_or(digest), 64)
+                })
+            })
+    }) {
         Some(release) => Ok(release),
         None => release_page(|url| net::get(url).header("Accept", "text/html").timeout(PAGE_TIMEOUT).text()),
     }

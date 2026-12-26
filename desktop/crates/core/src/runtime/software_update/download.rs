@@ -196,11 +196,21 @@ pub fn latest_release(send: &Transport, lookup: &Lookup, cancel: &CancelToken) -
                         let etag = response.headers().get("etag").and_then(|etag| etag.to_str().ok()).unwrap_or_default().to_owned();
                         let mut body = Vec::new();
                         let options = DownloadOptions::default().limit(MAX_MANIFEST).stall(timeout);
-                        net::save_body(response, &mut body, &options, |_, _| {}, cancel)?;
-                        return Ok(Latest { status, release: Some(serde_json::from_slice(&body)?), etag, web: false });
+                        let answer = net::save_body(response, &mut body, &options, |_, _| {}, cancel)
+                            .and_then(|_| Ok(serde_json::from_slice::<GithubRelease>(&body)?));
+                        match answer {
+                            Ok(release) if !release.tag_name.is_empty() => {
+                                return Ok(Latest { status, release: Some(release), etag, web: false });
+                            }
+                            Ok(_) => network = Some(Error::msg(t!("backend.softwareUpdates.invalidRelease"))),
+                            Err(error) => {
+                                cancel.check()?;
+                                network = Some(error);
+                            }
+                        }
                     }
                     403 | 429 => (lookup.limited)(response.headers()),
-                    300..500 if !REDIRECTS.contains(&status) => return Ok(Latest { status, ..Default::default() }),
+                    304 => return Ok(Latest { status, ..Default::default() }),
                     _ => {}
                 }
             }

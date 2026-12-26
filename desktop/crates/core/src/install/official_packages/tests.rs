@@ -137,6 +137,9 @@ fn the_newest_release_counts_and_two_versions_stay() {
 
 #[test]
 fn a_release_counts_only_with_a_signature_and_its_own_archive() {
+    let page = format!(r#"<section id="release-v9.9"></section><section id="release-v1.2.3">
+        <h2>Signature</h2><ul><li>{SIGNATURE}</li></ul></section>"#);
+    assert_eq!(from_page(&page), [Release { version: "1.2.3".into(), signature: SIGNATURE.into() }]);
     let signature = "QUJD".repeat(10);
     let release = |tag: &str, body: &str, archive: &str| ListedRelease {
         tag_name: tag.into(),
