@@ -11,10 +11,10 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{
-            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS, DeleteObject, GetDC, GetDeviceCaps, HBITMAP,
-            LOGPIXELSX, MONITOR_DEFAULTTONEAREST, MonitorFromPoint, ReleaseDC,
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS, DeleteObject, GetDC, GetDeviceCaps, GetMonitorInfoW,
+            HBITMAP, LOGPIXELSX, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, PtInRect, ReleaseDC,
         },
         System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
         UI::{
@@ -23,16 +23,16 @@ use windows::{
                 SetThreadDpiAwarenessContext,
             },
             Shell::{
-                NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4,
-                NOTIFYICONDATAW, Shell_NotifyIconW,
+                ABM_GETTASKBARPOS, APPBARDATA, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+                NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, SHAppBarMessage, Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
                 AppendMenuW, ChangeWindowMessageFilterEx, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
                 DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetMessageW, HICON, InsertMenuItemW, LR_DEFAULTCOLOR,
                 MENUITEMINFOW, MF_SEPARATOR, MIIM_BITMAP, MIIM_ID, MIIM_STRING, MSG, MSGFLT_ALLOW, PostMessageW, PostQuitMessage,
-                RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
-                TPM_RIGHTBUTTON, TrackPopupMenuEx, TranslateMessage, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE,
-                WM_LBUTTONDBLCLK, WM_NULL, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+                RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, TPMPARAMS, TPM_BOTTOMALIGN, TPM_NONOTIFY,
+                TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, TranslateMessage, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY,
+                WM_DISPLAYCHANGE, WM_LBUTTONDBLCLK, WM_NULL, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
             },
         },
     },
@@ -272,16 +272,33 @@ impl State {
         let color = if description.dark { [176, 174, 187] } else { [91, 89, 102] };
         let menu = Menu::new(&description.entries, size, color)?;
         let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN;
-        // SAFETY: the menu lives until its choice is known.
+        let params = taskbar_at(place).map(|rect| TPMPARAMS { cbSize: size_of::<TPMPARAMS>() as u32, rcExclude: rect });
+        // SAFETY: the menu and its positioning parameters live until the call returns.
         let chosen = unsafe {
             // Without the foreground the menu would stay open when the user clicks elsewhere.
             let _ = SetForegroundWindow(window);
-            let chosen = TrackPopupMenuEx(menu.handle, flags.0, place.x, place.y, window, None);
+            let chosen = TrackPopupMenuEx(menu.handle, flags.0, place.x, place.y, window, params.as_ref().map(std::ptr::from_ref));
             let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
             chosen.0
         };
         Ok(usize::try_from(chosen).ok().and_then(|id| id.checked_sub(1)))
     }
+}
+
+/// Keep the menu clear of the taskbar even when Explorer brings it back to the front.
+fn taskbar_at(place: POINT) -> Option<RECT> {
+    let mut bar = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() };
+    let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: both structures are sized and live for the duration of the calls.
+    unsafe {
+        if SHAppBarMessage(ABM_GETTASKBARPOS, &mut bar) != 0 && PtInRect(&bar.rc, place).as_bool() {
+            return Some(bar.rc);
+        }
+        // The shell reports only the system taskbar. A second screen can reserve its own strip.
+        GetMonitorInfoW(MonitorFromPoint(place, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool().then_some(())?;
+    }
+    let top = screen.rcWork.bottom;
+    (place.y >= top && top < screen.rcMonitor.bottom).then_some(RECT { top, ..screen.rcMonitor })
 }
 
 struct Menu {
