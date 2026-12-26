@@ -336,20 +336,28 @@ impl Render for Tasks {
             })
             .when(!empty, |panel| {
                 panel.child(
-                    ScrollArea::new("tasks-list").track(&self.scroll).child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .px(px(8.))
-                            .pb(px(10.))
-                            .children(self.problems.iter().map(|problem| {
-                                div().px(px(6.)).pb(px(6.)).child(InlineError::new(problem.clone()))
-                            }))
-                            .when(both, |list| list.child(heading(t!("desktop.tasks.running"))))
-                            .children(going)
-                            .when(both, |list| list.child(heading(t!("desktop.tasks.ended"))))
-                            .children(ended),
-                    ),
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .min_h_0()
+                        .mb(px(10.))
+                        .child(
+                            div()
+                                .id("tasks-list")
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll)
+                                .px(px(8.))
+                                .children(self.problems.iter().map(|problem| {
+                                    div().px(px(6.)).pb(px(6.)).child(InlineError::new(problem.clone()))
+                                }))
+                                .when(both, |list| list.child(heading(t!("desktop.tasks.running"))))
+                                .children(going)
+                                .when(both, |list| list.child(heading(t!("desktop.tasks.ended"))))
+                                .children(ended),
+                        )
+                        .child(scrollbar("tasks-scrollbar", &self.scroll, Axis::Vertical, cx)),
                 )
             })
     }
