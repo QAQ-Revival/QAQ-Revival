@@ -179,6 +179,12 @@ impl Resources<'_> {
     }
 }
 
+/// Version strings are usually near the end of the program. No byte before the first
+/// block (including its length field) is modified by write_name.
+pub(super) fn unchanged_prefix(fields: &[NameField], length: usize) -> usize {
+    fields.iter().map(|field| field.header).min().unwrap_or(length)
+}
+
 fn suffix(field: &NameField) -> &'static str {
     if field.key == "OriginalFilename" { ".exe" } else { "" }
 }

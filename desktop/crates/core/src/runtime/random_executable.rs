@@ -11,8 +11,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use super::executable_name::{name_fields, name_length, write_name};
-use crate::{prelude::*, support::hash::sha256, system::launch::Program};
+use sha2::{Digest, Sha256};
+
+use super::executable_name::{name_fields, name_length, unchanged_prefix, write_name};
+use crate::{prelude::*, support::hash::hex, system::launch::Program};
 
 const PROGRAM: &str = "QAQ-Revival.exe";
 /// A copy this young may not have been opened by the process it was made for.
@@ -141,8 +143,23 @@ fn is_digest(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The record of `executable` when it is an unchanged copy of `source`.
-fn identity(executable: &Path, source: &Path) -> Option<Identity> {
+/// These independent reads must both match. Keep the on-disk verification separate from
+/// computing the expected digests, including when the copy starts in another process.
+fn intact(executable: &Path, expected: &str, source: &Path, original: &str) -> bool {
+    std::thread::scope(|scope| {
+        let verify_source = || digest(source).as_deref() == Some(original);
+        let other = std::thread::Builder::new().spawn_scoped(scope, verify_source);
+        let copy_ok = digest(executable).as_deref() == Some(expected);
+        let source_ok = match other {
+            Ok(thread) => thread.join().unwrap_or(false),
+            Err(_) => verify_source(),
+        };
+        copy_ok && source_ok
+    })
+}
+
+/// Metadata alone is not proof of ownership. Verify the file before acting on it.
+fn read_record(executable: &Path, source: &Path) -> Option<Identity> {
     let name = file_name(executable);
     let record = record_path(executable);
     if !is_random_name(&name) || !paths::same(executable.parent()?, source.parent()?) || !is_ordinary(executable) || !is_ordinary(&record) {
@@ -154,7 +171,7 @@ fn identity(executable: &Path, source: &Path) -> Option<Identity> {
         2 => is_digest(&identity.source_sha256),
         _ => false,
     };
-    (known && identity.source == file_name(source) && identity.executable == name && digest(executable)? == identity.sha256)
+    (known && identity.source == file_name(source) && identity.executable == name && is_digest(&identity.sha256))
         .then_some(identity)
 }
 
@@ -163,23 +180,32 @@ pub fn prepare(source: &Path) -> Result<PreparedExecutable> {
     let source = paths::resolve(source);
     let is_program = source.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
     ensure!(is_program && is_ordinary(&source), t!("backend.randomExecutable.executableMissing"));
-    cleanup(&source, &env::current_exe().unwrap_or_default());
-    let mut bytes = fs::read(&source)?;
-    let source_sha256 = sha256(&bytes);
-    let fields = name_fields(&bytes)?;
+    let except = env::current_exe().unwrap_or_default();
+    let (mut bytes, fields, prefix, shared, source_sha256) = std::thread::scope(|scope| -> Result<_> {
+        // Finish cleanup before publishing any new files.
+        if std::thread::Builder::new().spawn_scoped(scope, || cleanup(&source, &except)).is_err() {
+            cleanup(&source, &except);
+        }
+        let bytes = fs::read(&source)?;
+        let fields = name_fields(&bytes)?;
+        let prefix = unchanged_prefix(&fields, bytes.len());
+        let shared = Sha256::new().chain_update(&bytes[..prefix]);
+        let source_sha256 = hex(shared.clone().chain_update(&bytes[prefix..]).finalize());
+        Ok((bytes, fields, prefix, shared, source_sha256))
+    })?;
     let digits = format!("{:024x}", rand::random::<u128>() >> 32);
     let name = format!("r{}", &digits[..name_length(&fields)? - 1]);
     let executable = source.with_file_name(format!("{name}.exe"));
     let mut copied = false;
-    let mut copy = || -> Result<String> {
+    let copy = || -> Result<String> {
         write_name(&mut bytes, &fields, &name)?;
-        let sha256 = sha256(&bytes);
+        let sha256 = hex(shared.chain_update(&bytes[prefix..]).finalize());
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&executable)?;
         copied = true;
         file.write_all(&bytes)?;
         drop(file);
-        let intact = digest(&executable).as_ref() == Some(&sha256) && digest(&source).as_ref() == Some(&source_sha256);
-        ensure!(intact, t!("backend.randomExecutable.executableCopyFailed"));
+        drop(bytes);
+        ensure!(intact(&executable, &sha256, &source, &source_sha256), t!("backend.randomExecutable.executableCopyFailed"));
         let record = Identity {
             version: 2,
             source: file_name(&source),
@@ -206,8 +232,12 @@ pub fn prepare(source: &Path) -> Result<PreparedExecutable> {
 
 /// Removes a copy and its record. False when it is not ours or still runs.
 pub fn release(executable: &Path, source: &Path) -> bool {
+    read_record(executable, source).is_some_and(|record| remove_verified(executable, &record))
+}
+
+fn remove_verified(executable: &Path, record: &Identity) -> bool {
     // Windows refuses to delete a running program. Nothing is ever stopped to clean up.
-    identity(executable, source).is_some()
+    digest(executable).as_ref() == Some(&record.sha256)
         && fs::remove_file(executable).and_then(|()| fs::remove_file(record_path(executable))).is_ok()
 }
 
@@ -221,10 +251,10 @@ fn cleanup(source: &Path, except: &Path) {
         if !is_random_name(name) || paths::same(&executable, except) {
             continue;
         }
-        let starting =
-            identity(&executable, source).is_some_and(|identity| !identity.activated && now() - identity.created_at < STARTING);
-        if !starting {
-            release(&executable, source);
+        if let Some(record) = read_record(&executable, source)
+            && (record.activated || now().saturating_sub(record.created_at) >= STARTING)
+        {
+            remove_verified(&executable, &record);
         }
     }
 }
@@ -241,9 +271,9 @@ pub fn start_manager(arguments: Vec<OsString>, enabled: bool) -> Result<ManagerS
 }
 
 fn decide(current: &Path, source: &Path, arguments: Vec<OsString>, enabled: bool) -> Result<ManagerStart> {
-    let own = identity(current, source);
+    let own = read_record(current, source);
     if !enabled {
-        if own.is_some() && is_ordinary(source) {
+        if own.is_some_and(|record| digest(current).as_ref() == Some(&record.sha256)) && is_ordinary(source) {
             // An old shortcut to a random copy.
             return Ok(ManagerStart::Handover(Handover { executable: source.to_path_buf(), arguments, prepared: None }));
         }
@@ -253,7 +283,7 @@ fn decide(current: &Path, source: &Path, arguments: Vec<OsString>, enabled: bool
     if let Some(mut own) = own
         && own.version == 2
         && !own.activated
-        && digest(source).as_ref() == Some(&own.source_sha256)
+        && intact(current, &own.sha256, source, &own.source_sha256)
     {
         own.activated = true;
         fs::write(record_path(current), serde_json::to_vec(&own)?)?;
@@ -330,6 +360,10 @@ mod tests {
         let (_folder, source) = fixture();
         fs::write(&source, program("QAQ-Revival", false)).unwrap();
         let copy = prepare(&source).unwrap();
+        let record = read_record(&copy.executable, &source).unwrap();
+        assert_eq!(record.source_sha256, digest(&source).unwrap());
+        assert_eq!(record.sha256, digest(&copy.executable).unwrap());
+        assert_ne!(record.source_sha256, record.sha256);
         let shown = names(&fs::read(&copy.executable).unwrap());
         assert_eq!(shown.len(), 4);
         assert!(shown.iter().all(|(_, text)| text.trim_end_matches(".exe") == copy.name));
