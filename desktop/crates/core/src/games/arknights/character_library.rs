@@ -64,7 +64,7 @@ impl Library for ArknightsLibrary {
     fn contents(&self, mods_path: &Path) -> Result<Contents> {
         let layout::Inventory { characters, listings, containers } = layout::inventory(mods_path)?;
         let items = characters.into_iter().map(|folder| Item { name: folder.name, root: folder.root, place: None });
-        Ok(Contents { items: items.collect(), listings, containers })
+        Ok(Contents { items: items.collect(), listings, containers, shelves: None })
     }
     fn shelves(&self, _: &Path, _: &[String], _: &[&str]) -> Result<Option<LibraryShelves>> {
         Ok(None)

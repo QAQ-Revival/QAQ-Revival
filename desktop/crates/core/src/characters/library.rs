@@ -34,6 +34,8 @@ pub(crate) struct FoundMod {
 pub(crate) struct Contents {
     pub items: Vec<Item>,
     pub listings: Listings,
+    /// The layout of a library already sorted on disk, including its empty tabs.
+    pub shelves: Option<LibraryShelves>,
     /// Arknights only: the folders above the versions, for `upkeep`.
     pub containers: Vec<Container>,
 }
@@ -131,10 +133,10 @@ impl Library for Shelved {
         shelves::is_loose(name) && shelves::is_sorted(mods_path)
     }
     fn contents(&self, mods_path: &Path) -> Result<Contents> {
-        let mut items = shelves::items(mods_path).with_context(|| mods_path.display().to_string())?;
+        let (mut items, shelves) = shelves::contents(mods_path).with_context(|| mods_path.display().to_string())?;
         items.retain(|item| !organization::is_legacy_container(&item.name));
         let roots: Vec<_> = items.iter().map(|item| item.root.clone()).collect();
-        Ok(Contents { listings: inventory::scan_folders(&roots), items, containers: Vec::new() })
+        Ok(Contents { listings: inventory::scan_folders(&roots), items, shelves, containers: Vec::new() })
     }
     fn shelves(&self, mods_path: &Path, roster: &[String], names: &[&str]) -> Result<Option<LibraryShelves>> {
         Ok(Some(LibraryShelves::read(mods_path, roster, names.iter().copied())?))

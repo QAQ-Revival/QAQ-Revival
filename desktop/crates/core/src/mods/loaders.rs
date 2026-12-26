@@ -483,8 +483,20 @@ impl PlannedLoader {
 /// The entries of a character list with the counts of all loaders, the form lists show and sort by.
 pub fn with_counts(mut entries: Vec<CharacterEntry>, game_id: &str) -> Vec<CharacterEntry> {
     let plan = CountPlan::new(game_id);
-    for entry in &mut entries {
-        (entry.counts, entry.loaders) = plan.counts(&entry.display_name, entry.counts);
+    if entries.len() < 32 || plan.0.iter().all(|loader| loader.folders.is_empty()) {
+        for entry in &mut entries {
+            (entry.counts, entry.loaders) = plan.counts(&entry.display_name, entry.counts);
+        }
+        return entries;
+    }
+
+    // A parked primary loader can have as many folders as the current one. Share its directory
+    // reads across the same workers as the main inventory and keep results in character order.
+    let plan = Arc::new(plan);
+    let jobs = entries.iter().map(|entry| (plan.clone(), entry.display_name.clone(), entry.counts)).collect();
+    let counts = crate::characters::inventory::spread(jobs, |(plan, name, own)| plan.counts(name, *own));
+    for (entry, counts) in entries.iter_mut().zip(counts) {
+        (entry.counts, entry.loaders) = counts;
     }
     entries
 }
@@ -913,6 +925,14 @@ mod tests {
         let by_loader: Vec<_> = loaders.iter().map(|item| (item.loader.as_str(), item.counts.mod_count)).collect();
         assert_eq!(by_loader, [("efmr", 0), ("efmi", 4), ("eff", 3)]);
         assert_eq!(CountPlan::new("endfield").counts("../小刻", own).0, own);
+        let mut rows: Vec<_> = (0..64)
+            .map(|i| CharacterEntry { display_name: format!("角色{i}"), counts: own, ..Default::default() })
+            .collect();
+        rows[19].display_name = "小刻".into();
+        let rows = with_counts(rows, "endfield");
+        assert_eq!(rows[19].counts, total);
+        assert_eq!(rows[19].loaders, loaders);
+        assert_eq!(rows[20].counts, own);
         f.eff.gone.store(true, Ordering::SeqCst);
         assert_eq!(CountPlan::new("wuthering-waves").counts("安可", own), (own, Vec::new()));
     }

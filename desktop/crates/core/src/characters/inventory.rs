@@ -94,19 +94,6 @@ impl ModFolder {
 }
 
 impl Listing {
-    /// Every folder of a character is a Mod, also one whose name starts with a dot.
-    fn from_entries(entries: Vec<Entry>) -> Self {
-        let mut listing = Self::default();
-        for Entry { kind, name, path } in entries {
-            match kind {
-                EntryKind::Folder => listing.mods.push(ModFolder::new(name, path)),
-                EntryKind::File => listing.files.push(name),
-                EntryKind::Link => listing.links += 1,
-            }
-        }
-        listing
-    }
-
     pub fn counts(&self) -> ModCounts {
         ModCounts {
             mod_count: self.mods.len(),
@@ -115,12 +102,10 @@ impl Listing {
     }
 }
 
-/// The entries of one folder in the order the disk returns them.
-pub fn read_folder(folder: &Path) -> std::io::Result<Vec<Entry>> {
-    let mut entries = Vec::new();
+/// Windows keeps the kind in the listing. The name is already in an owned buffer.
+fn read_entries(folder: &Path, mut visit: impl FnMut(EntryKind, String, PathBuf)) -> std::io::Result<()> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
-        // Windows keeps the kind in the listing, so this does not touch the file.
         let kind = entry.file_type()?;
         let kind = if kind.is_dir() {
             EntryKind::Folder
@@ -129,14 +114,30 @@ pub fn read_folder(folder: &Path) -> std::io::Result<Vec<Entry>> {
         } else {
             EntryKind::Link
         };
-        entries.push(Entry { kind, name: entry.file_name().to_string_lossy().into_owned(), path: entry.path() });
+        let name = entry.file_name();
+        let path = folder.join(&name);
+        let name = name.into_string().unwrap_or_else(|name| name.to_string_lossy().into_owned());
+        visit(kind, name, path);
     }
+    Ok(())
+}
+
+/// The entries of one folder in the order the disk returns them.
+pub fn read_folder(folder: &Path) -> std::io::Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    read_entries(folder, |kind, name, path| entries.push(Entry { kind, name, path }))?;
     Ok(entries)
 }
 
-/// The Mods and files of one character folder.
+/// Every folder of a character is a Mod, also one whose name starts with a dot.
 pub fn read_listing(folder: &Path) -> std::io::Result<Listing> {
-    read_folder(folder).map(Listing::from_entries)
+    let mut listing = Listing::default();
+    read_entries(folder, |kind, name, path| match kind {
+        EntryKind::Folder => listing.mods.push(ModFolder::new(name, path)),
+        EntryKind::File => listing.files.push(name),
+        EntryKind::Link => listing.links += 1,
+    })?;
+    Ok(listing)
 }
 
 /// Work several threads share out among themselves.
@@ -174,8 +175,11 @@ impl<T, R> Shared<T, R> {
 /// Runs `work` for every item with the help of other threads. This thread does its share, and
 /// what it waits for has begun: while a game keeps the processors busy a new thread may take
 /// longer to start than the whole work.
-fn spread<T: Send + Sync + 'static, R: Send + 'static>(items: Vec<T>, work: fn(&T) -> R) -> Vec<R> {
+pub(crate) fn spread<T: Send + Sync + 'static, R: Send + 'static>(items: Vec<T>, work: fn(&T) -> R) -> Vec<R> {
     let count = items.len();
+    if count < 32 {
+        return items.iter().map(work).collect();
+    }
     let threads = thread::available_parallelism().map_or(4, usize::from).min(12).min(count / 32 + 1);
     let shared = Arc::new(Shared {
         items,

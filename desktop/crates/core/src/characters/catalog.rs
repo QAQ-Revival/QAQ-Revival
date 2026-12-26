@@ -1,7 +1,7 @@
 //! The characters a game has, with every name each of them goes by.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, PoisonError, RwLock},
 };
 
@@ -59,6 +59,7 @@ pub fn resource_folder(game_id: &str) -> Option<&'static str> {
 /// A game's configuration with its names indexed.
 struct Catalog {
     config: Arc<CharacterConfig>,
+    roster: HashSet<String>,
     pairs: Vec<MappingEntry>,
     by_display_name: HashMap<String, usize>,
     /// By English name, by the name of the older manager and by alias.
@@ -93,7 +94,8 @@ impl Catalog {
             }
             pairs.push(entry);
         }
-        Self { config: Arc::new(config), pairs, by_display_name, by_other_name }
+        let roster = config.default_characters.iter().cloned().collect();
+        Self { config: Arc::new(config), roster, pairs, by_display_name, by_other_name }
     }
 
     fn find(&self, key: &str) -> Option<&MappingEntry> {
@@ -215,6 +217,12 @@ pub fn character_config(game_id: &str) -> Arc<CharacterConfig> {
 
 pub fn default_characters(game_id: &str) -> Vec<String> {
     character_config(game_id).default_characters.clone()
+}
+
+/// An empty folder of some other game's roster. Known characters don't need those catalogues loaded.
+pub(super) fn is_foreign_default(name: &str, game_id: &str) -> bool {
+    !catalog(game_id).roster.contains(name)
+        && fallbacks::GAMES.into_iter().any(|other| other != game_id && catalog(other).roster.contains(name))
 }
 
 /// The form names are compared in: trimmed and in lower case.

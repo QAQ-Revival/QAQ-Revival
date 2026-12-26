@@ -260,24 +260,38 @@ fn items_of(mods_path: &Path, sorted: bool) -> io::Result<Vec<Item>> {
         let item = |entry: &Entry| Item { name: entry.name.clone(), root: entry.path.clone(), place: None };
         return Ok(folders(&read(mods_path)?).map(item).collect());
     }
+    items_in(&tabs(mods_path)?)
+}
+
+/// The list and its tabs come from one reading, including tabs and kinds without items.
+pub(super) fn contents(mods_path: &Path) -> io::Result<(Vec<Item>, Option<LibraryShelves>)> {
+    if !is_sorted(mods_path) {
+        return Ok((items_of(mods_path, false)?, None));
+    }
+    let tabs = tabs(mods_path)?;
+    Ok((items_in(&tabs)?, Some(LibraryShelves::from_tabs(tabs))))
+}
+
+fn items_in(tabs: &[Tab]) -> io::Result<Vec<Item>> {
     let (mut taken, mut found) = (HashSet::new(), Vec::new());
     let mut add = |entries: &[Entry], place: Place| {
         for Entry { name, path, .. } in folders(entries) {
-            let own = if taken.contains(&normalize(name)) {
-                format!("{name} ({})", place.kind.as_ref().unwrap_or(&place.tab))
-            } else {
+            let own = if taken.insert(normalize(name)) {
                 name.clone()
+            } else {
+                let own = format!("{name} ({})", place.kind.as_ref().unwrap_or(&place.tab));
+                taken.insert(normalize(&own));
+                own
             };
-            taken.insert(normalize(&own));
             found.push(Item { name: own, root: path.clone(), place: Some(place.clone()) });
         }
     };
-    for Tab { name, kinds, entries, .. } in tabs(mods_path)? {
+    for Tab { name, kinds, entries, .. } in tabs {
         match kinds {
-            None => add(&entries, Place::tab(name)),
+            None => add(entries, Place::tab(name)),
             Some(kinds) => {
                 for kind in kinds {
-                    add(&read(&kind.directory)?, Place::kind(name.clone(), kind.name));
+                    add(&read(&kind.directory)?, Place::kind(name, &kind.name));
                 }
             }
         }
@@ -298,7 +312,7 @@ impl Finder {
         if !is_sorted(mods_path) {
             return Ok(Self(Folders::Flat(mods_path.to_path_buf())));
         }
-        let items = items(mods_path)?.into_iter().map(|item| (normalize(&item.name), item.root));
+        let items = items_of(mods_path, true)?.into_iter().map(|item| (normalize(&item.name), item.root));
         Ok(Self(Folders::Sorted(items.collect())))
     }
 
@@ -318,15 +332,32 @@ pub fn root_of(mods_path: &Path, name: &str) -> io::Result<Option<PathBuf>> {
 /// Where a place is on disk. A tab the user removed is made again only for something that has to
 /// go there.
 pub fn directory_of(mods_path: &Path, place: &Place) -> io::Result<PathBuf> {
-    let found = tabs(mods_path)?.into_iter().find(|tab| tab.name == place.tab);
-    Ok(match (found, &place.kind) {
-        (Some(Tab { directory, kinds: None, .. }), _) => directory,
+    Ok(directory_in(mods_path, &tabs(mods_path)?, place))
+}
+
+fn directory_in(mods_path: &Path, tabs: &[Tab], place: &Place) -> PathBuf {
+    let found = tabs.iter().find(|tab| tab.name == place.tab);
+    match (found, &place.kind) {
+        (Some(Tab { directory, kinds: None, .. }), _) => directory.clone(),
         (Some(Tab { directory, .. }), Some(kind)) => directory.join(kind),
         (Some(Tab { directory, kinds: Some(kinds), .. }), None) => {
-            kinds.into_iter().next().map_or_else(|| directory.join(SCENES), |kind| kind.directory)
+            kinds.first().map_or_else(|| directory.join(SCENES), |kind| kind.directory.clone())
         }
         (None, Some(kind)) => mods_path.join(format!("_{}_", place.tab)).join(kind),
         (None, None) => mods_path.join(&place.tab),
+    }
+}
+
+/// Creating a roster only adds item folders, so the tabs need not be read again for each name.
+pub(super) fn default_roots(mods_path: &Path) -> io::Result<impl FnMut(&str) -> PathBuf + '_> {
+    let tabs = tabs(mods_path)?;
+    let mut roots: HashMap<_, _> =
+        items_in(&tabs)?.into_iter().map(|item| (normalize(&item.name), item.root)).collect();
+    Ok(move |name: &str| {
+        roots
+            .entry(normalize(name))
+            .or_insert_with(|| directory_in(mods_path, &tabs, &default_place(name)).join(name))
+            .clone()
     })
 }
 
@@ -463,6 +494,14 @@ pub(super) fn create_tabs(mods_path: &Path, roster: &[String]) -> io::Result<()>
 }
 
 impl LibraryShelves {
+    fn from_tabs(tabs: Vec<Tab>) -> Self {
+        let tab = |tab: Tab| LibraryTab {
+            name: tab.name,
+            kinds: tab.kinds.map(|kinds| kinds.into_iter().map(|kind| kind.name).collect()),
+        };
+        Self { tabs: tabs.into_iter().map(tab).collect(), sorted: true }
+    }
+
     /// The tabs with their kinds as the library shows them. A flat library that could not be sorted
     /// yet (its game is open, a folder is in use) already looks the same, by the names of its items.
     pub(super) fn read<'a>(
@@ -471,11 +510,7 @@ impl LibraryShelves {
         names: impl IntoIterator<Item = &'a str>,
     ) -> io::Result<Self> {
         if is_sorted(mods_path) {
-            let tab = |tab: Tab| LibraryTab {
-                name: tab.name,
-                kinds: tab.kinds.map(|kinds| kinds.into_iter().map(|kind| kind.name).collect()),
-            };
-            return Ok(Self { tabs: tabs(mods_path)?.into_iter().map(tab).collect(), sorted: true });
+            return Ok(Self::from_tabs(tabs(mods_path)?));
         }
         let places: Vec<Place> = names.into_iter().map(default_place).collect();
         let mut tabs: Vec<LibraryTab> = Vec::new();
@@ -555,7 +590,9 @@ mod tests {
             tab("收藏", None),
         ];
         assert_eq!((shelves.tabs.as_slice(), shelves.sorted), (expected.as_slice(), true));
-        let found: Vec<_> = items(&mods).unwrap().into_iter().map(|item| (item.name, item.place.unwrap())).collect();
+        let (items, layout) = contents(&mods).unwrap();
+        assert_eq!(layout, Some(shelves));
+        let found: Vec<_> = items.into_iter().map(|item| (item.name, item.place.unwrap())).collect();
         let expected = [
             ("今汐", Place::tab("角色")),
             ("千古洑流", Place::tab("武器")),
@@ -576,6 +613,11 @@ mod tests {
         assert_eq!(new("载具", None), mods.join("_场景与载具_").join("载具").join("载具"));
         assert_eq!(new("黑猫", Some(Place::kind("宠物", "猫"))), mods.join("_宠物_").join("猫").join("黑猫"));
         assert_eq!(new("山", Some(Place::tab("场景与载具"))), mods.join("_场景与载具_").join("大世界").join("山"));
+        let mut defaults = default_roots(&mods).unwrap();
+        for name in ["今汐", "今汐 (收藏)", "橘猫", "新角色", "载具", "NPC"] {
+            assert_eq!(defaults(name), new(name, None));
+        }
+        assert_eq!(defaults("ＡＢＣ"), defaults("abc"));
         let cat = mods.join("_宠物_").join("猫").join("橘猫");
         let located = Located { name: "橘猫".into(), root: cat.clone(), rest: names(&["D", "mod.ini"]) };
         assert_eq!(identify(&mods, &cat.join("D").join("mod.ini")), Some(located));

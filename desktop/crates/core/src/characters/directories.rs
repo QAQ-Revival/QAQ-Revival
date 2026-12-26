@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{
-    catalog, fallbacks, hidden,
+    catalog, hidden,
     images::{CoverLookup, ImageSource},
     inventory::{Listing, Listings, ModFolder},
     libraries,
@@ -70,6 +70,8 @@ pub struct CharacterEntry {
 pub struct Inventory {
     pub entries: Vec<CharacterEntry>,
     pub listings: Listings,
+    /// The tabs found during this scan, for libraries sorted on disk.
+    pub shelves: Option<LibraryShelves>,
     /// Every folder with the name the library knows it by.
     pub folders: Vec<(String, PathBuf)>,
     /// Arknights only: the folders above the versions, for `upkeep`.
@@ -193,17 +195,8 @@ fn compare_folders(left: &CharacterEntry, right: &CharacterEntry) -> Ordering {
         .then_with(|| collate::compare(&name(right), &name(left)))
 }
 
-/// Default characters of other games. Their empty folders came from a library that was set up
-/// for the wrong game.
-fn foreign_characters(game_id: &str) -> HashSet<String> {
-    let own: HashSet<String> = catalog::default_characters(game_id).into_iter().collect();
-    let others = fallbacks::GAMES.into_iter().filter(|other| *other != game_id);
-    others.flat_map(catalog::default_characters).filter(|name| !own.contains(name)).collect()
-}
-
 /// One entry per character out of the folders found, in their order.
 fn character_entries(items: impl IntoIterator<Item = Item>, listings: &Listings, game_id: &str) -> Vec<CharacterEntry> {
-    let foreign = foreign_characters(game_id);
     let mut entries: Vec<CharacterEntry> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
     for Item { name, root, place } in items {
@@ -211,7 +204,7 @@ fn character_entries(items: impl IntoIterator<Item = Item>, listings: &Listings,
         if let Some(listing) = listings.get(&entry.root) {
             entry.count(listing);
         }
-        if foreign.contains(&name) && entry.counts.mod_count == 0 && !entry.has_info_json {
+        if entry.counts.mod_count == 0 && !entry.has_info_json && catalog::is_foreign_default(&name, game_id) {
             continue;
         }
         match places.get(&entry.display_name) {
@@ -230,9 +223,9 @@ fn character_entries(items: impl IntoIterator<Item = Item>, listings: &Listings,
 /// may be from before the folders changed.
 pub fn read_character_inventory(mods_path: &Path, game_id: &str) -> Result<Inventory> {
     libraries::settled();
-    let Contents { items, listings, containers } = library_of(game_id).contents(mods_path)?;
+    let Contents { items, listings, shelves, containers } = library_of(game_id).contents(mods_path)?;
     let folders = items.iter().map(|item| (item.name.clone(), item.root.clone())).collect();
-    Ok(Inventory { entries: character_entries(items, &listings, game_id), listings, folders, containers })
+    Ok(Inventory { entries: character_entries(items, &listings, game_id), listings, shelves, folders, containers })
 }
 
 /// The entries of [`read_character_inventory`], none when the folder cannot be read.
@@ -246,9 +239,9 @@ pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterL
     let covers = CoverLookup::new(game_id, Some((&inventory.folders, &inventory.listings)));
     let library = library_of(game_id);
     let count_parts = library.count_parts(mods_path, &inventory.listings)?;
-    let mut visible = sort_character_entries(loaders::with_counts(inventory.entries.clone(), game_id), game_id);
     let hidden = hidden::HiddenNames::of(game_id);
-    visible.retain(|entry| !hidden.contains(&entry.display_name));
+    let visible = inventory.entries.iter().filter(|entry| !hidden.contains(&entry.display_name)).cloned().collect();
+    let visible = sort_character_entries(loaders::with_counts(visible, game_id), game_id);
     let mut characters: Vec<_> = visible
         .into_iter()
         .map(|entry| {
@@ -266,8 +259,13 @@ pub fn read_character_list(mods_path: &Path, game_id: &str) -> Result<CharacterL
             }
         })
         .collect();
-    let names: Vec<&str> = characters.iter().map(|row| row.name.as_str()).collect();
-    let library = library.shelves(mods_path, &catalog::default_characters(game_id), &names)?;
+    let library = match inventory.shelves {
+        Some(shelves) => Some(shelves),
+        None => {
+            let names: Vec<&str> = characters.iter().map(|row| row.name.as_str()).collect();
+            library.shelves(mods_path, &catalog::character_config(game_id).default_characters, &names)?
+        }
+    };
     if let Some(shelves) = library.as_ref().filter(|shelves| !shelves.sorted) {
         show_sorted(shelves, &mut characters);
     }
@@ -296,6 +294,9 @@ pub fn sort_character_entries(entries: Vec<CharacterEntry>, game_id: &str) -> Ve
 
 fn sort_by_ranks(mut entries: Vec<CharacterEntry>, ranks: &HashMap<String, usize>) -> Vec<CharacterEntry> {
     let rank = |entry: &CharacterEntry| {
+        if ranks.is_empty() {
+            return usize::MAX;
+        }
         ranks.get(&catalog::normalize_name(&entry.display_name)).copied().unwrap_or(usize::MAX)
     };
     entries.sort_by(|left, right| {
@@ -561,7 +562,8 @@ pub fn ensure_default_character_folders(mods_path: &Path, game_id: &str) -> Resu
         present.extend(names.iter().chain([&entry.disk_name]).map(|name| catalog::normalize_name(name)));
     }
     let hidden = hidden::HiddenNames::of(game_id);
-    let find = library.finder(mods_path)?;
+    let sorted = library.folders_decide() && shelves::is_sorted(mods_path);
+    let mut roots = sorted.then(|| shelves::default_roots(mods_path)).transpose()?;
     let mut created = 0;
     for name in catalog::default_characters(game_id) {
         if present.contains(&catalog::normalize_name(&name))
@@ -570,7 +572,10 @@ pub fn ensure_default_character_folders(mods_path: &Path, game_id: &str) -> Resu
         {
             continue;
         }
-        let folder = find(&name).map_or_else(|| library.new_root(mods_path, &name, None), Ok)?;
+        let folder = match &mut roots {
+            Some(root) => root(&name),
+            None => library.new_root(mods_path, &name, None)?,
+        };
         if !folder.exists() {
             fs::create_dir_all(&folder).with_context(|| folder.display().to_string())?;
             created += 1;
