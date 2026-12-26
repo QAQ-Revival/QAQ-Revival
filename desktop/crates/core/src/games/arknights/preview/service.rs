@@ -619,14 +619,24 @@ impl<H: Host> Previews<H> {
         let read = |id: &str| -> Option<ItemFiles> { serde_json::from_slice(&fs::read(marker(id)).ok()?).ok() };
         let mut found = HashMap::new();
         let mut expired = Vec::new();
-        for id in group.ids {
+        // A card and the detail view may ask for the same items in different
+        // orders. Share one worker request and inspect each marker only once.
+        let mut ids: Vec<_> = group.ids.iter().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut missing = Vec::new();
+        for id in ids {
             if group.repair {
                 expired.push(id);
             } else if let Some(files) = read(id) {
-                if is_expired(&files) { expired.push(id) } else { drop(found.insert(id.clone(), files)) }
+                if !is_expired(&files) {
+                    found.insert(id.clone(), files);
+                    continue;
+                }
+                expired.push(id);
             }
+            missing.push(id);
         }
-        let missing: Vec<&String> = group.ids.iter().filter(|id| !found.contains_key(*id)).collect();
         if !missing.is_empty() {
             let names = missing.iter().map(|id| id.as_str()).collect::<Vec<_>>().join(",");
             let name = format!("{}:{}:{names}", group.resolved.key, if group.enhance { "hd" } else { "raw" });

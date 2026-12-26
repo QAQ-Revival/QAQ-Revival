@@ -182,6 +182,25 @@ fn a_mod_is_listed_once_for_each_state_and_its_items_are_unpacked_once() {
     assert_ne!(previews.open(&source("Mod"), Opening::default()).unwrap().key, opened.key);
 }
 
+#[test]
+fn unpacking_names_the_same_work_once_whatever_the_selection_order() {
+    let host = Fake::new(|request, _| {
+        if request["action"] == "preview-index" {
+            return Ok(json!({ "items": [] }));
+        }
+        assert_eq!(request["items"], json!([id('a'), id('b')]));
+        Ok(json!({ "results": { id('a'): { "model": "a.json" }, id('b'): { "image": "b.png" } } }))
+    });
+    host.file("Art", "art.png", "unchanged");
+    let previews = Previews::new(host);
+    let key = previews.open(&source("Art"), Opening::default()).unwrap().key;
+    for ids in [vec![id('b'), id('a'), id('b')], vec![id('a'), id('b')]] {
+        let results = previews.extract(&ExtractRequest::new(source("Art"), &key, ids)).unwrap();
+        assert_eq!(results[&id('a')].model.as_deref(), Some("a.json"));
+        assert_eq!(results[&id('b')].image.as_deref(), Some("b.png"));
+    }
+}
+
 /// The Electron manager reads and writes the same folders.
 #[test]
 fn results_are_named_as_the_electron_manager_names_them() {
