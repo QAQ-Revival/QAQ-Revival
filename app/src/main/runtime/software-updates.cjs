@@ -8,7 +8,7 @@ const {
   readJsonFileSync,
   writeJsonFileSync
 } = require("../core/json-store.cjs");
-const API_URL = 'https://api.github.com/repos/QAQ-Revival/Mira/releases/latest';
+const API_URL = 'https://api.github.com/repos/Mira-Tools/Mira/releases/latest';
 function versionParts(value) {
   const match = String(value || '').match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
   if (!match) return null;

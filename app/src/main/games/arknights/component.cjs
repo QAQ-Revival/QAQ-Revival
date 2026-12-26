@@ -1,5 +1,6 @@
 "use strict";
 
+const { matchesSource } = require("../../install/component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -7,7 +8,7 @@ const { execFile } = require("node:child_process");
 const electron = require("electron");
 const i18n = require("../../../shared/i18n/core.cjs");
 const files = require("./files.cjs");
-const SOURCE = "https://github.com/QAQ-Revival/Arknights-Mod-Tools";
+const SOURCE = "https://github.com/Mira-Tools/Arknights-Mod-Tools";
 
 function packageInfo() {
   const candidates = [path.dirname(process.execPath), path.resolve(electron.app.getAppPath(), "../.."), path.resolve(electron.app.getAppPath(), "..")].map(root => path.join(root, "local-components/arknights-tools"));
@@ -15,7 +16,7 @@ function packageInfo() {
   if (!root) throw Error(i18n.t("arknights.errors.componentMissing"));
   files.assertNoLinks(root);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "component.json"), "utf8"));
-  if (manifest.protocol !== 1 || manifest.source !== SOURCE || !manifest.files) throw Error(i18n.t("arknights.errors.componentInvalid"));
+  if (manifest.protocol !== 1 || !matchesSource(manifest.source, SOURCE) || !manifest.files) throw Error(i18n.t("arknights.errors.componentInvalid"));
   return { root, manifest };
 }
 function resolveFile(relative) {

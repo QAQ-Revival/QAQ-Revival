@@ -23,7 +23,7 @@ const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 // Children come before their parent, a fork before the copies of it and before a fork that merges it.
 function createPlan(manifest, base = root, url = repository => `https://github.com/${repository}.git`) {
-  const nodes = [{ kind: 'root', name: manifest.root || 'QAQ-Revival', branch: 'main', path: '' }];
+  const nodes = [{ kind: 'root', name: manifest.root || 'Mira', branch: 'main', path: '' }];
   for (const item of manifest.owned || []) nodes.push({ kind: 'owned', ...item });
   for (const item of manifest.forks || []) nodes.push({ kind: 'fork', ...item });
   for (const item of manifest.tracked || []) nodes.push({ kind: 'tracked', name: item.upstream.split('/')[1], ...item });
@@ -540,7 +540,7 @@ function deploy({ targets = [], install = process.env.QAQR_INSTALL_DIR || 'D:/QA
       if (fs.existsSync(swap.destination) && !fs.existsSync(swap.incoming)) fs.renameSync(swap.destination, swap.incoming);
       if (existed && fs.existsSync(swap.previous)) fs.renameSync(swap.previous, swap.destination);
     }
-    throw Error((['EPERM', 'EBUSY', 'EACCES'].includes(error.code) ? 'A package is in use; close QAQ-Revival and the games it started. ' : '') + error.message + '. Nothing was deployed.');
+    throw Error((['EPERM', 'EBUSY', 'EACCES'].includes(error.code) ? 'A package is in use; close Mira and the games it started. ' : '') + error.message + '. Nothing was deployed.');
   } finally {
     const cleanup = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
     fs.rmSync(staging, cleanup);

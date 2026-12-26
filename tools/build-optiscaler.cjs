@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'native/optiscaler');
-const REPOSITORY = 'https://github.com/QAQ-Revival/OptiScaler', UPSTREAM = 'https://github.com/Dagherbou/OptiScaler_DLSSNR';
+const REPOSITORY = 'https://github.com/Mira-Tools/OptiScaler', UPSTREAM = 'https://github.com/Dagherbou/OptiScaler_DLSSNR';
 
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, { cwd: source, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });

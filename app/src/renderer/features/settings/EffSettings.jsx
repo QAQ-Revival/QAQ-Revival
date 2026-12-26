@@ -21,7 +21,7 @@ import {
   UpdateCheckActions,
 } from "./SettingsControls.jsx";
 const UPSTREAM = "https://github.com/ssice-a/EFF";
-const QAQR_FORK = "https://github.com/QAQ-Revival/EFF";
+const QAQR_FORK = "https://github.com/Mira-Tools/EFF";
 const MOD_MANAGER = "https://github.com/ssice-a/EFF-Mod-Manager";
 // The EFF module of Endfield's settings: install and switch it, its version, its options and folder. Its Mods are on
 // the Mods page with the character they belong to.

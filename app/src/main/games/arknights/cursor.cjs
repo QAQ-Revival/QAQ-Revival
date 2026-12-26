@@ -1,12 +1,13 @@
 "use strict";
 
+const { matchesSource } = require("../../install/component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFile } = require("node:child_process");
 const files = require("./files.cjs");
 const i18n = require("../../../shared/i18n/core.cjs");
-const SOURCE = "https://github.com/QAQ-Revival/Arknights-Mod-Tools";
+const SOURCE = "https://github.com/Mira-Tools/Arknights-Mod-Tools";
 
 function resolveCursorCli() {
   const { app } = require("electron");
@@ -17,7 +18,7 @@ function resolveCursorCli() {
   const component = JSON.parse(fs.readFileSync(path.join(root, "component.json"), "utf8"));
   const name = "cursor/ArknightsSystemCursor.Cli.exe";
   const executable = path.join(root, name);
-  if (component.protocol !== 1 || component.source !== SOURCE || !component.files?.[name] || !fs.existsSync(executable)) throw Error(i18n.t("arknights.cursor.componentInvalid"));
+  if (component.protocol !== 1 || !matchesSource(component.source, SOURCE) || !component.files?.[name] || !fs.existsSync(executable)) throw Error(i18n.t("arknights.cursor.componentInvalid"));
   for (const relative of [name, name + ".config"]) {
     const file = path.join(root, relative);
     files.assertNoLinks(file);

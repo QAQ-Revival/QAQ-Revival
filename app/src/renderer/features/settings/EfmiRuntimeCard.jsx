@@ -15,7 +15,7 @@ import {
   ForkUpdateButton,
   forkUpdateNotice,
 } from "./SettingsControls.jsx";
-const QAQR_FORK = "https://github.com/QAQ-Revival/XXMI-Libs-Vulkan";
+const QAQR_FORK = "https://github.com/Mira-Tools/XXMI-Libs-Vulkan";
 const UPSTREAM = "https://github.com/myparsleycat/XXMI-Libs-Package-Forked";
 
 // Both backends use the same importer slot. Browsing the inactive build only

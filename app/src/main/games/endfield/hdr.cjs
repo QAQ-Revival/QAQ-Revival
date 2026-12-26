@@ -1,5 +1,6 @@
 "use strict";
 
+const { matchesSource } = require("../../install/component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -36,7 +37,7 @@ function createEndfieldHdrService({ storageRoot, efmrRoot, bundleRoots, forkPack
   function installed() {
     try {
       const record = JSON.parse(fs.readFileSync(path.join(storageRoot, "component.json"), "utf8"));
-      if (record.source !== "https://github.com/QAQ-Revival/renodx" || !/^[a-f0-9]{40}$/.test(record.sourceCommit)) return null;
+      if (!matchesSource(record.source, "https://github.com/Mira-Tools/renodx") || !/^[a-f0-9]{40}$/.test(record.sourceCommit)) return null;
       for (const file of [DLL, ADDON]) if (digest(fs.readFileSync(path.join(storageRoot, file))) !== record.files?.[file]) return null;
       return { version: record.version, build: record.sourceCommit.slice(0, 12) };
     } catch { return null; }

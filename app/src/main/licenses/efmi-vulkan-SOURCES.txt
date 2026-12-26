@@ -6,10 +6,10 @@ Release: https://github.com/myparsleycat/XXMI-Libs-Package-Forked/releases/tag/v
 The release's SPIRV-Tools-shared.dll, dxcompiler.dll and dxil.dll are installed next to it, as that project documents.
 
 XXMI DLL, QAQR fixed build (GPL-3.0)
-Project and corresponding source: https://github.com/QAQ-Revival/XXMI-Libs-Vulkan
+Project and corresponding source: https://github.com/Mira-Tools/XXMI-Libs-Vulkan
 Its license, notices and source archive are in local-components/xxmi-runtime-vulkan.
 
 EFMR, native NVIDIA Vulkan Mod loader (MIT)
-https://github.com/QAQ-Revival/EFMR
+https://github.com/Mira-Tools/EFMR
 The runtime license and notices for Vulkan-Headers, MinHook, glslang, SPIRV-Reflect,
 SPIRV-Tools, SPIRV-Headers and PCRE2 are in local-components/efmr.

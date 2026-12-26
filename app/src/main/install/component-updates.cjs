@@ -4,6 +4,7 @@
 // publishes every build as a release, and this takes a newer one from there: the package is held
 // against the digests GitHub publishes and against its own manifest, kept under the data folder,
 // and from then on read in place of the bundled copy for as long as it is the newer of the two.
+const { matchesSource } = require("./component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -34,7 +35,7 @@ function readManifest(bytes, repository) {
   const files = manifest?.files && !Array.isArray(manifest.files) ? Object.entries(manifest.files) : [];
   const safe = ([relative, digest]) => typeof relative === "string" && /^[a-f0-9]{64}$/.test(digest)
     && relative.toLowerCase() !== "component.json" && relative.split("/").every(part => /^[A-Za-z0-9][\w ._()-]*$/.test(part) && !part.endsWith("."));
-  if (manifest?.source !== `https://github.com/${repository}` || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "")
+  if (!matchesSource(manifest?.source, `https://github.com/${repository}`) || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "")
     || typeof manifest.version !== "string" || !VERSION.test(manifest.version) || manifest.version.length > 48
     || !files.length || files.length > 256 || !files.every(safe)) throw failure("invalidRelease");
   return manifest;

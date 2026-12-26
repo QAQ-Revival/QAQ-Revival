@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const AdmZip = require('../app/node_modules/adm-zip');
 const { plan, createZip, readPackage, publish } = require('../tools/publish-component.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const REPOSITORY = 'QAQ-Revival/XXMI-Libs-Package';
+const REPOSITORY = 'Mira-Tools/XXMI-Libs-Package';
 
 function packageAt(t, { version = '1.3.3.15', commit = 'b'.repeat(40), extra = {} } = {}) {
   const temporary = fs.realpathSync(os.tmpdir()), root = fs.mkdtempSync(path.join(temporary, 'qaqr-publish-component-'));
@@ -46,12 +46,12 @@ test('a repository publishes only the component marked for release, from its own
   assert.equal(plan({ repository: REPOSITORY, ref: 'refs/heads/main' }).publish, false);
   assert.equal(plan({ repository: REPOSITORY, ref: 'refs/tags/xxmi-runtime-1.3.3.15' }).publish, false, 'its own release tag does not start another build');
   // The Vulkan fork merges this fork's workflow file along with everything else, and publishes its own package with it.
-  assert.deepEqual(plan({ repository: 'QAQ-Revival/XXMI-Libs-Vulkan', ref: 'refs/heads/master' }), { publish: true, component: 'xxmi-runtime-vulkan', branch: 'master', build: 'qaqr/build.cjs' });
+  assert.deepEqual(plan({ repository: 'Mira-Tools/XXMI-Libs-Vulkan', ref: 'refs/heads/master' }), { publish: true, component: 'xxmi-runtime-vulkan', branch: 'master', build: 'qaqr/build.cjs' });
   // The same workflow file in a fork whose component still ships only inside the manager does nothing.
-  assert.equal(plan({ repository: 'QAQ-Revival/Arknights-Mod-Tools', ref: 'refs/heads/main' }).publish, false);
+  assert.equal(plan({ repository: 'Mira-Tools/Arknights-Mod-Tools', ref: 'refs/heads/main' }).publish, false);
   assert.equal(plan({ repository: 'SpectrumQT/XXMI-Libs-Package', ref: 'refs/heads/master' }).publish, false);
-  const components = { demo: { repository: 'QAQ-Revival/Demo', branch: 'main', build: 'qaqr/build.cjs', release: true, targets: { 'wwmi-dx12': { output: 'local-components/wwmi-dx12-qaqr' } } } };
-  assert.equal(plan({ repository: 'QAQ-Revival/Demo', ref: 'refs/heads/main', components }).component, 'wwmi-dx12-qaqr', 'named after the package directory the manager reads');
+  const components = { demo: { repository: 'Mira-Tools/Demo', branch: 'main', build: 'qaqr/build.cjs', release: true, targets: { 'wwmi-dx12': { output: 'local-components/wwmi-dx12-qaqr' } } } };
+  assert.equal(plan({ repository: 'Mira-Tools/Demo', ref: 'refs/heads/main', components }).component, 'wwmi-dx12-qaqr', 'named after the package directory the manager reads');
 });
 
 test('the archive holds the package as it lies on disk, the same bytes every time', t => {
@@ -78,7 +78,7 @@ test('a package that is not what its manifest says is not published', t => {
   assert.throws(() => readPackage(missing.root, options), /does not hold/);
   assert.throws(() => readPackage(packageAt(t, { extra: { version: undefined } }).root, options), /no version/);
   assert.throws(() => readPackage(packageAt(t, { extra: { sourceDirty: true } }).root, options), /commit/);
-  assert.throws(() => readPackage(packageAt(t).root, { component: 'xxmi-runtime', repository: 'QAQ-Revival/XXMI-Libs-Vulkan' }), /another source/);
+  assert.throws(() => readPackage(packageAt(t).root, { component: 'xxmi-runtime', repository: 'Mira-Tools/XXMI-Libs-Vulkan' }), /another source/);
 });
 
 test('publishing lists the release only once both files are up, and keeps just the newest', async t => {

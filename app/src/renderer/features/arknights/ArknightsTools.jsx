@@ -131,7 +131,7 @@ export function ArknightsLoaderSettings({ notify, gamePath }) {
           <Button
             onClick={() =>
               window.api.openExternalUrl(
-                "https://github.com/QAQ-Revival/Arknights-Mod-Tools",
+                "https://github.com/Mira-Tools/Arknights-Mod-Tools",
               )
             }
           >

@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const REPOSITORY = 'QAQ-Revival/Mira';
+const REPOSITORY = 'Mira-Tools/Mira';
 // DPAPI entropy must remain identical for registrations saved before the rename.
 const KEY_CONTEXT = 'QAQ-Revival/QAQ-Revival';
 function settingsPath() {

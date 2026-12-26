@@ -1,5 +1,5 @@
 {
-  "owner": "QAQ-Revival",
+  "owner": "Mira-Tools",
   "root": "Mira",
   "owned": [
     { "name": "MEGA-Worker", "branch": "main", "path": "bridges/mega", "verify": ["build.cjs", "--test"] },
