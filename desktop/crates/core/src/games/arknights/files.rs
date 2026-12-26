@@ -925,7 +925,7 @@ pub struct Snapshot {
 }
 
 /// The worker reads the files of a package itself. It is only told what the database adds.
-fn worker_bindings(manifests: &[Manifest]) -> Option<WorkerBindings> {
+pub(super) fn worker_bindings(manifests: &[Manifest]) -> Option<WorkerBindings> {
     let mut found = WorkerBindings { bindings: Vec::new(), binding_assets: Map::new() };
     for manifest in manifests.iter().filter(|manifest| !manifest.physical) {
         let data = &manifest.document.data;

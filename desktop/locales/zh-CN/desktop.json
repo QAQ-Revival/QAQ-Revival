@@ -1,5 +1,7 @@
 {
   "arknights": {
+    "targetMissing": "当前游戏版本没有对应资源，已保留在库中。",
+    "keptUnavailable": "有 {{count}} 个版本暂时无法应用，已保留在库中，不参与全部使用。",
     "deploymentStats": "明日方舟资源部署完成",
     "ioStats": "明日方舟工具进程读写量",
     "buildStarted": "明日方舟资源包构建开始",

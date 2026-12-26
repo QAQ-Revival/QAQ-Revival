@@ -747,6 +747,7 @@ impl Batch {
                 let imported = arknights::service::prepare_imported_mod(&entry.target_path, true)?;
                 result.skipped_versions.extend(imported.skipped);
                 let names = arknights::service::describe_versions(&imported.installed);
+                result.unavailable_versions.extend(arknights::service::describe_versions(&imported.unavailable));
                 result.versions.extend(names.iter().cloned());
                 for (target_path, name) in imported.installed.into_iter().zip(names) {
                     self.installed.push(target_path.clone());

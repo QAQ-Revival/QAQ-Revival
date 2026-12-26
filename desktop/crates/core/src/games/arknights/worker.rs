@@ -20,7 +20,8 @@ use windows::Win32::{
     System::{
         JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION,
-            JobObjectBasicAndIoAccountingInformation, QueryInformationJobObject,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAndIoAccountingInformation,
+            JobObjectExtendedLimitInformation, QueryInformationJobObject,
         },
         Threading::{CREATE_NO_WINDOW, GetProcessIoCounters, IO_COUNTERS},
     },
@@ -100,7 +101,24 @@ fn io_counts(child: &Child, job: Option<&OwnedHandle>) -> Value {
             ("process", io)
         }
     };
-    json!({ "scope": scope, "readBytes": io.ReadTransferCount, "writeBytes": io.WriteTransferCount })
+    let mut counts = json!({ "scope": scope, "readBytes": io.ReadTransferCount, "writeBytes": io.WriteTransferCount });
+    if let Some(job) = job {
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        // SAFETY: the job handle is live and the query writes one extended limit structure.
+        let read = unsafe {
+            QueryInformationJobObject(
+                Some(HANDLE(job.as_raw_handle())),
+                JobObjectExtendedLimitInformation,
+                (&raw mut limits).cast(),
+                size_of_val(&limits) as u32,
+                None,
+            )
+        };
+        if read.is_ok() {
+            counts["peakJobMemoryBytes"] = limits.PeakJobMemoryUsed.into();
+        }
+    }
+    counts
 }
 
 enum Event {
@@ -311,6 +329,7 @@ mod tests {
         assert!(child.wait().unwrap().success());
         let io = io_counts(&child, Some(&job));
         assert_eq!(io["scope"], "processTree");
+        assert!(io["peakJobMemoryBytes"].is_u64());
         assert!(io["readBytes"].as_u64().unwrap() >= 7);
         assert!(io["writeBytes"].as_u64().unwrap() >= 7);
     }

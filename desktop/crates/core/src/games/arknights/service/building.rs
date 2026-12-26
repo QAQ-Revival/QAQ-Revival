@@ -578,6 +578,7 @@ fn log_bundle_counts(built: &Value, checked: Option<&Value>) {
     let mut details = json!({
         "game": GAME, "bundles": total, "reusedBundles": reused, "builtBundles": total.saturating_sub(reused),
         "rebuildReasons": built["rebuildReasons"], "filesHashed": built["filesRead"],
+        "version": env!("CARGO_PKG_VERSION"), "buildStats": built["buildStats"],
     });
     let title = if let Some(checked) = checked {
         details["verifiedFiles"] = checked["verifiedFiles"].clone();

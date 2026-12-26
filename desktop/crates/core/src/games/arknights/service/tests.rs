@@ -78,6 +78,11 @@ impl Stand {
     fn build(&self, request: &Value) -> Value {
         let path = |name: &str| PathBuf::from(request[name].as_str().unwrap());
         let all = routes(&path("source"));
+        if request["dryRun"] == true && request["probeBindings"].is_object() {
+            let mut control = self.0.lock().unwrap();
+            control.builds.push(request.clone());
+            return json!({ "success": true, "probeBindingsRead": true, "bundleCount": 0, "skippedMods": control.skipped_mods });
+        }
         if request["scopeSource"].is_null() && request["scopeSources"].is_null() {
             let mut control = self.0.lock().unwrap();
             control.builds.push(request.clone());
@@ -342,6 +347,33 @@ fn independent_skins_of_a_summon_are_used_together_and_only_real_overlaps_are_as
     active(&[]);
     assert_done(use_versions(UseVersions { approval: Some(approval), ..using(&others) }));
     active(&[&summer, &other]);
+}
+
+#[test]
+fn missing_import_is_kept_out_of_bulk_use_until_the_game_lists_it_again() {
+    let fixture = Fixture::started();
+    let game = paths().game.unwrap();
+    let root = game.parent().unwrap().join("Arknights_Data/StreamingAssets/AB/Windows");
+    fs::create_dir_all(&root).unwrap();
+    let list = root.join("hot_update_list.json");
+    let write = |names: &[&str]| {
+        let ab = names.iter().map(|name| json!({"name": name})).collect::<Vec<_>>();
+        fs::write(&list, json!({"versionId": "test", "abInfos": ab}).to_string()).unwrap();
+    };
+    write(&[BASE]);
+    fixture.control(|control| control.skipped_mods = vec![json!({"missing": [PACK[0].0]})]);
+    let item = fixture.unpack("missing", &PACK[..1], OPERATOR);
+    let filed = prepare_imported_mod(&item, false).unwrap();
+    assert_eq!(filed.unavailable, filed.installed);
+    assert_eq!(filed.installed.len(), 1);
+    assert!(filed.installed[0].exists());
+    let names = describe_versions(&filed.installed);
+    assert!(use_versions(using(&names)).is_err());
+    assert!(fixture.on().is_empty());
+    write(&[BASE, "skinpack/char_377_gdglow.aa11bb.ab"]);
+    fixture.control(|control| control.skipped_mods.clear());
+    assert_done(use_versions(using(&names)));
+    assert_eq!(fixture.on().len(), 1);
 }
 
 #[test]

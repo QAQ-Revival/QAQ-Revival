@@ -15,12 +15,12 @@ use super::{
         files::{self, file_name},
         filing::{self, FileOptions, Folders},
         import_pc::{self, Converted, Stage},
-        import_review,
+        game_bundles, import_review, resource_groups,
         layout::{self, ModName},
         thumbnails,
     },
     Analysis, ArchiveInfo, CreatedCopy, Existing, Imported, ResourcePlan, SectionName, SkipReason, SkippedVersion,
-    VersionInfo,
+    Paths, VersionInfo,
     building::{run_worker, supports_capability},
     library::{character_ids, names, paths, ready, resolve_mod, validate_library},
     state::Busy,
@@ -114,6 +114,7 @@ fn file_imported(mod_path: &Path, review: bool, shared: &mut Option<Shared>) -> 
                 // An unreadable or unsupported bundle remains a disabled, repairable import.
                 Err(error) => {
                     store::set(&store::owner(&item), ISSUE, error.to_string())?;
+                    imported.unavailable.push(item.clone());
                     keep(item, &mut imported);
                 }
             }
@@ -131,9 +132,42 @@ fn file_imported(mod_path: &Path, review: bool, shared: &mut Option<Shared>) -> 
                 Err(error) => warn!("Arknights import comparison unavailable: {error:#}"),
             }
         }
+        if let Some(game) = places.game.as_deref()
+            && let Some(bundle) = resource_groups::bundle_of(&version.key)
+            && game_bundles::unlisted(game, &bundle)
+            && let Ok(found) = files::inspect(&item)
+            && missing_target(&places, &item, &found)
+        {
+            imported.unavailable.push(item.clone());
+        }
         keep(item, &mut imported);
     }
     Ok(imported)
+}
+
+/// A renamed PC bundle can still bind through its remembered assets. Ask the actual planner
+/// only for explicitly bound versions whose original bundle disappeared from the current lists.
+pub(super) fn missing_target(places: &Paths, folder: &Path, found: &files::Inspection) -> bool {
+    let Some(game) = places.game.as_deref().filter(|game| game.is_file()) else { return false };
+    let Some(first) = found.identities.first() else { return false };
+    if first.bundle.is_empty()
+        || !found.identities.iter().all(|item| item.bundle == first.bundle)
+        || !game_bundles::unlisted(game, &first.bundle)
+    {
+        return false;
+    }
+    let Some(managed) = files::worker_bindings(&found.manifests) else { return false };
+    let request = json!({
+        "action": "build-bundles", "dryRun": true, "probeBindings": managed,
+        "gamePath": game, "source": folder, "cacheDirectory": places.bundle_root, "originalHD": false,
+    });
+    // Offline, older or inconclusive workers leave activation to the normal deployment checks.
+    run_worker(&request, None).is_ok_and(|answer| {
+        answer["probeBindingsRead"] == true && answer["bundleCount"] == 0
+            && answer["skippedMods"].as_array().is_some_and(|mods| {
+                mods.iter().any(|item| item["missing"].as_array().is_some_and(|missing| !missing.is_empty()))
+            })
+    })
 }
 
 fn keep(item: PathBuf, imported: &mut Imported) {
@@ -145,6 +179,9 @@ fn keep(item: PathBuf, imported: &mut Imported) {
 
 /// The names versions are addressed by, for the lists an import answers with.
 pub fn describe_versions(folders: &[PathBuf]) -> Vec<ModName> {
+    if folders.is_empty() {
+        return Vec::new();
+    }
     let library = paths().library;
     let described = folders.iter().filter_map(|folder| {
         let ModName { character_name, mod_name } = layout::identify(&library, folder)?.name;

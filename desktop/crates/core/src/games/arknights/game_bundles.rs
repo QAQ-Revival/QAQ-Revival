@@ -80,6 +80,24 @@ fn roots(game: &Path) -> Vec<PathBuf> {
     }
 }
 
+/// Only a positive listing can establish that an old binding needs a relocation check.
+pub(super) fn unlisted(game: &Path, bundle: &str) -> bool {
+    let Some(key) = logical_key(bundle) else { return false };
+    let mut known = false;
+    for root in roots(game) {
+        if let Some(list) = listing(&root) {
+            if list.names.contains_key(&key) {
+                return false;
+            }
+            known |= !list.names.is_empty();
+        } else if root.is_dir() {
+            // The builder can still load a plain name from a root with no list.
+            return false;
+        }
+    }
+    known
+}
+
 /// The file the game loads for a logical bundle.
 pub fn game_bundle(game: &Path, bundle: &str) -> Option<PathBuf> {
     let key = logical_key(bundle)?;

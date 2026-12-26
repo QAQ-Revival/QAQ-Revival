@@ -102,6 +102,8 @@ pub struct SkippedVersion {
 pub struct Imported {
     /// The versions the package became, switched off.
     pub installed: Vec<PathBuf>,
+    /// Kept in the library but excluded from the import sheet's activation offer.
+    pub unavailable: Vec<PathBuf>,
     pub skipped: Vec<SkippedVersion>,
 }
 

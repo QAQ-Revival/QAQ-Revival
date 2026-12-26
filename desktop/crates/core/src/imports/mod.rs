@@ -227,6 +227,7 @@ pub struct ImportResult {
     pub skipped: bool,
     /// The Arknights versions the source became.
     pub versions: Vec<ModName>,
+    pub unavailable_versions: Vec<ModName>,
     pub skipped_versions: Vec<SkippedVersion>,
 }
 

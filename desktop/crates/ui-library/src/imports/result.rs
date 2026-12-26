@@ -106,7 +106,12 @@ impl ImportSheet {
     pub(super) fn new_versions(&self, cx: &App) -> Vec<ModName> {
         let outcomes = &self.flow.read(cx).outcomes;
         let results = outcomes.iter().filter_map(|outcome| outcome.result.as_ref()).filter(|result| result.success);
-        results.flat_map(|result| result.versions.iter().cloned()).collect()
+        let mut available = Vec::new();
+        for result in results {
+            let blocked: std::collections::HashSet<_> = result.unavailable_versions.iter().collect();
+            available.extend(result.versions.iter().filter(|name| !blocked.contains(*name)).cloned());
+        }
+        available
     }
 
     pub(super) fn use_versions(&mut self, approval: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -172,6 +177,9 @@ pub(super) enum Using {
 
 /// What the user should know about a Mod that was installed.
 fn remark(result: &ImportResult) -> Option<SharedString> {
+    if !result.unavailable_versions.is_empty() {
+        return Some(t!("desktop.arknights.keptUnavailable", count = result.unavailable_versions.len()).into());
+    }
     if let Some(original) = &result.duplicate_of {
         return Some(t!("desktop.import.renamed", name = original).into());
     }

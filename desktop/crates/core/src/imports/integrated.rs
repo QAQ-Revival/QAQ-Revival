@@ -273,10 +273,12 @@ fn file_arknights(result: &mut ImportResult) -> Result<()> {
     for folder in &result.primary_mod_dirs {
         let imported = arknights::service::prepare_imported_mod(folder, true)?;
         filed.installed.extend(imported.installed);
+        filed.unavailable.extend(imported.unavailable);
         filed.skipped.extend(imported.skipped);
     }
     result.skipped = filed.installed.is_empty();
     result.versions = arknights::service::describe_versions(&filed.installed);
+    result.unavailable_versions = arknights::service::describe_versions(&filed.unavailable);
     result.skipped_versions = filed.skipped;
     result.primary_mod_dirs = filed.installed.clone();
     result.installed_mod_dirs = filed.installed;

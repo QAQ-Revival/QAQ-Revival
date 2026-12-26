@@ -258,6 +258,7 @@ impl Import<'_> {
         if game_id == ARKNIGHTS {
             let imported = arknights::service::prepare_imported_mod(&available.path, true)?;
             result.versions = arknights::service::describe_versions(&imported.installed);
+            result.unavailable_versions = arknights::service::describe_versions(&imported.unavailable);
             result.skipped_versions = imported.skipped;
             result.mod_count = imported.installed.len();
             let Some(first) = result.versions.first() else {

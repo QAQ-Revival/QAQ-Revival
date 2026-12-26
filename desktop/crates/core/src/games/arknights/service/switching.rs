@@ -15,6 +15,7 @@ use super::{
     },
     ReloadResult, Renamed, SwitchedVersion, ToggleOutcome, ToggleRequest, UseOutcome, UsePart, UseVersions,
     deploying::{self, Sync},
+    importing::missing_target,
     library::{paths, resolve_mod},
     state::{self, Busy},
 };
@@ -87,16 +88,19 @@ fn undo(staged: &[Staged]) {
 
 /// A preset or a queued switch uses the same rule for conflicts as the picker of a page.
 fn stage_toggle(toggle: &ToggleRequest) -> Result<Vec<Staged>> {
-    let library = paths().library;
+    let places = paths();
+    let library = &places.library;
     let current = resolve_mod(&toggle.character_name, &toggle.mod_name)?;
     let mut switches = Vec::new();
     if toggle.enable {
         hidden::assert_character_visible(&toggle.character_name, GAME)?;
-        ensure!(files::inspect(&current)?.bundles.is_empty(), t!("arknights.errors.convertFirst"));
-        switches.extend(upkeep::rivals(&library, &current)?.into_iter().map(|directory| (directory, false)));
+        let found = files::inspect(&current)?;
+        ensure!(found.bundles.is_empty(), t!("arknights.errors.convertFirst"));
+        ensure!(!missing_target(&places, &current, &found), t!("desktop.arknights.targetMissing"));
+        switches.extend(upkeep::rivals(library, &current)?.into_iter().map(|directory| (directory, false)));
     }
     switches.push((current, toggle.enable));
-    let mut staged = stage_folders(&library, &switches, false)?;
+    let mut staged = stage_folders(library, &switches, false)?;
     for item in &mut staged {
         item.auto_reload = toggle.auto_reload;
     }
@@ -345,7 +349,8 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
     let UseVersions { r#use, release, expected, approval } = request;
     let few = [r#use.len(), release.len(), listed.len()].into_iter().all(|count| count <= 5000);
     ensure!(few, t!("arknights.errors.invalidPath"));
-    let library = paths().library;
+    let places = paths();
+    let library = &places.library;
     let mut folders: HashMap<String, PathBuf> = HashMap::new();
     for name in r#use.iter().chain(&release).chain(listed) {
         let shown = expected.as_ref().and_then(|expected| expected.get(&name.id()).copied());
@@ -362,10 +367,15 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
     for name in &r#use {
         hidden::assert_character_visible(&name.character_name, GAME)?;
         let folder = folders[&name.id()].clone();
-        ensure!(files::inspect(&folder)?.bundles.is_empty(), t!("arknights.errors.convertFirst"));
+        let found = files::inspect(&folder)?;
+        ensure!(found.bundles.is_empty(), t!("arknights.errors.convertFirst"));
+        if missing_target(&places, &folder, &found) {
+            ensure!(r#use.len() > 1, t!("desktop.arknights.targetMissing"));
+            continue;
+        }
         wanted.push(folder);
     }
-    let plan = upkeep::activation_plan(&library, &wanted)?;
+    let plan = upkeep::activation_plan(library, &wanted)?;
     let mut disabled: Vec<PathBuf> = Vec::new();
     for folder in release.iter().map(|name| &folders[&name.id()]).chain(&plan.release) {
         if !disabled.contains(folder) && !plan.r#use.contains(folder) {
@@ -374,7 +384,7 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
     }
     // No folder is renamed before the user has confirmed this exact set.
     if let Some((approval, folders)) = confirmation(&plan, &disabled, approval.as_deref())? {
-        let found = folders.iter().filter_map(|folder| layout::identify(&library, folder));
+        let found = folders.iter().filter_map(|folder| layout::identify(library, folder));
         let conflicts = found.map(|found| SwitchedVersion { name: found.name, enabled: found.enabled });
         return Ok(UseOutcome::Confirm { approval, conflicts: conflicts.collect() });
     }
@@ -383,7 +393,7 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
         .map(|folder| (folder, false))
         .chain(plan.r#use.iter().map(|folder| (folder.clone(), true)))
         .collect();
-    let mut staged = stage_folders(&library, &switches, true)?;
+    let mut staged = stage_folders(library, &switches, true)?;
     for item in &mut staged {
         item.auto_reload = true;
     }
@@ -392,7 +402,7 @@ fn switch_versions(request: UseVersions, listed: &[ModName]) -> Result<UseOutcom
     }
     announce(&staged);
     Ok(UseOutcome::Done {
-        used_count: (!plan.skipped.is_empty()).then_some(plan.r#use.len()),
+        used_count: (!plan.skipped.is_empty() || wanted.len() != r#use.len()).then_some(plan.r#use.len()),
         reload_error: reload_of(staged.iter()).error,
         changed: staged.into_iter().map(|item| SwitchedVersion { name: item.name, enabled: item.enable }).collect(),
     })
