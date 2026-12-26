@@ -81,6 +81,8 @@ pub(super) trait Host: Send + Sync {
     /// Readies the loader for the game and returns the words to start it with.
     fn prepare(&self, client: &PakClient) -> Result<Vec<String>>;
     fn start(&self, loader: &Path, args: &[String]) -> Result<()>;
+    /// The official launcher may need a separate Start action after the loader opens it.
+    fn start_game(&self, _client: &PakClient, _cancel: CancelToken) {}
     fn wait(&self, time: Duration) {
         std::thread::sleep(time);
     }
@@ -265,8 +267,13 @@ impl Service {
             ensure!(!self.game_running()?, failure("gameRunning"));
             self.stop();
             let mods = self.mods();
+            // Leave a launcher the player already had open alone.
+            let fresh = self.host.running(self.launchers).is_ok_and(|running| running.is_empty());
             let skipped = self.deploy_and_start(&client, &loader, &mods)?;
-            self.follow(false);
+            let cancel = self.follow(false);
+            if fresh {
+                self.host.start_game(&client, cancel);
+            }
             Ok((!skipped.is_empty()).then(|| t!("backend.pak.incomplete", names = skipped.join("、"))))
         })
     }
@@ -279,12 +286,14 @@ impl Service {
     }
 
     /// Follows a run and takes the Mods out at its end. `seen` for a game that already runs.
-    fn follow(self: &Arc<Self>, seen: bool) {
+    fn follow(self: &Arc<Self>, seen: bool) -> CancelToken {
         self.stop();
         let token = CancelToken::new();
         *lock(&self.session) = Some(token.clone());
         let service = self.clone();
-        detach("pak-session", move || service.watch(&token, seen));
+        let watch = token.clone();
+        detach("pak-session", move || service.watch(&watch, seen));
+        token
     }
 
     fn watch(&self, token: &CancelToken, seen: bool) {
@@ -353,6 +362,7 @@ mod tests {
     struct State {
         running: Mutex<HashSet<String>>,
         started: Mutex<Vec<String>>,
+        opening: Mutex<Option<CancelToken>>,
         refuse: AtomicBool,
         /// Programs end with the first wait.
         ends: AtomicBool,
@@ -383,7 +393,13 @@ mod tests {
         fn start(&self, _loader: &Path, args: &[String]) -> Result<()> {
             ensure!(!self.1.refuse.load(Ordering::SeqCst), "denied");
             lock(&self.1.started).extend_from_slice(args);
+            if !self.1.ends.load(Ordering::SeqCst) {
+                lock(&self.1.running).insert("launcher.exe".into());
+            }
             Ok(())
+        }
+        fn start_game(&self, _client: &PakClient, cancel: CancelToken) {
+            *lock(&self.1.opening) = Some(cancel);
         }
         fn wait(&self, _time: Duration) {
             if self.1.ends.load(Ordering::SeqCst) {
@@ -421,6 +437,21 @@ mod tests {
         assert_eq!((status.mods.total, status.mods.enabled, status.session.deployed), (3, 2, 1));
         assert_eq!(service.restore().unwrap().session.deployed, 0);
         assert!(!folder.path().join("game/Paks/MOD").exists());
+    }
+
+    #[test]
+    fn only_a_new_launcher_gets_start_and_restoring_mods_cancels_it() {
+        let (_folder, state, service) = fixture();
+        service.launch().unwrap();
+        assert!(lock(&state.opening).is_none());
+        service.restore().unwrap();
+
+        lock(&state.running).clear();
+        service.launch().unwrap();
+        let pending = lock(&state.opening).take().unwrap();
+        assert!(!pending.is_canceled());
+        service.restore().unwrap();
+        assert!(pending.is_canceled());
     }
 
     #[test]

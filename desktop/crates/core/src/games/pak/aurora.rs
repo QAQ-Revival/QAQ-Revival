@@ -155,9 +155,8 @@ pub(super) fn install(current: Option<&Path>) -> Result<()> {
     })
 }
 
-/// Makes Aurora's quick start run a game. That start opens no window; it runs the game Aurora has selected, from the
-/// folder it has on record, so both are set beforehand. Nothing else in its settings changes, and it need never have
-/// been opened. Not to be called while Aurora runs: it keeps its settings in memory.
+/// Quick start skips Aurora's own window. The game's launcher can still appear. Aurora reads the selected game
+/// and its folder at startup and keeps the settings in memory, so set both before starting it.
 ///
 /// `game` is what Aurora calls the game.
 pub fn select_game(game: &str, root: &Path) -> Result<()> {

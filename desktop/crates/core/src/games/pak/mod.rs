@@ -6,6 +6,7 @@
 pub mod aurora;
 pub mod deployment;
 pub mod files;
+mod quick_start;
 pub mod service;
 pub mod session;
 
@@ -77,6 +78,9 @@ impl Host for AuroraGame {
     }
     fn start(&self, loader: &Path, args: &[String]) -> Result<()> {
         system::launch::start_elevated(loader, loader.parent().unwrap_or(loader), args)
+    }
+    fn start_game(&self, client: &PakClient, cancel: CancelToken) {
+        quick_start::request(self.game_id, &client.root, cancel);
     }
     fn changed(&self) {
         settings::notify_games_changed();
