@@ -3,6 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { releaseNames } = require('../tools/package-release.cjs');
+const { inventory, RELEASE } = require('../tools/lib/portable-manifest.cjs');
+
+test('the portable manifest rejects a second, loose XXMI runtime', () => {
+  const entry = { size: 1, sha256: 'a'.repeat(64) };
+  const files = Object.fromEntries([
+    'Mira.exe', 'QAQ-Revival.exe', 'resources/UnRAR.exe', 'resources/app/package.json',
+    'resources/app/out/main/index.js', 'resources/app/out/preload/index.js', 'resources/app/out/renderer/index.html',
+    'local-components/xxmi-runtime/d3d11.dll'
+  ].map(name => [name, entry]));
+  const read = () => inventory('.', RELEASE, '2.0.3', { product: 'QAQ-Revival', architecture: 'x64', version: '2.0.3', files });
+  assert.ok(read().files.has('local-components/xxmi-runtime/d3d11.dll'));
+  files['local-components/D3D11-XXMI.dll'] = entry;
+  assert.throws(read, { code: 'obsoleteRuntime' });
+});
 
 test('release names follow the application manifest and reject unsafe versions', () => {
   assert.deepEqual(releaseNames('1.0.0'), { version: '1.0.0', tag: 'v1.0.0', title: 'Mira v1.0.0', archive: 'Mira-1.0.0-win-x64-portable.rar', legacyArchive: 'QAQ-Revival-1.0.0-win-x64-portable.rar' });

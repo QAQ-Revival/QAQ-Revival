@@ -19,7 +19,8 @@ use super::{
     firewall, junction,
 };
 use crate::{
-    games::{running_programs::running_programs, settings},
+    games::{importer_launch::RUNTIME, running_programs::running_programs, settings},
+    install::component_packages::{Component, active_package},
     prelude::*,
     support::{
         hash::{sha256, sha256_file},
@@ -499,10 +500,15 @@ impl AntiCrash {
 
     fn custom_dll(&self, game: &GameConfig) -> Option<PathBuf> {
         let chosen = chosen_dll(game);
-        if !chosen.is_empty() {
-            return Some(chosen.into());
+        if chosen.is_empty() {
+            return Some(self.default_custom_dll.clone()).filter(|file| file.is_file());
         }
-        Some(self.default_custom_dll.clone()).filter(|file| file.is_file())
+        // Only the former bundled copy follows the shared package. A DLL selected elsewhere belongs to the user.
+        if paths::same(&chosen, self.default_custom_dll.with_file_name("d3d11-xxmi.dll")) {
+            let (bundle, _) = active_package(Component::XxmiRuntime).ok()?;
+            return bundle.files.get(RUNTIME).cloned();
+        }
+        Some(chosen.into())
     }
 
     /// Whether the copy is still what the session made. It is read again only when it changed.
@@ -1022,6 +1028,20 @@ mod tests {
         assert_eq!(cleanup.notes.last().unwrap(), &text!("cleanupRetryNotice"));
         fs::remove_dir(&link).unwrap();
         assert!(fixture.service.cleanup(false, true).cleaned);
+    }
+
+    #[test]
+    fn only_the_retired_xxmi_copy_follows_the_active_package() {
+        let fixture = Fixture::new();
+        let mut game = fixture.service.host.game().unwrap();
+        let old = fixture.path("D3D11-XXMI.dll");
+        game.set("genshinAntiError", json!({ "customDllPath": old }));
+        let expected = active_package(Component::XxmiRuntime).ok().and_then(|(bundle, _)| bundle.files.get(RUNTIME).cloned());
+        assert_eq!(fixture.service.custom_dll(&game), expected);
+
+        let own = fixture.path("custom/d3d11-xxmi.dll");
+        game.set("genshinAntiError", json!({ "customDllPath": own }));
+        assert_eq!(fixture.service.custom_dll(&game), Some(own));
     }
 
     #[test]
