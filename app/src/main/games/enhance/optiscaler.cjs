@@ -12,6 +12,7 @@
 //
 // While a game runs, DLSS 5 is switched and tuned through dlss5-live.ini in the game's folder, which the DLL reads
 // when it changes; it answers in dlss5-status.json (native/optiscaler, dlssnr/DlssNr_Live.h).
+const { matchesSource } = require("../../install/component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -23,7 +24,7 @@ const DLL = "OptiScaler.dll", FORWARDER = "nvngx.dll_dlssnr.dll", CONFIG = "Opti
 const LIVE = "dlss5-live.ini", LIVE_STATUS = "dlss5-status.json";
 // The DLL renews its status every second.
 const LIVE_AGE = 4000;
-const SOURCE = "https://github.com/QAQ-Revival/OptiScaler";
+const SOURCE = "https://github.com/Mira-Tools/OptiScaler";
 // The model's own floor: an RTX 50 card and the first driver that runs it.
 const MODEL_SERIES = 50, MODEL_DRIVER = 616.56;
 const UPSCALERS = ["dlss", "xess"];
@@ -125,7 +126,7 @@ function createOptiScalerService({ root, packageDirectory, hosts, signature, not
   function bundle() {
     const directory = packageDirectory();
     const manifest = JSON.parse(readText(path.join(directory, "component.json")));
-    if (manifest.source !== SOURCE || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "")) throw fail("packageMissing");
+    if (!matchesSource(manifest.source, SOURCE) || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "")) throw fail("packageMissing");
     for (const name of [DLL, FORWARDER, "libraries/libxess.dll"]) if (!manifest.files?.[name] || !isFile(path.join(directory, name))) throw fail("packageMissing");
     return { directory, manifest };
   }

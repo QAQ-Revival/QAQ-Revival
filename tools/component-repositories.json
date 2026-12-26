@@ -1,7 +1,7 @@
 {
   "arknights-tools": {
     "source": "native/arknights-tools",
-    "repository": "QAQ-Revival/Arknights-Mod-Tools",
+    "repository": "Mira-Tools/Arknights-Mod-Tools",
     "branch": "main",
     "build": "build-qaqr.cjs",
     "exports": [
@@ -27,7 +27,7 @@
       },
       {
         "path": "vendor/UnityPy",
-        "url": "https://github.com/QAQ-Revival/UnityPy.git",
+        "url": "https://github.com/Mira-Tools/UnityPy.git",
         "branch": "master"
       },
       {
@@ -44,7 +44,7 @@
   },
   "steam-bridge": {
     "source": "native/steam-bridge",
-    "repository": "QAQ-Revival/Steam-Bridge",
+    "repository": "Mira-Tools/Steam-Bridge",
     "branch": "main",
     "build": "build-qaqr.cjs",
     "exports": [
@@ -65,7 +65,7 @@
   },
   "mega-worker": {
     "source": "bridges/mega",
-    "repository": "QAQ-Revival/MEGA-Worker",
+    "repository": "Mira-Tools/MEGA-Worker",
     "branch": "main",
     "build": "build.cjs",
     "exports": [
@@ -96,7 +96,7 @@
   },
   "efmi-core": {
     "source": "native/efmi-package",
-    "repository": "QAQ-Revival/EFMI-Package",
+    "repository": "Mira-Tools/EFMI-Package",
     "branch": "main",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -108,7 +108,7 @@
   },
   "efmr": {
     "source": "native/efmr",
-    "repository": "QAQ-Revival/EFMR",
+    "repository": "Mira-Tools/EFMR",
     "branch": "main",
     "build": "build.cjs",
     "release": true,
@@ -121,7 +121,7 @@
   },
   "xxmi-runtime-vulkan": {
     "source": "native/xxmi-runtime-vulkan",
-    "repository": "QAQ-Revival/XXMI-Libs-Vulkan",
+    "repository": "Mira-Tools/XXMI-Libs-Vulkan",
     "branch": "master",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -134,7 +134,7 @@
   },
   "wwmi-dx12": {
     "source": "native/wwmi-dx12",
-    "repository": "QAQ-Revival/wwmi-dx12",
+    "repository": "Mira-Tools/wwmi-dx12",
     "branch": "main",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -146,7 +146,7 @@
   },
   "xxmi-runtime": {
     "source": "native/xxmi-runtime",
-    "repository": "QAQ-Revival/XXMI-Libs-Package",
+    "repository": "Mira-Tools/XXMI-Libs-Package",
     "branch": "master",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -159,7 +159,7 @@
   },
   "eff": {
     "source": "native/eff",
-    "repository": "QAQ-Revival/EFF",
+    "repository": "Mira-Tools/EFF",
     "branch": "main",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -171,7 +171,7 @@
   },
   "endfield-hdr": {
     "source": "native/renodx",
-    "repository": "QAQ-Revival/renodx",
+    "repository": "Mira-Tools/renodx",
     "branch": "main",
     "build": "qaqr/build.cjs",
     "release": true,
@@ -184,7 +184,7 @@
   },
   "optiscaler": {
     "source": "native/optiscaler",
-    "repository": "QAQ-Revival/OptiScaler",
+    "repository": "Mira-Tools/OptiScaler",
     "branch": "dlss-neural-rendering",
     "build": "../../tools/build-optiscaler.cjs",
     "targets": {

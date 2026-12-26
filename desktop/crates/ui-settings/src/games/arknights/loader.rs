@@ -14,7 +14,7 @@ use crate::{
     status::{Acting, Acts, Status, act},
 };
 
-const SOURCE: &str = "https://github.com/QAQ-Revival/Arknights-Mod-Tools";
+const SOURCE: &str = "https://github.com/Mira-Tools/Arknights-Mod-Tools";
 
 /// The part of the loader's overview that only Arknights has.
 pub struct LoaderFiles {

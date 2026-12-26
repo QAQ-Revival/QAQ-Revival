@@ -15,7 +15,7 @@ use super::{
 };
 use crate::prelude::*;
 
-pub const SOURCE: &str = "https://github.com/QAQ-Revival/Arknights-Mod-Tools";
+pub const SOURCE: &str = "https://github.com/Mira-Tools/Arknights-Mod-Tools";
 const LOADER: &str = "loader/ArkLoader.exe";
 const RUNTIME: &str = "loader/ArkRuntime.dll";
 pub(super) const WORKER: &str = "ArknightsTools/ArknightsTools.exe";
@@ -81,7 +81,9 @@ fn read_package(root: &Path) -> Result<Package> {
     ensure!(file.exists(), t!("arknights.errors.componentMissing"));
     files::assert_no_links(root)?;
     let manifest: Value = serde_json::from_slice(&fs::read(file)?)?;
-    let valid = manifest["protocol"] == 1 && manifest["source"] == SOURCE && manifest["files"].is_object();
+    let valid = manifest["protocol"] == 1
+        && manifest["source"].as_str().is_some_and(|source| crate::install::mi_forks::matches_source(source, SOURCE))
+        && manifest["files"].is_object();
     ensure!(valid, t!("arknights.errors.componentInvalid"));
     Ok(Package { root: root.to_path_buf(), manifest })
 }

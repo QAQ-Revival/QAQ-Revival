@@ -23,7 +23,7 @@ use crate::{
     versions::{Component, ForkRelease, VersionRow, VersionState},
 };
 
-const SOURCE: &str = "https://github.com/QAQ-Revival/EFMR";
+const SOURCE: &str = "https://github.com/Mira-Tools/EFMR";
 
 fn text(key: &str) -> String {
     t!(format!("settings.efmr.{key}"))

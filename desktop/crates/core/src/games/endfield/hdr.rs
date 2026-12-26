@@ -26,7 +26,7 @@ use crate::{
 
 const DLL: &str = "dxgi.dll";
 const ADDON: &str = "renodx-endfield.addon64";
-const SOURCE: &str = "https://github.com/QAQ-Revival/renodx";
+const SOURCE: &str = "https://github.com/Mira-Tools/renodx";
 /// ReShade's settings for a first installation. From then on the file is the user's.
 const RESHADE_INI: &str = "[ADDON]\nAddonPath=.\n\n[GENERAL]\nEffectSearchPaths=.\\shaders\nTextureSearchPaths=.\\textures\nPresetPath=.\\Preset.ini\n\n[SCREENSHOT]\nSavePath=.\\Screenshots\n\n[OVERLAY]\nTutorialProgress=4\n";
 
@@ -238,7 +238,7 @@ impl Service {
             let digest = manifest.files.get(*name);
             digest.is_some() && file_sha256(&self.root.join(name)).as_ref() == digest
         };
-        let known = manifest.source == SOURCE && manifest.source_commit.len() == 40;
+        let known = crate::install::mi_forks::matches_source(&manifest.source, SOURCE) && manifest.source_commit.len() == 40;
         (known && [DLL, ADDON].iter().all(intact))
             .then(|| ForkBuild { version: manifest.version.clone(), build: manifest.build() })
     }

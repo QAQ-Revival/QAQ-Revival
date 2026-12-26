@@ -26,20 +26,20 @@ function described(repository, files, accept = () => true) {
 }
 const PACKAGES = {
   "xxmi-runtime": runtimePackage,
-  "efmi-core": described("QAQ-Revival/EFMI-Package", [], bundle => !!bundle.manifest.official?.version && !!bundle.manifest.compatibleFiles),
-  efmr: described("QAQ-Revival/EFMR", ["efmr.dll", "EFMRLoader.exe"], bundle => {
+  "efmi-core": described("Mira-Tools/EFMI-Package", [], bundle => !!bundle.manifest.official?.version && !!bundle.manifest.compatibleFiles),
+  efmr: described("Mira-Tools/EFMR", ["efmr.dll", "EFMRLoader.exe"], bundle => {
     if (bundle.manifest.backend !== "vulkan-native" || bundle.manifest.vendor !== "nvidia" || !bundle.manifest.version) return false;
     return fs.readFileSync(bundle.files["efmr.dll"]).includes(EFMR_MARK);
   }),
-  "xxmi-runtime-vulkan": described("QAQ-Revival/XXMI-Libs-Vulkan", ["d3d11.dll"], (bundle, downloaded) => {
+  "xxmi-runtime-vulkan": described("Mira-Tools/XXMI-Libs-Vulkan", ["d3d11.dll"], (bundle, downloaded) => {
     if (bundle.manifest.backend !== "vulkan") return false;
     if (!downloaded) return true;
     const bytes = fs.readFileSync(bundle.files["d3d11.dll"]);
     return bytes.includes(FORK_MARK) && runtimeBackend(bytes) === "vulkan";
   }),
-  "wwmi-dx12-qaqr": described("QAQ-Revival/wwmi-dx12", ["wwmi_dx12.addon64"]),
-  eff: described("QAQ-Revival/EFF", ["EFFLoader.exe", "plugin/eff.dll"]),
-  "endfield-hdr": described("QAQ-Revival/renodx", ["dxgi.dll", "renodx-endfield.addon64"])
+  "wwmi-dx12-qaqr": described("Mira-Tools/wwmi-dx12", ["wwmi_dx12.addon64"]),
+  eff: described("Mira-Tools/EFF", ["EFFLoader.exe", "plugin/eff.dll"]),
+  "endfield-hdr": described("Mira-Tools/renodx", ["dxgi.dll", "renodx-endfield.addon64"])
 };
 
 // Product names the task list shows for an update.

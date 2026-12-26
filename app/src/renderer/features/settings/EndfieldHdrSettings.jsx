@@ -245,7 +245,7 @@ function EndfieldHdrSettings({ primaryLoader }) {
             ghost
             onClick={() =>
               window.api.openExternalUrl(
-                "https://github.com/QAQ-Revival/renodx",
+                "https://github.com/Mira-Tools/renodx",
               )
             }
           >

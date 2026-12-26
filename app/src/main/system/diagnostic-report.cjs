@@ -2,6 +2,7 @@
 
 // Read an installation from a separate process. Never load code from the
 // installation, initialise the app/config store, enumerate Mods or open a pipe.
+const { matchesSource } = require("../install/component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
@@ -95,12 +96,12 @@ function packages(installRoot, dataRoot) {
     inspect(name, () => {
       const dir = bundleDirectory(roots, name);
       const manifest = json(localPath("component.json", dir));
-      if (manifest?.protocol !== 1 || !sources.includes(manifest.source) ||
+      if (manifest?.protocol !== 1 || !sources.some(source => matchesSource(manifest.source, source)) ||
           !entries.every(file => matches(read(localPath(file, dir)), manifest.files?.[file]))) throw Error();
       return { manifest, origin: "bundled" };
     });
   }
-  tool("arknights-tools", ["https://github.com/QAQ-Revival/Arknights-Mod-Tools"],
+  tool("arknights-tools", ["https://github.com/Mira-Tools/Arknights-Mod-Tools"],
     ["loader/ArkLoader.exe", "loader/ArkRuntime.dll", "ArknightsTools/ArknightsTools.exe"]);
   inspect("apmi-core", () => ({ ...bundledPackage(() => roots, "apmi-core", "https://github.com/myparsleycat/APMI-Package").active(), origin: "bundled" }));
   return { components, bundles };
@@ -206,7 +207,7 @@ function inspectCore(root, bundle) {
 function inspectHdr(dataRoot) {
   const root = localPath("RenoDX/Endfield", dataRoot);
   const manifest = json(localPath("component.json", root));
-  const installed = manifest?.source === "https://github.com/QAQ-Revival/renodx" && !!buildOf(manifest.sourceCommit)
+  const installed = matchesSource(manifest?.source, "https://github.com/Mira-Tools/renodx") && !!buildOf(manifest.sourceCommit)
     && ["dxgi.dll", "renodx-endfield.addon64"].every(name => matches(read(localPath(name, root)), manifest.files?.[name]));
   const state = localPath("state.json", root), mode = json(state)?.mode;
   const enabled = mode ? mode === "native" : present(state) === false ? false : null;

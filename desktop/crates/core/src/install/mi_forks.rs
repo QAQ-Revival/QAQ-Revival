@@ -203,9 +203,18 @@ pub fn bundle_directory(name: &str) -> Result<PathBuf> {
     if directory.join("component.json").exists() { Ok(directory) } else { Err(missing_bundle()) }
 }
 
-/// The address the manifest of a package names for a repository on `QAQ-Revival`.
+/// The address the manifest of a package names for a repository on GitHub.
 pub fn source_of(repository: &str) -> String {
-    format!("https://github.com/QAQ-Revival/{repository}")
+    format!("https://github.com/Mira-Tools/{repository}")
+}
+
+/// An existing package may predate the organization rename. Its repository must still match exactly.
+pub fn matches_source(actual: &str, expected: &str) -> bool {
+    actual == expected
+        || matches!(
+            (actual.strip_prefix("https://github.com/QAQ-Revival/"), expected.strip_prefix("https://github.com/Mira-Tools/")),
+            (Some(old), Some(new)) if old == new
+        )
 }
 
 pub fn load_bundle_at(directory: &Path, repository: &str) -> Result<Bundle> {
@@ -226,7 +235,7 @@ pub fn load_package(directory: &Path, source: &str) -> Result<Bundle> {
     ensure_plain(&directory)?;
     let invalid = || failure(INVALID_BUNDLE);
     let manifest: Manifest = json_store::read(&directory.join("component.json"))?;
-    if manifest.source != source || !is_hex(&manifest.source_commit, 40) {
+    if !matches_source(&manifest.source, source) || !is_hex(&manifest.source_commit, 40) {
         return Err(invalid());
     }
     let mut files = BTreeMap::new();
@@ -276,6 +285,9 @@ mod tests {
             fs::write(folder.path().join("component.json"), manifest.to_string()).unwrap();
         };
         write("https://github.com/QAQ-Revival/EFF");
+        assert!(load_bundle_at(folder.path(), "EFF").is_ok());
+        assert!(load_bundle_at(folder.path(), "EFMR").is_err());
+        write("https://github.com/Mira-Tools/EFF");
         let bundle = load_bundle_at(folder.path(), "EFF").unwrap();
         assert_eq!((bundle.manifest.build().as_str(), &bundle.manifest.other["backend"]), ("cccccccccccc", &json!("vulkan")));
         assert_eq!(bundle.read("x.dll").unwrap(), b"contents");

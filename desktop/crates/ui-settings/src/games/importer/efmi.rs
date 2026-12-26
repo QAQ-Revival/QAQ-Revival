@@ -14,7 +14,7 @@ use crate::{
 };
 
 const NAME: &str = "XXMI-Libs";
-const FORK: &str = "https://github.com/QAQ-Revival/XXMI-Libs-Vulkan";
+const FORK: &str = "https://github.com/Mira-Tools/XXMI-Libs-Vulkan";
 const UPSTREAM: &str = "https://github.com/myparsleycat/XXMI-Libs-Package-Forked";
 
 impl ImporterPage {

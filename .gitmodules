@@ -1,34 +1,34 @@
 [submodule "native/steam-bridge"]
 	path = native/steam-bridge
-	url = https://github.com/QAQ-Revival/Steam-Bridge.git
+	url = https://github.com/Mira-Tools/Steam-Bridge.git
 	branch = main
 [submodule "bridges/mega"]
 	path = bridges/mega
-	url = https://github.com/QAQ-Revival/MEGA-Worker.git
+	url = https://github.com/Mira-Tools/MEGA-Worker.git
 	branch = main
 [submodule "native/arknights-tools"]
 	path = native/arknights-tools
-	url = https://github.com/QAQ-Revival/Arknights-Mod-Tools.git
+	url = https://github.com/Mira-Tools/Arknights-Mod-Tools.git
 	branch = main
 [submodule "native/xxmi-runtime"]
 	path = native/xxmi-runtime
-	url = https://github.com/QAQ-Revival/XXMI-Libs-Package.git
+	url = https://github.com/Mira-Tools/XXMI-Libs-Package.git
 	branch = master
 [submodule "native/efmi-package"]
 	path = native/efmi-package
-	url = https://github.com/QAQ-Revival/EFMI-Package.git
+	url = https://github.com/Mira-Tools/EFMI-Package.git
 	branch = main
 [submodule "native/xxmi-runtime-vulkan"]
 	path = native/xxmi-runtime-vulkan
-	url = https://github.com/QAQ-Revival/XXMI-Libs-Vulkan.git
+	url = https://github.com/Mira-Tools/XXMI-Libs-Vulkan.git
 	branch = master
 [submodule "native/efmr"]
 	path = native/efmr
-	url = https://github.com/QAQ-Revival/EFMR.git
+	url = https://github.com/Mira-Tools/EFMR.git
 	branch = main
 [submodule "native/wwmi-dx12"]
 	path = native/wwmi-dx12
-	url = https://github.com/QAQ-Revival/wwmi-dx12.git
+	url = https://github.com/Mira-Tools/wwmi-dx12.git
 	branch = main
 [submodule "native/wwmi-package"]
 	path = native/wwmi-package
@@ -36,15 +36,15 @@
 	branch = main
 [submodule "native/eff"]
 	path = native/eff
-	url = https://github.com/QAQ-Revival/EFF.git
+	url = https://github.com/Mira-Tools/EFF.git
 	branch = main
 [submodule "native/renodx"]
 	path = native/renodx
-	url = https://github.com/QAQ-Revival/renodx.git
+	url = https://github.com/Mira-Tools/renodx.git
 	branch = main
 [submodule "native/optiscaler"]
 	path = native/optiscaler
-	url = https://github.com/QAQ-Revival/OptiScaler.git
+	url = https://github.com/Mira-Tools/OptiScaler.git
 	branch = dlss-neural-rendering
 [submodule "native/apmi-package"]
 	path = native/apmi-package

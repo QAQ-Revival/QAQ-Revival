@@ -110,7 +110,7 @@ fn is_safe(relative: &str) -> bool {
 fn read_manifest(bytes: &[u8], repository: &str) -> Result<Manifest> {
     let manifest: Manifest = serde_json::from_slice(bytes).map_err(|_| failure(INVALID_RELEASE))?;
     let version = manifest.version.as_deref().unwrap_or_default();
-    let known = manifest.source == mi_forks::source_of(repository)
+    let known = mi_forks::matches_source(&manifest.source, &mi_forks::source_of(repository))
         && mi_forks::is_hex(&manifest.source_commit, 40)
         && is_version(version)
         && version.len() <= 48;
@@ -173,7 +173,7 @@ pub struct PackageKind {
     pub name: &'static str,
     /// In the list of jobs.
     pub label: &'static str,
-    /// On `QAQ-Revival`.
+    /// On `Mira-Tools`.
     pub repository: &'static str,
     pub files: &'static [&'static str],
     /// Whether the files are this component. The flag tells a download from the shipped copy.
@@ -299,12 +299,12 @@ impl ComponentUpdates {
     }
 
     fn asset_url(&self, tag: &str, asset: &str) -> String {
-        format!("{}/QAQ-Revival/{}/releases/download/{tag}/{asset}", self.hosts.site, self.kind.repository)
+        format!("{}/Mira-Tools/{}/releases/download/{tag}/{asset}", self.hosts.site, self.kind.repository)
     }
 
     fn from_api(&self) -> Result<Release> {
         // `releases/latest` would do, but the list also survives a release of the upstream's kind in the fork.
-        let releases = github::releases(&self.hosts, &format!("QAQ-Revival/{}", self.kind.repository), PATIENCE)?;
+        let releases = github::releases(&self.hosts, &format!("Mira-Tools/{}", self.kind.repository), PATIENCE)?;
         releases.iter().find_map(|release| release_info(release, self.kind.name)).ok_or_else(|| failure(INVALID_RELEASE))
     }
 
@@ -319,14 +319,14 @@ impl ComponentUpdates {
             Ok(String::from_utf8_lossy(&body).into_owned())
         };
         let PackageKind { name, repository, .. } = self.kind;
-        let page = format!("{}/QAQ-Revival/{repository}/releases", self.hosts.site);
+        let page = format!("{}/Mira-Tools/{repository}/releases", self.hosts.site);
         let named = format!(r#"/releases/expanded_assets/({}-\d[0-9A-Za-z.-]*)["']"#, regex::escape(name));
         let listing = text(page.clone())?;
         let tag = Regex::new(&named)?.captures(&listing).ok_or_else(|| failure(INVALID_RELEASE))?[1].to_owned();
         let mut release = ListedRelease { tag_name: tag.clone(), ..Default::default() };
         for row in ROW.captures_iter(&text(format!("{page}/expanded_assets/{tag}"))?) {
             let assets = ["component.json".to_owned(), format!("{name}.zip")];
-            let link = |asset: &String| row[1].contains(&format!("/QAQ-Revival/{repository}/releases/download/{tag}/{asset}"));
+            let link = |asset: &String| row[1].contains(&format!("/Mira-Tools/{repository}/releases/download/{tag}/{asset}"));
             if let (Some(name), Some(digest)) = (assets.into_iter().find(link), DIGEST.find(&row[1])) {
                 release.assets.push(github::ListedAsset { name, size: 0, digest: Some(digest.as_str().to_owned()) });
             }

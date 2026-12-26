@@ -5,9 +5,9 @@ Project and corresponding source: https://github.com/myparsleycat/APMI-Package/t
 Its license and source notice are in local-components/apmi-core/licenses and are copied into data/APMI/licenses.
 
 XXMI DLL, QAQR fixed build (GPL-3.0)
-Project and corresponding source: https://github.com/QAQ-Revival/XXMI-Libs-Package
+Project and corresponding source: https://github.com/Mira-Tools/XXMI-Libs-Package
 Its license and source archive are in local-components/xxmi-runtime.
 
 EFMRLoader, which starts the game (MIT)
-https://github.com/QAQ-Revival/EFMR
+https://github.com/Mira-Tools/EFMR
 Its license is in local-components/efmr.

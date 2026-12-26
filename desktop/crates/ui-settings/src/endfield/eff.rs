@@ -22,7 +22,7 @@ use crate::{
 };
 
 const UPSTREAM: &str = "https://github.com/ssice-a/EFF";
-const FORK: &str = "https://github.com/QAQ-Revival/EFF";
+const FORK: &str = "https://github.com/Mira-Tools/EFF";
 const MOD_MANAGER: &str = "https://github.com/ssice-a/EFF-Mod-Manager";
 
 pub fn pages() -> Vec<PageDef> {

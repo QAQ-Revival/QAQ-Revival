@@ -377,7 +377,7 @@ fn inspect_core(root: Option<&Path>, bundle: Option<&Bundle>) -> CoreInfo {
 fn inspect_hdr(root: &Path, efmi: &LoaderState) -> LoaderState {
     let is_ours = |bundle: &Bundle| {
         let files = ["dxgi.dll", "renodx-endfield.addon64"];
-        bundle.manifest.source == "https://github.com/QAQ-Revival/renodx"
+        mi_forks::matches_source(&bundle.manifest.source, "https://github.com/Mira-Tools/renodx")
             && commit_of(&bundle.manifest.source_commit).is_some()
             && files.iter().all(|name| matches(read_program(&root.join(name)).as_deref(), Some(bundle), name) == Some(true))
     };

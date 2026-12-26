@@ -26,7 +26,7 @@ function registration() {
   const id = process.env.QAQR_GITHUB_APP_ID, pem = process.env.QAQR_GITHUB_APP_PRIVATE_KEY;
   if (!id && !pem) return readRegistration();
   if (!/^\d+$/.test(id || '') || !pem) throw Error('Set both QAQR GitHub App build secrets');
-  return { id: Number(id), pem, slug: 'qaq-revival-publisher' };
+  return { id: Number(id), pem, slug: 'mira-publisher' };
 }
 
 async function createAppClient({ permissions = { contents: 'read' }, names = repositories.map(item => item.split('/')[1]) } = {}) {

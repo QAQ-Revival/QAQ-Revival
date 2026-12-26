@@ -23,7 +23,7 @@ import {
   forkRelease,
 } from "./SettingsControls.jsx";
 
-const SOURCE = "https://github.com/QAQ-Revival/EFMR";
+const SOURCE = "https://github.com/Mira-Tools/EFMR";
 const text = (key, values) => t("settings.efmr." + key, values);
 
 // EFMR, Endfield's native Vulkan Mod loader. The manager starts the game with it itself, without XXMI.

@@ -24,7 +24,7 @@ use crate::{
     versions::{Component, ForkRelease, VersionRow, VersionState},
 };
 
-const SOURCE: &str = "https://github.com/QAQ-Revival/renodx";
+const SOURCE: &str = "https://github.com/Mira-Tools/renodx";
 /// Offered when a brightness is first set by hand, in nits.
 const PEAK: f64 = 1000.;
 const WHITE: f64 = 280.;

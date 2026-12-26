@@ -192,7 +192,7 @@ const LIVE: &str = "dlss5-live.ini";
 const LIVE_STATUS: &str = "dlss5-status.json";
 /// The DLL renews its status every second.
 const LIVE_AGE: Duration = Duration::from_secs(4);
-const SOURCE: &str = "https://github.com/QAQ-Revival/OptiScaler";
+const SOURCE: &str = "https://github.com/Mira-Tools/OptiScaler";
 /// The model needs an RTX 50 card and [`MODEL_DRIVER`].
 const MODEL_SERIES: u32 = 50;
 const MAX_DETAIL: usize = 200;
@@ -384,7 +384,7 @@ impl OptiScaler {
     fn package(&self) -> Result<Package> {
         let manifest: Option<Manifest> = json_store::read(&self.package.join("component.json")).ok();
         manifest
-            .filter(|manifest| manifest.source == SOURCE && manifest.source_commit.len() == 40)
+            .filter(|manifest| crate::install::mi_forks::matches_source(&manifest.source, SOURCE) && manifest.source_commit.len() == 40)
             .filter(|manifest| {
                 let held = |name: &&str| manifest.files.contains_key(*name) && self.package.join(name).is_file();
                 [DLL, FORWARDER, XESS].iter().all(held)

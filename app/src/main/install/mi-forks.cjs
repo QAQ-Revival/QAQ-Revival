@@ -1,5 +1,6 @@
 "use strict";
 
+const { matchesSource } = require("./component-source.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -46,7 +47,7 @@ function loadBundle(roots, name, repository) {
 function loadBundleAt(directory, repository) {
   plain(directory);
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, "component.json"), "utf8"));
-  if (manifest.source !== `https://github.com/QAQ-Revival/${repository}` || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "") || !manifest.files) throw error("invalidBundle");
+  if (!matchesSource(manifest.source, `https://github.com/Mira-Tools/${repository}`) || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || "") || !manifest.files) throw error("invalidBundle");
   const files = {};
   for (const [relative, digest] of Object.entries(manifest.files)) {
     const file = path.resolve(directory, relative);
@@ -93,7 +94,7 @@ function replaceFiles(root, plans) {
 // A downloaded DLL has to be a build of the fork that carries the number its manifest gives.
 const runtimePackage = {
   name: "xxmi-runtime",
-  repository: "QAQ-Revival/XXMI-Libs-Package",
+  repository: "Mira-Tools/XXMI-Libs-Package",
   load(directory, { downloaded = false } = {}) {
     const bundle = loadBundleAt(directory, "XXMI-Libs-Package");
     if (bundle.manifest.activityProtocol !== 1 || !bundle.files[RUNTIME_FILE] || !Array.isArray(bundle.manifest.compatibleRuntimeHashes)) throw error("invalidBundle");
@@ -163,7 +164,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, officialRuntim
     if (runtimeBackend(bytes) !== "dx11") {
       const active = error("vulkanActive");
       return item({
-        id: "runtime", name: "XXMI-Libs", source: "https://github.com/QAQ-Revival/XXMI-Libs-Package",
+        id: "runtime", name: "XXMI-Libs", source: "https://github.com/Mira-Tools/XXMI-Libs-Package",
         local: { kind: "vulkan", version: peVersion(bytes) }, official, fork,
         plans: {}, blocked: { official: active, fork: active }
       });
@@ -174,7 +175,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, officialRuntim
       : bundle?.manifest.compatibleRuntimeHashes.includes(current) ? { kind: "official", version: officialVersion(bytes) }
       : { kind: "other", version: peVersion(bytes) };
     return item({
-      id: "runtime", name: "XXMI-Libs", source: "https://github.com/QAQ-Revival/XXMI-Libs-Package",
+      id: "runtime", name: "XXMI-Libs", source: "https://github.com/Mira-Tools/XXMI-Libs-Package",
       local, official, fork,
       plans: { official: [{ relative: RUNTIME_FILE, bytes: officialBytes }], fork: [{ relative: RUNTIME_FILE, bytes: forkBytes }] },
       // Without a download the switch to the official build fetches one first.
@@ -183,7 +184,7 @@ function createMiForksService({ bundleRoots, resolveInstallation, officialRuntim
   }
   // The files the repair replaces travel with its package in their official form as well.
   function readCore(ctx) {
-    const base = { id: "core", name: "EFMI-Package", source: "https://github.com/QAQ-Revival/EFMI-Package" };
+    const base = { id: "core", name: "EFMI-Package", source: "https://github.com/Mira-Tools/EFMI-Package" };
     const installed = coreVersion(ctx);
     let bundle;
     try {

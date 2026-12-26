@@ -173,9 +173,9 @@ electron.net.fetch = async (address, options = {}) => {
     if (characterImagesOffline) throw Error('Synthetic character images offline');
     return new Response(characterImageBytes, { headers: { 'Content-Type': 'image/png' } });
   }
-  if (url.href === 'https://api.github.com/repos/QAQ-Revival/Mira/releases/latest') {
+  if (url.href === 'https://api.github.com/repos/Mira-Tools/Mira/releases/latest') {
     softwareUpdateRequests.push(options);
-    return new Response(JSON.stringify({ tag_name: 'v' + softwareReleaseVersion, html_url: 'https://github.com/QAQ-Revival/Mira/releases/tag/v' + softwareReleaseVersion,
+    return new Response(JSON.stringify({ tag_name: 'v' + softwareReleaseVersion, html_url: 'https://github.com/Mira-Tools/Mira/releases/tag/v' + softwareReleaseVersion,
       published_at: '2026-10-06T00:00:00Z', draft: false, prerelease: false, body: 'Smoke update fixture' }), { headers: { 'content-type': 'application/json' } });
   }
   if (['file.pawchive.pw', 'n3.kemono.cr'].includes(url.hostname) && url.pathname === '/data/smoke/mod.zip') {
