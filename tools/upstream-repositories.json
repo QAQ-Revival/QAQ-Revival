@@ -1,5 +1,6 @@
 {
   "owner": "QAQ-Revival",
+  "root": "Mira",
   "owned": [
     { "name": "MEGA-Worker", "branch": "main", "path": "bridges/mega", "verify": ["build.cjs", "--test"] },
     { "name": "Arknights-Mod-Tools", "branch": "main", "path": "native/arknights-tools" }

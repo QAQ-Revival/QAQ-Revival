@@ -23,7 +23,7 @@ function plan({ repository, ref, components = require('./component-repositories.
   const result = { component: path.posix.basename(targets[0].output), branch: entry.branch, build: entry.build };
   // A version tag from upstream renumbers the branch head, so it is built again.
   const wanted = ref === 'refs/heads/' + entry.branch || /^refs\/tags\/v\d/.test(ref || '');
-  return wanted ? { publish: true, ...result } : { publish: false, reason: ref + ' is not what QAQ-Revival builds from', ...result };
+  return wanted ? { publish: true, ...result } : { publish: false, reason: ref + ' is not what Mira builds from', ...result };
 }
 
 // Stored with a fixed date, so the same package always gives the same archive.
@@ -101,7 +101,7 @@ async function publish({ directory, component, repository, branch, api, upload, 
     for (const release of releases.filter(release => release.draft || release.tag_name === tag)) await remove(release);
     const draft = await api('POST', `/repos/${repository}/releases`, {
       tag_name: tag, target_commitish: manifest.sourceCommit, name: `${component} ${manifest.version}`, draft: true,
-      body: `Built from ${manifest.sourceCommit} and checked by the build's own tests. QAQ-Revival offers this package under Settings, next to the build it ships with.`
+      body: `Built from ${manifest.sourceCommit} and checked by the build's own tests. Mira offers this package under Settings, next to the build it ships with.`
     });
     await upload(draft, 'component.json', manifestBytes, 'application/json');
     await upload(draft, component + '.zip', zip, 'application/zip');
@@ -114,7 +114,7 @@ async function publish({ directory, component, repository, branch, api, upload, 
 }
 
 function githubClient(token) {
-  const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'User-Agent': 'QAQ-Revival-components', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'User-Agent': 'Mira-components', 'X-GitHub-Api-Version': '2022-11-28' };
   async function api(method, route, body, allowed = []) {
     const response = await fetch('https://api.github.com' + route, { method, headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60000) });
     if (allowed.includes(response.status)) return null;

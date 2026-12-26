@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { createSoftwareUpdates, newerVersion, startUpdateChecks, API_URL } = require('../app/src/main/runtime/software-updates.cjs');
-const release = (version='1.0.2') => ({ tag_name: 'v'+version, html_url: 'https://github.com/QAQ-Revival/QAQ-Revival/releases/tag/v'+version, published_at: '2026-10-06T00:00:00Z', body: '修复说明' });
+const release = (version='1.0.2') => ({ tag_name: 'v'+version, html_url: 'https://github.com/QAQ-Revival/Mira/releases/tag/v'+version, published_at: '2026-10-06T00:00:00Z', body: '修复说明' });
 function fixture(t) {
   const base = fs.realpathSync(os.tmpdir()), userData = fs.mkdtempSync(path.join(base, 'qaq-updates-'));
   t.after(()=>{ assert.equal(path.dirname(userData),base);fs.rmSync(userData,{recursive:true,force:true}); });
@@ -34,7 +34,7 @@ test('disabled automatic checking still allows manual checks; frequency persists
 test('failed checks reserve the day; manual retry recovers without a restart',async t=>{
   const f=fixture(t);f.response(()=>{throw Error('offline')});assert.match((await f.service.check()).error,/offline/);
   await f.service.check();await createSoftwareUpdates(f.options).check();
-  assert.deepEqual(f.calls.map(call=>call.url), [API_URL,'https://github.com/QAQ-Revival/QAQ-Revival/releases/latest']);
+  assert.deepEqual(f.calls.map(call=>call.url), [API_URL,'https://github.com/QAQ-Revival/Mira/releases/latest']);
   f.response(()=>new Response(JSON.stringify(release())));assert.equal((await f.service.check({manual:true})).error,'');assert.equal(f.calls.length,3);
 });
 test('concurrent checks share one request and return settled state',async t=>{
@@ -63,7 +63,7 @@ test('a non-JSON API answer falls back to the published release', async t => {
 
 test('an API cooldown survives restart without blocking checks through GitHub releases', async t => {
   const f = fixture(t);
-  const repo = 'https://github.com/QAQ-Revival/QAQ-Revival/releases/';
+  const repo = 'https://github.com/QAQ-Revival/Mira/releases/';
   let version = '1.1.0';
   f.response((url, options) => {
     if (url === API_URL) return new Response(null, {status: 403, headers: {'retry-after': '3600'}});

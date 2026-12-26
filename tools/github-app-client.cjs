@@ -32,7 +32,7 @@ function registration() {
 async function createAppClient({ permissions = { contents: 'read' }, names = repositories.map(item => item.split('/')[1]) } = {}) {
   if (names.some(name => !publishable.has(`${owner}/${name}`))) throw Error('Unregistered component repository');
   const app = registration();
-  const baseHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'QAQ-Revival-components', 'X-GitHub-Api-Version': '2022-11-28' };
+  const baseHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'Mira-components', 'X-GitHub-Api-Version': '2022-11-28' };
   async function request(route, access, { method = 'GET', body, allowed = [] } = {}) {
     const response = await fetch('https://api.github.com' + route, {
       method, headers: { ...baseHeaders, Authorization: `Bearer ${access}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -47,8 +47,9 @@ async function createAppClient({ permissions = { contents: 'read' }, names = rep
   if (installation.account?.login !== owner) throw Error('Unexpected GitHub App installation owner');
   const access = await request(`/app/installations/${installation.id}/access_tokens`, jwt, { method: 'POST', body: { repositories: names, permissions } });
   if (!access.token) throw Error('GitHub App installation token is missing');
-  const identity = await request('/users/' + encodeURIComponent(app.slug + '[bot]'), access.token);
-  if (identity.type !== 'Bot' || identity.login !== app.slug + '[bot]' || !Number.isSafeInteger(identity.id)) throw Error('GitHub App bot identity verification failed');
+  const login = (installation.app_slug || app.slug) + '[bot]';
+  const identity = await request('/users/' + encodeURIComponent(login), access.token);
+  if (identity.type !== 'Bot' || identity.login !== login || !Number.isSafeInteger(identity.id)) throw Error('GitHub App bot identity verification failed');
   const email = `${identity.id}+${identity.login}@users.noreply.github.com`;
   const authorization = 'Authorization: Basic ' + Buffer.from('x-access-token:' + access.token).toString('base64');
   const env = { ...process.env, GIT_AUTHOR_NAME: identity.login, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: identity.login, GIT_COMMITTER_EMAIL: email,

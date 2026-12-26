@@ -21,7 +21,7 @@ const server = http.createServer(async (request, response) => {
   if (request.method !== 'GET') { response.writeHead(405); response.end(); return; }
   if (url.pathname === '/') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    response.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>QAQ-Revival 发布身份</title><body style="max-width:720px;margin:64px auto;font:17px/1.7 system-ui;color:#263238"><h1>配置项目发布机器人</h1><p>App 名称：<strong>QAQ-Revival Publisher</strong></p><p>所属组织：QAQ-Revival。创建为私有 App，安装时仅选择 <strong>${REPOSITORY}</strong>。</p><ul><li>Contents：读写（推送代码和标签）</li><li>Workflows：读写（更新 CI 文件）</li><li>Metadata：只读（GitHub 必需权限）</li><li>不订阅 webhook，不申请个人账号授权</li></ul><p>私钥将使用当前 Windows 账户加密保存在本机应用数据目录中，不写入仓库、不显示在聊天里。</p><form method="post" action="https://github.com/organizations/QAQ-Revival/settings/apps/new?state=${state}"><input type="hidden" name="manifest" value="${escape(JSON.stringify(manifest))}"><button style="padding:12px 20px;font:inherit">继续到 GitHub 确认</button></form></body></html>`);
+    response.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Mira 发布身份</title><body style="max-width:720px;margin:64px auto;font:17px/1.7 system-ui;color:#263238"><h1>配置项目发布机器人</h1><p>App 名称：<strong>Mira Publisher</strong></p><p>所属组织：QAQ-Revival。创建为私有 App，安装时仅选择 <strong>${REPOSITORY}</strong>。</p><ul><li>Contents：读写（推送代码和标签）</li><li>Workflows：读写（更新 CI 文件）</li><li>Metadata：只读（GitHub 必需权限）</li><li>不订阅 webhook，不申请个人账号授权</li></ul><p>私钥将使用当前 Windows 账户加密保存在本机应用数据目录中，不写入仓库、不显示在聊天里。</p><form method="post" action="https://github.com/organizations/QAQ-Revival/settings/apps/new?state=${state}"><input type="hidden" name="manifest" value="${escape(JSON.stringify(manifest))}"><button style="padding:12px 20px;font:inherit">继续到 GitHub 确认</button></form></body></html>`);
     return;
   }
   if (url.pathname === '/callback') {
@@ -45,7 +45,7 @@ const server = http.createServer(async (request, response) => {
 });
 server.listen(0, '127.0.0.1', () => {
   origin = `http://127.0.0.1:${server.address().port}`;
-  manifest = { name: 'QAQ-Revival Publisher', url: `https://github.com/${REPOSITORY}`, description: 'Repository-scoped publishing automation.',
+  manifest = { name: 'Mira Publisher', url: `https://github.com/${REPOSITORY}`, description: 'Repository-scoped publishing automation.',
     redirect_url: `${origin}/callback`, public: false, default_permissions: { contents: 'write', workflows: 'write' }, default_events: [], request_oauth_on_install: false };
   record(); console.log('GitHub App setup: ' + origin);
 });

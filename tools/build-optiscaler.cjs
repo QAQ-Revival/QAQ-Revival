@@ -41,7 +41,7 @@ function build({ output = path.join(root, 'local-components/optiscaler') } = {})
   };
   const sourceCommit = run('git', ['rev-parse', 'HEAD']);
   const log = run('git', ['log', '--format=%H %an']).split(/\r?\n/).map(line => [line.slice(0, 40), line.slice(41)]);
-  const own = log.findIndex(([, author]) => !author.startsWith('qaq-revival-publisher'));
+  const own = log.findIndex(([, author]) => !['qaq-revival-publisher[bot]', 'mira-publisher[bot]'].includes(author));
   if (own < 0) throw Error('Fetch the upstream commit OptiScaler builds on before packaging');
   const base = log[own][0];
   fs.rmSync(output, { recursive: true, force: true });

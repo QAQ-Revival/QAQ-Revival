@@ -21,8 +21,8 @@ use crate::{
     task::CancelToken,
 };
 
-pub const REPOSITORY: &str = "https://github.com/QAQ-Revival/QAQ-Revival/releases/";
-const API: &str = "https://api.github.com/repos/QAQ-Revival/QAQ-Revival/releases/latest";
+pub const REPOSITORY: &str = "https://github.com/QAQ-Revival/Mira/releases/";
+const API: &str = "https://api.github.com/repos/QAQ-Revival/Mira/releases/latest";
 const REDIRECTS: [u16; 5] = [301, 302, 303, 307, 308];
 
 /// A request without cookies whose redirects are answers.
