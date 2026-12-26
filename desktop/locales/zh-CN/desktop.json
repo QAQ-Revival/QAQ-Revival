@@ -1,5 +1,13 @@
 {
   "arknights": {
+    "deploymentStats": "明日方舟资源部署完成",
+    "ioStats": "明日方舟工具进程读写量",
+    "buildStarted": "明日方舟资源包构建开始",
+    "buildStats": "明日方舟资源包构建和校验完成",
+    "reloadStats": "明日方舟热重载补丁构建完成",
+    "cachedStats": "明日方舟资源包沿用上次构建",
+    "buildFailed": "明日方舟资源包构建或校验未完成",
+    "verifyingBundles": "正在校验资源包",
     "andMore": "……等另外 {{count}} 个",
     "filter": "筛选",
     "reading": "正在读取游戏里的资源，第一次要久一点",

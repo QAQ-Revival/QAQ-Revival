@@ -12,7 +12,7 @@ use std::{
 use indexmap::IndexMap;
 
 use super::{
-    deployment::{MARKER as DEPLOYED, mod_id, now},
+    deployment::{MARKER as DEPLOYED, ModIds, now},
     files::{self, is_disabled, strip_disabled},
     filing::{self, Before, FileOptions, Filed, Folders},
     layout::{self, ModName, PENDING},
@@ -221,7 +221,7 @@ pub fn migrate(options: Options<'_>) -> Result<Migrated> {
     put_covers_back(library, &pending)?;
     let finished = Journal::read(root)?;
     if let Some(destination) = destination {
-        take_over_deployment(destination, &finished)?;
+        take_over_deployment(library, destination, &finished)?;
     }
     let packages = packages(library, &finished);
     let summary = json!({ "finishedAt": now(), "packages": packages.len(), "failed": failed });
@@ -352,9 +352,8 @@ fn packages(library: &Path, journal: &Journal) -> Vec<Package> {
 
 /// The deployed copies of a package that only moved are still right. Their folders take the new
 /// identity, so that the next launch copies and reads only the packages that were cut.
-fn take_over_deployment(destination: &Path, journal: &Journal) -> Result<()> {
+fn take_over_deployment(library: &Path, destination: &Path, journal: &Journal) -> Result<()> {
     struct Move<'a> {
-        from: &'a Path,
         target: &'a Path,
         id: String,
     }
@@ -364,6 +363,8 @@ fn take_over_deployment(destination: &Path, journal: &Journal) -> Result<()> {
         return Ok(());
     };
     let Some(Value::Object(sources)) = marker.get_mut("sources").map(Value::take) else { return Ok(()) };
+    let ids = ModIds::load(library);
+    let deployed: HashSet<_> = sources.keys().filter_map(|file| file.split_once('\\').map(|(id, _)| id)).collect();
     let mut renamed: HashMap<String, Move<'_>> = HashMap::new();
     for (_, plan) in journal.finished().filter(|(_, plan)| plan.whole) {
         if let (Some(former), [version]) = (&plan.former, plan.versions.as_slice())
@@ -371,7 +372,12 @@ fn take_over_deployment(destination: &Path, journal: &Journal) -> Result<()> {
             && version.target.exists()
         {
             let target = version.target.as_path();
-            renamed.insert(mod_id(former), Move { from: former, target, id: mod_id(target) });
+            let mut old = ids.of(former);
+            if !deployed.contains(old.as_str()) {
+                // An old layout may predate the first launch that records deployment aliases.
+                old = store::digest(former.to_string_lossy().as_bytes())[..20].to_owned();
+            }
+            renamed.insert(old, Move { target, id: ids.of(target) });
         }
     }
     if renamed.is_empty() {
@@ -380,9 +386,7 @@ fn take_over_deployment(destination: &Path, journal: &Journal) -> Result<()> {
     let moved = sources.into_iter().map(|(relative, mut stamp)| {
         let (folder, rest) = relative.split_once('\\').unwrap_or((&relative, ""));
         let Some(to) = renamed.get(folder) else { return (relative, stamp) };
-        let path = stamp[0].as_str().unwrap_or_default();
-        let below = path.strip_prefix(&*to.from.to_string_lossy()).unwrap_or_default();
-        stamp[0] = format!("{}{below}", to.target.display()).into();
+        stamp[0] = files::relative(&to.target.join(rest), library).into();
         (format!("{}\\{rest}", to.id), stamp)
     });
     let sources: Map<String, Value> = moved.collect();
@@ -623,7 +627,7 @@ mod tests {
         let card = files::join(&library.mods, "名片/移星桂冠/版本 1");
         let sources: Vec<_> = marker["sources"].as_object().unwrap().iter().collect();
         assert!(sources.iter().any(|(relative, stamp)| {
-            let source = Path::new(stamp[0].as_str().unwrap());
+            let source = library.mods.join(stamp[0].as_str().unwrap());
             source.starts_with(&card) && source.exists() && destination.join(relative.as_str()).exists()
         }));
         let old = result.packages.iter().find(|package| package.name.mod_name.ends_with("（B版）")).unwrap();

@@ -10,7 +10,7 @@ use std::{
 use super::{
     super::{
         GAME,
-        deployment::{self, mod_id},
+        deployment::{self, ModIds},
         files, layout, migration,
         names::{Names, Outfit},
         quality,
@@ -270,7 +270,7 @@ impl Fixture {
     }
 
     fn is_deployed(&self, part: &str, version: &str) -> bool {
-        paths().destination.join(mod_id(&self.folder(part, version))).exists()
+        paths().destination.join(ModIds::load(&self.library.mods).of(&self.folder(part, version))).exists()
     }
 }
 
@@ -545,7 +545,8 @@ fn a_launch_does_the_work_of_what_changed() {
     let fixture = Fixture::started();
     fixture.import_pair(&PACK);
     assert_done(use_versions(using(&[named(ART, "A版"), named(BATTLE, "A版")])));
-    fixture.control(|control| control.skipped_mods = vec![json!({ "mod": mod_id(&fixture.folder(ART, "A版")), "missing": ["x.png"] })]);
+    let id = ModIds::load(&fixture.library.mods).of(&fixture.folder(ART, "A版"));
+    fixture.control(|control| control.skipped_mods = vec![json!({ "mod": id, "missing": ["x.png"] })]);
     let builds = || fixture.control(|control| control.builds.len());
     let first = prepare_loader().unwrap();
     assert!(!first.cached && first.notice.unwrap().contains(ART));

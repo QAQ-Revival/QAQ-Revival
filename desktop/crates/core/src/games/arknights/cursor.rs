@@ -86,6 +86,7 @@ fn command(action: &str, target: &Target) -> Result<CursorStatus> {
     let folder = target.game.parent().unwrap_or(&target.game);
     let (game, state) = (folder.to_string_lossy(), target.state.to_string_lossy());
     let answer = worker::run(Run {
+        measure: None,
         program: &program,
         arguments: &[action, "--game-dir", &game, "--state-dir", &state, "--json"],
         input: String::new(),

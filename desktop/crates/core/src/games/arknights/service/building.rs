@@ -82,12 +82,12 @@ pub fn run_worker(request: &Value, cancel: Option<&CancelToken>) -> Result<Value
     ask_worker(request, cancel, None)
 }
 
-/// A build as an entry of the task list, which shows its progress and can stop it.
-fn run_worker_job(request: &Value, job: &JobHandle) -> Result<Value> {
+/// The builder and the loader's subsequent check share one cancel button.
+fn job_token(job: &JobHandle) -> CancelToken {
     let token = CancelToken::new();
     let stop = token.clone();
     job.on_cancel(move || stop.cancel());
-    ask_worker(request, Some(&token), Some(job))
+    token
 }
 
 fn ask_worker(request: &Value, cancel: Option<&CancelToken>, job: Option<&JobHandle>) -> Result<Value> {
@@ -127,6 +127,12 @@ fn ask_worker(request: &Value, cancel: Option<&CancelToken>, job: Option<&JobHan
     };
     let answer = worker::run(Run {
         program: &worker_path()?,
+        measure: match (build, reporting, request["dryRun"].as_bool()) {
+            (false, _, _) => None,
+            (_, _, Some(true)) => Some("bindings"),
+            (_, true, _) => Some("build"),
+            _ => Some("reload"),
+        },
         arguments: &[],
         input: js::stringify(&request),
         timeout: if reporting { SILENCE } else { Duration::from_secs(180) },
@@ -148,6 +154,9 @@ fn ask_worker(request: &Value, cancel: Option<&CancelToken>, job: Option<&JobHan
     }
     let result: Value = serde_json::from_slice(&answer.output)?;
     if answer.code == Some(0) && result["success"] == true {
+        if build && !reporting && request["dryRun"] != true {
+            log_bundle_counts(&result, None);
+        }
         return Ok(result);
     }
     let message = result["error"].as_str().filter(|message| !message.is_empty()).map(str::to_owned);
@@ -230,7 +239,9 @@ fn skipped_notice(skipped: &[SkippedMod], checked: bool, entries: Option<&[ModEn
 
 /// Names by the id of a Mod's folder in the deployment.
 fn mod_names(entries: &[ModEntry]) -> HashMap<String, &str> {
-    entries.iter().map(|entry| (deployment::mod_id(&entry.path), entry.name.as_str())).collect()
+    let library = paths().library;
+    let ids = deployment::ModIds::load(&library);
+    entries.iter().map(|entry| (ids.of(&entry.path), entry.name.as_str())).collect()
 }
 
 /// Which files an update took from a Mod goes into the log. The Mods are used, so there is
@@ -351,7 +362,7 @@ fn try_bindings() -> Result<Option<SavedCheck>> {
         request["cacheDirectory"] = text(&places.bundle_root).into();
     }
     let job = JobSpec::new("arknights-check", "downloads.jobs.kinds.arknightsCheck");
-    let checked = jobs::track(job, |job| run_worker_job(&request, job))?;
+    let checked = jobs::track(job, |job| ask_worker(&request, Some(&job_token(job)), Some(job)))?;
     if deployment::fingerprint(&places.destination) != fingerprint || !is_same()? {
         return Ok(None);
     }
@@ -364,13 +375,13 @@ fn read_state(places: &Paths) -> Option<BuildState> {
     serde_json::from_slice(&fs::read(file).ok()?).ok()
 }
 
-fn check_bundles(manifest: &Path) -> Result<Value> {
+fn check_bundles(manifest: &Path, cancel: Option<&CancelToken>) -> Result<Value> {
     let manifest = text(manifest);
     let mut arguments = vec!["--check", "--manifest", &manifest];
     if component::supports("incremental-bundle-validation-v1") {
         arguments.push("--changed-only");
     }
-    component::run_native(&arguments)
+    component::run_native_with_cancel(&arguments, cancel)
 }
 
 /// The newest patches the running game took: they hold the bundles of the Mods changed since the
@@ -438,22 +449,86 @@ fn prepare(start: Option<Start<'_>>) -> Result<(PreparedLoader, Option<Value>)> 
         // New loaders tell a failed verification, after which a build is safe, from an error after
         // the launch began.
         let start = start.filter(|_| component::supports("manifest-error-v1"));
-        let result = start.map_or_else(|| check_bundles(&manifest), |start| start(&manifest));
+        let result = start.map_or_else(|| check_bundles(&manifest, None), |start| start(&manifest));
         match result {
             Ok(answer) => {
+                logger::event(
+                    Area::Mod,
+                    Level::Info,
+                    t!("desktop.arknights.cachedStats"),
+                    json!({
+                        "game": GAME, "reusedBundles": state.bundle_count, "builtBundles": 0,
+                        "verifiedFiles": answer["verifiedFiles"], "verifiedBytes": answer["verifiedBytes"],
+                    }),
+                );
                 bundle_cache::discard(&[vec![previous], bundle_cache::leftover_builds(&places.root)].concat());
                 return Ok((prepared(state, true)?, start.map(|_| answer)));
             }
-            Err(error) if start.is_some() && error_code(&error) != Some(component::INVALID_MANIFEST) => return Err(error),
+            Err(error) if start.is_some() && error_code(&error) != Some(component::INVALID_MANIFEST) => {
+                return Err(error);
+            }
             // The worker now needs the deployment, including any missing copies.
             Err(_) => target.resource_fingerprint = sync_for_launch(&places, &entries, &|_| false)?,
         }
     }
-    let state = build(&places, &entries, &target, verdict.reusable, previous)?;
+    // A matching state reaches this point only if the loader refused its manifest.
+    let reasons = rebuild_reasons(cached.as_ref(), &target, verdict.unchanged);
+    logger::event(
+        Area::Mod,
+        Level::Info,
+        t!("desktop.arknights.buildStarted"),
+        json!({
+            "game": GAME, "reasons": reasons, "cacheCompatible": verdict.reusable,
+        }),
+    );
+    let job = JobSpec::new("arknights-build", "downloads.jobs.kinds.arknightsBuild");
+    let state = jobs::track(job, |job| build(&places, &entries, &target, verdict.reusable, previous, job))
+        .inspect_err(|error| {
+            logger::event(
+                Area::Mod,
+                Level::Warn,
+                t!("desktop.arknights.buildFailed"),
+                json!({ "game": GAME, "reasons": reasons, "error": error.to_string() }),
+            )
+        })?;
     Ok((prepared(&state, false)?, None))
 }
 
-fn build(places: &Paths, entries: &[ModEntry], target: &Target, reusable: bool, previous: PathBuf) -> Result<BuildState> {
+fn rebuild_reasons(state: Option<&BuildState>, target: &Target, rejected: bool) -> Vec<&'static str> {
+    let Some(state) = state else { return vec!["noBuildState"] };
+    if rejected {
+        return vec!["manifestRejected"];
+    }
+    if state.building {
+        return vec!["interruptedBuild"];
+    }
+    let mut reasons = Vec::new();
+    if state.build_generation.as_deref() != Some(target.generation.as_str()) {
+        reasons.push("builderOrQualityChanged");
+    }
+    if state.game_path != target.game_path {
+        reasons.push("gamePathChanged");
+    }
+    if state.game_version.as_deref().unwrap_or_default() != target.game_version {
+        reasons.push("gameUpdated");
+    }
+    if state.resource_fingerprint.as_deref() != Some(target.resource_fingerprint.as_str()) {
+        reasons.push("deploymentChanged");
+    }
+    if reasons.is_empty() {
+        reasons.push("retrySkippedMods");
+    }
+    reasons
+}
+
+fn build(
+    places: &Paths,
+    entries: &[ModEntry],
+    target: &Target,
+    reusable: bool,
+    previous: PathBuf,
+    job: &JobHandle,
+) -> Result<BuildState> {
     ensure!(component::supports("in-place-bundle-build-v1"), t!("arknights.errors.componentInvalid"));
     let root = &places.bundle_root;
     // Bundles of another generation are of no use to this one.
@@ -472,8 +547,9 @@ fn build(places: &Paths, entries: &[ModEntry], target: &Target, reusable: bool, 
         "characterIds": all_character_ids(entries),
     });
     // A build stopped from the task list is taken up where it stopped by the next one, as after a quit.
-    let job = JobSpec::new("arknights-build", "downloads.jobs.kinds.arknightsBuild");
-    let mut built = jobs::track(job, |job| run_worker_job(&request, job))?;
+    let token = job_token(job);
+    let mut built = ask_worker(&request, Some(&token), Some(job))?;
+    job.progress(JobProgress::phase("desktop.arknights.verifyingBundles"));
     let same = !state::with(|state| state.pending)
         && build_generation()? == target.generation
         && deployment::fingerprint(&places.destination) == target.resource_fingerprint;
@@ -483,17 +559,34 @@ fn build(places: &Paths, entries: &[ModEntry], target: &Target, reusable: bool, 
     let index = json!({ "schemaVersion": 1, "bundles": built["bundles"].take(), "skippedMods": skipped });
     write_new(&root.join("bundle-index.json"), &index.to_string())?;
     let _ = fs::remove_file(root.join("bundle-index.partial.jsonl"));
-    // The loader reads the bundles this build added and remembers the others, which nothing touched.
-    check_bundles(&root.join("manifest.tsv"))?;
+    let checked = check_bundles(&root.join("manifest.tsv"), Some(&token))?;
     let count = |name: &str| built[name].as_u64().unwrap_or(0) as usize;
     let state = bundle_cache::record(target, count("bundleCount"), count("resourceCount"), skipped.clone());
     write_state(&state)?;
+    log_bundle_counts(&built, Some(&checked));
     bundle_cache::discard(&[vec![root.join("reloads"), previous], leftovers].concat());
     // The next check makes its own when this cannot be recorded.
     if let Ok(signature) = binding_signature(Path::new(&target.game_path)) {
         record_binding_check(&places.root, signature, skipped);
     }
     Ok(state)
+}
+
+fn log_bundle_counts(built: &Value, checked: Option<&Value>) {
+    let total = built["bundleCount"].as_u64().unwrap_or(0);
+    let reused = built["reusedBundleCount"].as_u64().unwrap_or(0);
+    let mut details = json!({
+        "game": GAME, "bundles": total, "reusedBundles": reused, "builtBundles": total.saturating_sub(reused),
+        "rebuildReasons": built["rebuildReasons"], "filesHashed": built["filesRead"],
+    });
+    let title = if let Some(checked) = checked {
+        details["verifiedFiles"] = checked["verifiedFiles"].clone();
+        details["verifiedBytes"] = checked["verifiedBytes"].clone();
+        t!("desktop.arknights.buildStats")
+    } else {
+        t!("desktop.arknights.reloadStats")
+    };
+    logger::event(Area::Mod, Level::Info, title, details);
 }
 
 /// Builds what changed and starts the game through the loader.

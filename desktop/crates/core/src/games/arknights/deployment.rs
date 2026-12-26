@@ -14,17 +14,22 @@ use std::{
 use uuid::Uuid;
 
 use super::{
+    GAME,
     files::{self, Identity, Inspection, LinkChecks, Stamp},
     stat::{self, Kind, Stat},
 };
 use crate::{
     mods::store,
     prelude::*,
-    support::{collate, js},
+    support::{
+        collate, js,
+        logger::{self, Area, Level},
+    },
 };
 
 pub const MARKER: &str = ".qaqr-m4a.json";
 const OWNER: &str = "qaqr-arknights-v1";
+const DEPLOYMENT_IDS: &str = "deployment-ids-v1";
 
 /// An enabled Mod.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,11 +40,87 @@ pub struct ModEntry {
     pub character_ids: Vec<String>,
 }
 
-/// The name of a Mod's folder in the deployment.
-pub fn mod_id(directory: &Path) -> String {
-    let mut id = store::digest(directory.to_string_lossy().as_bytes());
+fn folder_id(key: &str) -> String {
+    let mut id = store::digest(key.as_bytes());
     id.truncate(20);
     id
+}
+
+/// Bundle inputs and live patches name the deployed folder. Keep its name for Mods already
+/// deployed under an absolute-path ID. New IDs depend only on the path below the library.
+pub(super) struct ModIds<'a> {
+    library: &'a Path,
+    aliases: HashMap<String, String>,
+}
+
+impl<'a> ModIds<'a> {
+    pub fn load(library: &'a Path) -> Self {
+        let mut aliases: HashMap<String, String> = store::json(GAME, DEPLOYMENT_IDS).unwrap_or_default();
+        aliases.retain(|_, id| Self::valid(id));
+        Self { library, aliases }
+    }
+
+    fn valid(id: &str) -> bool {
+        id.len() == 20 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+
+    fn key(&self, directory: &Path) -> String {
+        files::slashed(&files::relative(directory, self.library))
+    }
+
+    pub fn of(&self, directory: &Path) -> String {
+        let key = self.key(directory);
+        self.aliases.get(&key).cloned().unwrap_or_else(|| folder_id(&key))
+    }
+
+    /// Discover aliases from the existing marker on upgrade, including a library that has
+    /// already moved. Nothing here looks up the old paths on disk.
+    fn adopt(&mut self, marker: &Marker, plan: &Plan) -> bool {
+        let mut seen = HashSet::new();
+        let mut changed = false;
+        let library = self.library;
+        let keys = std::cell::LazyCell::new(|| {
+            plan.entries
+                .iter()
+                .map(|(entry, _)| files::slashed(&files::relative(&entry.path, library)))
+                .collect::<HashSet<_>>()
+        });
+        for (file, stamp) in marker.sources().into_iter().flatten() {
+            let Some((id, tail)) = file.split_once('\\') else { continue };
+            if !seen.insert(id) || !Self::valid(id) {
+                continue;
+            }
+            let Some(path) = stamp[0].as_str().and_then(|path| path.strip_suffix(tail)).and_then(|path| path.strip_suffix('\\'))
+            else {
+                continue;
+            };
+            let folder = Path::new(path);
+            let key = if folder.is_absolute() {
+                if folder_id(path) != id {
+                    continue;
+                }
+                if let Ok(relative) = folder.strip_prefix(self.library) {
+                    files::slashed(&relative.to_string_lossy())
+                } else {
+                    let slashed = files::slashed(path);
+                    let mut matches =
+                        slashed.match_indices('/').map(|(i, _)| &slashed[i + 1..]).filter(|key| keys.contains(*key));
+                    let Some(key) = matches.next() else { continue };
+                    if matches.next().is_some() {
+                        continue;
+                    }
+                    key.to_owned()
+                }
+            } else {
+                files::slashed(path)
+            };
+            if folder_id(&key) != id && self.aliases.get(&key).is_none_or(|known| known != id) {
+                self.aliases.insert(key, id.to_owned());
+                changed = true;
+            }
+        }
+        changed
+    }
 }
 
 /// What reading a Mod found, kept for the next switch.
@@ -252,15 +333,15 @@ struct Wanted<'a> {
 }
 
 impl<'a> Wanted<'a> {
-    fn new(plan: &'a Plan) -> Self {
+    fn new(plan: &'a Plan, ids: &ModIds<'_>) -> Self {
         let mut sources = Map::new();
         let mods: Vec<_> = plan
             .entries
             .iter()
             .map(|(entry, report)| {
-                let id = mod_id(&entry.path);
+                let id = ids.of(&entry.path);
                 let row = |path: &Path, relative: &str, size: u64, modified: Value, changed: f64| {
-                    let stamp = json!([path.to_string_lossy(), size, modified, number(changed)]);
+                    let stamp = json!([files::relative(path, ids.library), size, modified, number(changed)]);
                     (format!("{id}\\{relative}"), stamp)
                 };
                 let resources = report
@@ -282,7 +363,7 @@ impl<'a> Wanted<'a> {
         let pairs = plan.conflicts.iter().map(|conflict| {
             let files = conflict.files.iter().map(|file| {
                 let relative = files::slashed(&files::relative(&file.path, &file.mod_path));
-                json!({ "file": format!("{}/{relative}", mod_id(&file.mod_path)), "sha256": file.sha256 })
+                json!({ "file": format!("{}/{relative}", ids.of(&file.mod_path)), "sha256": file.sha256 })
             });
             Value::Array(files.collect())
         });
@@ -296,10 +377,31 @@ impl<'a> Wanted<'a> {
 
     /// The order of the files counts: it is part of the fingerprint.
     fn is_deployed(&self, marker: &Marker) -> bool {
-        marker.sources().is_some_and(|old| old.len() == self.sources.len() && old.iter().eq(&self.sources))
+        marker.sources().is_some_and(|old| same_sources(old.iter(), self.sources.iter()))
             && *marker.field("modOrder") == self.order
             && *marker.field("approvedResourcePairs") == self.pairs
     }
+}
+
+/// A marker from before relative paths still identifies the same ordered inputs. Leave its
+/// bytes and fingerprint alone until a real deployment change writes the relative form.
+fn same_sources<'a>(
+    old: impl ExactSizeIterator<Item = (&'a String, &'a Value)>,
+    wanted: impl ExactSizeIterator<Item = (&'a String, &'a Value)>,
+) -> bool {
+    old.len() == wanted.len()
+        && old.zip(wanted).all(|((name, stamp), (next, source))| {
+            if name != next {
+                return false;
+            }
+            if stamp == source {
+                return true;
+            }
+            let (Some(old), Some(new)) = (stamp.as_array(), source.as_array()) else { return false };
+            let (Some(path), Some(relative)) = (stamp[0].as_str(), source[0].as_str()) else { return false };
+            let path = Path::new(path);
+            path.is_absolute() && path.ends_with(relative) && old[1..] == new[1..]
+        })
 }
 
 fn check_places(options: &Deploy<'_>) -> Result<()> {
@@ -317,7 +419,9 @@ pub fn check(options: Deploy<'_>, plan: &Plan) -> Result<Option<Marker>> {
         return Ok(None);
     }
     let marker = Marker::read(options.destination)?;
-    let current = !options.force && options.changed.is_none() && Wanted::new(plan).is_deployed(&marker);
+    let mut ids = ModIds::load(options.library);
+    ids.adopt(&marker, plan);
+    let current = !options.force && options.changed.is_none() && Wanted::new(plan, &ids).is_deployed(&marker);
     Ok(current.then_some(marker))
 }
 
@@ -363,7 +467,13 @@ fn deploy_on(disk: &Disk<'_>, options: Deploy<'_>, plan: &Plan) -> Result<Marker
     let destination = options.destination;
     let parent = destination.parent().unwrap_or(destination);
     let old = take_over(destination, &parent.join("DISABLE_QAQR_previous"))?.unwrap_or_default();
-    let wanted = Wanted::new(plan);
+    let mut ids = ModIds::load(options.library);
+    if ids.adopt(&old, plan) {
+        store::set_json(GAME, DEPLOYMENT_IDS, &ids.aliases)?;
+    }
+    let wanted = Wanted::new(plan, &ids);
+    let mut unique = HashSet::new();
+    ensure!(wanted.mods.iter().all(|it| unique.insert(&it.id)), t!("arknights.errors.unowned"));
     let unchanged = !options.force && options.changed.is_none() && wanted.is_deployed(&old);
     // The game uses the bundles alone. Only a worker that will read the deployment needs
     // missing copies repaired, also after a failed verification.
@@ -377,7 +487,9 @@ fn deploy_on(disk: &Disk<'_>, options: Deploy<'_>, plan: &Plan) -> Result<Marker
     }
     let mut replaced = Vec::new();
     for it in &wanted.mods {
-        let same = |old: &Vec<(&String, &Value)>| old.iter().copied().eq(it.own.iter().map(|(name, stamp)| (name, stamp)));
+        let same = |old: &Vec<(&String, &Value)>| {
+            same_sources(old.iter().copied(), it.own.iter().map(|(name, stamp)| (name, stamp)))
+        };
         let changed = options.force
             || options.changed == Some(it.entry.path.as_path())
             || !old_mods.get(&it.id).is_some_and(same)
@@ -434,6 +546,19 @@ fn deploy_on(disk: &Disk<'_>, options: Deploy<'_>, plan: &Plan) -> Result<Marker
         "modOrder": wanted.order,
     })));
     marker.write(destination)?;
+    if !replaced.is_empty() {
+        let bytes = replaced.iter().map(|it| {
+            let resources = it.report.resources.iter().map(|file| file.size);
+            let manifests = it.report.manifests.iter().map(|file| if file.physical { file.size } else { file.content.len() as u64 });
+            resources.chain(manifests).sum::<u64>()
+        }).sum::<u64>();
+        logger::event(
+            Area::Mod,
+            Level::Info,
+            t!("desktop.arknights.deploymentStats"),
+            json!({ "game": GAME, "copiedMods": replaced.len(), "deployedBytes": bytes }),
+        );
+    }
     Ok(marker)
 }
 
@@ -576,7 +701,7 @@ mod tests {
         }
 
         fn deployed(&self, name: &str, file: &str) -> PathBuf {
-            files::join(&self.destination.join(mod_id(&self.path(name))), file)
+            files::join(&self.destination.join(ModIds::load(&self.library).of(&self.path(name))), file)
         }
     }
 
@@ -601,6 +726,61 @@ mod tests {
         fixture.write("first", PICTURE, "updated image");
         assert!(check().is_none());
         assert_eq!(fingerprint(&fixture.destination), marker.fingerprint());
+    }
+
+    #[test]
+    fn moving_the_library_preserves_a_new_deployment_and_its_fingerprint() {
+        let mut fixture = Fixture::new();
+        let mods = ["first"];
+        let before = fixture.deploy(&mods);
+        let id = folder_id("operator/first");
+        let file = format!("{id}\\{PICTURE}");
+        assert_eq!(before.sources().unwrap()[&file][0], format!("operator\\first\\{PICTURE}"));
+        let moved = fixture.library.with_file_name("moved");
+        fs::rename(&fixture.library, &moved).unwrap();
+        fixture.library = moved;
+        assert!(fixture.copied(&mods, fixture.options()).is_empty());
+        assert_eq!(fingerprint(&fixture.destination), before.fingerprint());
+    }
+
+    #[test]
+    fn absolute_ids_survive_a_move_without_copying_or_invalidating_the_last_build() {
+        let _turn = crate::support::testing::exclusive();
+        let mut fixture = Fixture::new();
+        let name = "legacy";
+        let mods = [name];
+        let source = fixture.write(name, PICTURE, "legacy");
+        let mut old = fixture.deploy(&mods);
+        let id = folder_id(&fixture.path(name).to_string_lossy());
+        let folder = fixture.destination.join(&id);
+        fs::rename(fixture.deployed(name, PICTURE).parent().unwrap(), &folder).unwrap();
+        let mut stamp = old.sources().unwrap().values().next().unwrap().clone();
+        stamp[0] = json!(source);
+        old.0.insert("sources".to_owned(), json!({ format!("{id}\\{PICTURE}"): stamp }));
+        old.0.insert("modOrder".to_owned(), json!([id]));
+        old.write(&fixture.destination).unwrap();
+        let original = stat::existing(&folder.join(PICTURE)).unwrap();
+        let moved = fixture.library.with_file_name("renamed library");
+        fs::rename(&fixture.library, &moved).unwrap();
+        fixture.library = moved;
+        let known = store::get(GAME, DEPLOYMENT_IDS).unwrap();
+        let checked = check(fixture.options(), &fixture.plan(&mods).unwrap()).unwrap().unwrap();
+        assert_eq!(checked.fingerprint(), old.fingerprint());
+        assert_eq!(store::get(GAME, DEPLOYMENT_IDS).unwrap(), known);
+        let reusable = |value: &str| value == old.fingerprint();
+        let options = Deploy { can_reuse_build: Some(&reusable), ..fixture.options() };
+        assert!(fixture.copied(&mods, options).is_empty());
+        assert_eq!(fingerprint(&fixture.destination), old.fingerprint());
+        assert_eq!(stat::existing(&folder.join(PICTURE)).unwrap(), original);
+        assert_eq!(ModIds::load(&fixture.library).of(&fixture.path(name)), id);
+        // A live patch removing this Mod still needs the folder named in the launch index.
+        fixture.deploy(&[]);
+        assert_eq!(ModIds::load(&fixture.library).of(&fixture.path(name)), id);
+        fixture.deploy(&mods);
+        assert!(folder.join(PICTURE).exists());
+        edit_silently(&fixture.path(name).join(PICTURE), "edited");
+        assert_eq!(fixture.copied(&mods, fixture.options()), [PICTURE]);
+        store::set(GAME, DEPLOYMENT_IDS, known.unwrap_or(store::StoreValue::Null)).unwrap();
     }
 
     #[test]
@@ -686,7 +866,7 @@ mod tests {
         // The marker no longer vouches for the Mod whose folder was taken away.
         let marker = Marker::read(&fixture.destination).unwrap();
         let listed: Vec<_> = marker.sources().unwrap().keys().cloned().collect();
-        assert_eq!(listed, [format!("{}\\{PICTURE}", mod_id(&fixture.path("first")))]);
+        assert_eq!(listed, [format!("{}\\{PICTURE}", ModIds::load(&fixture.library).of(&fixture.path("first")))]);
         let previous = fixture.destination.with_file_name("DISABLE_QAQR_previous");
         fs::create_dir(&previous).unwrap();
         marker.write(&previous).unwrap();

@@ -132,6 +132,13 @@ pub const INVALID_MANIFEST: &str = "INVALID_MANIFEST";
 /// Runs `ArkLoader.exe` and returns its answer. The error's code is [`INVALID_MANIFEST`] when it
 /// refuses the bundles.
 pub fn run_native(arguments: &[&str]) -> Result<Value> {
+    run_native_with_cancel(arguments, None)
+}
+
+pub(super) fn run_native_with_cancel(
+    arguments: &[&str],
+    cancel: Option<&crate::support::task::CancelToken>,
+) -> Result<Value> {
     #[cfg(test)]
     if let Some(tools) = worker::fake::tools() {
         return tools.native(arguments);
@@ -143,12 +150,17 @@ pub fn run_native(arguments: &[&str]) -> Result<Value> {
     let slow = matches!(arguments.first(), Some(&"--check" | &"--launch"));
     let answer = worker::run(Run {
         program: &program,
+        measure: match arguments.first() {
+            Some(&"--check") => Some("verify"),
+            Some(&"--launch") => Some("launch"),
+            _ => None,
+        },
         arguments,
         input: String::new(),
         timeout: Duration::from_secs(if slow { 600 } else { 90 }),
         reporting: false,
         max_output: 1 << 20,
-        cancel: None,
+        cancel,
         on_line: None,
     })?;
     let result: Value = serde_json::from_slice(&answer.output).with_context(|| t!("arknights.errors.workerFailed"))?;

@@ -2,7 +2,10 @@
 
 use std::{
     io::{Read, Write},
-    os::windows::process::CommandExt as _,
+    os::windows::{
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::CommandExt as _,
+    },
     process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex, PoisonError,
@@ -12,9 +15,25 @@ use std::{
     time::{Duration, Instant},
 };
 
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows::Win32::{
+    Foundation::HANDLE,
+    System::{
+        JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION,
+            JobObjectBasicAndIoAccountingInformation, QueryInformationJobObject,
+        },
+        Threading::{CREATE_NO_WINDOW, GetProcessIoCounters, IO_COUNTERS},
+    },
+};
 
-use crate::{error, prelude::*, support::task::CancelToken};
+use crate::{
+    error,
+    prelude::*,
+    support::{
+        logger::{self, Area, Level},
+        task::CancelToken,
+    },
+};
 
 /// How much of what a tool writes beside its answer is kept.
 const KEPT_ERRORS: usize = 16384;
@@ -24,6 +43,8 @@ static RUNNING: Mutex<Vec<Arc<Mutex<Child>>>> = Mutex::new(Vec::new());
 
 pub struct Run<'a> {
     pub program: &'a Path,
+    /// When set, record the tool's process I/O under this operation.
+    pub measure: Option<&'static str>,
     pub arguments: &'a [&'a str],
     /// Written to the tool's input, which is then closed.
     pub input: String,
@@ -41,6 +62,45 @@ pub struct Answer {
     pub code: Option<i32>,
     pub output: Vec<u8>,
     pub errors: String,
+}
+
+/// A library build starts worker processes after it receives its input. Assign the
+/// parent before writing the request. The job has no limits and never owns the game.
+fn account_children(child: &Child) -> Option<OwnedHandle> {
+    // SAFETY: the returned handle owns the new job. Both handles are live during assignment.
+    unsafe {
+        let job = CreateJobObjectW(None, None).ok()?;
+        let owned = OwnedHandle::from_raw_handle(job.0);
+        AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())).ok()?;
+        Some(owned)
+    }
+}
+
+/// Windows I/O counters include cached and pipe traffic. They are not disk wear counters.
+fn io_counts(child: &Child, job: Option<&OwnedHandle>) -> Value {
+    let mut info = JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION::default();
+    // SAFETY: the handles are borrowed for each query and the output types match the APIs.
+    let (scope, io) = unsafe {
+        if let Some(job) = job
+            && QueryInformationJobObject(
+                Some(HANDLE(job.as_raw_handle())),
+                JobObjectBasicAndIoAccountingInformation,
+                (&raw mut info).cast(),
+                size_of_val(&info) as u32,
+                None,
+            )
+            .is_ok()
+        {
+            ("processTree", info.IoInfo)
+        } else {
+            let mut io = IO_COUNTERS::default();
+            if GetProcessIoCounters(HANDLE(child.as_raw_handle()), &mut io).is_err() {
+                return Value::Null;
+            }
+            ("process", io)
+        }
+    };
+    json!({ "scope": scope, "readBytes": io.ReadTransferCount, "writeBytes": io.WriteTransferCount })
 }
 
 enum Event {
@@ -75,7 +135,7 @@ fn forward(mut stream: impl Read + Send + 'static, sender: Sender<Event>, wrap: 
 }
 
 pub fn run(options: Run<'_>) -> Result<Answer> {
-    let Run { program, arguments, input, timeout, reporting, max_output, cancel, mut on_line } = options;
+    let Run { program, measure, arguments, input, timeout, reporting, max_output, cancel, mut on_line } = options;
     let mut child = Command::new(program)
         .args(arguments)
         .current_dir(program.parent().unwrap_or(program))
@@ -85,6 +145,7 @@ pub fn run(options: Run<'_>) -> Result<Answer> {
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| program.display().to_string())?;
+    let job = if reporting { account_children(&child) } else { None };
     let (sender, events) = channel();
     if let Some(stream) = child.stdout.take() {
         forward(stream, sender.clone(), Event::Output);
@@ -144,6 +205,15 @@ pub fn run(options: Run<'_>) -> Result<Answer> {
         kill(&child);
     }
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner).retain(|other| !Arc::ptr_eq(other, &child));
+    if let Some(phase) = measure {
+        let io = io_counts(&child.lock().unwrap_or_else(PoisonError::into_inner), job.as_ref());
+        logger::event(
+            Area::Mod,
+            Level::Info,
+            t!("desktop.arknights.ioStats"),
+            json!({ "game": super::GAME, "phase": phase, "processIo": io, "exitCode": answer.code }),
+        );
+    }
     result.map(|()| answer)
 }
 
@@ -216,6 +286,7 @@ mod tests {
     fn shell<'a>(program: &'a Path, arguments: &'a [&'a str]) -> Run<'a> {
         Run {
             program,
+            measure: None,
             arguments,
             input: String::new(),
             timeout: Duration::from_secs(20),
@@ -224,6 +295,24 @@ mod tests {
             cancel: None,
             on_line: None,
         }
+    }
+
+    #[test]
+    fn counts_io_from_a_finished_build_and_its_children() {
+        let mut child = Command::new(std::env::var_os("ComSpec").unwrap())
+            .args(["/d", "/c", "set /p gate=& echo test-input | findstr input"])
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let job = account_children(&child).unwrap();
+        child.stdin.take().unwrap().write_all(b"start\r\n").unwrap();
+        assert!(child.wait().unwrap().success());
+        let io = io_counts(&child, Some(&job));
+        assert_eq!(io["scope"], "processTree");
+        assert!(io["readBytes"].as_u64().unwrap() >= 7);
+        assert!(io["writeBytes"].as_u64().unwrap() >= 7);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::{
     component,
-    deployment::mod_id,
+    deployment::ModIds,
     files::{self, Inspection, Stamp, WorkerBindings, is_disabled, strip_disabled},
     layout::ModName,
     resource_groups::logical_key,
@@ -60,7 +60,6 @@ fn logical(bundle: &Value) -> &str {
 
 struct Scope {
     source: PathBuf,
-    id: String,
     character_ids: Vec<String>,
     delta: bool,
     /// Its files are taken from the deployment, not from the library.
@@ -77,7 +76,6 @@ impl Scope {
         let name = files::file_name(&source);
         let delta = synced && target.delta;
         let mut scope = Self {
-            id: mod_id(&source.with_file_name(strip_disabled(&name))),
             character_ids: service::character_ids(character_name),
             projected: delta || is_disabled(&name),
             delta,
@@ -129,12 +127,13 @@ impl Scope {
     /// bundles the Mod is in now, by the index of the game's last patch.
     fn patch_scope(
         &self,
+        id: &str,
         index: &Index,
         destination: &Path,
         directory: &Path,
         affected: &mut IndexSet<String>,
     ) -> Result<Option<PathBuf>> {
-        let prefix = format!("{}/", self.id);
+        let prefix = format!("{id}/");
         let mut previous: IndexMap<String, &str> = IndexMap::new();
         for bundle in &index.bundles {
             let inputs = bundle["inputs"].as_array().into_iter().flatten().filter_map(Value::as_str);
@@ -162,7 +161,7 @@ impl Scope {
         if added.is_empty() {
             return Ok(None);
         }
-        let deployed = destination.join(&self.id);
+        let deployed = destination.join(id);
         if added.contains_key("") || identities.iter().all(|item| added.contains_key(item.bundle.as_str())) {
             return Ok(Some(deployed));
         }
@@ -273,12 +272,18 @@ impl Patch {
         let changed = || crate::error::anyhow!(t!("arknights.errors.changed"));
         let mut affected = IndexSet::new();
         let (mut sources, mut bindings) = (Vec::new(), Vec::new());
+        // The sync immediately before this patch may be the first to adopt a legacy deployment.
+        let ids = ModIds::load(&places.library);
+        let mut active = IndexSet::new();
         for scope in &self.scopes {
-            let folder = self.temporary.0.join(&scope.id);
-            if let Some(source) = scope.patch_scope(&self.index, &places.destination, &folder, &mut affected)? {
+            let name = files::file_name(&scope.source);
+            let id = ids.of(&scope.source.with_file_name(strip_disabled(&name)));
+            let folder = self.temporary.0.join(&id);
+            if let Some(source) = scope.patch_scope(&id, &self.index, &places.destination, &folder, &mut affected)? {
                 sources.push(text(&source));
                 bindings.push(serde_json::to_value(&scope.managed)?);
             }
+            active.insert(id);
         }
         if sources.is_empty() {
             if affected.is_empty() {
@@ -291,7 +296,7 @@ impl Patch {
         // A Mod the launch left out stays out of patches to bundles it shares, unless it is the one
         // reloaded.
         let skipped = std::mem::take(&mut self.index.skipped_mods).into_iter();
-        let skipped: Vec<_> = skipped.filter(|it| !self.scopes.iter().any(|scope| scope.id == it.r#mod)).collect();
+        let skipped: Vec<_> = skipped.filter(|it| !active.contains(&it.r#mod)).collect();
         let ids: IndexSet<_> = self.scopes.iter().flat_map(|scope| &scope.character_ids).collect();
         let mut request = json!({
             "action": "build-bundles",
