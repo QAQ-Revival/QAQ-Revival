@@ -165,7 +165,7 @@ fn single(mut terms: Vec<Arc<Condition>>, combine: fn(Vec<Arc<Condition>>) -> Co
 /// Reads comparisons of variables with small numbers and their Boolean combinations.
 pub fn parse(source: &str, scope: &str) -> Condition {
     static OUTLINE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^\$outlinepass\s*&&\s*vb1->stride\s*==\s*[0-9]+$").unwrap());
+        LazyLock::new(|| Regex::new(r"(?i)^\$(?:\\[^\s]+\\)?outlinepass\s*&&\s*vb1->stride\s*==\s*[0-9]+$").unwrap());
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\$[\\A-Za-z0-9_\x{80}-\x{10ffff}]+|==|!=|>=|<=|&&|\|\||[0-9]+(?:\.0+)?|\S").unwrap()
     });

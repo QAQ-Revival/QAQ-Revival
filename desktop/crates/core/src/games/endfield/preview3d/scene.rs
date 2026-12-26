@@ -89,6 +89,8 @@ pub struct Scene {
     pub warnings: Vec<String>,
     /// Values the scripts declare for their variables.
     pub(super) declared: Values,
+    /// A separately opened layer can be switched off in the default combination.
+    pub(super) isolated: bool,
 }
 
 /// A variable of the scripts that shows or hides parts.
@@ -215,6 +217,15 @@ pub(super) fn add_normals(positions: &[[f32; 3]], indices: &[u32], normals: &mut
     bounds
 }
 
+/// Use a declaration where possible. Drawing flags are set by the host before it asks for the mesh.
+pub(super) fn initial_value(declared: &Values, id: &str, name: &str) -> i32 {
+    static GATE: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)^drawing_").unwrap());
+    static OFF: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new("(?i)^SubGroup.*Active$|maskactive$|^RouteBodyToSkin$|^breast(?:small|large)$").unwrap()
+    });
+    if GATE.is_match(name) { 1 } else { declared.get(id).copied().unwrap_or(i32::from(!OFF.is_match(name))) }
+}
+
 impl Scene {
     /// A model made in code, one part that is always shown.
     pub fn solid(name: &str, positions: Vec<[f32; 3]>, uvs: Option<Vec<[f32; 2]>>, indices: Vec<u32>) -> Self {
@@ -245,12 +256,6 @@ impl Scene {
 
     /// The variables and shapes the model depends on, and a combination that shows something.
     pub fn controls(&self) -> Controls {
-        // Persisted state of the loader lives outside the package. Without it a first outfit is picked
-        // the same way every time, with flags for masks and shapes off unless the scripts declare them.
-        static DRAWING: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)^drawing_").unwrap());
-        static OFF: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new("(?i)^SubGroup.*Active$|maskactive$|^RouteBodyToSkin$|^breast(?:small|large)$").unwrap()
-        });
         let mut order: Vec<(&Arc<str>, &Arc<str>)> = Vec::new();
         let mut options: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
         let mut seen = std::collections::HashSet::new();
@@ -274,9 +279,7 @@ impl Scene {
         let mut defaults = Values::new();
         let mut switches = Vec::new();
         for (id, name) in order {
-            let declared = self.declared.get(&**id).copied();
-            let initial =
-                if DRAWING.is_match(name) { 1 } else { declared.unwrap_or(i32::from(!OFF.is_match(name))) };
+            let initial = initial_value(&self.declared, id, name);
             let mut options = options.remove(&**id).unwrap_or_default();
             options.insert(initial);
             defaults.insert(id.to_string(), initial);
@@ -298,7 +301,7 @@ impl Scene {
         if any(values) {
             return;
         }
-        for switch in switches {
+        for switch in switches.iter().filter(|switch| self.isolated || !self.declared.contains_key(&switch.id)) {
             let before = values.get(&switch.id).copied();
             for option in &switch.options {
                 values.insert(switch.id.clone(), *option);

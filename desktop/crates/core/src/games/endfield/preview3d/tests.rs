@@ -76,7 +76,7 @@ elif $lod_level == 2\nib=ResourceLow\ndrawindexed.translucent=3,0,0,0.5\nendif",
         self.write("Modules/Outfit.efvk", format!("{text}\n[ResourceBase0]\nstride=16"));
     }
     fn open(&self) -> Result<Preview> {
-        Preview::read(self.root.clone(), &CancelToken::new())
+        Preview::read(self.root.clone(), self.root.parent(), &CancelToken::new())
     }
     fn load(&self, model: usize, lod: i32) -> Result<Scene> {
         self.open()?.load(model, lod, &CancelToken::new())
@@ -271,6 +271,86 @@ fn a_wardrobe_shows_one_set_at_a_time_and_painted_models_come_first() {
 }
 
 #[test]
+fn modular_default_joins_the_host_body_and_the_selected_garments() {
+    let f = Fixture::new();
+    f.write("Modules/Outfit.efvk", "condition = 0");
+    f.write("Main.ini", r"namespace = Actor\Main
+[ResourceIB]
+filename=Assets/low.ib
+[ResourcePosition]
+filename=Assets/Base.buf
+[ResourceUV]
+filename=Assets/UV.buf
+[CommandListDraw]
+ib=ResourceIB
+vb0=ResourcePosition
+vb1=ResourceUV
+run=CommandList\Actor\Skin\Bind
+run=CommandList\Actor\Skin\Body
+");
+    f.write("Skin.ini", r"namespace = Actor\Skin
+[ResourceColour]
+filename=Assets/diffuse.dds
+[CommandListBind]
+material.diffuse=ref ResourceColour
+[CommandListBody]
+if $OutlinePass && vb1->Stride == 12
+    drawindexed=$count,0,0
+else
+    drawindexed=3,0,0
+endif
+if $\Actor\Core\SubGroupFootMaskActive == 0
+    drawindexed=3,0,0
+endif");
+    for (module, switch) in [("BaseDonor", "Coat"), ("Native", "Shoes")] {
+        f.write(&format!("Modules/{module}/Parts.ini"), format!(r"namespace = Actor\{module}
+[Constants]
+global $Part_module_active = 0
+[CommandListCheckActive]
+$Part_module_active = $\QAQM\Persist\Bridge_123456abcdef\{switch} > 0
+[ResourcePosition]
+filename=../../Assets/Base.buf
+[ResourceIB]
+filename=../../Assets/low.ib
+[CommandListDraw]
+ib=ResourceIB
+vb0=ResourcePosition
+if $Part_module_active && $\QAQM\Persist\Bridge_123456abcdef\{switch} == 2
+    drawindexed=3,0,0
+endif
+[CommandListSubGroupCheckActiveFootMask]
+$\Actor\Core\SubGroupFootMaskActive = $\Actor\Core\SubGroupFootMaskActive + $\QAQM\Persist\Bridge_123456abcdef\{switch}
+"));
+    }
+    f.write("../qaqm/cache/qaqm_state_123456abcdef.ini", r"namespace = QAQM\Persist\Bridge_123456abcdef
+[Constants]
+global persist $Coat = 0
+global persist $Shoes = 2.0");
+    f.write("../efmr-user.ini", r"[Constants]
+$\QAQM\Persist\Bridge_123456abcdef\Coat = 2
+$\QAQM\Persist\Bridge_123456abcdef\Shoes = 0");
+    let preview = f.open().unwrap();
+    let scene = preview.load_for_cover(0, &CancelToken::new()).unwrap();
+    let mut values = scene.controls().defaults;
+    let shoes = r"$\qaqm\persist\bridge_123456abcdef\shoes";
+    assert_eq!(values[shoes], 2);
+    assert!(!values.contains_key(r"$\qaqm\persist\bridge_123456abcdef\coat"));
+    assert_eq!(name(&scene, scene.parts().next().unwrap().diffuse), "diffuse.dds");
+    let visible = |values: &Values| scene.parts().map(|p| p.enabled(values)).collect::<Vec<_>>();
+    assert_eq!(visible(&values), [Some(true), Some(false), Some(true)]);
+    values.insert(shoes.into(), 0);
+    assert_eq!(visible(&values), [Some(true), Some(true), Some(false)]);
+}
+
+#[test]
+fn the_declared_outfit_precedes_the_first_numeric_one() {
+    let f = Fixture::new();
+    f.script("[Constants]\nglobal persist $Outfit=2\n[CommandListMain]\nvb0=ResourcePosition0\nib=ResourceLow
+if $Outfit == 0\ndrawindexed=3,0,0\nelif $Outfit == 2\ndrawindexed=3,0,0\nendif");
+    assert_eq!(f.open().unwrap().models()[0].name, "Modules/Outfit · Outfit 2");
+}
+
+#[test]
 fn a_picture_larger_than_shown_is_reduced_and_a_long_chain_is_skipped() {
     let f = Fixture::new();
     let picture = image::RgbImage::from_fn(4096, 8, |x, _| image::Rgb([if x < 2048 { 255 } else { 0 }, 0, 0]));
@@ -349,12 +429,13 @@ fn a_real_library_opens() {
         return;
     };
     let cancel = CancelToken::new();
+    let loader = std::env::var_os("QAQR_PREVIEW_LOADER").map(PathBuf::from);
     let mut lines = Vec::new();
     for character in fs::read_dir(library).unwrap().flatten() {
         for item in fs::read_dir(character.path()).into_iter().flatten().flatten().filter(|item| item.path().is_dir()) {
             let started = std::time::Instant::now();
             let path = format!("{}/{}", character.file_name().display(), item.file_name().display());
-            let line = match Preview::read(catalog::real_path(&item.path()).unwrap(), &cancel) {
+            let line = match Preview::read(catalog::real_path(&item.path()).unwrap(), loader.as_deref(), &cancel) {
                 Err(error) => format!("! {error}"),
                 Ok(preview) => {
                     let (read, models) = (started.elapsed(), preview.models());

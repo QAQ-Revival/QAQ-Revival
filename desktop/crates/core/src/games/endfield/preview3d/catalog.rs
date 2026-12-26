@@ -32,6 +32,10 @@ macro_rules! pattern {
     }};
 }
 
+mod bindings;
+mod coverage;
+mod defaults;
+
 pub(super) fn limit() -> Error {
     Error::msg(t!("mods.efmr3d.limit"))
 }
@@ -111,8 +115,6 @@ pub(super) struct Draw {
     pub lod: i32,
     pub outfit: Option<i32>,
     pub guard: Arc<Condition>,
-    /// Values the script declares for its variables.
-    pub declared: Arc<Values>,
 }
 
 const BUFFERS: &[&str] = &["buf", "ib", "vb", "bin", "vb0", "vb1"];
@@ -272,6 +274,9 @@ enum Field {
     DrawTranslucent,
     Shape,
     ShapeSparse,
+    Quantized,
+    Run,
+    Assignment,
 }
 
 impl Field {
@@ -289,6 +294,8 @@ impl Field {
             "drawindexed.translucent" => Self::DrawTranslucent,
             "shape" => Self::Shape,
             "shape.sparse" => Self::ShapeSparse,
+            "shape.quantized" => Self::Quantized,
+            "run" => Self::Run,
             _ => {
                 let bound = pattern!(r"^resource\\.+\\materials\\current(diffuse|normal)$").captures(name)?;
                 if &bound[1] == "diffuse" { Self::Diffuse } else { Self::Normal }
@@ -320,7 +327,7 @@ struct Script {
     scope: String,
     resources: Resources,
     sections: Vec<Section>,
-    declared: Arc<Values>,
+    declared: Values,
 }
 
 fn read_text(root: &Path, file: &Path) -> Result<String> {
@@ -367,7 +374,7 @@ fn parse(root: &Path, script: &ScriptFiles, files: &HashMap<String, PathBuf>) ->
             finish(std::mem::replace(&mut at, next), &mut resources);
             continue;
         }
-        let (field, value) = line.split_once('=').map(|(field, value)| (field.trim(), value.trim())).unwrap_or(("", line));
+        let (field, value) = line.split_once('=').map(|(field, value)| (field.trim(), value.trim())).unwrap_or((line, "0"));
         let field = field.to_lowercase();
         match &mut at {
             At::Start => match field.as_str() {
@@ -392,25 +399,39 @@ fn parse(root: &Path, script: &ScriptFiles, files: &HashMap<String, PathBuf>) ->
             At::Section(section) => {
                 let constant = section.name.eq_ignore_ascii_case("constants")
                     && pattern!(r"^global\s+(?:persist\s+)?\$[A-Za-z0-9_]+$").is_match(&field);
-                if let Some(value) = Some(value)
-                    .filter(|value| constant && value.bytes().all(|byte| byte.is_ascii_digit()))
-                    .and_then(|value| value.parse::<i32>().ok())
-                    .filter(|value| *value <= 64)
-                {
+                if constant && let Some(value) = default_number(value) {
                     let scope = if namespace.is_empty() { &relative } else { &namespace };
                     let variable = field.split_whitespace().last().unwrap_or_default();
-                    declared.insert(identifier(variable, scope), value);
+                    declared.entry(identifier(variable, scope)).or_insert(value);
                 } else if pattern!(r"(?i)^(?:if|elif|else|endif)\b").is_match(line) {
                     section.commands.push(Command { field: Field::Condition, value: line.to_owned() });
                 } else if let Some(field) = Field::parse(&field) {
                     section.commands.push(Command { field, value: value.to_owned() });
+                } else if field.starts_with('$') && field.ends_with("_module_active") {
+                    // A computed gate starts at zero until the outfit's CheckActive list runs.
+                    let scope = if namespace.is_empty() { &relative } else { &namespace };
+                    declared.remove(&identifier(&field, scope));
+                } else if field.starts_with("resource") && value.to_ascii_lowercase().starts_with("ref resource")
+                    || field.starts_with("commandlist\\")
+                    || section.name.eq_ignore_ascii_case("CommandListSelectNativeSkin")
+                    || section.name.eq_ignore_ascii_case("CommandListSelectNativeCoverage")
+                    || field.ends_with("maskactive") && value.contains('+')
+                {
+                    section.commands.push(Command { field: Field::Assignment, value: line.to_owned() });
                 }
             }
         }
     }
     finish(at, &mut resources);
     let scope = if namespace.is_empty() { relative } else { namespace.clone() };
-    Ok(Some(Script { file: script.file.clone(), namespace, scope, resources, sections, declared: Arc::new(declared) }))
+    let mut script = Script { file: script.file.clone(), namespace, scope, resources, sections, declared };
+    coverage::expand(&mut script);
+    Ok(Some(script))
+}
+
+fn default_number(value: &str) -> Option<i32> {
+    let number: f64 = value.parse().ok()?;
+    (number.fract() == 0. && number.abs() <= 64.).then_some(number as i32)
 }
 
 /// Refuses drives, addresses, rooted paths, patterns and names built from variables.
@@ -506,7 +527,7 @@ struct Found {
 
 struct Collector<'a> {
     script: &'a Script,
-    namespaces: &'a HashMap<&'a str, &'a Resources>,
+    bindings: &'a bindings::Bindings<'a>,
     /// Results of shape recipes by the resource they write.
     outputs: HashMap<String, Position>,
     /// The recipe of a base file, nothing when there are several.
@@ -514,30 +535,22 @@ struct Collector<'a> {
     bound: HashSet<PathBuf>,
 }
 
-impl Collector<'_> {
-    /// The table and the name in it that a value refers to.
-    fn reference(&self, value: &str) -> Option<(&Resources, String)> {
-        let name = pattern!(r"(?i)^(?:ref|copy)\s+").replace(value, "").to_lowercase();
-        match pattern!(r"^resource\\(.+)\\([^\\]+)$").captures(&name) {
-            Some(external) => Some((self.namespaces.get(&external[1])?, format!("resource{}", &external[2]))),
-            None => Some((&self.script.resources, name)),
-        }
-    }
-
+impl<'a> Collector<'a> {
     fn resource(&self, value: &str) -> Option<Arc<Resource>> {
-        let (table, name) = self.reference(value)?;
-        find_file(table, &name)
+        let (owner, name) = self.bindings.reference(self.script, value)?;
+        self.bindings.resolve(owner, &name)
     }
 
     fn position(&self, value: &str) -> Option<Position> {
-        let (table, name) = self.reference(value)?;
-        if let Some(output) = self.outputs.get(&name) {
+        let (owner, name) = self.bindings.reference(self.script, value)?;
+        let table = &owner.resources;
+        if std::ptr::eq(owner, self.script) && let Some(output) = self.outputs.get(&name) {
             return Some(output.clone());
         }
-        // Many packs bind a generated ResourcePositionN whose immutable input is ResourceBaseN.
+        // The immutable input of a generated ResourcePositionN or ResourceResultN is ResourceBaseN.
         let resource = find_file(table, &name).or_else(|| {
             let plain = plain_name(&name);
-            let base = pattern!(r"position([0-9]*)$").captures(&plain)?;
+            let base = pattern!(r"(?:position|result)(_?[a-z]?[0-9]*)$").captures(&plain)?;
             let start = base.get(0)?.start();
             table.get(&format!("{}base{}", &plain[..start], &base[1])).cloned()
         })?;
@@ -546,6 +559,16 @@ impl Collector<'_> {
 
     fn collect_shapes(&mut self) {
         for command in self.script.sections.iter().flat_map(|section| &section.commands) {
+            if command.field == Field::Quantized {
+                // Quantized deltas start at zero. The second argument is the untouched vertex buffer.
+                let mut args = command.value.split(',').map(str::trim);
+                if let (Some(output), Some(source)) = (args.next(), args.next())
+                    && let Some(resource) = self.resource(source).filter(|r| r.is_buffer())
+                {
+                    self.outputs.insert(output.to_lowercase(), Position { resource, shapes: None });
+                }
+                continue;
+            }
             let sparse = command.field == Field::ShapeSparse;
             if !sparse && command.field != Field::Shape {
                 continue;
@@ -592,19 +615,24 @@ impl Collector<'_> {
 
     fn collect_draws(&mut self, add: &mut impl FnMut(Found) -> Result<()>) -> Result<()> {
         for section in &self.script.sections {
-            if section.commands.iter().any(|command| command.field.is_draw()) {
-                self.section(section, add)?;
+            if section.commands.iter().any(|command| command.field.is_draw() || command.field == Field::Index) {
+                let commands = self.bindings.commands(self.script, section)?;
+                if commands.iter().any(|command| command.field.is_draw()) {
+                    self.section(section, &commands, add)?;
+                }
             }
         }
         self.named_sets(add)
     }
 
-    fn section(&mut self, section: &Section, add: &mut impl FnMut(Found) -> Result<()>) -> Result<()> {
+    fn section(&mut self, section: &Section, commands: &[Command], add: &mut impl FnMut(Found) -> Result<()>) -> Result<()> {
         let (mut position, mut index) = (None::<Position>, None::<Arc<Resource>>);
         let (mut diffuse, mut normal, mut cutout) = (None, None, None);
+        let component = self.bindings.component(self.script, section);
+        let mut face = None;
         let mut arms = Vec::new();
         let mut uvs: Vec<(Option<Arc<Resource>>, Vec<Arc<Condition>>)> = Vec::new();
-        for Command { field, value } in material_branches(&section.commands) {
+        for Command { field, value } in material_branches(commands) {
             match field {
                 Field::Condition => conditions::branch(&mut arms, &value, &self.script.scope),
                 Field::Index => {
@@ -628,13 +656,22 @@ impl Collector<'_> {
                         cutout = None;
                     }
                 }
-                Field::Shape | Field::ShapeSparse => {}
+                Field::Shape | Field::ShapeSparse | Field::Run | Field::Assignment | Field::Quantized => {}
                 Field::Draw | Field::DrawTranslucent => {
                     let Some(position) = position.as_ref().filter(|position| position.resource.file.is_some()) else {
                         continue;
                     };
                     let (Some(index), Some(range)) = (&index, Range::parse(&value)) else { continue };
                     let Some(blend) = self.blend(field, &value) else { continue };
+                    // A face tint can be optional. The untinted arm uses the game's original on
+                    // exactly the same range. The package also has its unmodified colour map.
+                    let geometry = (index.clone(), position.resource.clone(), range.count, range.first, range.base);
+                    if let Some(map) = diffuse.as_ref().filter(|r| r.name.eq_ignore_ascii_case("ResourceFaceTextureDiffuse")) {
+                        face = Some((geometry.clone(), map.clone()));
+                    }
+                    let colour = diffuse.clone()
+                        .or_else(|| face.as_ref().filter(|(key, _)| *key == geometry).map(|(_, map)| map.clone()))
+                        .or_else(|| component.clone());
                     let guard = Arc::new(Condition::All(arms.iter().map(|arm| arm.guard.clone()).collect()));
                     let part = arms.last().and_then(|arm| match &*arm.test {
                         Condition::Compare { name, .. } if !name.to_lowercase().contains("lod") => Some(name.to_string()),
@@ -652,7 +689,7 @@ impl Collector<'_> {
                             index: index.clone(),
                             position: position.resource.clone(),
                             uv: None,
-                            diffuse: diffuse.clone(),
+                            diffuse: colour,
                             normal: normal.clone(),
                             cutout: cutout.clone(),
                             mask: blend.mask,
@@ -667,7 +704,6 @@ impl Collector<'_> {
                             lod: 0,
                             outfit: guard.fixed_value(is_outfit),
                             guard,
-                            declared: self.script.declared.clone(),
                         },
                     })?;
                 }
@@ -738,7 +774,6 @@ impl Collector<'_> {
                     lod: 0,
                     outfit: None,
                     guard: Arc::new(Condition::Known(true)),
-                    declared: Arc::default(),
                 },
             })?;
         }
@@ -822,7 +857,7 @@ impl Identity {
 
 /// Reads the scripts of a Mod and lists the models they draw, the most likely one first.
 /// `root` is a path from [`real_path`].
-pub(super) fn catalog(root: &Path, cancel: &CancelToken) -> Result<Vec<Model>> {
+pub(super) fn catalog(root: &Path, loader: Option<&Path>, cancel: &CancelToken) -> Result<(Vec<Model>, Values)> {
     let Listing { files, scripts } = discover(root, cancel)?;
     let read = scripts.iter().map(|script| {
         let files = &files;
@@ -830,10 +865,7 @@ pub(super) fn catalog(root: &Path, cancel: &CancelToken) -> Result<Vec<Model>> {
     });
     let parsed: Vec<Option<Script>> = task::parallel(read.collect(), threads()).into_iter().collect::<Result<_>>()?;
     let parsed: Vec<Script> = parsed.into_iter().flatten().collect();
-    let namespaces: HashMap<_, _> = (parsed.iter())
-        .filter(|script| !script.namespace.is_empty())
-        .map(|script| (script.namespace.as_str(), &script.resources))
-        .collect();
+    let bindings = bindings::Bindings::new(&parsed);
     let mut models: Vec<Model> = Vec::new();
     let mut seen = HashSet::new();
     for script in &parsed {
@@ -841,7 +873,7 @@ pub(super) fn catalog(root: &Path, cancel: &CancelToken) -> Result<Vec<Model>> {
         let file = script.file.strip_prefix(root).unwrap_or(&script.file).to_string_lossy().replace('\\', "/");
         let group = group_name(&file).unwrap_or_else(|| label(root));
         let mut collector =
-            Collector { script, namespaces: &namespaces, outputs: HashMap::new(), by_base: HashMap::new(), bound: HashSet::new() };
+            Collector { script, bindings: &bindings, outputs: HashMap::new(), by_base: HashMap::new(), bound: HashSet::new() };
         collector.collect_shapes();
         collector.collect_draws(&mut |Found { mut draw, lod, uvs }| {
             if !draw.position.is_buffer() || !draw.index.is_buffer() {
@@ -881,7 +913,9 @@ pub(super) fn catalog(root: &Path, cancel: &CancelToken) -> Result<Vec<Model>> {
     ensure!(!models.is_empty(), t!("mods.efmr3d.noMesh"));
     let mut models: Vec<_> = models.into_iter().flat_map(wardrobe).collect();
     models.sort_by(|a, b| rank(b).cmp(&rank(a)).then_with(|| collate::compare(&a.name, &b.name)));
-    Ok(models)
+    let declared = defaults::read(loader, &parsed, &models, cancel)?;
+    defaults::compose(&mut models, &declared, &parsed);
+    Ok((models, declared))
 }
 
 /// The script's path without its extension and without the level of detail in it.

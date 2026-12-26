@@ -43,13 +43,14 @@ pub struct ModelInfo {
 pub struct Preview {
     root: PathBuf,
     models: Vec<catalog::Model>,
+    declared: Values,
 }
 
 impl Preview {
     /// Reads the scripts of a Mod folder. `root` is a path from [`catalog::real_path`].
-    fn read(root: PathBuf, cancel: &CancelToken) -> Result<Self> {
-        let models = catalog::catalog(&root, cancel).map_err(readable)?;
-        Ok(Self { root, models })
+    fn read(root: PathBuf, loader: Option<&Path>, cancel: &CancelToken) -> Result<Self> {
+        let (models, declared) = catalog::catalog(&root, loader, cancel).map_err(readable)?;
+        Ok(Self { root, models, declared })
     }
 
     /// The models, the most likely one first.
@@ -76,7 +77,10 @@ impl Preview {
     fn load_with(&self, model: usize, lod: i32, with_shapes: bool, cancel: &CancelToken) -> Result<Scene> {
         let draws = self.models.get(model).and_then(|model| model.levels.get(&lod));
         let draws = draws.with_context(|| t!("mods.efmr3d.expired"))?;
-        mesh::load(&self.root, draws, with_shapes, cancel).map_err(readable)
+        let mut scene = mesh::load(&self.root, draws, with_shapes, cancel).map_err(readable)?;
+        scene.declared = self.declared.clone();
+        scene.isolated = model != 0;
+        Ok(scene)
     }
 }
 
@@ -87,7 +91,9 @@ fn readable(error: Error) -> Error {
 
 /// Opens a Mod of the current game, which has to be an EFMR Mod of Endfield.
 pub fn open(character: &str, mod_name: &str, cancel: &CancelToken) -> Result<Preview> {
-    Preview::read(resolve(character, mod_name)?.path, cancel)
+    let folder = resolve(character, mod_name)?.path;
+    let library = loaders::loader_mods_root(ENDFIELD, LOADER);
+    Preview::read(folder, library.parent(), cancel)
 }
 
 /// Finds an EFMR Mod. Its path is free of links and inside EFMR's Mods folder.

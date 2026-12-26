@@ -522,6 +522,5 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
             *map = map.and_then(|index| places[index]);
         }
     }
-    let declared = draws.first().map(|draw| (*draw.declared).clone()).unwrap_or_default();
-    Ok(Scene { meshes, textures, warnings: warnings.0, declared })
+    Ok(Scene { meshes, textures, warnings: warnings.0, ..Default::default() })
 }
