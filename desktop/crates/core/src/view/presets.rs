@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::{
+    games::definitions::{ENDFIELD, game_loader},
     presets::service::{NO_MOD_PRESET_ID, Preset, PresetResults},
     support::collate,
 };
@@ -51,9 +52,13 @@ fn mods(preset: &Preset) -> impl Iterator<Item = (Key<'_>, Option<&str>)> {
     let own = preset.mods.iter().filter(|item| item.enabled);
     let own = own.map(|item| ((None, item.character_name.as_str(), item.mod_name.as_str()), None));
     let others = preset.loaders.iter().flatten().flat_map(|(id, loader)| {
-        let label = if loader.label.is_empty() { id } else { &loader.label };
+        // Endfield companion presets store the name shown when they were saved.
+        let label = game_loader(ENDFIELD, id)
+            .filter(|definition| !definition.primary)
+            .map(|definition| definition.label)
+            .unwrap_or_else(|| if loader.label.is_empty() { id } else { &loader.label });
         loader.mods.iter().map(move |item| {
-            ((Some(id.as_str()), item.character_name.as_str(), item.mod_name.as_str()), Some(label.as_str()))
+            ((Some(id.as_str()), item.character_name.as_str(), item.mod_name.as_str()), Some(label))
         })
     });
     own.chain(others)
@@ -187,6 +192,16 @@ mod tests {
             })
         });
         entries.collect()
+    }
+
+    #[test]
+    fn saved_companions_keep_their_id_and_show_the_current_label() {
+        let mut saved = preset("a", &[], Some(&[("佩丽卡", "夏装")]));
+        let loaders = saved.loaders.as_mut().unwrap();
+        let mut model = loaders.remove("eff").unwrap();
+        model.label = "BE".into();
+        loaders.insert("be".into(), model);
+        assert_eq!(read(&contents(&saved, None)), ["佩丽卡/夏装/BEM/Keep"]);
     }
 
     #[test]

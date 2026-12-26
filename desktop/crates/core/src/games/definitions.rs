@@ -211,7 +211,7 @@ pub static BUILTIN_GAMES: [GameDefinition; 9] = [
             LoaderDefinition {
                 primary: false,
                 data_root: Some("BetterEndfield"),
-                ..folder_loader("be", "BE")
+                ..folder_loader("be", "BEM")
             },
         ],
         mod_loader_label: "backend.games.definitions.efmiLoader",

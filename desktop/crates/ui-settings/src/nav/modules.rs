@@ -1,7 +1,7 @@
 //! Which pages there are and how they are grouped.
 //!
 //! A game's settings are peer modules: the game itself, its picture and its Mod loaders. Endfield
-//! has three loaders. A module that names a `loader` belongs to it and is folded away while the
+//! has four loaders. A module that names a `loader` belongs to it and is folded away while the
 //! loader is not in use. Page ids are stable, links from other pages use them.
 
 use qaqr_core::{api::games::GameInfo, t};
@@ -166,7 +166,7 @@ pub fn of_game(game_id: &str) -> Vec<Module> {
         });
         modules.push(Module {
             loader: Some("be"),
-            ..module("be", "Better Endfield", vec![overview("be", "Better Endfield Next")])
+            ..module("be", "BEM", vec![overview("be", "BEM")])
         });
     }
     modules

@@ -25,8 +25,8 @@ pub fn page() -> PageDef {
         .into()
     })
     .finds(
-        "BE BEM Better Endfield Next",
-        &["desktop.better.toggle", "desktop.better.library", "desktop.better.configure"],
+        "",
+        &["desktop.better.toggle", "desktop.better.library", "desktop.better.configure", "desktop.better.program"],
     )
 }
 
@@ -168,7 +168,7 @@ impl Render for BetterPage {
             .description(t!("desktop.better.importHint"))
             .on_open(move |_, cx| open_path(&mods, cx));
         page.child(
-            SettingGroup::new("BE")
+            SettingGroup::new("BEM")
                 .child(setup)
                 .child(toggle)
                 .children(state.xinput.then(|| Notice::new(Tone::Warning, t!("desktop.better.proxy"))))
