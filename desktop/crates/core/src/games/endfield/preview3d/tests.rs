@@ -351,6 +351,89 @@ if $Outfit == 0\ndrawindexed=3,0,0\nelif $Outfit == 2\ndrawindexed=3,0,0\nendif"
 }
 
 #[test]
+fn loader_passes_are_active_but_only_registered_modules_draw() {
+    let f = Fixture::new();
+    f.write("Lod.ini", r"namespace=Actor\LOD
+[Constants]
+global $connected=0
+global $body_draw=0
+[CommandListDrawOne]
+if $gpu_posed
+$connected=1
+endif
+$body_draw=$PoolSkinCount[$record] > 0
+$connected=0");
+    f.write("Module.ini", r"namespace=Actor\Core
+[Constants]
+global $ModuleCoatLoaded=0
+global $ModuleHatLoaded=0
+[Present]
+$ModuleCoatLoaded=1");
+    f.write("Assets/other.dds", dds(BC7_SRGB));
+    f.write("Assets/low.ib", longs(&[0, 1, 2, 0, 2, 1]));
+    f.script(r"[Constants]
+global persist $colour=0
+[ResourceOther]
+filename=../Assets/other.dds
+[CommandListDraw]
+if $\Actor\LOD\connected
+ib=ResourceLow
+vb0=ResourceBase0
+vb1=ResourceUV
+if $colour == 0
+material.diffuse=ResourceMap
+elif $colour == 1
+material.diffuse=ResourceOther
+endif
+material=textures
+if $\Actor\LOD\body_draw
+drawindexed=3,0,0
+endif
+if $\Actor\Core\ModuleCoatLoaded
+drawindexed=3,3,0
+endif
+if $\Actor\Core\ModuleHatLoaded
+drawindexed=3,0,0
+endif
+endif");
+    let scene = f.load(0, 0).unwrap();
+    let controls = scene.controls();
+    assert_eq!(scene.textures[0].name, "diffuse.dds");
+    assert_eq!(controls.switches.len(), 1);
+    assert_eq!(controls.switches[0].name, "ModuleHatLoaded");
+    assert_eq!(scene.parts().filter(|p| p.enabled(&controls.defaults) == Some(true)).count(), 2);
+}
+
+#[test]
+fn a_forwarded_material_uses_the_callers_map_and_only_the_referenced_uv_rows() {
+    let f = Fixture::new();
+    f.write("Assets/UV.buf", floats(&[0., 0., 1., 0., 0., 1.]));
+    f.write("Assets/coat.dds", dds(BC7_SRGB));
+    f.write("Materials.ini", r"namespace=Actor\Materials
+[ResourceCurrentDiffuse]
+[ResourceCoat]
+filename=Assets/coat.dds
+[CommandListCoat]
+ResourceCurrentDiffuse=ref ResourceCoat
+[CommandListApply]
+material.diffuse=ref ResourceCurrentDiffuse");
+    f.script(r"[CommandListDraw]
+ib=ResourceLow
+vb0=ResourceBase0
+vb1=ResourceUV
+Resource\Actor\Materials\CurrentDiffuse=ref ResourceMap
+run=CommandList\Actor\Materials\Apply
+drawindexed=3,0,0");
+    let scene = f.load(0, 0).unwrap();
+    assert!(scene.warnings.is_empty());
+    assert_eq!(scene.textures[0].name, "diffuse.dds");
+    assert_eq!(scene.meshes[0].uvs.as_ref().unwrap().len(), 4);
+    f.write("Assets/low.ib", longs(&[0, 1, 3]));
+    let missing = f.load(0, 0).unwrap();
+    assert!(missing.meshes[0].uvs.is_none() && !missing.warnings.is_empty());
+}
+
+#[test]
 fn a_picture_larger_than_shown_is_reduced_and_a_long_chain_is_skipped() {
     let f = Fixture::new();
     let picture = image::RgbImage::from_fn(4096, 8, |x, _| image::Rgb([if x < 2048 { 255 } else { 0 }, 0, 0]));

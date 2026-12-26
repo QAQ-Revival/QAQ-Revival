@@ -158,7 +158,7 @@ struct Limits {
 /// shapes that do not fit are only left out.
 fn plan(root: &Path, draws: Vec<Arc<Draw>>, with_shapes: bool, limits: &mut Limits, warnings: &mut Warnings) -> Result<Group> {
     let first = draws[0].clone();
-    let size = |resource: &Resource| -> Result<u64> { Ok(fs::metadata(safe_file(root, resource.path())?)?.len()) };
+    let size = |resource: &Resource| -> Result<u64> { Ok(fs::metadata(safe_file(resource.root(root), resource.path())?)?.len()) };
     let (positions, index) = (size(&first.position)?, size(&first.index)?);
     limits.bytes.reserve(positions + index)?;
     let uv = first.uv.clone().filter(|uv| {
@@ -194,12 +194,12 @@ struct Decoded {
 
 fn decode(root: &Path, group: Group, cancel: &CancelToken) -> Result<Decoded> {
     cancel.check()?;
-    let read = |resource: &Resource| -> Result<Vec<u8>> { Ok(fs::read(safe_file(root, resource.path())?)?) };
+    let read = |resource: &Resource| -> Result<Vec<u8>> { Ok(fs::read(safe_file(resource.root(root), resource.path())?)?) };
     let mut warnings = Warnings::default();
     let first = &group.draws[0];
     let positions: Vec<[f32; 3]> = attributes(&read(&first.position)?, &first.position, None)?;
     let uvs = group.uv.as_ref().and_then(|uv| {
-        let uvs = read(uv).and_then(|bytes| attributes::<2>(&bytes, uv, Some(positions.len())));
+        let uvs = read(uv).and_then(|bytes| attributes::<2>(&bytes, uv, None));
         uvs.map_err(|_| warnings.add(invalid(uv.path()).to_string())).ok()
     });
     let (bytes, width) = (read(&first.index)?, index_width(&first.index)?);
@@ -237,6 +237,7 @@ fn decode(root: &Path, group: Group, cancel: &CancelToken) -> Result<Decoded> {
             lod: draw.lod,
             outfit: draw.outfit,
             guard: draw.guard.clone(),
+            surface: draw.surface(),
             diffuse: None,
             normal: None,
             cutout: None,
@@ -246,6 +247,17 @@ fn decode(root: &Path, group: Group, cancel: &CancelToken) -> Result<Decoded> {
             opacity: draw.opacity,
         });
         draws.push(draw.clone());
+    }
+    // A patch may share a position stream whose last vertices belong exclusively to other draws.
+    if let Some(uvs) = &mut mesh.uvs {
+        if uvs.len() < mesh.positions.len() && mesh.indices.iter().any(|&i| i as usize >= uvs.len()) {
+            if let Some(uv) = &group.uv {
+                warnings.add(invalid(uv.path()).to_string());
+            }
+            mesh.uvs = None;
+        } else {
+            uvs.resize(mesh.positions.len(), [0.; 2]);
+        }
     }
     for source in group.shapes.iter().filter(|_| !draws.is_empty()) {
         cancel.check()?;
@@ -314,6 +326,8 @@ fn shape(source: &ShapeSource, positions: &[[f32; 3]], read: impl Fn(&Resource) 
 enum Image {
     /// One mip level of a DDS file, taken as it is.
     Level { format: u32, width: u32, height: u32, offset: u64, bytes: u64, row_pitch: u32 },
+    /// A DDS level without a small enough mip. One output pixel per 4 × 4 block.
+    Blocks { source_format: u32, width: u32, height: u32, offset: u64, channels: u32 },
     /// A PNG or JPEG.
     Picture,
 }
@@ -325,13 +339,17 @@ struct TexturePlan {
 }
 
 const R8G8B8A8_UNORM: u32 = 28;
+const R8G8_UNORM: u32 = 49;
+const BC5_UNORM: u32 = 83;
+const BC6H_UF16: u32 = 95;
+const BC7_UNORM: u32 = 98;
 
 /// The `DXGI_FORMAT` a level is uploaded as. Formats the materials of the game do not use are left out.
 fn upload_format(format: &Format) -> Option<u32> {
     let plain = format.name.strip_suffix("_SRGB").unwrap_or(format.name);
-    const USED: [&str; 10] = [
-        "BC1_UNORM", "BC2_UNORM", "BC3_UNORM", "BC4_UNORM", "BC5_UNORM", "BC7_UNORM", "R8_UNORM", "R8G8B8A8_UNORM",
-        "B8G8R8A8_UNORM", "B8G8R8X8_UNORM",
+    const USED: [&str; 11] = [
+        "BC1_UNORM", "BC2_UNORM", "BC3_UNORM", "BC4_UNORM", "BC5_UNORM", "BC6H_UF16", "BC7_UNORM",
+        "R8_UNORM", "R8G8B8A8_UNORM", "B8G8R8A8_UNORM", "B8G8R8X8_UNORM",
     ];
     if USED.contains(&plain) { Format::from_name(plain).map(|format| format.id) } else { None }
 }
@@ -379,14 +397,52 @@ fn plan_level(file: &Path, mut source: fs::File, size: u64, budget: &mut Budget)
     if format.is_blocks() && (width % 4 != 0 || height % 4 != 0) {
         return Err(invalid(file));
     }
-    budget.reserve(bytes)?;
-    let rows = if format.is_blocks() { height.div_ceil(4) } else { height };
-    let row_pitch = (bytes / u64::from(rows)) as u32;
-    let image = Image::Level { format: upload, width, height, offset, bytes, row_pitch };
+    // At 4K, keeping BC7 costs the same as expanding a half-size mip to RGBA8. At 8K, a
+    // missing mip would take 64 MiB for just one map, leaving little room for the outfit.
+    let reduce = matches!(upload, BC5_UNORM | BC6H_UF16 | BC7_UNORM)
+        && (width.max(height) > SHOWN_SIZE * 2 || (width.max(height) > SHOWN_SIZE && bytes > budget.0));
+    let image = if reduce {
+        let (width, height) = (width / 4, height / 4);
+        let channels = if upload == BC5_UNORM { 2 } else { 4 };
+        budget.reserve(u64::from(width * height * channels))?;
+        Image::Blocks { source_format: upload, width, height, offset, channels }
+    } else {
+        budget.reserve(bytes)?;
+        let rows = if format.is_blocks() { height.div_ceil(4) } else { height };
+        let row_pitch = (bytes / u64::from(rows)) as u32;
+        Image::Level { format: upload, width, height, offset, bytes, row_pitch }
+    };
     Ok(TexturePlan { file: file.to_owned(), label: format.name.to_owned(), image })
 }
 
-fn load_texture(plan: &TexturePlan) -> Result<Texture> {
+/// A box filter over one compressed block. Work on stored channel values, including
+/// alpha, just like the preview shader. Its unsigned float normal maps use 0 to 1.
+fn block_pixel(format: u32, block: &[u8], pixel: &mut [u8]) {
+    if format == BC6H_UF16 {
+        let mut rgb = [0f32; 16 * 3];
+        bcdec_rs::bc6h_float(block, &mut rgb, 12, false);
+        for channel in 0..3 {
+            let sum = rgb.chunks_exact(3).map(|sample| sample[channel]).sum::<f32>();
+            pixel[channel] = (sum * (255. / 16.) + 0.5) as u8;
+        }
+        pixel[3] = 255;
+        return;
+    }
+    let mut samples = [0; 16 * 4];
+    if format == BC5_UNORM {
+        bcdec_rs::bc5(block, &mut samples, 8, false);
+    } else {
+        bcdec_rs::bc7(block, &mut samples, 16);
+    }
+    let channels = pixel.len();
+    for (channel, value) in pixel.iter_mut().enumerate() {
+        let sum = (0..16).map(|i| u16::from(samples[i * channels + channel])).sum::<u16>();
+        *value = ((sum + 8) / 16) as u8;
+    }
+}
+
+fn load_texture(plan: &TexturePlan, cancel: &CancelToken) -> Result<Texture> {
+    cancel.check()?;
     let (name, label) = (name_of(&plan.file), plan.label.clone());
     match plan.image {
         Image::Level { format, width, height, offset, bytes, row_pitch } => {
@@ -394,6 +450,22 @@ fn load_texture(plan: &TexturePlan) -> Result<Texture> {
             source.seek(SeekFrom::Start(offset))?;
             let mut data = vec![0; bytes as usize];
             source.read_exact(&mut data)?;
+            Ok(Texture { name, label, format, width, height, row_pitch, data })
+        }
+        Image::Blocks { source_format, width, height, offset, channels } => {
+            let mut source = fs::File::open(&plan.file)?;
+            source.seek(SeekFrom::Start(offset))?;
+            let row_pitch = width * channels;
+            let mut data = vec![0; (row_pitch * height) as usize];
+            let mut blocks = vec![0; width as usize * 16];
+            for row in data.chunks_exact_mut(row_pitch as usize) {
+                cancel.check()?;
+                source.read_exact(&mut blocks)?;
+                for (block, pixel) in blocks.chunks_exact(16).zip(row.chunks_exact_mut(channels as usize)) {
+                    block_pixel(source_format, block, pixel);
+                }
+            }
+            let format = if channels == 2 { R8G8_UNORM } else { R8G8B8A8_UNORM };
             Ok(Texture { name, label, format, width, height, row_pitch, data })
         }
         Image::Picture => {
@@ -423,11 +495,12 @@ struct Textures<'a> {
 
 impl Textures<'_> {
     fn add(&mut self, map: &Option<Arc<Resource>>, warnings: &mut Warnings) -> Option<usize> {
-        let file = map.as_ref()?.path();
+        let resource = map.as_ref()?;
+        let file = resource.path();
         if let Some(known) = self.by_file.get(file) {
             return *known;
         }
-        let index = match plan_texture(self.root, file, &mut self.budget) {
+        let index = match plan_texture(resource.root(self.root), file, &mut self.budget) {
             Ok(plan) => {
                 self.plans.push(plan);
                 Some(self.plans.len() - 1)
@@ -442,8 +515,8 @@ impl Textures<'_> {
     }
 
     /// Reads the files and tells where each plan ended up.
-    fn load(self, warnings: &mut Warnings) -> (Vec<Texture>, Vec<Option<usize>>) {
-        let work = self.plans.iter().map(|plan| move || load_texture(plan)).collect();
+    fn load(self, warnings: &mut Warnings, cancel: &CancelToken) -> (Vec<Texture>, Vec<Option<usize>>) {
+        let work = self.plans.iter().map(|plan| move || load_texture(plan, cancel)).collect();
         let mut textures = Vec::new();
         let places = (task::parallel(work, threads()).into_iter().zip(&self.plans))
             .map(|(result, plan)| match result {
@@ -514,7 +587,7 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
         }
     }
     cancel.check()?;
-    let (textures, places) = textures.load(&mut warnings);
+    let (textures, places) = textures.load(&mut warnings, cancel);
     cancel.check()?;
     let mut meshes: Vec<_> = decoded.into_iter().map(|item| item.mesh).collect();
     for part in meshes.iter_mut().flat_map(|mesh| &mut mesh.parts) {
@@ -523,4 +596,39 @@ pub(super) fn load(root: &Path, draws: &[Arc<Draw>], with_shapes: bool, cancel: 
         }
     }
     Ok(Scene { meshes, textures, warnings: warnings.0, ..Default::default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wide_dds_without_mips_costs_one_pixel_per_block() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("coat.dds");
+        // Two rows of blocks. The first block on the second row is solid white (BC7 mode 6).
+        let mut dds = vec![0u8; formats::DDS_HEAD + 8192 * 8];
+        dds[..4].copy_from_slice(b"DDS ");
+        dds[84..88].copy_from_slice(b"DX10");
+        for (at, value) in [(4, 124u32), (12, 8), (16, 8192), (76, 32), (80, 4), (128, 99), (132, 3), (140, 1)] {
+            dds[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let second = formats::DDS_HEAD + 8192 * 4;
+        dds[second..second + 16].fill(255);
+        dds[second] = 0xc0;
+        fs::write(&file, &dds).unwrap();
+        let mut budget = Budget(2048 * 2 * 4);
+        let plan = plan_level(&file, fs::File::open(&file).unwrap(), dds.len() as u64, &mut budget).unwrap();
+        let map = load_texture(&plan, &CancelToken::new()).unwrap();
+        assert_eq!(budget.0, 0);
+        assert_eq!((map.width, map.height, map.format, map.row_pitch), (2048, 2, R8G8B8A8_UNORM, 8192));
+        assert_eq!(&map.data[8192..8200], &[255, 255, 255, 255, 0, 0, 0, 0]);
+
+        let mut rg = [0; 2];
+        block_pixel(BC5_UNORM, &[0, 255, 0x49, 0x92, 0x24, 0, 0, 0, 33, 0, 0, 0, 0, 0, 0, 0], &mut rg);
+        assert_eq!(rg, [128, 33]);
+        let mut rgba = [0; 4];
+        block_pixel(BC6H_UF16, &[0; 16], &mut rgba);
+        assert_eq!(rgba, [0, 0, 0, 255]);
+    }
 }

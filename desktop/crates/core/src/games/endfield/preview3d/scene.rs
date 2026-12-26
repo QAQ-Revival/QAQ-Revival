@@ -17,6 +17,16 @@ pub struct Bounds {
     pub max: [f32; 3],
 }
 
+/// Lighting hint inferred from the material and its unmodified texture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Surface {
+    #[default]
+    Standard,
+    Face,
+    Hair,
+    Skin,
+}
+
 /// One draw: a range of its mesh's indices with a material.
 #[derive(Clone, Debug)]
 pub struct Part {
@@ -31,6 +41,7 @@ pub struct Part {
     pub(super) guard: Arc<Condition>,
     /// Indices into [`Scene::textures`].
     pub diffuse: Option<usize>,
+    pub surface: Surface,
     pub normal: Option<usize>,
     /// Pixels whose alpha is below 1 are cut out.
     pub cutout: Option<usize>,
@@ -239,6 +250,7 @@ impl Scene {
             outfit: None,
             guard: Arc::new(Condition::Known(true)),
             diffuse: None,
+            surface: Surface::Standard,
             normal: None,
             cutout: None,
             mask: None,

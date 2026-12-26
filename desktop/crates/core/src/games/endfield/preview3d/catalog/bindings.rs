@@ -8,6 +8,7 @@ pub(super) struct Bindings<'a> {
     registered: HashMap<(String, String), (&'a Script, &'a Section)>,
     // A recolour output can point at an unmodified texture when all adjustments are zero.
     aliases: HashMap<(&'a str, String), (&'a Script, String)>,
+    active: HashSet<String>,
     components: HashMap<(&'a str, u32), Arc<Resource>>,
 }
 
@@ -20,19 +21,44 @@ impl<'a> Bindings<'a> {
             sections: HashMap::new(),
             registered: HashMap::new(),
             aliases: HashMap::new(),
+            active: HashSet::new(),
             components: HashMap::new(),
         };
         for script in scripts {
             let scope = script.scope.as_str();
             for section in &script.sections {
                 result.sections.insert((scope, section.name.to_lowercase()), section);
+                let mut depth = 0usize;
                 for cmd in &section.commands {
+                    if cmd.field == Field::Condition {
+                        match cmd.value.split_whitespace().next().unwrap_or_default().to_ascii_lowercase().as_str() {
+                            "if" => depth += 1,
+                            "endif" => depth = depth.saturating_sub(1),
+                            _ => {}
+                        }
+                    }
                     if cmd.field != Field::Assignment {
                         continue;
                     }
                     let Some((left, right)) = cmd.value.split_once('=') else { continue };
                     let name = left.trim().to_lowercase();
-                    if script.resources.get(&name).is_none() {
+                    if name.starts_with('$') {
+                        let registration = depth == 0
+                            && section.name.eq_ignore_ascii_case("Present")
+                            && name.ends_with("loaded")
+                            && right.trim() == "1";
+                        let lod = scope.ends_with("\\lod")
+                            && (name == "$connected" && right.trim() == "1"
+                                || name == "$body_draw" && right.contains("$Pool"));
+                        if registration || lod {
+                            result.active.insert(identifier(&name, scope));
+                        }
+                        continue;
+                    }
+                    if name == "resourcecurrentdiffuse"
+                        || name == "resourcecurrentnormal"
+                        || script.resources.get(&name).is_none()
+                    {
                         continue;
                     }
                     let Some((table, source)) = result.reference(script, right.trim()) else { continue };
@@ -73,6 +99,19 @@ impl<'a> Bindings<'a> {
             }
         }
         result
+    }
+
+    /// These flags indicate the module is present or the loader is drawing the model.
+    /// Do not turn their uninitialized value into a wardrobe switch.
+    pub fn pass_condition<'b>(&self, script: &Script, line: &'b str) -> &'b str {
+        if let Some((keyword, test)) = line.split_once(char::is_whitespace)
+            && keyword.eq_ignore_ascii_case("if")
+            && is_variable(test.trim())
+            && self.active.contains(&identifier(test.trim(), &script.scope))
+        {
+            return "if 1";
+        }
+        line
     }
 
     pub fn reference(&self, script: &'a Script, value: &str) -> Option<(&'a Script, String)> {
@@ -136,6 +175,16 @@ impl<'a> Bindings<'a> {
                 continue;
             }
             for command in &target.commands {
+                // A material helper forwards CurrentDiffuse/CurrentNormal set by the caller.
+                // These are transient slots, not aliases of the first outfit in the file.
+                if matches!(command.field, Field::Diffuse | Field::Normal)
+                    && pattern!(r"(?i)^(?:ref\s+)?resourcecurrent(diffuse|normal)$").is_match(&command.value)
+                {
+                    continue;
+                }
+                if command.field == Field::Run && command.value.to_ascii_lowercase().ends_with("\\materials\\surface") {
+                    result.push(command.clone());
+                }
                 if matches!(command.field, Field::Run | Field::Assignment) {
                     continue;
                 }

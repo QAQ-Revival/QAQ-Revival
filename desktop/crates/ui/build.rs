@@ -3,13 +3,15 @@
 use std::{env, path::PathBuf, process::Command};
 
 /// File, entry point, profile, name of the compiled shader.
-const SHADERS: [(&str, &str, &str, &str); 10] = [
+const SHADERS: [(&str, &str, &str, &str); 12] = [
     ("sprites.hlsl", "vertex", "vs_4_1", "sprites_vs"),
     ("sprites.hlsl", "pixel", "ps_4_1", "sprites_ps"),
     ("mesh/mesh.hlsl", "mesh_vertex", "vs_4_1", "mesh_vs"),
     ("mesh/mesh.hlsl", "mesh_pixel", "ps_4_1", "mesh_ps"),
     ("mesh/mesh.hlsl", "grid_vertex", "vs_4_1", "grid_vs"),
     ("mesh/mesh.hlsl", "grid_pixel", "ps_4_1", "grid_ps"),
+    ("mesh/mesh.hlsl", "finish_vertex", "vs_4_1", "finish_vs"),
+    ("mesh/mesh.hlsl", "finish_pixel", "ps_4_1", "finish_ps"),
     ("mesh/mesh.hlsl", "place_vertex", "vs_4_1", "place_vs"),
     ("mesh/mesh.hlsl", "place_pixel", "ps_4_1", "place_ps"),
     ("versus.hlsl", "vertex", "vs_4_1", "versus_vs"),

@@ -54,6 +54,22 @@ Modules mirror `../app/src/main`: `mods/loaders.cjs` is `mods/loaders.rs`. `core
 
 A build with `--features driver` obeys commands on standard input when `GPUI_KIT_DRIVER=stdin` is set: `click 38 200`, `scroll 700 500 0 -160`, `type 文字`, `key escape`, `wait 500`, `screenshot out.png`. On Windows the window is visible and takes the real mouse, so start the program on a desktop of its own (`CreateDesktop`, `STARTUPINFO.lpDesktop`). The commands are listed in `website/docs/driver.md` of gpui-kit.
 
+## EFMR preview resources
+
+The 3D preview and cover generator read the selected scripts, their declared defaults and the manager's matching bridge declarations. They do not run the Mod or read the player's active outfit. The Direct3D renderer shades the preview and resolves its depth edges before either display or readback.
+
+Some scripts draw native parts using only an index buffer hash and count. An installation can supply local references in `resources/preview3d/efmr/`. This directory is separate from loader data and is excluded from the portable package. Its optional `index.json` is an array of sets. The first set for which every entry in `requires` matches a texture override applies to the first model at LOD 0.
+
+```json
+[{
+  "requires": ["1234abcd-300", "abcd1234-96"],
+  "parts": {"1234abcd-300": "Face (local reference)"},
+  "shadows": ["abcd1234-96"]
+}]
+```
+
+Each key pairs a lowercase eight-digit IB hash with its decimal index count. Its folder can supply `index.ib` (u32 triangles), `position.buf` (three f32 values, Z up), `uv.buf` (two f32 values), a colour map (`diffuse.dds`, `diffuse.png`, `face.dds`, `iris.dds` or `hair.dds`) and optionally `normal.dds`. Only native draws take a replacement mesh. Re-exported components can take a missing colour map. The optional `shadows` list suppresses untextured hair and eyelid shadow geometry that would otherwise draw opaque. Use part names that identify approximate geometry. Keep local references out of source control and releases.
+
 ## Packaging and installing
 
 `tools/package.ps1` (PowerShell 7) builds the release program and lays out the portable folder with the loader packages, the licences and the manifest the updater checks. `-Assets` names a checkout with built helper programs and `local-components`. `tools/deploy.ps1` replaces the program files of an installation by such a folder and moves the old ones to a backup; data, downloads and `resources\fix` stay. `--data <folder>` runs any copy of the program on the data of another installation.

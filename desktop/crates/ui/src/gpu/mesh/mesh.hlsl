@@ -21,6 +21,7 @@ cbuffer Draw : register(b1) {
     float2 unused;
 };
 
+static const uint SKIN = 64, HAIR = 128, FACE = 256;
 static const uint DIFFUSE = 1, NORMAL = 2, CUTOUT = 4, MASK = 8, INVERTED = 16, LINES = 32;
 
 Texture2D diffuse : register(t0);
@@ -107,7 +108,11 @@ Pixel mesh_pixel(Vertex input) {
         return result;
     }
     float3 n = normalize(input.facing);
-    if (flags & NORMAL) n = mapped_normal(input, n, dx, dy);
+    if (flags & NORMAL) {
+        // Keep the broad lighting bands continuous across wrinkles and packed tangent seams.
+        float3 detail = mapped_normal(input, n, dx, dy);
+        n = normalize(lerp(n, detail, (flags & (FACE | SKIN)) ? .15 : .44));
+    }
     float3 eye = toward_eye(input.place);
     // Both sides of a surface are lit.
     if (dot(n, eye) < 0) n = -n;
@@ -129,11 +134,34 @@ Pixel mesh_pixel(Vertex input) {
         alpha *= flags & INVERTED ? 1 - covered : covered;
     }
     if (alpha <= 0) discard;
-    float light = dot(n, normalize(float3(-.45, .72, .63)));
-    float rim = pow(1 - saturate(dot(n, eye)), 3);
-    float sheen = pow(max(0, dot(n, normalize(float3(-.25, .35, .92)))), 24);
-    float3 lit = base * (.65 + .40 * max(light, 0) + .09 * n.y);
-    result.color = float4((lit + rim * float3(.11, .14, .19) + .065 * sheen) * alpha, alpha);
+    // The textures are sampled in display space. Keep the painted colour on the lit side,
+    // and use a narrower cool shadow band instead of tinting every surface grey.
+    float3 key = normalize(float3(-.42, .64, .66));
+    float light = dot(n, key);
+    float facing = saturate(dot(n, eye));
+    float shadow = 1 - smoothstep(.08, .27, light);
+    float3 tint = float3(.76, .78, .87);
+    float3 baseLight = 1.015 + .036 * saturate(light);
+    float3 lit = base * lerp(baseLight, tint, shadow);
+    float spec = saturate(dot(n, normalize(key + eye)));
+    float fresnel = 1 - facing;
+    float rim = smoothstep(.46, .94, fresnel) * saturate(.48 + n.y * .55 + n.x * .27);
+    float gloss = smoothstep(.945, .99, spec) * .048;
+    if (flags & (FACE | SKIN)) {
+        // Facial features are painted onto the map. A strong nose or cheek highlight
+        // obscures the eyes at the size of the library preview.
+        float shade = (flags & FACE) ? .36 : .70;
+        lit = base * lerp(float3(1.055, 1.038, 1.035), float3(.90, .78, .83), shadow * shade);
+        gloss *= .18;
+        rim *= .55;
+    } else if (flags & HAIR) {
+        // An elongated highlight across the locks.
+        float band = abs(n.y - .41 * facing);
+        gloss = (.035 + .105 * (1 - smoothstep(.035, .15, band))) * smoothstep(.28, .9, light);
+        rim *= 1.3;
+    }
+    lit += rim * float3(.17, .20, .24) + gloss * float3(1., .98, .95);
+    result.color = float4(saturate(lit) * alpha, alpha);
     return result;
 }
 
@@ -155,6 +183,40 @@ float4 grid_pixel(Ground input) : SV_Target {
     float covered = 1 - min(min(away.x, away.y), 1);
     float alpha = grid_color.a * covered * saturate(1 - length(input.place) / grid_reach);
     return float4(grid_color.rgb * alpha, alpha);
+}
+
+// Resolve the multisampled colour and add a thin, colour-preserving line on depth edges.
+// The samples outside the mesh keep their original transparency, including on saved covers.
+Texture2DMS<float4, 4> layers : register(t0);
+Texture2DMS<float, 4> depths : register(t1);
+
+float4 finish_vertex(uint id : SV_VertexID) : SV_Position {
+    return float4(float2(id & 1, id >> 1) * 2 - 1, 0, 1);
+}
+
+float4 finish_pixel(float4 position : SV_Position) : SV_Target {
+    int2 p = int2(position.xy);
+    float4 color = 0;
+    float z = 1;
+    [unroll] for (int i = 0; i < 4; ++i) {
+        color += .25 * layers.Load(p, i);
+        z = min(z, depths.Load(p, i));
+    }
+    if (z >= 1 || color.a <= 0) return color;
+    const int2 taps[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
+    float edge = 0;
+    float contact = 0;
+    [unroll] for (int j = 0; j < 4; ++j) {
+        float nearZ = depths.Load(p + taps[j], 0);
+        float farZ = depths.Load(p + taps[j] * 3, 0);
+        // Only ink the front surface. Behind it, a faint contact shadow separates layers.
+        edge += smoothstep(.003, .016, nearZ - z);
+        contact += smoothstep(.004, .035, z - farZ) * step(.0001, farZ);
+    }
+    float ink = saturate(edge * .62);
+    color.rgb *= lerp(float3(1,1,1), float3(.50,.53,.61), ink);
+    color.rgb *= 1 - .042 * contact;
+    return color;
 }
 
 cbuffer Placed : register(b2) {

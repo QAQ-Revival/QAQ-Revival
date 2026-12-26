@@ -4,17 +4,21 @@ use super::super::scene::initial_value;
 use super::*;
 use crate::persist::{ini, layout};
 
-pub(super) fn read(
-    loader: Option<&Path>,
-    scripts: &[Script],
-    models: &[Model],
-    cancel: &CancelToken,
-) -> Result<Values> {
+pub(super) fn read(loader: Option<&Path>, scripts: &[Script], cancel: &CancelToken) -> Result<Values> {
     let mut wanted = HashSet::new();
-    for draw in models.iter().flat_map(|model| model.levels.values().flatten()) {
-        draw.guard.comparisons(&mut |id, _, _, _| {
-            wanted.insert(id.as_ref());
-        });
+    // Colour selectors can set a material for several draws, so they have to be known
+    // before collecting the individual ranges.
+    for script in scripts {
+        for section in &script.sections {
+            if !section.commands.iter().any(|c| c.field.is_draw() || matches!(c.field, Field::Diffuse | Field::Index)) {
+                continue;
+            }
+            for test in section.commands.iter().filter(|c| c.field == Field::Condition) {
+                for var in pattern!(r"\$[\\A-Za-z0-9_\x{80}-\x{10ffff}]+").find_iter(&test.value) {
+                    wanted.insert(identifier(var.as_str(), &script.scope));
+                }
+            }
+        }
     }
     let mut values = Values::new();
     for script in scripts {

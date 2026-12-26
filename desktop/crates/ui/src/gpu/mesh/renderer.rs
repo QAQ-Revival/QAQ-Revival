@@ -3,10 +3,10 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context as _, Result};
-use qaqr_core::api::graphics::{Mesh, Part, Scene, Texture};
+use qaqr_core::api::graphics::{Mesh, Part, Scene, Texture, preview_3d::scene::Surface};
 use windows::{
     Win32::Graphics::{
-        Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
+        Direct3D::{D3D11_SRV_DIMENSION_TEXTURE2DMS, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP},
         Direct3D11::*,
         Dxgi::Common::*,
     },
@@ -63,6 +63,9 @@ mod flag {
     pub const MASK: u32 = 8;
     pub const INVERTED: u32 = 16;
     pub const LINES: u32 = 32;
+    pub const SKIN: u32 = 64;
+    pub const HAIR: u32 = 128;
+    pub const FACE: u32 = 256;
 }
 
 /// Calls a method that hands out an interface through its last argument.
@@ -93,6 +96,7 @@ pub(super) struct Pipeline {
     layout: ID3D11InputLayout,
     mesh: (ID3D11VertexShader, ID3D11PixelShader),
     grid: (ID3D11VertexShader, ID3D11PixelShader),
+    finish: (ID3D11VertexShader, ID3D11PixelShader),
     place: (ID3D11VertexShader, ID3D11PixelShader),
     frame: ID3D11Buffer,
     draw: ID3D11Buffer,
@@ -167,6 +171,7 @@ impl Pipeline {
             layout,
             mesh: (vertex(shader!("mesh_vs"))?, pixel(shader!("mesh_ps"))?),
             grid: (vertex(shader!("grid_vs"))?, pixel(shader!("grid_ps"))?),
+            finish: (vertex(shader!("finish_vs"))?, pixel(shader!("finish_ps"))?),
             place: (vertex(shader!("place_vs"))?, pixel(shader!("place_ps"))?),
             frame: buffer(device, &[Frame::default()], D3D11_BIND_CONSTANT_BUFFER)?,
             draw: buffer(device, &[Draw::default()], D3D11_BIND_CONSTANT_BUFFER)?,
@@ -271,7 +276,21 @@ impl Pipeline {
         unsafe {
             context.PSSetShaderResources(0, Some(&[const { None }; 4]));
             context.OMSetRenderTargets(None, None);
-            context.ResolveSubresource(&target.resolved, 0, &target.color, 0, COLOR);
+            if options.wire || !options.materials {
+                context.ResolveSubresource(&target.resolved, 0, &target.color, 0, COLOR);
+            } else {
+                context.OMSetRenderTargets(Some(&[Some(target.output.clone())]), None);
+                context.OMSetDepthStencilState(None, 0);
+                context.OMSetBlendState(None, None, u32::MAX);
+                context.VSSetShader(&self.finish.0, None);
+                context.PSSetShader(&self.finish.1, None);
+                context.IASetInputLayout(None);
+                context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+                context.PSSetShaderResources(0, Some(&target.samples));
+                context.Draw(4, 0);
+                context.PSSetShaderResources(0, Some(&[None, None]));
+                context.OMSetRenderTargets(None, None);
+            }
         }
     }
 
@@ -286,6 +305,14 @@ impl Pipeline {
             if map.is_some() {
                 flags |= flag;
             }
+        }
+        if textured {
+            flags |= match part.surface {
+                Surface::Face => flag::FACE,
+                Surface::Hair => flag::HAIR,
+                Surface::Skin => flag::SKIN,
+                Surface::Standard => 0,
+            };
         }
         if part.mask_inverted {
             flags |= flag::INVERTED;
@@ -346,6 +373,8 @@ pub(super) struct Target {
     color: ID3D11Texture2D,
     color_view: ID3D11RenderTargetView,
     depth_view: ID3D11DepthStencilView,
+    samples: [Option<ID3D11ShaderResourceView>; 2],
+    output: ID3D11RenderTargetView,
     pub resolved: ID3D11Texture2D,
     resolved_view: ID3D11ShaderResourceView,
 }
@@ -365,13 +394,29 @@ impl Target {
             };
             made(|result| unsafe { device.CreateTexture2D(&desc, None, result) })
         };
-        let color = texture(COLOR, SAMPLES, D3D11_BIND_RENDER_TARGET)?;
-        let depth = texture(DEPTH, SAMPLES, D3D11_BIND_DEPTH_STENCIL)?;
-        let resolved = texture(COLOR, 1, D3D11_BIND_SHADER_RESOURCE)?;
+        let readable = |bind: D3D11_BIND_FLAG| D3D11_BIND_FLAG(bind.0 | D3D11_BIND_SHADER_RESOURCE.0);
+        let color = texture(COLOR, SAMPLES, readable(D3D11_BIND_RENDER_TARGET))?;
+        let depth = texture(DXGI_FORMAT_R32_TYPELESS, SAMPLES, readable(D3D11_BIND_DEPTH_STENCIL))?;
+        let resolved = texture(COLOR, 1, readable(D3D11_BIND_RENDER_TARGET))?;
+        let depth_target = D3D11_DEPTH_STENCIL_VIEW_DESC {
+            Format: DEPTH,
+            ViewDimension: D3D11_DSV_DIMENSION_TEXTURE2DMS,
+            ..Default::default()
+        };
+        let depth_samples = D3D11_SHADER_RESOURCE_VIEW_DESC {
+            Format: DXGI_FORMAT_R32_FLOAT,
+            ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2DMS,
+            ..Default::default()
+        };
         Ok(Self {
             size,
+            output: made(|result| unsafe { device.CreateRenderTargetView(&resolved, None, result) })?,
+            samples: [
+                Some(made(|result| unsafe { device.CreateShaderResourceView(&color, None, result) })?),
+                Some(made(|result| unsafe { device.CreateShaderResourceView(&depth, Some(&depth_samples), result) })?),
+            ],
             color_view: made(|result| unsafe { device.CreateRenderTargetView(&color, None, result) })?,
-            depth_view: made(|result| unsafe { device.CreateDepthStencilView(&depth, None, result) })?,
+            depth_view: made(|result| unsafe { device.CreateDepthStencilView(&depth, Some(&depth_target), result) })?,
             resolved_view: made(|result| unsafe { device.CreateShaderResourceView(&resolved, None, result) })?,
             color,
             resolved,
