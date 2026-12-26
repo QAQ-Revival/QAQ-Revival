@@ -109,9 +109,7 @@ impl EnhancePage {
         let driver = &view.driver.state;
         let injection = view.injection.as_ref();
         let xess = injection.is_some_and(|injection| injection.settings.upscaler == Upscaler::Xess);
-        let card = [&driver.gpu, &driver.driver].into_iter().flatten().cloned().collect::<Vec<_>>().join(" · ");
-        let summary = text(if injection.is_some() { "upscalingSummary" } else { "upscalingDlss" });
-        let mut group = SettingGroup::new(text("upscalingTitle")).description(sentences([summary, card]));
+        let mut group = SettingGroup::new(text("upscalingTitle"));
         if view.driver.error.is_some() || driver.profile.is_none() {
             let reason = view.driver.error.clone().unwrap_or_else(|| text("noProfile"));
             group = group.child(Notice::new(Tone::Warning, reason));

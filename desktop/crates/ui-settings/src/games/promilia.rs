@@ -95,8 +95,8 @@ impl Render for ApmiPage {
         };
         let busy = self.acting.is_busy();
         let elsewhere = status.checks.iter().any(|check| check.id == "mods" && !check.ok);
-        // The right Mods folder is shown below already.
-        let checks: Vec<_> = status.checks.iter().filter(|check| check.id != "mods" || elsewhere).collect();
+        // Installation and updates have their own row. The directory rows already show the paths.
+        let checks: Vec<_> = status.checks.iter().filter(|check| !check.ok && check.id != "files").collect();
         let install = (!status.installed || status.outdated).then(|| {
             let (title, hint, action) = match status.installed {
                 true => ("settings.apmi.update", "settings.apmi.updateHint", "common.actions.update"),
@@ -113,10 +113,7 @@ impl Render for ApmiPage {
             )
         });
         let state = (!checks.is_empty()).then(|| {
-            let title = match checks.iter().all(|check| check.ok) {
-                true => t!("settings.loaders.ready", loader = "APMI"),
-                false => t!("settings.loaders.needsCheck", loader = "APMI"),
-            };
+            let title = t!("settings.loaders.needsCheck", loader = "APMI");
             let list = checks.iter().fold(CheckList::new(), |list, check| {
                 list.item(check.ok, format!("{}：{}", check.title, check.message))
             });

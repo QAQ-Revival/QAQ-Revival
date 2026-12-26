@@ -218,7 +218,6 @@ impl EffPage {
         let unknown = in_use(RuntimeChannel::Other).then(|| {
             VersionRow::new("eff-other", text("kinds.other")).in_use(true).local(status.version.clone()).unpublished()
         });
-        let quiet = |words: String| div().text_size(text::SMALL).text_color(cx.tokens().fg3).child(words);
         Component::new("EFF")
             .tag(text("runtimeTag"))
             .description(text("runtimeDescription"))
@@ -226,7 +225,6 @@ impl EffPage {
             .rows(unknown)
             .row(official_row)
             .rows(fork_row)
-            .note(Some(quiet(text("externalRequired"))))
             .note(fork.is_none().then(|| Notice::new(Tone::Warning, text("forkMissing"))))
             .note(updates.error.clone().map(|error| Notice::new(Tone::Warning, error)))
     }

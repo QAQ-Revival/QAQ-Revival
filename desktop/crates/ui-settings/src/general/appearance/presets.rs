@@ -2,7 +2,7 @@
 
 use qaqr_ui::{
     prelude::*,
-    theme::{Appearance, PRESETS, Palette, Preset, contrast, from_hex},
+    theme::{Appearance, PRESETS, Palette, Preset, from_hex},
 };
 
 use super::AppearancePage;
@@ -87,10 +87,8 @@ impl AppearancePage {
 
     pub(super) fn accent(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let own = cx.appearance().accent.is_some();
-        let ratio = format!("{:.1}", contrast(tokens.accent_fg, tokens.accent));
         SettingRow::new("accent", t!("settings.palette.accent"))
             .description(t!("settings.palette.accentHint"))
-            .note(Tone::Neutral, t!("settings.palette.accentContrast", ratio = ratio))
             .when(own, |row| {
                 row.control(Button::new("accent-follow", t!("settings.palette.accentFollow")).ghost().on_click(
                     cx.listener(|page, _, _, cx| {

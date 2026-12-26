@@ -52,7 +52,9 @@ impl CameraPage {
     }
 
     fn row(field: CameraField) -> SettingRow {
-        SettingRow::new(field.name(), text(field.name())).description(text(&format!("hints.{}", field.name())))
+        SettingRow::new(field.name(), text(field.name())).when(field != CameraField::PathLoop, |row| {
+            row.description(text(&format!("hints.{}", field.name())))
+        })
     }
 
     /// `locked` while the file does not exist.

@@ -143,15 +143,18 @@ impl CapabilitiesPage {
                     div().pb(px(8.)).child(Notice::new(Tone::Warning, capability(&format!("advice.{code}"))))
                 }),
             )
-            .children(Self::evidence(loader).into_iter().map(|(name, value)| {
-                div()
-                    .py(px(3.))
-                    .flex()
-                    .gap(px(12.))
-                    .text_size(text::SMALL)
-                    .child(div().w(px(180.)).flex_none().truncate().text_color(tokens.fg3).child(name))
-                    .child(div().flex_1().min_w_0().text_color(tokens.fg2).child(value))
-            }))
+            .child(
+                Disclosure::new(SharedString::from(format!("files-{}", loader.id)), t!("desktop.settings.componentDetails"))
+                    .children(Self::evidence(loader).into_iter().map(|(name, value)| {
+                        div()
+                            .py(px(3.))
+                            .flex()
+                            .gap(px(12.))
+                            .text_size(text::SMALL)
+                            .child(div().w(px(180.)).flex_none().truncate().text_color(tokens.fg3).child(name))
+                            .child(div().flex_1().min_w_0().text_color(tokens.fg2).child(value))
+                    })),
+            )
             .child(div().h(px(8.)))
             .map(|card| match loader.rows.is_empty() {
                 true => {

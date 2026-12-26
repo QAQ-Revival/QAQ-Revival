@@ -26,11 +26,6 @@ impl Acts for TuningPage {
     }
 }
 
-/// A number without needless zeros.
-fn number(value: Option<f64>) -> Option<String> {
-    value.map(|value| if value.is_nan() { "?".into() } else { value.to_string() })
-}
-
 impl TuningPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
@@ -93,12 +88,7 @@ impl Render for TuningPage {
             None if tuning.preset == Preset::DeviceProfile => t!("settings.wuwaTuning.importedProfiles"),
             None => t!("settings.wuwaTuning.customConfiguration"),
         };
-        let parameters = t!(
-            "settings.wuwaTuning.currentParameters",
-            current = current,
-            fov = number(tuning.values.fov).unwrap_or_else(|| "165".into()),
-            hidden = number(tuning.values.hidden).unwrap_or_else(|| t!("settings.wuwaTuning.unconfigured"))
-        );
+        let parameters = t!("desktop.settings.tuningCurrent", current = current);
         let mut presets = RadioList::new("preset", offered.then_some(picked)).locked(busy);
         for preset in &tuning.presets {
             presets = presets.option(preset.id, preset.name.clone()).description(preset.description.clone());

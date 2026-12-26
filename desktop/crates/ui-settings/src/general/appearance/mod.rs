@@ -196,9 +196,7 @@ impl AppearancePage {
                     Segmented::new("compatibility-level", level)
                         .option(0, t!("common.actions.close"))
                         .option(1, t!("settings.compatibility.light"))
-                        .hint(t!("settings.compatibility.lightHint"))
                         .option(2, t!("settings.compatibility.medium"))
-                        .hint(t!("settings.compatibility.mediumHint"))
                         .option(3, t!("settings.compatibility.minimal"))
                         .hint(t!("settings.compatibility.minimalHint"))
                         .on_change(cx.listener(Self::set_compatibility)),

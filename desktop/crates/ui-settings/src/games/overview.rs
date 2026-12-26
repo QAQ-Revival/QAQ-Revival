@@ -98,14 +98,12 @@ impl LoaderOverview {
     fn switch_row(&self, game: &GameInfo, cx: &mut Context<Self>) -> Option<SettingRow> {
         let loader = loader_of(game).filter(|loader| loader.switchable)?.clone();
         let label = &loader.label;
-        let mut row = SettingRow::new("loader", t!("settings.loaders.toggle", loader = label))
-            .description(t!("settings.loaders.description", loader = label));
-        // EFMI and EFMR take turns: switching one on parks the other.
-        let other = game.mod_loaders.iter().find(|other| game.id == "endfield" && other.id == "efmr");
-        if let Some(other) = other {
-            let text = t!("settings.loaders.exclusive", loader = label, other = other.label);
-            row = row.note(Tone::Neutral, text);
-        }
+        let other = game.mod_loaders.iter().find(|other| game.id == "endfield" && other.id == "efmr" && other.enabled);
+        let hint = match other {
+            Some(other) => t!("settings.loaders.exclusive", loader = label, other = other.label),
+            None => t!("settings.loaders.description", loader = label),
+        };
+        let row = SettingRow::new("loader", t!("settings.loaders.toggle", loader = label)).description(hint);
         let (enabled, busy) = (loader.enabled, self.acting.is_busy());
         Some(row.control(
             Switch::new("loader", enabled)
@@ -117,7 +115,7 @@ impl LoaderOverview {
 
 impl SettingsPart for LoaderOverview {
     fn head(&mut self, head: Head, _: &mut Window, cx: &mut Context<Self>) -> Head {
-        head.description(t!("settings.game.loaderSummary")).action(
+        head.action(
             Button::new("detect", t!("settings.game.detectPaths"))
                 .icon(Lucide::ScanSearch)
                 .loading(self.acting.is("detect"))

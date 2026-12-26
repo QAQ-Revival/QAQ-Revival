@@ -263,9 +263,12 @@ impl EnhancePage {
 
 impl SettingsPart for EnhancePage {
     fn head(&mut self, head: Head, _: &mut Window, cx: &mut Context<Self>) -> Head {
-        let head = head.description(text("summary"));
         let view = self.status.read(cx).value();
-        if !view.is_some_and(|view| view.files.upscaling && view.driver.state.profile.is_some()) {
+        let Some(view) = view.filter(|view| view.files.upscaling && view.driver.state.supported) else {
+            return head;
+        };
+        let head = head.description(text("summary"));
+        if view.driver.state.profile.is_none() {
             return head;
         }
         let busy = self.acting.is_busy();

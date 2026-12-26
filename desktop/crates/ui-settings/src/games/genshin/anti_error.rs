@@ -200,16 +200,12 @@ impl AntiErrorPage {
         let busy = self.acting.is_busy();
         let settings = &report.settings;
         let chosen = plan(settings);
-        let named = |name: String, tag: String| format!("{name}（{tag}）");
         let list = RadioList::new("plan", chosen)
             .locked(busy)
             .option(Plan::None, t!("settings.genshin.plan.disable"))
-            .option(Plan::Twin, named(t!("settings.genshin.plan.twin"), t!("settings.genshin.plan.randomCopy")))
+            .option(Plan::Twin, t!("settings.genshin.plan.twin"))
             .description(t!("settings.genshin.plan.twinDescription"))
-            .option(
-                Plan::Custom,
-                named(t!("settings.genshin.plan.customComponent"), t!("settings.genshin.plan.fixedDirect")),
-            )
+            .option(Plan::Custom, t!("settings.genshin.plan.customComponent"))
             .description(t!("settings.genshin.plan.customDescription"))
             .on_change(cx.listener(|page, plan: &Plan, _, cx| {
                 let change = AntiCrashChange {

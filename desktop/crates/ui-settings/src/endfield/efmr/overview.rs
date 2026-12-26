@@ -102,12 +102,11 @@ impl OverviewPage {
         if status.installed
             && let Some(loader) = find("efmr")
         {
-            let mut row = SettingRow::new("loader", t!("settings.loaders.toggle", loader = loader.label))
-                .description(text("toggleDescription"));
-            if let Some(other) = find("efmi") {
-                let text = t!("settings.loaders.exclusive", loader = loader.label, other = other.label);
-                row = row.note(Tone::Neutral, text);
-            }
+            let hint = match find("efmi").filter(|other| other.enabled) {
+                Some(other) => t!("settings.loaders.exclusive", loader = loader.label, other = other.label),
+                None => text("toggleDescription"),
+            };
+            let row = SettingRow::new("loader", t!("settings.loaders.toggle", loader = loader.label)).description(hint);
             group = group.child(
                 row.control(
                     Switch::new("loader", loader.enabled)
@@ -136,6 +135,7 @@ impl OverviewPage {
         let checks = status
             .checks
             .iter()
+            .filter(|check| status.ready || !check.ok)
             .fold(CheckList::new(), |list, check| list.item(check.ok, format!("{}：{}", check.title, check.message)))
             .action(
                 Button::new("detect", text("detectAgain"))
@@ -179,10 +179,8 @@ impl OverviewPage {
             .action(update);
         Component::new("EFMR")
             .tag(text("tag"))
-            .description(text("description"))
             .action(source_button("source", SOURCE))
             .row(row)
-            .note((status.installed && status.outdated).then(|| Notice::new(Tone::Warning, text("outdated"))))
             .note(status.updates.error.clone().map(|error| Notice::new(Tone::Warning, error)))
     }
 

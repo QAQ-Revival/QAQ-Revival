@@ -90,7 +90,7 @@ impl EnhancePage {
             .filter(|info| self.all || info.basic)
             .map(|info| {
                 SettingRow::new(info.name, text(&format!("parameters.{}.title", info.name)))
-                    .description(text(&format!("parameters.{}.hint", info.name)))
+                    .when(info.name != "autoMask", |row| row.description(text(&format!("parameters.{}.hint", info.name))))
                     .control(self.control(info, values, locked, cx))
             })
             .collect()

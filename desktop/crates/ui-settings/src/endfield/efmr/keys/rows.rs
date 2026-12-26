@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use qaqr_core::{
-    api::endfield::{KeyRow, KeySubject},
+    api::endfield::KeyRow,
     view::efmr_keys::{KeyList, chord_name},
 };
 use qaqr_ui::{label::Key, prelude::*};
@@ -41,9 +41,6 @@ impl KeysPage {
         lines.extend(words.state);
         let mut element = SettingRow::new(SharedString::from(row.id.clone()), list.title(row).into_owned())
             .disabled(row.inactive.is_some() && row.edit.is_none());
-        if let KeySubject::Mod { file: Some(file), .. } = &row.subject {
-            lines.push(file.clone());
-        }
         if !lines.is_empty() {
             element = element.description(lines.join(" · "));
         }

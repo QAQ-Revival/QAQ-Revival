@@ -27,7 +27,8 @@ fn load(files: &[(&str, &str)]) -> Texts {
         match value {
             Value::Object(entries) => {
                 for (key, value) in entries {
-                    flatten(&format!("{prefix}.{key}"), value, texts);
+                    let path = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+                    flatten(&path, value, texts);
                 }
             }
             Value::String(text) if !text.is_empty() => {
@@ -51,7 +52,11 @@ fn texts(language: &str) -> &'static Texts {
         let mut texts = load(&locale!("zh-CN":
             "common", "capabilities", "navigation", "settings", "characters", "mods", "downloads",
             "market", "games", "native", "backend", "overlay", "gacha", "arknights"));
-        texts.extend(load(&[("desktop", include_str!("../../../../locales/zh-CN/desktop.json"))]));
+        // Settings span several shared catalogues. Keep the keys used by pages, search and the overlay in sync.
+        texts.extend(load(&[
+            ("desktop", include_str!("../../../../locales/zh-CN/desktop.json")),
+            ("", include_str!("../../../../locales/zh-CN/settings.json")),
+        ]));
         texts
     });
     static ENGLISH: LazyLock<Texts> = LazyLock::new(|| {

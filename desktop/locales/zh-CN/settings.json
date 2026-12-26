@@ -1,0 +1,642 @@
+{
+  "settings": {
+    "logs": {
+      "search": "搜索 Mod、路径、操作或错误",
+      "confirmText": "所有记录都将删除，包括筛选后未显示的记录。此操作无法撤销。"
+    },
+    "mi": {
+      "directoryHint": "包含加载器、配置和 Mods 文件夹",
+      "fork": {
+        "scope": "切换或更新组件后请重启游戏。Mod 和设置会保留",
+        "runtime": {
+          "updateHint": "更新原版。使用修复版时，切回原版后生效",
+          "description": "修复版支持增量保存和角色活动检测"
+        },
+        "core": {
+          "officialUpdateHint": "更新官方组件，保留 Mod 和设置",
+          "updateHint": "更新官方组件。若修复版不兼容新版本，将切回原版",
+          "description": "修复版支持更多使用合并骨架的 Mod"
+        },
+        "confirmDescription": "无法识别本地的 {{name}}。切换到{{target}}会覆盖这些文件，且无法恢复",
+        "coreMismatch": "修复版适用于 EFMI {{fork}}，当前为 {{version}}，可能不兼容"
+      },
+      "notInstalledHint": "首次用 {{name}} 启动游戏时会自动安装，也可立即安装"
+    },
+    "gameVisibility": {
+      "description": "隐藏后不在侧栏显示，保留 Mod、下载和设置"
+    },
+    "window": {
+      "trayDescription": "关闭窗口后在后台运行，快捷键仍可用"
+    },
+    "randomLaunch": {
+      "manager": "随机化 QAQR 程序名",
+      "managerHint": "每次启动时使用新的程序名和窗口标题",
+      "managerRestart": "已保存，重启 QAQR 后生效"
+    },
+    "persist": {
+      "unlinkedHint": "找不到对应的 Mod，已保留记录",
+      "confirmDelete": "删除「{{label}}」的 {{count}} 份配置？请先退出游戏。删除前会自动备份，Mod 文件不会改动。",
+      "deletedRestart": "已备份并删除，可在此游戏的状态页恢复",
+      "notIndexed": "首次查看某款游戏时会导入它的旧记录",
+      "conflicts": "有 {{count}} 项旧记录冲突。各版本均已保留，暂时无法删除",
+      "storageHint": "保存换装等 Mod 选项。停用后保留记录和备份"
+    },
+    "palette": {
+      "accentHint": "用于按钮和选中项，文字颜色自动适配"
+    },
+    "wallpaper": {
+      "imageHint": "壁纸只保存在本机",
+      "overlayHint": "调高后壁纸更淡，文字更清晰",
+      "focusHint": "拖动圆点或按方向键，选择窗口缩放时优先保留的区域"
+    },
+    "themeShare": {
+      "description": "分享主题、强调色和壁纸取景，不含壁纸图片"
+    },
+    "compatibility": {
+      "description": "减少模糊和透明效果。切换到或退出极简模式时，需重启 QAQR",
+      "minimalHint": "同时隐藏壁纸和背景光效"
+    },
+    "downloadStorage": {
+      "description": "只更改新下载的保存位置，已有文件留在原处"
+    },
+    "overlay": {
+      "toggleHint": "所有游戏共用此快捷键",
+      "reloadAfterToggleHint": "首次使用时，请先在游戏中手动重载一次 Mod",
+      "reloadAfterPresetHint": "仅在悬浮窗中应用预设时生效",
+      "clickModHotkeys": "点击执行 Mod 快捷键",
+      "clickModHotkeysHint": "在悬浮窗的 Mod 详情中点击按键。需开启「切换 Mod 后自动重载」",
+      "previewHint": "预览时会最小化 QAQR 主窗口"
+    },
+    "maintenance": {
+      "helpHint": "排查加载器、路径和 Mod 问题",
+      "exportDiagnosticsHint": "包含日志、设置和组件版本，会隐藏常见个人信息。不含 Mod 和存档，分享前请检查",
+      "cacheDetails": {
+        "downloads": "清理下载失败或中断的残留文件，以及已移出下载列表的文件",
+        "components": "清理已替换的旧组件包，需要时会重新下载",
+        "temp": "清理导入或安装中断后留下的临时文件",
+        "covers": "清理角色封面，下次查看时重新下载",
+        "browser": "清理站点页面和预览图缓存，下次浏览时重新加载"
+      }
+    },
+    "game": {
+      "modsFolder": "Mod 文件夹",
+      "officialLauncherHint": "仅打开官方启动器，不加载 Mod。检测有误时可手动选择",
+      "modsFolderHint": "请选择加载器目录下的 Mods 文件夹",
+      "fixerHint": "在角色页或 Mod 详情中运行的修复工具"
+    },
+    "hotkeys": {
+      "description": "改键后请按一次原来的重载键，或重启游戏",
+      "saved": "已保存，重载 Mod 或重启游戏后生效",
+      "restored": "已恢复默认，重载 Mod 或重启游戏后生效",
+      "xxmiMissing": "未找到加载器配置，请检查 Mods 文件夹和安装状态",
+      "huntingOff": "搜寻模式未开启，部分调试按键暂不可用",
+      "rows": {
+        "wipe": "重置 Mod 选项并重载"
+      },
+      "hints": {
+        "xxmi": {
+          "reload": "QAQR 自动重载时也会使用这个键",
+          "wipe": "会清空所有 Mod 保存在 d3dx_user.ini 中的选项",
+          "input": "暂停后，Mod 自带快捷键将不再响应"
+        },
+        "eff": {
+          "reload": "重新读取 EFF 的 Mod 和设置",
+          "gui": "切换 Mod 显示状态、调节参数或停用按键"
+        }
+      }
+    },
+    "updates": {
+      "automaticLabel": "自动检查 QAQR 更新",
+      "automaticDescription": "仅检查正式版，不会自动安装",
+      "install": {
+        "explain": "下载后先校验并列出文件变化，确认安装后才会替换文件",
+        "download": "下载并检查",
+        "ready": "{{version}} 已通过安装检查",
+        "plan": "新增 {{added}} 个文件，替换 {{changed}} 个，移除 {{removed}} 个，保留 {{preserved}} 个本地改动",
+        "dryRun": "重新检查",
+        "localTitle": "替换本地版本",
+        "localHint": "安装正式版前会备份当前程序和组件，可用备份恢复。个人文件不受影响",
+        "localConsent": "我已核对文件变化，同意替换本地程序和组件",
+        "quit": "请完全退出 QAQR，留在托盘时不会安装。更新后会自动打开，恢复旧版后需手动打开",
+        "restoreHint": "只恢复本次更新的程序文件。若这些文件已被修改，恢复会停止",
+        "errors": {
+          "localOverride": "本地版本与安装记录不符，请将正式版解压到新目录",
+          "receiptInvalid": "无法验证本地版本，请用原来的账户和安装目录重试",
+          "unknownFile": "目标位置已有其他文件，请先备份并移走，再重新检查。{{file}}",
+          "modifiedFile": "文件已更改，请先备份改动并还原文件，再重新检查。{{file}}",
+          "previewChanged": "本地文件或安装计划已变更，请重新检查"
+        }
+      }
+    },
+    "genshin": {
+      "injection": {
+        "description": "默认使用 Hook，无法加载时可尝试 Direct"
+      },
+      "plan": {
+        "twinDescription": "使用随机命名的游戏副本，退出游戏后删除",
+        "customDescription": "使用 Direct 临时加载自选组件，退出游戏后还原",
+        "title": "启动方案",
+        "description": "仅在直接启动游戏时生效"
+      },
+      "manual": {
+        "description": "等 QAQR 就绪后再手动启动。双生模式下请选择随机命名的副本"
+      },
+      "network": {
+        "description": "临时阻止游戏联网。退出游戏后自动恢复",
+        "activeWarning": "网络屏蔽已开启，游戏无法登录"
+      },
+      "blockedHint": "{{blockers}}",
+      "session": {
+        "restoreHint": "退出游戏后自动还原临时改动。若未完成，下次启动 QAQR 时重试"
+      },
+      "original": {
+        "description": "临时使用系统自带的渲染库，退出游戏后清理副本"
+      },
+      "check": {
+        "beforeLaunchHint": "发现配置或文件错误时，暂停直接启动并提示处理",
+        "argumentsHint": "启动游戏时附加到命令行"
+      }
+    },
+    "steam": {
+      "description": "从 Steam 启动国服并记录游玩时长。同步或撤回时会备份配置并重启 Steam",
+      "launchDescription": "选择从 Steam 启动游戏时打开的程序",
+      "currentManager": "使用 QAQR 的启动设置",
+      "detectLauncherHint": "自动检测有误时，请手动选择启动器程序",
+      "gameExecutableHint": "优先使用已设置的游戏路径，否则自动检测",
+      "managedSession": "由 Steam 管理 QAQR",
+      "managedSessionHint": "先退出 QAQR，再以管理员身份启动 Steam。退出 Steam 时，QAQR 和游戏也会关闭",
+      "independentSessionHint": "游戏退出时停止计时，QAQR 可继续运行。不支持 Steam 叠加层",
+      "autoSyncHint": "沿用上次的桥接设置，游戏运行或下载时暂缓同步"
+    },
+    "wuwaDx12": {
+      "dx11Hint": "使用 WWMI 加载 DX11 模式下的 Mod",
+      "dx12Hint": "使用 ReShade 插件加载 WWMI Mod，缺少的组件会自动安装",
+      "reshadeDescription": "安装到游戏目录，用于加载 DX12 插件",
+      "addonDescription": "让 WWMI Mod 在 DX12 模式下生效"
+    },
+    "efmr": {
+      "summary": "使用原生 Vulkan 加载终末地 Mod，仅支持 NVIDIA 显卡",
+      "toggleDescription": "下次启动游戏时生效。停用后保留 Mod 和设置",
+      "installDescription": "安装到 QAQR 数据目录，不改动游戏文件",
+      "repairDescription": "重新安装匹配的版本，保留 Mod 和设置",
+      "updateHint": "下载并安装最新的 EFMR",
+      "dataFolderHint": "包含加载器、设置和日志",
+      "modsFolder": "Mod 文件夹",
+      "modsFolderHint": "导入的 EFMR Mod 保存在这里",
+      "options": {
+        "menu_only": "停用 Mod 自带快捷键",
+        "proportions": "自定义角色比例",
+        "lod0": "锁定最高模型精度（LOD0）",
+        "no_fade": "近距离防淡出",
+        "block_log_upload": "阻止游戏上传异常和崩溃报告",
+        "glow": "材质自发光",
+        "translucency": "半透明材质",
+        "radial_blur": "技能和冲刺时模糊画面边缘",
+        "hints": {
+          "menu": "关闭后，菜单快捷键和调色板也会停用",
+          "menu_only": "依赖按键的 Mod 菜单也会停用。EFMR 快捷键和原生换装菜单仍可用",
+          "proportions": "关闭后恢复作者设定的身高和头身比，保留已保存的数值",
+          "lod0": "远处也保持模型细节，可能增加显卡负担",
+          "no_fade": "镜头靠近时，避免 Mod 部件淡出成点状",
+          "rain": "使用 Mod 自带的雨水贴图。水珠多少可在「画面效果」中调整",
+          "translucency": "关闭后半透明部件会变为不透明，镂空部分不受影响",
+          "texture_max_size": "上限越低越省显存，细节也越少。仅限带多级纹理的 DDS 材质贴图",
+          "outline_width": "数值越大，描边越粗。游戏原值为 0.06"
+        },
+        "weatherSummary": "只影响队伍角色。改回「随游戏」后，效果在游戏下次更新天气时恢复",
+        "weather": {
+          "water": {
+            "title": "水珠",
+            "hint": "选择「干燥」后，淋雨或涉水也不会出现水珠",
+            "game": "随游戏",
+            "strength": "湿润程度"
+          },
+          "snow": {
+            "title": "积雪",
+            "hint": "可与水珠同时显示",
+            "game": "随游戏",
+            "strength": "积雪覆盖范围"
+          }
+        },
+        "slotHint": "设置跟随队伍位置，换人后仍生效。圆点表示该位置已自定义",
+        "inherit": "跟随全队"
+      },
+      "camera": {
+        "fov": "游戏视野",
+        "dof": "景深虚化",
+        "dof_focus": "对焦方式",
+        "path_mode": "运镜方式",
+        "dollyZoom": "推拉变焦",
+        "path_subject_distance": "起始主体距离",
+        "path_target_fov": "单帧目标视野",
+        "path_segment": "每段时长",
+        "hints": {
+          "enabled": "开启后用快捷键切换镜头。关闭此设置会恢复游戏默认视野",
+          "follow": "镜头随角色移动，朝向由你控制",
+          "fov": "调整普通游戏画面的垂直视野，不影响过场、视频和拍照模式",
+          "move_speed": "按住加速键时以 4 倍速度移动",
+          "mouse_turn": "数值越大，移动鼠标时镜头转得越快",
+          "dof": "仅在自由镜头中虚化对焦范围外的画面",
+          "dof_focus": "自动对准当前角色，也可固定在离镜头指定距离的位置",
+          "dof_far": "数值越大，焦点后方的背景越模糊。设为 0 可关闭背景虚化",
+          "path": "最多记录 64 个关键帧，退出游戏后清空",
+          "normal": "至少记录两个关键帧，按顺序回放镜头位置、朝向和视野",
+          "dollyZoom": "将主体放在画面中央。回放时自动变焦以保持主体大小，单帧也能播放",
+          "path_subject_distance": "第一帧中镜头到主体的距离。回放时以该位置为准，不跟随角色",
+          "path_target_fov": "调小会后退并放大，调大会前进并缩小。多帧回放时自动变焦",
+          "dollyDuration": "单帧为整段推拉时长，多帧为相邻两帧之间的时长",
+          "path_segment": "从一个关键帧移动到下一个所用的时间"
+        },
+        "noSwitch": "请设置镜头开关键或启用手柄组合键",
+        "groups": {
+          "flight": "移动与控制"
+        }
+      },
+      "runtime": {
+        "versionMismatch": "上次加载的版本与当前安装版本不同，重启游戏后生效",
+        "buildMismatch": "上次加载的文件与当前安装文件不同，请重启游戏",
+        "versionOnly": "版本号相同，无法确认文件是否一致",
+        "legacyWarning": "旧版 UID 隐藏规则可能仍在生效"
+      },
+      "uid": {
+        "hints": {
+          "inherit": "保留游戏和已有 Mod 的显示规则",
+          "hide": "隐藏此处的信息",
+          "show": "取消可识别的旧隐藏规则，其他规则可能仍然生效"
+        },
+        "privacy": "截图或直播前，请在游戏中确认 UID 和昵称已隐藏"
+      },
+      "pages": {
+        "modsSummary": "重载 Mod 或重启游戏后生效",
+        "viewSummary": "无需额外的 Mod，重载 Mod 或重启游戏后生效",
+        "cameraSummary": "重载 Mod 或重启游戏后生效"
+      }
+    },
+    "efmiVulkan": {
+      "dx11Hint": "启动时自动使用 DX11，无需手动添加启动参数",
+      "vulkanHint": "游戏使用 Vulkan，Mod 使用 DX12。需将 Vulkan 呈现方式设为 DXGI",
+      "legacyNative": "关闭终末地后重启 QAQR，将旧版原生 Vulkan 设置和已启用的 Mod 迁移到 EFMR",
+      "runtimeDescription": "用于在 Vulkan 模式下加载 EFMI Mod",
+      "confirmDescription": "本地 d3d11.dll 来源未知。切换到 Vulkan 会覆盖此文件，且无法恢复"
+    },
+    "wuwaTuning": {
+      "profilesPlan": "导入 DeviceProfiles 配置",
+      "profilesDescription": "先备份当前配置，再清除其他方案的参数并导入",
+      "restartHint": "请先退出鸣潮，改动在下次启动时生效"
+    },
+    "versions": {
+      "downloadForkHint": "下载最新修复版"
+    },
+    "eff": {
+      "summary": "可与其他加载器一起使用。请避免用多个加载器替换同一角色",
+      "description": "下次启动游戏时生效。停用后保留 Mod 和设置",
+      "menuOnly": "停用 Mod 自带快捷键",
+      "menuOnlyHint": "依赖快捷键的菜单也会停用。EFF 控制面板和悬浮窗仍可用",
+      "optionSaved": "已保存，重载 EFF Mod 后生效",
+      "installDescription": "安装到 QAQR 数据目录，不改动游戏文件",
+      "runtimeDescription": "只有修复版支持将 EFF 数据保存在游戏目录外",
+      "uninstallDescription": "移除 EFF 加载器和运行库，保留设置和 Mod",
+      "modsFolder": "Mod 文件夹",
+      "modsFolderHint": "导入的 EFF Mod 保存在这里",
+      "unassigned": "{{count}} 个 Mod 未归类，游戏会加载，但 Mod 库不会显示。{{names}}"
+    },
+    "endfieldHdr": {
+      "summary": "先开启 Windows HDR，切换输出方式后请重启游戏",
+      "autoDescription": "由 Windows 将终末地的 SDR 画面转换为 HDR，效果取决于系统支持",
+      "vulkanDescription": "使用 EFMR 输出 HDR10，支持 DLSS 帧生成",
+      "vulkanTuningHint": "调整后重载 Mod 即可生效",
+      "vulkanIdle": "请切换到 EFMR 并启用，重启游戏后生效",
+      "paperWhiteHint": "调整普通白色和游戏界面的亮度",
+      "sceneWhite": "场景亮度",
+      "sceneWhiteHint": "自动跟随 Windows 的 SDR 亮度。调高可提亮场景中间色调",
+      "uiWhite": "界面亮度",
+      "uiWhiteHint": "默认跟随场景亮度，也可单独调整菜单和文字亮度",
+      "peakHint": "自动使用显示器的峰值亮度，无法读取时使用 1000 尼特",
+      "highlightsHint": "数值越大，亮部越突出。1 为标准强度",
+      "curve": "暗部表现",
+      "curveHint": "Gamma 2.2 的暗部比 sRGB 更深",
+      "tuningSaved": "已保存，重载 Mod 后生效",
+      "nativeDescription": "使用 RenoDX 和 ReShade 输出 HDR",
+      "renodxNeedsDx11": "需启用 EFMI 并选择 DX11 模式",
+      "renodxIdle": "请切换到 EFMI 的 DX11 模式，重启游戏后生效",
+      "conflict": "有多种 HDR 方式同时开启，请重新选择一种",
+      "componentDescription": "在组件目录中可查看配置和截图",
+      "updateHint": "下载并安装最新的 HDR 组件",
+      "bundleMissing": "缺少 RenoDX 组件，请更新 QAQR。其他 HDR 方式仍可用"
+    },
+    "loaders": {
+      "description": "下次启动游戏时生效。停用后保留 {{loader}} 的 Mod 和设置",
+      "exclusive": "启用 {{loader}} 会停用 {{other}}"
+    },
+    "pak": {
+      "summary": "启动时将已启用的 Pak 放入游戏目录，退出后自动移出",
+      "programHint": "自动查找已安装的 Aurora，也可手动选择",
+      "modsFolderHint": "导入的 Pak Mod 保存在这里",
+      "leftovers": "暂存在游戏目录的文件",
+      "leftoversCount": "还有 {{count}} 个文件待移出",
+      "leftoversRunning": "退出游戏后自动移出",
+      "restore": "移出"
+    },
+    "apmi": {
+      "summary": "用于加载蓝色星原的模型和贴图 Mod",
+      "installHint": "首次通过 QAQR 启动游戏时会自动安装，也可立即安装",
+      "updateHint": "下次启动游戏前会自动更新，保留 Mod 和设置",
+      "runtimeHint": "加载模型和贴图 Mod",
+      "coreHint": "提供游戏所需的配置和着色器",
+      "dataFolderHint": "包含加载器、设置和日志",
+      "modsFolderHint": "导入的 APMI Mod 保存在这里"
+    },
+    "textures": {
+      "description": "估算 Mod 贴图的显存占用。处理前会备份原文件",
+      "gpu": "{{name}} · 估计显存容量 {{size}}",
+      "capacity": "{{name}} · 专用显存 {{size}}",
+      "processBudget": "{{name}} · QAQR 可用显存预算 {{size}}",
+      "adapterBudgets": "已检测 {{sampled}}/{{count}} 个显示适配器，QAQR 显存预算为 {{size}}",
+      "rangeShare": "预计占最低单卡预算的 {{percent}}%",
+      "processHint": "预算会随系统负载变化，仅供参考。游戏的实际显存占用可能不同",
+      "capacityHint": "未能读取显存预算，按显卡容量估算",
+      "overBudget": "贴图估算值超过参考值，实际占用取决于场景和已启用的 Mod",
+      "summary": "已统计 {{counted}} 张贴图，另有 {{uncounted}} 张未计入，用时 {{seconds}} 秒",
+      "basis": "按选中范围内的贴图全部加载估算，共用文件只计一次，不含游戏本身的显存占用",
+      "itemsTitle": "贴图优化建议",
+      "steps": {
+        "compress": "压缩 DDS 贴图",
+        "compressHint": "减少显存占用，可能损失部分颜色和细节",
+        "downscale": "缩小大尺寸贴图",
+        "downscaleHint": "将过大贴图的长宽各减半，显存占用约降至四分之一",
+        "mips": "补全多级纹理（Mip）",
+        "mipsHint": "减少远处贴图闪烁，显存占用约增加三分之一"
+      },
+      "converted": "已处理 {{count}} 张贴图并备份原件。重载 Mod 或重启游戏后生效",
+      "noBackend": "贴图转换工具不可用，仍可扫描贴图",
+      "backendMissing": "缺少贴图转换工具，请重新安装 QAQR。仍可扫描贴图",
+      "backendChecksum": "贴图转换工具校验失败，请重新安装 QAQR。仍可扫描贴图",
+      "discardDescription": "处理后的贴图会保留，删除备份后无法恢复原图"
+    },
+    "efmrKeys": {
+      "description": "重载 Mod 或重启游戏后生效。换了重载键，请先按一次原来的键",
+      "fromGame": "显示游戏中已加载的按键。重载 Mod 后可刷新列表",
+      "fromDisk": "按本地文件显示，可能与游戏中的按键不同",
+      "fromList": "按键状态来自游戏，部分菜单和冲突信息来自本地文件",
+      "tooLarge": "按键列表过长，部分内容无法显示",
+      "conflictsHint": "同一按键可能触发多个操作，具体取决于当前角色和菜单状态",
+      "conflict": {
+        "disabled": "{{names}} 暂不响应。",
+        "estimated": "{{names}} 可能不响应。"
+      },
+      "estimatedDisabledBy": "「{{name}}」可能优先响应",
+      "disabledBy": "「{{name}}」优先响应",
+      "frameworkHint": "F10 仅用于重载。其他单键请单独按下",
+      "cameraHint": "与其他功能共用按键时，镜头切换、固定、景深和运镜可能不响应",
+      "pad": {
+        "hint": "按 Xbox 手柄位置设置。选中已占用的按键或摇杆会交换绑定",
+        "chord": "两个按钮仍可单独使用。按下组合键后，先松开再单独按"
+      },
+      "modHint": "Mod 自带的按键只能查看，手柄按键通常按位置对应",
+      "actions": {
+        "outline_key": "切换队伍描边"
+      },
+      "hints": {
+        "reload": "重新读取 Mod 和设置",
+        "hud_key": "再次按下可恢复界面",
+        "hud_escape": "按 Esc 可退出隐藏状态",
+        "mods_key": "再次按下或重载 Mod 即可恢复",
+        "outline_key": "切换描边的显示和隐藏",
+        "outline_key_saved": "会记住上次选择，重启游戏后仍然生效",
+        "capture": "记录接下来 1 至 4 帧的绘制信息",
+        "skip": "按住时暂时跳过符合筛选条件的绘制",
+        "hold": "固定镜头后可操作角色，再按一次继续移动镜头",
+        "pad_pad_toggle": "关闭后保留手柄组合键"
+      },
+      "camera": {
+        "toggle": "切换镜头",
+        "hold": "固定镜头"
+      },
+      "inactive": {
+        "menuOnly": "已停用 Mod 自带快捷键",
+        "menuOff": "换装菜单已关闭",
+        "dof": "开启景深后可用",
+        "path": "开启关键帧记录后可用",
+        "huntingOff": "需先开启抓帧功能"
+      },
+      "manualEnter": "请在游戏中手动按小键盘回车键"
+    },
+    "enhance": {
+      "summary": "超分辨率和帧生成设置在下次启动游戏时生效",
+      "recommendHint": "选择最新的 DLSS 模型。RTX 50 系列还会启用 4 倍帧生成",
+      "noDlss": "未在{{game}}中检测到 DLSS，请先核对「路径与更新」中的游戏路径",
+      "custom": "当前值由其他工具设置，选择新值将覆盖它",
+      "modelHint": "选择游戏自带的模型，或改用驱动提供的模型。",
+      "globalNow": "全局设置为「{{value}}」",
+      "qualityHint": "质量越高，显卡负担越大。DLAA 使用原生分辨率",
+      "framesHint": "先在游戏中开启 DLSS 帧生成。「动态」会根据刷新率调整倍率。",
+      "neuralSummary": "增强光照和材质细节，会增加显卡负担。游戏运行时可实时调节参数",
+      "upscalerHint": "DLSS 由游戏提供，XeSS 需要加载第三方组件",
+      "upscalerXess": "请在游戏中保持 DLSS 开启，XeSS 会沿用游戏内的精度档位",
+      "neuralHint": "需加载第三方组件，下次启动游戏时生效",
+      "modelFileReady": "已安装 {{version}}，NVIDIA 签名已验证",
+      "live": {
+        "title": "本次游戏启用 DLSS 5",
+        "hint": "立即切换效果，不改变下次启动的设置"
+      },
+      "hotkeyHint": "在游戏中切换 DLSS 5，终末地和鸣潮共用",
+      "modelSource": "来自第三方仓库 RankFTW/rhi-repo，下载后会校验文件和 NVIDIA 签名",
+      "parameters": {
+        "strength": {
+          "title": "效果混合比例",
+          "hint": "0% 保留原画面，100% 使用模型处理后的画面"
+        },
+        "colour": {
+          "hint": "调低可保留更多原有色调"
+        },
+        "scale": {
+          "hint": "精度越高，细节越丰富，显卡负担越大"
+        },
+        "style": {
+          "hint": "标准突出细节，自然接近原画，电影压低高光"
+        },
+        "preset": {
+          "hint": "选「默认」时由模型自动选择"
+        },
+        "intensity": {
+          "hint": "控制模型处理画面的力度，不改变与原画面的混合比例"
+        },
+        "structure": {
+          "hint": "调高可突出物体轮廓和材质纹理"
+        },
+        "tone": {
+          "hint": "调高可增强局部明暗对比"
+        },
+        "skin": {
+          "hint": "单独调整皮肤纹理的增强程度"
+        },
+        "guard": {
+          "title": "高光上限",
+          "hint": "灯光过亮或闪烁时，可尝试调低"
+        },
+        "exposure": {
+          "hint": "处理后的画面偏暗时调高，偏亮时调低"
+        }
+      }
+    },
+    "adjustGame": {
+      "title": "启动时为 Mod 调整画质",
+      "wutheringWaves": "关闭光线追踪和受伤贴图，保持远处角色的模型精度",
+      "genshin": "关闭动态角色分辨率，避免 Mod 显示异常",
+      "zenless": "将角色画质设为高，并关闭高精度角色动画"
+    }
+  },
+  "games": {
+    "updates": {
+      "automaticHint": "每小时检查游戏和组件更新，有更新时在顶栏提示",
+      "regionHint": "自动检测有误时，请选择游戏所在的服务器",
+      "preDownload": "可预下载 {{version}}，尚未正式发布",
+      "states": {
+        "regionRequired": "未识别服务器，请在下方选择版本来源",
+        "unsupported": "此渠道需通过官方启动器检查更新",
+        "available": "有新版本，请在官方启动器中更新",
+        "ahead": "本地版本较新，请核对所选服务器",
+        "unknown": "无法识别本地版本，请在官方启动器中检查",
+        "verify": "本地文件与官方版本不符，请在官方启动器中更新或修复"
+      }
+    }
+  },
+  "arknights": {
+    "quality": {
+      "description": "增强 Mod 预览和游戏贴图。关闭后保留各部位的选择，重载资源或下次加载 Mod 时生效"
+    },
+    "cursor": {
+      "hint": "退出游戏后可切换，下次启动时生效"
+    },
+    "window": {
+      "hint": "在窗口模式下拖动边缘或四角，保持画面比例。下次用 QAQR 启动时生效"
+    },
+    "originalHD": {
+      "hint": "同时增强原版战斗和基建小人。首次生成缓存较慢，并会占用更多磁盘空间"
+    },
+    "mouse": {
+      "hint": "减少高回报率鼠标移动时的掉帧。下次用 QAQR 启动时生效"
+    },
+    "settings": {
+      "libraryHint": "存放干员、剧情等各类 Mod",
+      "loaderHint": "用已启用的 Mod 生成资源包，无需启动游戏",
+      "destinationHint": "同步已启用的 Mod，供生成游戏资源包时使用",
+      "readOnly": "生成的资源包保存在 QAQR 数据目录，游戏原文件保持不变"
+    },
+    "layout": {
+      "backupHint": "保存了整理前 {{count}} 个 Mod 的目录结构，占用 {{size}}。退回旧版时可还原"
+    }
+  },
+  "capabilities": {
+    "description": "根据本地文件和设置判断支持情况。游戏内效果需启动后确认",
+    "customGame": "当前游戏暂无检测结果，以下为内置游戏",
+    "onDiskDll": "已安装的运行库",
+    "sameFiles": "与组件包一致",
+    "otherFiles": "与组件包不同",
+    "noRequirements": "仅检查本地文件和设置",
+    "features": {
+      "control": "游戏内实时控制",
+      "cameraPath": "运镜关键帧",
+      "outline": "队伍描边",
+      "squadWeather": "队伍水珠和积雪",
+      "squadGlobalWetness": "队伍湿身效果",
+      "cameraPad": "手柄控制自由镜头",
+      "mouse": "高回报率鼠标优化",
+      "activity": "识别当前角色",
+      "slotOutline": "按队伍位置设置描边",
+      "dollyZoom": "推拉变焦"
+    },
+    "advice": {
+      "managerIncomplete": "QAQR 文件不全，请重新解压完整安装包",
+      "configUnavailable": "无法读取设置，请检查配置文件和目录权限",
+      "packageInvalid": "组件包校验失败，请检查文件权限或重新安装组件",
+      "packageMissing": "找不到 EFMR 组件包，请更新 EFMR",
+      "loaderMissing": "EFMR 文件不全，请关闭游戏后重新安装 EFMR",
+      "unknownRuntime": "无法识别 EFMR 版本，请核对文件来源或重新安装",
+      "hdrInactive": "已开启 EFMR 原生 HDR，需用 EFMR 启动游戏",
+      "packageMismatch": "请关闭游戏，再用 EFMR 启动以同步文件",
+      "logMismatch": "加载器已变更，请重启游戏后重新检查",
+      "externalLoaderMissing": "请重新安装 EFF 修复版以使用独立数据目录",
+      "effVulkan": "若 EFF 和 Vulkan 一起使用时出现异常，可单独启用 EFF 排查",
+      "importerIncomplete": "加载器安装不完整，请在「组件」页安装，或用 QAQR 启动一次游戏",
+      "legacyNative": "请关闭终末地并重启 QAQR，将原生 Vulkan 配置迁移到 EFMR",
+      "hdrMismatch": "RenoDX 需配合 EFMI 的 DX11 模式使用。使用 EFMR 时请选择原生 HDR",
+      "addonUnavailable": "请检查游戏目录，并确认 ReShade 已启用 WWMI DX12 插件",
+      "buildUnsupported": "请更新明日方舟组件后再生成资源包",
+      "lastLaunchFailed": "上次启动失败或超时，请检查游戏路径和加载器状态",
+      "versionTooOld": "请关闭游戏后更新加载器",
+      "protocolMissing": "当前组件不支持此功能，请核对版本和来源",
+      "notInstalled": "加载器文件不全，请检查路径和安装状态",
+      "unknown": "暂时无法判断，请检查安装路径和版本后刷新"
+    }
+  },
+  "overlay": {
+    "focus": {
+      "autoHint": "打开悬浮窗时，定位当前使用的 Mod 并展开快捷键"
+    },
+    "reload": {
+      "enabled": "已开启自动重载，请在游戏中重载一次 Mod",
+      "disabled": "已关闭自动重载",
+      "title": "切换 Mod 后自动重载",
+      "description": "首次使用时，请先在游戏中手动重载一次 Mod"
+    },
+    "presets": {
+      "reloadEnabled": "已开启预设自动重载，请在游戏中重载一次 Mod",
+      "reloadDisabled": "已关闭预设自动重载",
+      "reloadTitle": "应用预设后自动重载",
+      "reloadDescription": "首次使用时，请先在游戏中手动重载一次 Mod"
+    },
+    "hotkeys": {
+      "clickTitle": "点击执行 Mod 快捷键",
+      "clickDescription": "需开启「切换 Mod 后自动重载」"
+    },
+    "activity": {
+      "description": "用于排序和自动定位。增删 Mod 后请重载"
+    }
+  },
+  "backend": {
+    "overlay": {
+      "window": {
+        "autoReloadRequired": "请先开启「切换 Mod 后自动重载」，再点击快捷键"
+      }
+    },
+    "wuwaTuning": {
+      "baselineDescription": "恢复 WWMI 默认的模型距离，清除本页设置的额外参数",
+      "detailedDescription": "提高远处模型和贴图的清晰度，会增加显卡负担",
+      "textureDescription": "改善远处贴图的清晰度，保留当前模型距离",
+      "distanceDescription": "延后远处模型简化，完整加载已使用的贴图。部分游戏版本可能不生效",
+      "gameExecutableRequired": "请先在「路径与更新」中选择鸣潮的游戏程序",
+      "configurationApplied": "已备份并应用，下次启动鸣潮时生效",
+      "detailedName": "远景增强",
+      "textureName": "仅优化贴图",
+      "distanceName": "延长显示距离"
+    },
+    "efmiVulkan": {
+      "gameRequired": "请在「路径与更新」中选择 Endfield.exe",
+      "miRequired": "请在「组件」页安装 EFMI",
+      "presentAuto": "若 Mod 未生效，请在 NVIDIA 控制面板中将 Vulkan/OpenGL 呈现方式改为「优先 DXGI 交换链」",
+      "presentNative": "请在 NVIDIA 控制面板中将 Vulkan/OpenGL 呈现方式改为「优先 DXGI 交换链」",
+      "presentOtherVendor": "此显卡可能不支持 Vulkan 模式，请尝试 DX11"
+    },
+    "efmr": {
+      "gameRequired": "请在「路径与更新」中选择 Endfield.exe"
+    },
+    "apmi": {
+      "gameRequired": "请在「路径与更新」中选择 AzurPromilia.exe，日服选择 AzurPromiliaJP.exe"
+    },
+    "eff": {
+      "gameRequired": "请在「路径与更新」中选择 Endfield.exe",
+      "backendDx11": "可配合 EFMI 的 DX11 模式使用",
+      "backendVulkan": "与 Vulkan 加载器同时使用时可能不兼容。如有异常，请单独启用 EFF 排查"
+    },
+    "endfieldHdr": {
+      "gameRequired": "请在「路径与更新」中选择 Endfield.exe",
+      "loaderReady": "已安装 EFMI",
+      "loaderRequired": "请在「EFMI」的「组件」页安装加载器",
+      "dx11Required": "请在「EFMI」的「组件」页切换到 DX11",
+      "dx11Hint": "请启用 EFMI 的 DX11 模式",
+      "skippedRenodx": "本次启动未使用 EFMI，RenoDX HDR 不生效",
+      "skippedVulkan": "本次启动未使用 EFMR，原生 HDR 不生效"
+    }
+  }
+}

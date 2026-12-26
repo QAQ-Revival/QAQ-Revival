@@ -94,7 +94,7 @@ impl OutlineGroup {
             group.set(field, to_hex(*color).trim_start_matches('#').to_uppercase(), cx);
         };
         Some(
-            SettingRow::new(field.name(), text(COLOR.name())).description(text("hints.outline_color")).control(
+            SettingRow::new(field.name(), text(COLOR.name())).control(
                 div()
                     .flex()
                     .items_center()

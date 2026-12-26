@@ -102,7 +102,6 @@ impl SettingsPart for LoaderHotkeysPage {
 
 impl Render for LoaderHotkeysPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = cx.tokens().clone();
         let status = self.status.read(cx);
         let page = groups().children(self.acting.notice()).children(status.failure());
         let Some(keys) = status.value().cloned() else {
@@ -140,13 +139,6 @@ impl Render for LoaderHotkeysPage {
                 false => group,
             }
         });
-        let place = match (self.loader, &keys.overrides) {
-            (HotkeyLoader::Eff, _) => t!("settings.hotkeys.effFootnote", path = keys.file.display()),
-            (HotkeyLoader::Xxmi, Some(file)) => t!("settings.hotkeys.xxmiFootnote", path = file.display()),
-            (HotkeyLoader::Xxmi, None) => t!("settings.hotkeys.xxmiFootnote", path = keys.file.display()),
-        };
-        page.child(common)
-            .children(debug)
-            .child(div().text_size(text::SMALL).text_color(tokens.fg3).child(place))
+        page.child(common).children(debug)
     }
 }

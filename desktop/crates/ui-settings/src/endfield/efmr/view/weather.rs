@@ -29,7 +29,6 @@ fn strength<P: 'static>(
             let _ = efmr.update(cx, |efmr, cx| efmr.set_options(changes, cx));
         });
     SettingRow::new(SharedString::from(format!("{id}-strength")), text(&format!("{id}.strength")))
-        .description(text(&format!("{id}.strengthHint")))
         .control(div().w(px(260.)).child(slider))
 }
 

@@ -208,20 +208,21 @@ impl PersistBrowser {
         let session = cx.session();
         let visible: Vec<_> = session.read(cx).games().map(|game| game.id.clone()).collect();
         let known = visible.iter().filter_map(|id| games.iter().find(|game| game.id == *id));
+        let mut hint = t!("settings.persist.storageHint");
+        if known.clone().any(|game| game.count.is_none()) {
+            hint.push_str(&format!("。{}", t!("settings.persist.notIndexed")));
+        }
         let rows: Vec<_> = known
             .map(|game| {
-                let mut summary = match game.count {
-                    None => t!("settings.persist.notIndexed"),
-                    Some(count) => {
-                        let enabled = if game.enabled { "common.status.enabled" } else { "settings.persist.notEnabled" };
-                        t!("settings.persist.configurationSummary", status = t!(enabled), count = count)
-                    }
-                };
-                if !game.configured {
-                    summary += &format!(" · {}", t!("settings.persist.modsFolderUnset"));
-                }
+                let summary = game.count.map(|count| {
+                    let enabled = if game.enabled { "common.status.enabled" } else { "settings.persist.notEnabled" };
+                    t!("settings.persist.configurationSummary", status = t!(enabled), count = count)
+                });
+                let missing = (!game.configured).then(|| t!("settings.persist.modsFolderUnset"));
+                let summary = summary.into_iter().chain(missing).collect::<Vec<_>>().join(" · ");
                 let (id, open) = (game.id.clone(), SharedString::from(game.id.clone()));
-                SettingRow::new(SharedString::from(game.id.clone()), game.name.clone()).description(summary).control(
+                let row = SettingRow::new(SharedString::from(game.id.clone()), game.name.clone());
+                row.when(!summary.is_empty(), |row| row.description(summary)).control(
                     div()
                         .flex()
                         .items_center()
@@ -239,7 +240,7 @@ impl PersistBrowser {
                 )
             })
             .collect();
-        SettingGroup::new(t!("settings.persist.toggle")).description(t!("settings.persist.storageHint")).children(rows)
+        SettingGroup::new(t!("settings.persist.toggle")).description(hint).children(rows)
     }
 
     /// The way here, every step a button.
