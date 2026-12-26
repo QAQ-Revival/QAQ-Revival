@@ -96,14 +96,21 @@ pub fn enabled_mods(bundles: &HashSet<String>) -> Result<Vec<EnabledMod>> {
 pub fn operator_catalogue() -> Arc<HashMap<String, Vec<String>>> {
     type Catalogue = Arc<HashMap<String, Vec<String>>>;
     static KNOWN: Mutex<Option<(String, Catalogue)>> = Mutex::new(None);
-    let Some(game) = library::paths().game.filter(|game| game.exists()) else { return Arc::default() };
-    let version = format!("{}|{}", game.display(), library::game_version(&game));
+    let Some(game) = library::paths().game.filter(|game| game.is_file()) else { return Arc::default() };
+    let game_version = library::game_version(&game);
+    let version = format!("{}|{game_version}", game.display());
     // Held while the tools read, so that callers at the same time share the answer.
     let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((_, catalogue)) = known.as_ref().filter(|known| known.0 == version) {
         return catalogue.clone();
     }
-    let answer = library::run_worker(&json!({ "action": "operator-parts", "gamePath": game }), None);
+    // Let the original-art worker keep the parsed game manifest for the first selection.
+    let request = json!({ "action": "operator-parts", "gamePath": game, "gameVersion": game_version });
+    let answer = if library::supports_capability("preview-operator-parts-v1") {
+        preview_worker::request(request, Priority::Prefetch)
+    } else {
+        library::run_worker(&request, None)
+    };
     let operators = answer.and_then(|mut answer| Ok(serde_json::from_value(answer["operators"].take())?));
     // Without an answer the operators are listed by their Mods alone until the game changes.
     let catalogue: Catalogue = operators.map(Arc::new).unwrap_or_else(|error: Error| {

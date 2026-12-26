@@ -38,9 +38,10 @@ pub fn enabled_entries() -> Result<Vec<ModEntry>> {
     }
     let inventory = directories::read_character_inventory(&library, GAME)?;
     let checks = LinkChecks::default();
+    let hidden = hidden::HiddenNames::of(GAME);
     let mut entries = Vec::new();
     for character in &inventory.entries {
-        if hidden::is_character_hidden(&character.display_name, GAME) {
+        if hidden.contains(&character.display_name) {
             continue;
         }
         checks.check(&character.root)?;

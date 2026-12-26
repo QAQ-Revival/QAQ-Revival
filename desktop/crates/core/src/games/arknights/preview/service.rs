@@ -200,7 +200,8 @@ impl<H: Host> Previews<H> {
 
     /// Finds a source and names its results.
     pub fn resolve(&self, source: &PreviewSource) -> Result<Resolved> {
-        let folders = self.host.paths();
+        let mut folders = self.host.paths();
+        folders.game = folders.game.filter(|game| game.is_file());
         let game = folders.game.as_deref();
         let version = game.map(|game| self.host.game_version(game)).unwrap_or_default();
         let path = json!(text(game));
@@ -209,23 +210,23 @@ impl<H: Host> Previews<H> {
             let request = if let Value::Object(request) = request { request } else { Map::new() };
             Resolved { key: digest(key), request, character_name: String::new(), bundle: None }
         };
-        match source {
+        let mut found = match source {
             PreviewSource::Mod { character_name, mod_name } => {
                 let folder = self.host.mod_folder(character_name, mod_name)?;
                 let found = self.follow_rename(source, &folder, |folder| self.scan(folder, &folders, &version))?;
-                Ok(Resolved { character_name: character_name.clone(), ..found })
+                Resolved { character_name: character_name.clone(), ..found }
             }
             PreviewSource::Game { character_name, .. } => {
                 let ids = self.host.character_ids(character_name);
-                if ids.is_empty() || !game.is_some_and(Path::exists) {
+                if ids.is_empty() || game.is_none() {
                     return Err(error("noGame"));
                 }
                 let key = [json!("game"), json!(ids), lower, json!(version)];
                 let found = resolved(&key, json!({ "gameCharacters": ids, "gamePath": path }));
-                Ok(Resolved { character_name: character_name.clone(), ..found })
+                Resolved { character_name: character_name.clone(), ..found }
             }
             PreviewSource::Bundle { bundle, .. } => {
-                let game = game.filter(|game| game.exists()).ok_or_else(|| error("noGame"))?;
+                let game = game.ok_or_else(|| error("noGame"))?;
                 let bundle = logical_key(bundle).ok_or_else(|| error("noBundle"))?;
                 let file = game_bundles::bundle_file(game, &bundle).ok_or_else(|| error("noBundle"))?;
                 let theme = art::home_theme_id(&bundle);
@@ -238,15 +239,18 @@ impl<H: Host> Previews<H> {
                 let key = [json!(kind), json!(bundle), json!(file.size), json!(file.modified), lower, json!(version)];
                 let mut found = resolved(&key, json!({ "source": file.path, "gamePath": path }));
                 found.request.extend(bundle_hints(&bundle));
-                Ok(Resolved { bundle: Some(bundle), ..found })
+                Resolved { bundle: Some(bundle), ..found }
             }
             PreviewSource::File { path: file } => {
                 let stat = stat::read(file)?.ok_or_else(|| error("invalid"))?;
                 let name = file.to_string_lossy().to_lowercase();
                 let key = [json!("file"), json!(name), json!(stat.size), json!(stat.modified_ms()), lower, json!(version)];
-                Ok(resolved(&key, json!({ "source": file, "gamePath": path })))
+                resolved(&key, json!({ "source": file, "gamePath": path }))
             }
-        }
+        };
+        // The worker can outlive a game update. Use the same revision as the cache key.
+        found.request.insert("gameVersion".into(), version.into());
+        Ok(found)
     }
 
     /// A folder can be renamed while its reading waits. It is tried once more when the same Mod
@@ -600,7 +604,9 @@ impl<H: Host> Previews<H> {
                     original_hd: state.original_hd,
                 })
             })?;
-            let mut fields = json!({ "source": file, "gamePath": resolved.request["gamePath"] });
+            let mut fields = json!({
+                "source": file, "gamePath": resolved.request["gamePath"], "gameVersion": resolved.request["gameVersion"],
+            });
             if let Value::Object(fields) = &mut fields {
                 fields.extend(bundle_hints(&bundle));
             }
@@ -688,8 +694,10 @@ impl<H: Host> Previews<H> {
     /// Starts the tools and has them read what every listing of the game needs.
     pub fn warm(&self) {
         if self.host.is_supported() {
-            let game = self.host.paths().game.filter(|game| game.exists());
-            let _ = self.host.ask(json!({ "action": "preview-warm", "gamePath": text(game.as_deref()) }), Priority::Prefetch);
+            let game = self.host.paths().game.filter(|game| game.is_file());
+            let version = game.as_deref().map(|game| self.host.game_version(game)).unwrap_or_default();
+            let request = json!({ "action": "preview-warm", "gamePath": text(game.as_deref()), "gameVersion": version });
+            let _ = self.host.ask(request, Priority::Prefetch);
         }
     }
 }
