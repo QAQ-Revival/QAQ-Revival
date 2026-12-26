@@ -1,6 +1,6 @@
 //! The large picture of a Mod: its other pictures, choosing a new one, and the model in 3D.
 
-use qaqr_core::api::mods::ShownPreview;
+use qaqr_core::api::mods::{PreviewImage, ShownPreview};
 use qaqr_ui::{
     prelude::*,
     viewer::{Lightbox, LightboxPage, Viewer},
@@ -11,17 +11,23 @@ use super::ModDetails;
 use crate::{mods::dialogs, overview::cover};
 
 impl ModDetails {
-    /// The pictures of the Mod and which one is shown. Before they were read it is the card's.
-    fn pictures(&self, cx: &App) -> (Vec<Picture>, usize) {
-        let gallery = self.read.as_ref().map(|read| &read.gallery);
-        if let Some(gallery) = gallery.filter(|gallery| !gallery.images.is_empty()) {
-            let selected = gallery.selected.as_deref();
-            let shown = gallery.images.iter().position(|image| Some(image.id.as_str()) == selected);
-            return (gallery.images.iter().map(|image| Picture::source(&image.image)).collect(), shown.unwrap_or(0));
+    fn gallery(&self) -> Option<(&[PreviewImage], usize)> {
+        let gallery = &self.read.as_ref()?.gallery;
+        if gallery.images.is_empty() {
+            return None;
+        }
+        let selected = gallery.selected.as_deref();
+        let shown = gallery.images.iter().position(|image| Some(image.id.as_str()) == selected).unwrap_or(0);
+        Some((&gallery.images, shown))
+    }
+
+    /// Build only the current picture during a redraw. The lightbox needs the whole gallery.
+    fn current_picture(&self, cx: &App) -> Option<(Picture, usize, usize)> {
+        if let Some((images, shown)) = self.gallery() {
+            return Some((Picture::source(&images[shown].image), shown, images.len()));
         }
         let mods = self.mods.read(cx);
-        let card = mods.selected().and_then(|item| mods.cover(item));
-        (card.into_iter().collect(), 0)
+        Some((mods.cover(mods.selected()?)?, 0, 1))
     }
 
     /// Shows another picture, which the card shows from now on as well.
@@ -38,12 +44,14 @@ impl ModDetails {
     }
 
     fn open_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (pictures, shown) = self.pictures(cx);
-        if pictures.is_empty() {
-            return;
-        }
         let title = self.name.as_ref().map(|name| self.mods.read(cx).title(name)).unwrap_or_default();
-        let pages = pictures.into_iter().map(|picture| LightboxPage::new(picture).name(title.clone())).collect();
+        let page = |picture| LightboxPage::new(picture).name(title.clone());
+        let (pages, shown) = if let Some((images, shown)) = self.gallery() {
+            (images.iter().map(|image| page(Picture::source(&image.image))).collect(), shown)
+        } else {
+            let Some((picture, _, _)) = self.current_picture(cx) else { return };
+            (vec![page(picture)], 0)
+        };
         Lightbox::new(pages)
             .at(shown)
             .on_page(cx.listener(|this, index: &usize, _, cx| this.turn_to(*index, cx)))
@@ -72,7 +80,7 @@ impl ModDetails {
     }
 
     fn preview_menu(&mut self, cx: &mut Context<Self>) -> Menu {
-        let has_picture = !self.pictures(cx).0.is_empty();
+        let has_picture = self.current_picture(cx).is_some();
         Menu::new()
             .item(
                 MenuItem::new(t!("desktop.mods.choosePreview"))
@@ -117,8 +125,6 @@ impl ModDetails {
         let tokens = cx.tokens().clone();
         let mods = self.mods.read(cx);
         let has_model = mods.selected().is_some_and(preview3d::supports);
-        let (mut pictures, shown) = self.pictures(cx);
-        let count = pictures.len();
         let menu = |button: IconButton, cx: &mut Context<Self>| button.menu(view_menu(cx, |this, _, cx| this.preview_menu(cx)));
         let model = |active: bool, cx: &mut Context<Self>| {
             IconButton::new("model", Lucide::Rotate3d, t!("mods.efmr3d.title"))
@@ -138,7 +144,7 @@ impl ModDetails {
                 .child(div().absolute().top(px(8.)).left(px(8.)).p(px(2.)).rounded_full().plate(&tokens).child(button))
                 .into_any_element();
         }
-        if count == 0 {
+        let Some((picture, shown, count)) = self.current_picture(cx) else {
             let button = menu(IconButton::new("preview", Lucide::ImagePlus, t!("desktop.mods.changePreview")).filled(), cx);
             return frame
                 .h(px(148.))
@@ -162,9 +168,8 @@ impl ModDetails {
                 }))
                 .child(t!("desktop.mods.noPreview"))
                 .into_any_element();
-        }
+        };
 
-        let picture = pictures.swap_remove(shown.min(count - 1));
         let behind = picture.clone().focus(0.5, 0.3);
         let change = menu(
             IconButton::new("preview", Lucide::ImagePlus, t!("desktop.mods.changePreview")).small().on_image(),
@@ -190,7 +195,7 @@ impl ModDetails {
     }
 
     /// Grows with the panel, so that a wide panel shows a large picture.
-    pub(super) fn preview_height(&self) -> Pixels {
+    pub(in crate::mods) fn preview_height(&self) -> Pixels {
         let width = self.width.get();
         if width == px(0.) { px(310.) } else { (width * 0.94).clamp(px(240.), px(520.)).round() }
     }

@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 use qaqr_core::{characters::images::ImageSource, t};
 
-pub(crate) use cache::init;
+pub(crate) use cache::prepare;
 pub use cache::{PictureState, forget_failures};
 pub use decode::{open, render_image};
 
@@ -137,6 +137,11 @@ impl Picture {
 
     /// A cover or preview as core names it. A remote one is downloaded once.
     pub fn source(source: &ImageSource) -> Self {
+        // Core already supplied the file version. Keep it in the key without another stat,
+        // and keep local cards out of the queue that may be waiting on the network.
+        if let ImageSource::File { path, .. } = source {
+            return Self::new(Some(Origin::File(Arc::from(path.as_path()))), hash(source));
+        }
         let kept = source.clone();
         Self::loaded(source, move || kept.load())
     }
@@ -298,7 +303,12 @@ impl Picture {
         if !visible.dilate(NEAR).intersects(&bounds) {
             return;
         }
-        let shown = self.origin.as_ref().and_then(|origin| self.request(origin, bounds, window, cx));
+        let on_screen = visible.intersects(&bounds);
+        let shown = self.origin.as_ref().and_then(|origin| self.request(origin, bounds, window, cx, on_screen));
+        // Nearby cards may decode ahead but need neither an atlas upload nor an animation frame.
+        if !on_screen {
+            return;
+        }
         let progress = shown.as_ref().map_or(0., |(_, shown)| shown.since.elapsed().as_secs_f32() / FADE.as_secs_f32());
         if progress < 1. && !self.bare {
             let placeholder = cx.tokens().placeholder();
@@ -358,13 +368,14 @@ impl Picture {
         bounds: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut App,
+        on_screen: bool,
     ) -> Option<(Key, Shown)> {
         let (width, height) = (bounds.size.width, bounds.size.height);
         // The shorter edge of a picture that is shown whole never exceeds that of its place.
         let needed = if self.whole { width.min(height) } else { width.max(height) };
         let edge = if self.look.blurred { EDGES[0] } else { edge(f32::from(needed) * window.scale_factor()) };
         let key = Key { source: self.source, look: self.look, edge };
-        cx.global_mut::<Pictures>().request(key, origin, Some(window.current_view()))
+        cx.global_mut::<Pictures>().request(key, origin, on_screen.then(|| window.current_view()))
     }
 }
 

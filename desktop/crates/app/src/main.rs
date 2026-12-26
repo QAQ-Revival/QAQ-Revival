@@ -7,6 +7,13 @@ mod shell;
 mod start;
 mod window;
 
+use qaqr_core::desktop::window_state::{self, WindowState};
+
+fn prepare() -> (impl FnOnce(&mut gpui_kit::App) + Send, WindowState) {
+    services::prepare();
+    (qaqr_ui::prepare(), window_state::read((u32::MAX, u32::MAX)))
+}
+
 fn main() {
     start::choose_data_folder();
     // The program is its own helper for several things. Those processes must not get any further.
@@ -16,19 +23,23 @@ fn main() {
     let started = start::begin();
     // GPUI starts DirectWrite and D3D on this thread before the callback. The games can be
     // configured in the meantime, but must be ready before the session asks for its first list.
-    let preparing = std::thread::Builder::new().name("prepare".into()).spawn(services::prepare);
-    gpui_kit::application().with_assets(qaqr_ui::Assets).run(move |cx| {
+    let preparing = std::thread::Builder::new().name("prepare".into()).spawn(prepare);
+    let application = gpui_kit::application().with_assets(qaqr_ui::Assets);
+    // Resolve the first window's fonts while Windows connects the graphics device.
+    // DirectWrite can do this on a worker and GPUI shares the result with text layout.
+    let text = application.text_system();
+    qaqr_core::task::detach("window-fonts", move || {
+        use qaqr_ui::theme::{FONT, FONT_CJK, FONT_DISPLAY, FONT_MONO};
+        text.prewarm_fonts(&["Consolas", FONT, FONT_CJK, FONT_DISPLAY, FONT_MONO].map(gpui_kit::font));
+    });
+    application.run(move |cx| {
         gpui_kit::init(cx);
-        match preparing {
-            Ok(thread) => {
-                if let Err(panic) = thread.join() {
-                    std::panic::resume_unwind(panic);
-                }
-            }
-            Err(_) => services::prepare(),
-        }
-        qaqr_ui::init(cx);
+        let (init_ui, saved) = match preparing {
+            Ok(thread) => thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(_) => prepare(),
+        };
+        init_ui(cx);
         qaqr_ui_downloads::market::init(cx);
-        window::open(started, cx);
+        window::open(started, saved, cx);
     });
 }

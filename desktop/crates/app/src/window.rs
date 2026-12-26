@@ -12,11 +12,12 @@ use qaqr_core::{
     config::{self, CONFIG_CHANGED},
     desktop::{
         tray::{Glyph, Tray, TrayEntry, TrayOptions},
-        window_state::{self, Tracker, WindowState},
+        window_state::{Tracker, WindowState},
     },
     games::path_warning,
     runtime::single_instance::{Lock, SECOND_START},
     system::windows::is_process_elevated,
+    task,
 };
 use qaqr_ui::{prelude::*, session as pages};
 use qaqr_ui_overlay::OverlayWindow;
@@ -54,6 +55,7 @@ struct Main {
 
 struct Outside {
     tray: Option<Tray>,
+    hide_when_ready: bool,
     overlay: Entity<OverlayWindow>,
 }
 
@@ -64,7 +66,7 @@ pub fn is_driven() -> bool {
     cfg!(feature = "driver") && std::env::var_os("GPUI_KIT_DRIVER").is_some()
 }
 
-pub fn open(started: Started, cx: &mut App) {
+pub fn open(started: Started, saved: WindowState, cx: &mut App) {
     // Closing the window may only hide it.
     cx.set_quit_mode(QuitMode::Explicit);
     if let Some(route) = std::env::var("QAQR_OPEN").ok().as_deref().and_then(route::parse) {
@@ -75,7 +77,7 @@ pub fn open(started: Started, cx: &mut App) {
         titlebar: Some(TitlebarOptions { title: Some(title), appears_transparent: true, ..Default::default() }),
         // GPUI scales it with the screen and the zoom; `native` keeps it within the screen.
         window_min_size: Some(least()),
-        ..place(cx)
+        ..place(saved, cx)
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)));
     cx.spawn(async move |cx| match opened.await {
@@ -94,8 +96,7 @@ fn least() -> Size<Pixels> {
 }
 
 /// Where the window was, if that place is still on a screen.
-fn place(cx: &App) -> WindowOptions {
-    let saved = window_state::read((u32::MAX, u32::MAX));
+fn place(saved: WindowState, cx: &App) -> WindowOptions {
     let Some((display, scale, area)) = native::screen_at(saved.x.zip(saved.y)) else {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         return WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
@@ -133,8 +134,9 @@ fn set_up(window: AnyWindowHandle, shell: Entity<Shell>, started: Started, cx: &
     }
     let (tray_calls, from_tray) = async_channel::unbounded();
     let outside = (!is_driven()).then(|| {
+        start_tray(tray_calls, cx);
         services::start_overlay();
-        Outside { tray: start_tray(tray_calls, cx.tokens().dark), overlay: OverlayWindow::start(cx) }
+        Outside { tray: None, hide_when_ready: false, overlay: OverlayWindow::start(cx) }
     });
     cx.set_global(Main { window, shell, native, tracker: Tracker::default(), outside, zoom: 1., asking: false, _lock: started.lock });
     apply_zoom(cx);
@@ -177,7 +179,37 @@ fn set_up(window: AnyWindowHandle, shell: Entity<Shell>, started: Started, cx: &
     .detach();
 }
 
-fn start_tray(calls: async_channel::Sender<TrayCall>, dark: bool) -> Option<Tray> {
+/// The tray helper can take several seconds to answer. Keep the main window responsive meanwhile.
+fn start_tray(calls: async_channel::Sender<TrayCall>, cx: &mut App) {
+    let dark = cx.tokens().dark;
+    cx.spawn(async move |cx| {
+        let tray = match task::attempt(move || make_tray(calls, dark)).await {
+            Ok(tray) => tray,
+            Err(error) => {
+                log::warn!("no icon in the taskbar: {error:#}");
+                return;
+            }
+        };
+        cx.update(|cx| {
+            let dark = cx.tokens().dark;
+            let main = cx.global_mut::<Main>();
+            // Quitting drops the tray even if it only just became ready.
+            let Some(outside) = main.outside.as_mut() else { return };
+            tray.set_dark(dark);
+            outside.tray = Some(tray);
+            if outside.hide_when_ready && let Some(native) = main.native {
+                natively(cx, move || {
+                    if native.is_minimized() {
+                        native.hide();
+                    }
+                });
+            }
+        });
+    })
+    .detach();
+}
+
+fn make_tray(calls: async_channel::Sender<TrayCall>, dark: bool) -> qaqr_core::error::Result<Tray> {
     let call = |call: TrayCall| {
         let calls = calls.clone();
         move || {
@@ -195,7 +227,7 @@ fn start_tray(calls: async_channel::Sender<TrayCall>, dark: bool) -> Option<Tray
         dark,
         on_open: std::sync::Arc::new(call(TrayCall::Show)),
     };
-    Tray::start(options).inspect_err(|error| log::warn!("no icon in the taskbar: {error:#}")).ok()
+    Tray::start(options)
 }
 
 /// The menus of the system follow the theme of the window.
@@ -371,7 +403,13 @@ fn close(cx: &mut App) {
 }
 
 fn hide(cx: &mut App) {
-    if let Some(native) = cx.global::<Main>().native {
+    let main = cx.global_mut::<Main>();
+    if let Some(outside) = main.outside.as_mut().filter(|outside| outside.tray.is_none()) {
+        // Until the icon is usable, keep a way back through the taskbar. If startup fails it stays there.
+        outside.hide_when_ready = true;
+        let window = main.window;
+        let _ = window.update(cx, |_, window, _| window.minimize_window());
+    } else if let Some(native) = main.native {
         natively(cx, move || native.hide());
     }
 }

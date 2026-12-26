@@ -107,19 +107,22 @@ pub enum PictureState {
     Failed,
 }
 
-pub(crate) fn init(cx: &mut App) {
+/// The queues and their worker threads need no GPUI state.
+pub(crate) fn prepare() -> impl FnOnce(&mut App) + Send {
     let (files, loaders) = (Arc::new(Queue::default()), Arc::new(Queue::default()));
     let (sender, receiver) = async_channel::unbounded();
-    let decoders = thread::available_parallelism().map_or(4, |count| count.get() / 2).clamp(2, 6);
+    let decoders = thread::available_parallelism().map_or(4, |count| count.get() / 2).clamp(2, 8);
     start("picture", decoders, &files, &sender);
     start("picture-loader", LOADERS, &loaders, &sender);
-    cx.set_global(Pictures { entries: HashMap::new(), clock: 0, bytes: 0, files, loaders });
-    cx.spawn(async move |cx| {
-        while let Ok((key, decoded)) = receiver.recv().await {
-            cx.update(|cx| finish(key, decoded, cx));
-        }
-    })
-    .detach();
+    move |cx| {
+        cx.set_global(Pictures { entries: HashMap::new(), clock: 0, bytes: 0, files, loaders });
+        cx.spawn(async move |cx| {
+            while let Ok((key, decoded)) = receiver.recv().await {
+                cx.update(|cx| finish(key, decoded, cx));
+            }
+        })
+        .detach();
+    }
 }
 
 type Finished = (Key, Option<Decoded>);
@@ -233,10 +236,36 @@ impl Pictures {
         }
     }
 
+    /// A detail view and its card can share one decoded picture and one GPU tile.
+    /// Prefer an existing size, or wait for a larger one already being decoded.
+    fn suitable(&self, requested: Key) -> Key {
+        if self.entries.contains_key(&requested) {
+            return requested;
+        }
+        let mut pending = None;
+        for edge in EDGES {
+            let key = Key { edge, ..requested };
+            let Some(entry) = self.entries.get(&key) else { continue };
+            match &entry.state {
+                State::Ready { shown, .. } => {
+                    // A still decoded at its native size cannot improve at a higher edge.
+                    let full = shown.ends.is_empty() && shown.natural.0.min(shown.natural.1) <= edge;
+                    if edge > requested.edge || full {
+                        return key;
+                    }
+                }
+                State::Loading if edge > requested.edge && pending.is_none() => pending = Some(key),
+                _ => {}
+            }
+        }
+        pending.unwrap_or(requested)
+    }
+
     /// The picture at this size, or at another one until it is decoded. `view` is drawn again
     /// when it is there; without one it is only made ready, after everything else.
     pub fn request(&mut self, key: Key, origin: &Origin, view: Option<EntityId>) -> Option<(Key, Shown)> {
         self.clock += 1;
+        let key = self.suitable(key);
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.used = self.clock;
             match &entry.state {
@@ -317,4 +346,32 @@ pub(super) fn stamp(path: &Path) -> Option<u64> {
     }
     stamps.insert(path.into(), (stamp, Instant::now()));
     stamp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_shares_the_larger_decode_but_not_a_different_look_or_version() {
+        let mut pictures = Pictures {
+            entries: HashMap::new(),
+            bytes: 0,
+            clock: 0,
+            files: Arc::default(),
+            loaders: Arc::default(),
+        };
+        let origin = Origin::Loader(Arc::new(|| unreachable!()));
+        let large = Key { source: 1, look: Look::default(), edge: 512 };
+        let card = Key { edge: 256, ..large };
+        pictures.request(large, &origin, None);
+        pictures.request(card, &origin, None);
+        assert_eq!(pictures.loaders.jobs.lock().len(), 1);
+        assert_eq!(pictures.suitable(card).edge, 512);
+        let blurred = Key { look: Look { blurred: true, ..Look::default() }, ..card };
+        assert_eq!(pictures.suitable(blurred).edge, 256);
+        assert_eq!(pictures.suitable(Key { source: 2, ..card }).edge, 256);
+        pictures.entries.get_mut(&large).unwrap().state = State::Failed;
+        assert_eq!(pictures.suitable(card).edge, 256);
+    }
 }

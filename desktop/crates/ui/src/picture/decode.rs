@@ -3,6 +3,7 @@
 use std::{io::Cursor, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
+use fast_image_resize as fir;
 use gpui_kit::RenderImage;
 use image::{
     AnimationDecoder, DynamicImage, Frame, GenericImageView, ImageDecoder, ImageFormat, ImageReader, RgbaImage,
@@ -74,6 +75,21 @@ fn shrink(image: DynamicImage, edge: u32) -> RgbaImage {
     }
     let target = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
     let (target_width, target_height) = (target(width), target(height));
+    // Use the worker's SIMD instructions for common previews. Filter all four channels
+    // independently, as image::resize_exact does, including RGB values at zero alpha.
+    let output = match &image {
+        DynamicImage::ImageRgb8(_) => Some(DynamicImage::new_rgb8(target_width, target_height)),
+        DynamicImage::ImageRgba8(_) => Some(DynamicImage::new_rgba8(target_width, target_height)),
+        _ => None,
+    };
+    if let Some(mut resized) = output {
+        let options = fir::ResizeOptions::new()
+            .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::CatmullRom))
+            .use_alpha(false);
+        if fir::Resizer::new().resize(&image, &mut resized, &options).is_ok() {
+            return resized.into_rgba8();
+        }
+    }
     // A box filter does the bulk of a large reduction, a better one the last step.
     let image = if scale < 0.4 { image.thumbnail_exact(target_width * 2, target_height * 2) } else { image };
     image.resize_exact(target_width, target_height, FilterType::CatmullRom).into_rgba8()
@@ -179,6 +195,20 @@ mod tests {
 
         let still = decode(&bytes, 20, Look::default()).unwrap();
         assert_eq!((still.image.frame_count(), still.ends.len()), (1, 0));
+    }
+
+    #[test]
+    fn thumbnails_keep_aspect_ratio_and_straight_alpha() {
+        let original = RgbaImage::from_pixel(192, 108, Rgba([25, 120, 230, 0]));
+        assert_eq!(shrink(original.clone().into(), 512), original);
+        let small = shrink(original.into(), 36);
+        assert_eq!(small.dimensions(), (64, 36));
+        assert_eq!(small.get_pixel(20, 20), &Rgba([25, 120, 230, 0]));
+
+        let rgb = image::RgbImage::from_pixel(48, 72, image::Rgb([31, 71, 127]));
+        let small = shrink(rgb.into(), 32);
+        assert_eq!(small.dimensions(), (32, 48));
+        assert_eq!(small.get_pixel(20, 20), &Rgba([31, 71, 127, 255]));
     }
 
     #[test]

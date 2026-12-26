@@ -113,14 +113,24 @@ impl AssetSource for Assets {
     }
 }
 
-/// Call after `gpui_kit::init`.
+/// Read preferences and start image workers in parallel with Windows graphics setup.
+/// Apply the returned initializer on the UI thread after `gpui_kit::init`.
+pub fn prepare() -> impl FnOnce(&mut App) + Send {
+    let appearance = theme::Appearance::load();
+    let pictures = picture::prepare();
+    move |cx| {
+        theme::apply(appearance, cx);
+        pictures(cx);
+        viewer::init(cx);
+        field::init(cx);
+        overlay::init(cx);
+        dialog::init(cx);
+        session::init(cx);
+        updates::init(cx);
+    }
+}
+
+/// Call after `gpui_kit::init` when there is no separate startup thread.
 pub fn init(cx: &mut App) {
-    theme::init(cx);
-    picture::init(cx);
-    viewer::init(cx);
-    field::init(cx);
-    overlay::init(cx);
-    dialog::init(cx);
-    session::init(cx);
-    updates::init(cx);
+    prepare()(cx);
 }

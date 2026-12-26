@@ -165,6 +165,13 @@ impl ModsView {
             CharacterModsEvent::Counts(total, loaders) => cx.emit(ModsEvent::Counts(*total, loaders.clone())),
             CharacterModsEvent::ListChanged => self.items.scroll_to_top(),
             CharacterModsEvent::Loaded => self.items.restore(self.mods.read(cx).last_place(cx)),
+            CharacterModsEvent::Selected if self.details_open => {
+                // Start at the size of the detail pane before the smaller card asks for the same file.
+                let mods = self.mods.read(cx);
+                let picture = mods.selected().and_then(|item| item.preview.as_ref()).map(Picture::source);
+                let extent = self.details.read(cx).preview_height();
+                qaqr_ui::picture::prefetch(picture, extent, window, cx);
+            }
             CharacterModsEvent::Reveal(name) => self.reveal(name, cx),
             CharacterModsEvent::MoveRequested(name) => {
                 if let Some(item) = self.mods.read(cx).get(name) {
