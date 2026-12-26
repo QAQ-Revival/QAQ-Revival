@@ -8,9 +8,9 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { parseArgs } = require("node:util");
 const { context, external, packageList, snapshot, withStore } = require("./arknights-library.cjs");
-const store = require("../app/src/main/mods/store.cjs");
-const labels = require("../app/src/main/mods/arknights-import-labels.cjs");
-const { classifySubjects } = require("../app/src/main/games/arknights/content-types.cjs");
+const store = require("./lib/mods/store.cjs");
+const labels = require("./lib/mods/arknights-import-labels.cjs");
+const { classifySubjects } = require("./lib/games/arknights/content-types.cjs");
 const { characterNameMap } = require("../runtime-resources/games/arknights/character-config.json");
 const operators = new Set(characterNameMap.pairs.filter(item => [item.en, ...item.aliases || []].some(s => /^char_\d+_[a-z0-9]+$/i.test(s)))
   .flatMap(item => [item.zh, item.en, ...item.aliases || []]).filter(Boolean).map(s => s.toLowerCase()));

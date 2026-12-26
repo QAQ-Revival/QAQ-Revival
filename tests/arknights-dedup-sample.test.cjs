@@ -10,9 +10,9 @@ const os = require("node:os");
 const { audit, apply, rollback } = require("../tools/arknights-dedup.cjs");
 const { context, snapshot } = require("../tools/arknights-library.cjs");
 const { child, fileDigest } = require("../tools/arknights-dedup-audit.cjs");
-const labels = require("../app/src/main/mods/arknights-import-labels.cjs");
-const files = require("../app/src/main/games/arknights/files.cjs");
-const store = require("../app/src/main/mods/store.cjs");
+const labels = require("../tools/lib/mods/arknights-import-labels.cjs");
+const files = require("../tools/lib/games/arknights/files.cjs");
+const store = require("../tools/lib/mods/store.cjs");
 const review = process.env.QAQR_DEDUP_SAMPLE;
 const evidence = process.env.QAQR_DEDUP_LABEL_SAMPLE;
 

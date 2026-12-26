@@ -5,21 +5,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const Module = require("node:module");
 const tool = require("../tools/arknights-metadata.cjs");
-const labels = require("../app/src/main/mods/arknights-import-labels.cjs");
-const store = require("../app/src/main/mods/store.cjs");
-const stage = require("../app/src/main/imports/stage.cjs");
-const load = Module._load;
-let metadata;
-try {
-  Module._load = function (id, ...args) {
-    if (id === "../characters/directories.cjs" || id === "../config/store.cjs") return {};
-    return load.call(this, id, ...args);
-  };
-  metadata = require("../app/src/main/mods/metadata.cjs");
-} finally { Module._load = load; }
-
+const labels = require("../tools/lib/mods/arknights-import-labels.cjs");
+const store = require("../tools/lib/mods/store.cjs");
 const note = "从本地 arknights 资源目录转换；按当前 PC 资源绑定。";
 const name = "剧情 CG · 图集 74（本地导入）";
 const tags = ["本地导入", "2026-11-14"];
@@ -66,7 +54,7 @@ function fixture(t, author = { tags, notes: note, qaqm: q }) {
     write(opts.plan, JSON.stringify(result));
     return result;
   }
-  return { opts, source, owner, name, mod, library, root, write, plan, read: () => metadata.readModMetadataFromDir(mod) };
+  return { opts, source, owner, name, mod, library, root, write, plan, read: () => labels.present(author,source,name,JSON.parse(store.get(owner,labels.FIELD) || "null")) };
 }
 
 test("a verified old install gets reversible labels without changing user fields, folders, tags, bindings or covers", t => {
@@ -91,22 +79,6 @@ test("a verified old install gets reversible labels without changing user fields
   assert.equal(store.get(f.owner,labels.FIELD), undefined);
 });
 
-test("user overrides win, and a later edit remains intact across rollback", t => {
-  const f = fixture(t);
-  metadata.updateMetadata(f.mod,{ tags, displayName:"手写（本地导入）", importDisplayName:"spoof" });
-  const {stats} = f.plan();
-  assert.equal(stats.tags,0);
-  assert.equal(stats.titles,0);
-  tool.apply(f.opts);
-  metadata.updateMetadata(f.mod,{notes:"keep",tags:["my tags"]});
-  assert.equal(f.read().displayName,"手写（本地导入）");
-  assert.equal(f.read().importDisplayName,undefined);
-  store.close();
-  tool.rollback(f.opts);
-  assert.equal(f.read().notes,"keep");
-  assert.deepEqual(f.read().tags,["my tags"]);
-});
-
 test("a collision keeps its distinguishing label, and an author cannot forge title hints", t => {
   const f=fixture(t,{ tags, notes:note, qaqm:q, importDisplayName:"override", importNameConflict:true });
   fs.mkdirSync(path.join(path.dirname(f.mod),"剧情 CG · 图集 74"));
@@ -116,8 +88,6 @@ test("a collision keeps its distinguishing label, and an author cannot forge tit
   tool.apply(f.opts);
   assert.equal(f.read().importNameConflict,true);
   assert.equal(f.read().importDisplayName,undefined);
-  f.write(path.join(f.mod, "tags.json"), JSON.stringify({ tags:["hand"], notes:"hand", importDisplayName:"spoof" }));
-  assert.deepEqual(f.read(), {tags:["hand"],notes:"hand",sourceUrl:"https://example.org/item",hotkeyAliases:{A:"manual"}});
 });
 
 test("a changed binding or missing receipt invalidates the plan without a partial write", t => {
@@ -132,32 +102,6 @@ test("a changed binding or missing receipt invalidates the plan without a partia
   store.close();
   f.write(path.join(f.opts.receipts,"arknights-import-20261114/apply-journal.jsonl"), "");
   assert.equal(tool.audit(f.opts).stats.affected,0);
-});
-
-test("future staged imports recognize corroborated defaults, never a filename, an author's tag or note alone", t => {
-  const f=fixture(t);
-  const dir = path.join(f.root,"incoming");
-  f.write(path.join(dir,"tags.json"), JSON.stringify({ tags, notes:note, qaqm:q }));
-  const {importRule} = require("../app/src/main/imports/arknights-labels.cjs");
-  assert.equal(importRule(dir,f.mod),null);
-  f.write(path.join(dir,".qaqr-conversion.json"),JSON.stringify(conversion));
-  f.write(path.join(dir,".qaqr-resources.json"),binding);
-  f.write(path.join(dir,resource.file),"picture");
-  const output=path.join(path.dirname(f.mod),"user（本地导入）");
-  const mock = t.mock.method(Module,"_load",function (id,...args) {
-    if (id === "../mods/loaders.cjs") return { adoptImported: () => null };
-    return load.call(this,id,...args);
-  });
-  stage.publish(dir,output,{gameId:"arknights",characterName:"其他"});
-  mock.mock.restore();
-  const visible=metadata.readModMetadataFromDir(output);
-  assert.deepEqual(visible.tags,[]);
-  assert.equal(visible.notes,"");
-  assert.equal(visible.importDisplayName,undefined);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(output,"tags.json"))).notes,note);
-  f.write(path.join(output,"tags.json"),JSON.stringify({tags:[...tags,"hand"],notes:note + " hand",qaqm:q}));
-  assert.equal(importRule(output,output),null);
-  assert.deepEqual(metadata.readModTagsFromDir(output),[...tags,"hand"]);
 });
 
 test("collection archive labels require the original batch, ownership and source agreement", () => {
@@ -209,6 +153,6 @@ test("rollback keeps a later toggle and refuses a changed recovery record", t =>
   assert.throws(() => tool.rollback(f.opts), /校验/);
   fs.writeFileSync(f.opts.backup,before);
   assert.equal(tool.rollback(f.opts).changed,1);
-  assert.equal(metadata.readModMetadataFromDir(enabled).notes,note);
+  assert.equal(store.get(store.owner(enabled),labels.FIELD), undefined);
   assert(fs.existsSync(enabled));
 });

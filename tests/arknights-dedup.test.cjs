@@ -4,9 +4,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const store = require("../app/src/main/mods/store.cjs");
-const files = require("../app/src/main/games/arknights/files.cjs");
-const selection = require("../app/src/main/games/arknights/bundle-selection.cjs");
+const store = require("../tools/lib/mods/store.cjs");
+const files = require("../tools/lib/games/arknights/files.cjs");
+const selection = require("../tools/lib/games/arknights/bundle-selection.cjs");
 const { audit, apply, rollback, sources } = require("../tools/arknights-dedup.cjs");
 
 const ab = "chararts/char_001_demo.ab";

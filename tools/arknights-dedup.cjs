@@ -26,8 +26,8 @@ const {
   format,
   fail,
 } = require("./arknights-dedup-audit.cjs");
-const files = require("../app/src/main/games/arknights/files.cjs");
-const store = require("../app/src/main/mods/store.cjs");
+const files = require("./lib/games/arknights/files.cjs");
+const store = require("./lib/mods/store.cjs");
 const { digest } = store;
 const receiptName = "recovery.json.gz";
 const owners = ["preferences", "archive", "bindings"];
