@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     catalog,
-    directories::{canonical_character_key, config_value_at, map_at},
+    directories::{CharacterKeys, canonical_character_key, map_at},
     images::{self, ImageSource, NewImage},
     skin_catalog_source::{self, SkinCatalog},
 };
@@ -276,11 +276,15 @@ fn normalize_custom_sections(sections: impl IntoIterator<Item = CustomSection>) 
 }
 
 pub fn custom_sections(character_name: &str, game_id: &str) -> Vec<CustomSection> {
-    let saved = config_value_at(&[CUSTOM_SECTIONS, game_id], character_name, game_id);
+    custom_sections_for(&CharacterKeys::resolve(character_name, game_id))
+}
+
+fn custom_sections_for(keys: &CharacterKeys<'_>) -> Vec<CustomSection> {
+    let saved = keys.read(&[CUSTOM_SECTIONS, keys.game_id]);
     let saved = match saved {
         Ok((_, value)) => value.unwrap_or_default(),
         Err(error) => {
-            warn!("sections of {character_name}: {error:#}");
+            warn!("sections of {}: {error:#}", keys.name);
             return Vec::new();
         }
     };
@@ -350,6 +354,11 @@ pub fn save_section_cover(
 
 /// All sections of a character: its own look, official outfits, shared, the user's.
 pub fn section_definitions(character_name: &str, game_id: &str) -> Vec<AppearanceSection> {
+    sections_for(&CharacterKeys::resolve(character_name, game_id))
+}
+
+pub(crate) fn sections_for(keys: &CharacterKeys<'_>) -> Vec<AppearanceSection> {
+    let (character_name, game_id) = (keys.name, keys.game_id);
     let mut sections = vec![AppearanceSection {
         id: BASE_APPEARANCE_SECTION_ID.into(),
         section_id: BASE_APPEARANCE_SECTION_ID.into(),
@@ -375,7 +384,7 @@ pub fn section_definitions(character_name: &str, game_id: &str) -> Vec<Appearanc
             ..Default::default()
         });
     }
-    sections.extend(custom_sections(character_name, game_id).into_iter().map(|section| AppearanceSection {
+    sections.extend(custom_sections_for(keys).into_iter().map(|section| AppearanceSection {
         cover: section_cover(character_name, &section.id, game_id),
         section_id: section.id.clone(),
         id: section.id,

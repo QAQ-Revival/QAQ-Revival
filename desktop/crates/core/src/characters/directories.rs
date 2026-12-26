@@ -447,15 +447,47 @@ pub fn canonical_character_key(character_name: &str, game_id: &str) -> String {
         .unwrap_or_else(|| character_name.to_owned())
 }
 
+/// Names shared by the sections, ordering and pins of one Mod list. Resolving the folder of
+/// each setting separately would walk the tabs and kinds of the library three more times.
+pub(crate) struct CharacterKeys<'a> {
+    pub(super) name: &'a str,
+    pub(super) game_id: &'a str,
+    aliases: Vec<String>,
+    canonical: String,
+}
+
+impl<'a> CharacterKeys<'a> {
+    pub(crate) fn new(name: &'a str, game_id: &'a str, folder: Option<&CharacterEntry>) -> Self {
+        let canonical = folder.map_or_else(|| catalog::display_name(name, game_id), |entry| entry.display_name.clone());
+        Self { name, game_id, aliases: catalog::alias_candidates(name, game_id, folder), canonical }
+    }
+
+    pub(crate) fn resolve(name: &'a str, game_id: &'a str) -> Self {
+        Self::new(name, game_id, resolve_character_folder(name, game_id).as_ref())
+    }
+
+    fn entry(&self, store: &Value) -> StoreEntry {
+        find_in_store(store, &self.aliases, self.canonical.clone())
+    }
+
+    pub(crate) fn read(&self, path: &[&str]) -> Result<(String, Option<Value>)> {
+        let entry = config::read(|config| self.entry(value_at(config, path)));
+        if entry.key != entry.canonical_key && entry.value.is_some() {
+            config::update(|config| {
+                let map = map_at(config, path);
+                if let Some(value) = map.shift_remove(&entry.key) {
+                    map.insert(entry.canonical_key.clone(), value);
+                }
+                Ok(())
+            })?;
+        }
+        Ok((entry.canonical_key, entry.value))
+    }
+}
+
 /// Finds a character in a map by character name, under any of its names.
 pub fn store_entry(store: &Value, character_name: &str, game_id: &str) -> StoreEntry {
-    let folder = resolve_character_folder(character_name, game_id);
-    let canonical_key = match &folder {
-        Some(entry) => entry.display_name.clone(),
-        None => catalog::display_name(character_name, game_id),
-    };
-    let names = catalog::alias_candidates(character_name, game_id, folder.as_ref());
-    find_in_store(store, &names, canonical_key)
+    CharacterKeys::resolve(character_name, game_id).entry(store)
 }
 
 pub(super) fn find_in_store(store: &Value, names: &[String], canonical_key: String) -> StoreEntry {
@@ -474,7 +506,7 @@ pub(super) fn find_in_store(store: &Value, names: &[String], canonical_key: Stri
 /// A character's value in the configuration map `field`, such as `pinnedMods` or `modOrders`,
 /// with the key to save it under. A value saved under another name moves to the canonical one.
 pub fn config_value(field: &str, character_name: &str, game_id: &str) -> Result<(String, Option<Value>)> {
-    config_value_at(&[field], character_name, game_id)
+    CharacterKeys::resolve(character_name, game_id).read(&[field])
 }
 
 /// The value at a path of fields, null when there is none.
@@ -496,21 +528,6 @@ pub fn map_at<'a>(config: &'a mut Config, path: &[&str]) -> &'a mut Map<String, 
         map = inner;
     }
     map
-}
-
-/// [`config_value`] in a map further down.
-pub(super) fn config_value_at(path: &[&str], character_name: &str, game_id: &str) -> Result<(String, Option<Value>)> {
-    let entry = config::read(|config| store_entry(value_at(config, path), character_name, game_id));
-    if entry.key != entry.canonical_key && entry.value.is_some() {
-        config::update(|config| {
-            let map = map_at(config, path);
-            if let Some(value) = map.shift_remove(&entry.key) {
-                map.insert(entry.canonical_key.clone(), value);
-            }
-            Ok(())
-        })?;
-    }
-    Ok((entry.canonical_key, entry.value))
 }
 
 /// Keys of a Mod in caches by `character/Mod`, one for each name of the character.
@@ -606,6 +623,17 @@ mod tests {
         assert_eq!(find(&["jinhsi"]).value, Some(json!(["b"])));
         assert_eq!(find(&["其他"]), StoreEntry { key: "正名".into(), value: None, canonical_key: "正名".into() });
         assert_eq!(find_in_store(&Value::Null, &["a".into()], "a".into()).value, None);
+    }
+
+    #[test]
+    fn a_mod_list_uses_the_folders_aliases_and_saves_under_the_display_name() {
+        let folder = CharacterEntry { disk_name: "OnDisk".into(), ..entry("正名", 1) };
+        let keys = CharacterKeys::new("输入", "test", Some(&folder));
+        let found = keys.entry(&json!({ "ondisk": ["A"] }));
+        assert_eq!(found.value, Some(json!(["A"])));
+        assert_eq!(found.canonical_key, "正名");
+        assert_eq!(keys.entry(&json!({ "输入": 1, "正名": 2 })).key, "输入");
+        assert_eq!(keys.entry(&Value::Null).key, "正名");
     }
 
     #[test]

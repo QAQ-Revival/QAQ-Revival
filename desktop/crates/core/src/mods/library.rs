@@ -160,11 +160,13 @@ pub fn list_mods(character_name: &str) -> Result<ModList> {
     if is_arknights {
         arknights::service::ready()?;
     }
-    let character_dir = directories::resolve_character_path(character_name, &game_id)
-        .filter(|folder| folder.exists())
+    let character = directories::resolve_character_folder(character_name, &game_id)
+        .filter(|entry| entry.root.exists())
         .ok_or_else(|| Error::msg(t!("backend.ipc.characters.characterNotFound")))?;
+    let keys = directories::CharacterKeys::new(character_name, &game_id, Some(&character));
+    let character_dir = character.root;
     let folders = directories::mod_folders(&character_dir, &game_id);
-    let definitions = skins::section_definitions(character_name, &game_id);
+    let definitions = skins::sections_for(&keys);
     let mut scopes = if is_arknights {
         let paths: Vec<PathBuf> = folders.iter().map(|folder| folder.path.clone()).collect();
         arknights::appearance::inspect_appearances(&paths, &definitions)?.into_iter().map(Some).collect()
@@ -192,7 +194,7 @@ pub fn list_mods(character_name: &str) -> Result<ModList> {
     for item in &mut mods {
         item.added_at = added.get(character_name, &item.name, &item.path).ms;
     }
-    let mods = arrange(mods, character_name, &game_id);
+    let mods = arrange(mods, &keys);
     let context = ToggleContext { game_id: game_id.clone(), character_name: character_name.to_owned(), auto_reload: false };
     let mut mods = selection::snapshot(&context, mods);
     for item in &mut mods {
@@ -315,8 +317,8 @@ fn cover(dir: &Path, scope: Option<&AppearanceScope>) -> Option<ImageSource> {
 }
 
 /// Pinned Mods first, then the user's own order, then the order of the names.
-fn arrange(mut mods: Vec<Mod>, character_name: &str, game_id: &str) -> Vec<Mod> {
-    let order = match directories::config_value("modOrders", character_name, game_id) {
+fn arrange(mut mods: Vec<Mod>, keys: &directories::CharacterKeys<'_>) -> Vec<Mod> {
+    let order = match keys.read(&["modOrders"]) {
         Ok((_, value)) => value.and_then(|value| Vec::<String>::deserialize(value).ok()).unwrap_or_default(),
         Err(error) => {
             warn!("order of Mods: {error:#}");
@@ -333,7 +335,7 @@ fn arrange(mut mods: Vec<Mod>, character_name: &str, game_id: &str) -> Vec<Mod> 
         });
     }
     let names: Vec<&str> = mods.iter().map(|item| item.name.as_str()).collect();
-    let pinned = metadata::pinned_mods_among(character_name, game_id, &names);
+    let pinned = metadata::pinned_mods_among(keys, &names);
     for item in &mut mods {
         item.pinned_index = pinned.iter().position(|name| *name == item.name);
         item.pinned = item.pinned_index.is_some();

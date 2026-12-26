@@ -6,7 +6,10 @@
 use std::collections::BTreeMap;
 
 use super::{arknights_import_labels as labels, store};
-use crate::{characters::directories, prelude::*};
+use crate::{
+    characters::directories::{self, CharacterKeys},
+    prelude::*,
+};
 
 /// What is known about a Mod. The fields are those of `tags.json`; ones without a reader below
 /// are reached through [`Metadata::fields`].
@@ -152,8 +155,8 @@ fn clean_names<'a>(names: impl IntoIterator<Item = &'a str>, keep: impl Fn(&str)
 }
 
 /// Reads the pins, drops the ones `keep` refuses for good and returns the rest.
-fn read_pinned(character_name: &str, game_id: &str, keep: impl Fn(&str) -> bool) -> Vec<String> {
-    let saved = match directories::config_value(PINNED, character_name, game_id) {
+fn read_pinned(keys: &CharacterKeys<'_>, keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let saved = match keys.read(&[PINNED]) {
         Ok((key, value)) => value.map(|value| (key, value)),
         Err(error) => {
             warn!("pinned Mods: {error:#}");
@@ -185,12 +188,12 @@ fn save_pinned(key: &str, names: &[String]) -> Result<()> {
 
 /// The pinned Mods of a character, the last pinned first.
 pub fn pinned_mods(character_name: &str, game_id: &str) -> Vec<String> {
-    read_pinned(character_name, game_id, |_| true)
+    read_pinned(&CharacterKeys::resolve(character_name, game_id), |_| true)
 }
 
 /// Like [`pinned_mods`] for the Mods that are there. Pins of others are dropped for good.
-pub(super) fn pinned_mods_among(character_name: &str, game_id: &str, available: &[&str]) -> Vec<String> {
-    read_pinned(character_name, game_id, |name| available.contains(&name))
+pub(super) fn pinned_mods_among(keys: &CharacterKeys<'_>, available: &[&str]) -> Vec<String> {
+    read_pinned(keys, |name| available.contains(&name))
 }
 
 pub fn set_pinned_mods(character_name: &str, names: &[String], game_id: &str) -> Result<()> {

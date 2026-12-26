@@ -75,7 +75,7 @@ pub fn sha256(bytes: &[u8]) -> String {
 
 /// The digest of a file, or nothing when it cannot be read.
 pub fn file_sha256(file: &Path) -> Option<String> {
-    fs::read(file).ok().map(|bytes| sha256(&bytes))
+    crate::support::hash::sha256_file(file).ok()
 }
 
 /// Refuses a path that goes through a link, which could lead the write elsewhere.

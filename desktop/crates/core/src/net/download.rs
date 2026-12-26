@@ -72,19 +72,19 @@ pub struct Downloaded {
 /// Passes a body on in pieces. `piece` may take its time, to write or because the user paused:
 /// the transfer waits and only silence from the server counts as standing still.
 pub fn copy_body(mut response: Response, stall: Duration, cancel: &CancelToken, mut piece: impl FnMut(&[u8]) -> Result<()>) -> Result<u64> {
-    let (sender, receiver) = mpsc::sync_channel::<std::io::Result<Vec<u8>>>(4);
+    // A TLS read is often only 16 KiB. Reuse the full buffers without allocating and zeroing
+    // 256 KiB for every record. The return path must never block on a canceled transfer.
+    let (sender, receiver) = mpsc::sync_channel::<std::io::Result<(Vec<u8>, usize)>>(4);
+    let (recycle, recycled) = mpsc::sync_channel::<Vec<u8>>(5);
     std::thread::Builder::new().name("transfer".into()).spawn(move || {
         loop {
-            let mut chunk = vec![0; CHUNK];
+            let mut chunk = recycled.try_recv().unwrap_or_else(|_| vec![0; CHUNK]);
             let read = match response.read(&mut chunk) {
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                 read => read,
             };
             let ended = !matches!(read, Ok(length) if length > 0);
-            let message = read.map(|length| {
-                chunk.truncate(length);
-                chunk
-            });
+            let message = read.map(|length| (chunk, length));
             if sender.send(message).is_err() || ended {
                 break;
             }
@@ -95,10 +95,11 @@ pub fn copy_body(mut response: Response, stall: Duration, cancel: &CancelToken, 
     loop {
         cancel.check()?;
         match receiver.recv_timeout(Duration::from_millis(50)) {
-            Ok(Ok(chunk)) if chunk.is_empty() => return Ok(received),
-            Ok(Ok(chunk)) => {
-                received += chunk.len() as u64;
-                piece(&chunk)?;
+            Ok(Ok((_, 0))) => return Ok(received),
+            Ok(Ok((chunk, length))) => {
+                received += length as u64;
+                piece(&chunk[..length])?;
+                let _ = recycle.try_send(chunk);
                 heard = Instant::now();
             }
             Ok(Err(error)) => return Err(errors::interrupted(error)),
@@ -186,6 +187,7 @@ mod tests {
         let server = TestServer::start(|request| match request.split(' ').nth(1).unwrap() {
             "/good" => answer(5, "hello"),
             "/short" => answer(50, "hello"),
+            "/large" => answer(8 * CHUNK + 3, &("A".repeat(8 * CHUNK) + "end")),
             "/moved" => "HTTP/1.1 302 Found\r\nLocation: /good\r\nContent-Length: 0\r\n\r\n".into(),
             _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".into(),
         });
@@ -202,6 +204,9 @@ mod tests {
         assert_eq!(result.unwrap(), Downloaded { bytes: 5, sha256: digest.clone() });
         assert_eq!(last, (5, Some(5)));
         assert_eq!(fs::read_to_string(&file).unwrap(), "hello");
+        let digest = hash::sha256("A".repeat(8 * CHUNK) + "end");
+        let (download, _) = get("/large", DownloadOptions::default().sha256(digest));
+        assert_eq!(download.unwrap().bytes, (8 * CHUNK + 3) as u64);
         fs::remove_file(&file).unwrap();
 
         for options in [DownloadOptions::default().sha256("00"), DownloadOptions::default().size(4), DownloadOptions::default().limit(4)] {

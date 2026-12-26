@@ -276,9 +276,7 @@ fn configure_game(config: &Config, definition: &GameDefinition, game: &mut GameC
 
 /// The active game's id, `endfield` before one was chosen.
 pub fn active_game_id() -> String {
-    config::read(|config| {
-        config.active_game().map(|game| game.id()).or_else(|| config.active_game_id()).unwrap_or_else(|| ENDFIELD.into())
-    })
+    config::read(Config::active_game_id).unwrap_or_else(|| ENDFIELD.into())
 }
 
 pub fn active_game() -> Option<GameConfig> {

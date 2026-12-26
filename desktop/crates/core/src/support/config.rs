@@ -97,7 +97,13 @@ impl Config {
         games.iter().filter_map(Value::as_object).cloned().map(GameConfig).collect()
     }
     pub fn game(&self, id: &str) -> Option<GameConfig> {
-        self.games().into_iter().find(|game| game.id() == id)
+        self.value("games")
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_object)
+            .find(|fields| fields.get("id").and_then(Value::as_str).unwrap_or_default() == id)
+            .cloned()
+            .map(GameConfig)
     }
     pub fn active_game_id(&self) -> Option<String> {
         Some(self.text("activeGameId")).filter(|id| !id.is_empty())
@@ -189,6 +195,9 @@ mod tests {
         let mut config = Config(fields);
         assert!(config.update_game("a", |game| game.set("gamePath", "C:\\a.exe")));
         assert!(!config.update_game("c", |_| {}));
+        assert_eq!(config.game("a").unwrap().text("gamePath"), "C:\\a.exe");
+        assert_eq!(config.game("b").unwrap().id(), "b");
+        assert_eq!(config.game("c"), None);
         assert_eq!(config.value("future"), &json!(1));
         assert_eq!(config.value("games"), &json!([{ "id": "a", "x": 1, "gamePath": "C:\\a.exe" }, { "id": "b" }]));
     }
