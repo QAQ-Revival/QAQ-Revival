@@ -8,6 +8,8 @@ const { createComponentPackages, PACKAGES } = require('../app/src/main/install/c
 const { FORK_MARK, VULKAN_MARK, NATIVE_VULKAN_MARK, EFMR_MARK } = require('../app/src/main/install/mi-forks.cjs');
 const { createZip } = require('../tools/publish-component.cjs');
 const components = require('../tools/component-repositories.json');
+const { buildTargets } = require('../tools/build-components.cjs');
+const { reuseRelease, collect } = require('../tools/portable-components.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 // The least each package holds to be taken for its component, with the number it ships under and a later one.
@@ -54,12 +56,43 @@ function fixture(t) {
     return new Response(file[2] === 'component.json' ? item.manifest : item.zip);
   }
   const packages = createComponentPackages({ roots: () => [app], storeRoot: () => store, fetch: fetchImpl });
-  return { root, app, store, install, release, packages };
+  return { root, app, store, install, release, packages, fetch: fetchImpl };
 }
 
 test('every component a fork releases is one the manager knows how to take, and the other way round', () => {
   const published = Object.values(components).filter(item => item.release).map(item => [path.posix.basename(Object.values(item.targets)[0].output), item.repository]);
   assert.deepEqual(Object.fromEntries(published.sort()), Object.fromEntries(Object.entries(PACKAGES).map(([name, item]) => [name, item.repository]).sort()));
+});
+
+test('portable releases take only a verified package of the recorded submodule revision', async t => {
+  const f = fixture(t);
+  const entry = buildTargets({ desktop: true }).find(item => item.target === 'wwmi-dx12');
+  const revision = 'b'.repeat(40), directory = path.join(f.root, entry.output);
+  const use = (fetch = f.fetch) => reuseRelease(entry, revision, { base: f.root, fetch, log() {} });
+  assert.equal(await use(), false, 'no release');
+  f.release(pack('wwmi-dx12-qaqr', '2026.11.3.1', 'c'.repeat(40)));
+  assert.equal(await use(), false, 'the fork has moved ahead');
+  const item = pack('wwmi-dx12-qaqr', '2026.11.2.5', revision);
+  f.release(item);
+  assert.equal(await use(url => url.endsWith('.zip') ? new Response('damaged') : f.fetch(url)), false);
+  assert.equal(fs.existsSync(directory), false, 'a source build starts with an empty destination');
+  assert.equal(await use(), true);
+  assert.deepEqual(fs.readFileSync(path.join(directory, 'component.json')), item.manifest);
+  assert.deepEqual(fs.readFileSync(path.join(directory, 'wwmi_dx12/dxc/dxil.dll')), item.contents['wwmi_dx12/dxc/dxil.dll']);
+});
+
+test('the portable assembly requires all desktop artifacts and places each at its manifest path', t => {
+  const { root } = fixture(t);
+  const targets = buildTargets({ desktop: true });
+  assert.ok(!targets.some(({ target }) => ['key-helper', 'tray-host'].includes(target)));
+  assert.throws(() => collect(root), { code: 'ENOENT' });
+  for (const { target } of targets) {
+    const directory = path.join(root, 'build/native', 'native-' + target);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, 'marker'), target);
+  }
+  collect(root);
+  for (const { target, output } of targets) assert.equal(fs.readFileSync(path.join(root, output, 'marker'), 'utf8'), target);
 });
 
 test('each component takes a later release of its fork and from then on reads it in place of the bundled copy', async t => {

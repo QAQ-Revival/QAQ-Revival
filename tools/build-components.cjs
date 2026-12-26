@@ -19,14 +19,25 @@ function buildComponent(target, { test = false, output, work } = {}) {
   return require(path.join(root, component.source, component.build)).build(options);
 }
 
+function buildTargets({ desktop = false, only } = {}) {
+  const list = [];
+  for (const { source, targets, repository, release = false } of Object.values(components)) {
+    for (const [target, { output }] of Object.entries(targets)) {
+      if (only && only !== target) continue;
+      list.push({ target, source, output, repository, release });
+    }
+  }
+  if (only && !list.length) throw Error('Unknown native build target: ' + only);
+  return desktop ? list.filter(({ target }) => !['key-helper', 'tray-host'].includes(target)) : list;
+}
+
 if (require.main === module) {
-  const target = process.argv.slice(2).find(arg => !arg.startsWith('--'));
-  const targets = target ? [target] : Object.values(components).flatMap(entry => Object.keys(entry.targets));
+  const only = process.argv.slice(2).find(arg => !arg.startsWith('--'));
+  const targets = buildTargets({ desktop: process.argv.includes('--desktop'), only });
   // A manager release tag must never become the Vulkan runtime's own version.
   for (const key of ['GITHUB_REF', 'GITHUB_REF_NAME', 'GITHUB_REF_TYPE']) delete process.env[key];
-  for (const name of targets) {
-    if (process.argv.includes('--desktop') && ['key-helper', 'tray-host'].includes(name)) continue;
-    buildComponent(name, { test: process.argv.includes('--test') });
+  for (const { target } of targets) {
+    buildComponent(target, { test: process.argv.includes('--test') });
   }
 }
-module.exports = { buildComponent };
+module.exports = { buildComponent, buildTargets };

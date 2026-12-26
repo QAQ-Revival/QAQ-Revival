@@ -15,56 +15,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  plan:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-2022
-    timeout-minutes: 120
-    permissions:
-      contents: write
-    defaults:
-      run:
-        shell: pwsh
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      title: ${{ steps.plan.outputs.title }}
+      archive: ${{ steps.plan.outputs.archive }}
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - name: Check out source and component submodules
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          submodules: recursive
-          fetch-depth: 0
           persist-credentials: false
+          sparse-checkout: |
+            tools
+            app/src/main/runtime/software-update
 
-      - name: Set up Node.js
-        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Set up Python for source-built resource tools
-        uses: actions/setup-python@v6
+      - name: Verify the release tag and list desktop components
+        id: plan
+        run: node tools/portable-components.cjs plan
+
+  desktop:
+    needs: plan
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          python-version: '3.12'
-
-      - name: Read version from app/package.json
-        id: release
-        run: |
-          node -e 'const fs = require("fs"); const { releaseNames } = require("./tools/package-release.cjs"); const names = releaseNames(require("./app/package.json").version); fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(names).map(([k,v]) => `${k}=${v}`).join("\n") + "\n");'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "QAQR_BUILD_DIR=$env:GITHUB_WORKSPACE/build/portable" >> $env:GITHUB_ENV
-          $expectedTag = "v$((Get-Content app/package.json -Raw | ConvertFrom-Json).version)"
-          if ($env:GITHUB_REF_NAME -ne $expectedTag) { throw "Release tag $env:GITHUB_REF_NAME does not match $expectedTag" }
-
-      # A release builds exactly the component revisions this commit records. The scheduled
-      # Upstream Sync workflow is what moves them, after each one has passed its own check.
-      - name: Fetch the version tags the component builds read
-        run: node tools/sync.cjs tags
-
-      - name: Install locked build dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - name: Install locked application dependencies
-        run: npm ci --prefix app --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund
-
-      - name: Download and verify RAR
-        run: node tools/prepare-release.cjs --rar-only
+          persist-credentials: false
 
       - name: Install the pinned Rust toolchain
         working-directory: desktop
@@ -72,19 +56,128 @@ jobs:
           $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "([^"]+)"').Matches[0].Groups[1].Value
           rustup toolchain install $channel --profile minimal --no-self-update
 
-      - name: Refresh all five character catalogs before packaging
-        run: node tools/update-character-catalogs.cjs
+      - name: Build the installed Windows x64 application and its licences
+        run: ./desktop/tools/build.ps1
 
-      # The token is for a component build that has to ask the GitHub API where a tool is released.
-      - name: Build native components from the recorded revisions
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop
+          path: |
+            desktop/target/release/qaqr.exe
+            desktop/target/release/LICENSES.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  component:
+    needs: plan
+    name: ${{ matrix.target }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      COMPONENT_TARGET: ${{ matrix.target }}
+      COMPONENT_SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            app
+            native
+            bridges
+
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install the component updater's locked dependencies
+        if: matrix.release
+        run: npm ci --prefix app --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+
+      - name: Reuse the fork release if it matches the recorded revision
+        if: matrix.release
+        id: package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/portable-components.cjs fetch $env:COMPONENT_TARGET
+
+      # Only this gitlink and its children need full history for version numbering.
+      - name: Check out the pinned component and fetch its version tags
+        if: steps.package.outputs.reused != 'true'
+        run: |
+          git submodule update --init --recursive --jobs 4 -- $env:COMPONENT_SOURCE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/sync.cjs tags
+
+      - name: Set up Python for source builds
+        if: steps.package.outputs.reused != 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Build the component from source
+        if: steps.package.outputs.reused != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           & ./tools/vcpkg/prepare-downloads.ps1
-          node tools/build-components.cjs --desktop
+          node tools/build-components.cjs --desktop $env:COMPONENT_TARGET
 
-      - name: Build the Rust Windows x64 portable application
-        run: ./desktop/tools/package.ps1 -Assets $env:GITHUB_WORKSPACE -Output $env:QAQR_BUILD_DIR
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: ${{ matrix.output }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  release:
+    needs: [plan, desktop, component]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      QAQR_BUILD_DIR: ${{ github.workspace }}/build/portable
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install locked application dependencies
+        run: npm ci --prefix app --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+
+      - name: Download and verify RAR
+        run: node tools/prepare-release.cjs --rar-only
+
+      - name: Refresh all five character catalogs before packaging
+        run: node tools/update-character-catalogs.cjs
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop
+          path: build/desktop
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: build/native
+
+      - name: Assemble the portable application
+        run: |
+          node tools/portable-components.cjs collect
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./desktop/tools/package.ps1 -Program build/desktop -Output $env:QAQR_BUILD_DIR
 
       - name: Create the RAR archive and SHA-256 checksum
         run: node tools/package-release.cjs
@@ -94,9 +187,9 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_TITLE: ${{ steps.release.outputs.title }}
-          RELEASE_ARCHIVE: ${{ steps.release.outputs.archive }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          RELEASE_TITLE: ${{ needs.plan.outputs.title }}
+          RELEASE_ARCHIVE: ${{ needs.plan.outputs.archive }}
         run: |
           # The publisher pushes a lightweight tag with main. Check it again after the build.
           # Passing --target would require workflow write access if main's workflows changed meanwhile.

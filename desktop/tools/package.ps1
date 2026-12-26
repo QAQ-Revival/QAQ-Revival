@@ -1,9 +1,11 @@
 # Builds the release program and lays out a portable folder: the program, its resources and the loader packages.
+# -Program names the folder containing qaqr.exe and LICENSES.txt from build.ps1.
 # -Assets names the checkout whose built helper programs and local-components are taken; the default is this one.
 param(
     [string]$Output = (Join-Path $PSScriptRoot '..\..\build\QAQ-Revival-portable'),
     [string]$Assets = (Join-Path $PSScriptRoot '..\..'),
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$Program
 )
 $ErrorActionPreference = 'Stop'
 $desktop = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -11,12 +13,11 @@ $repository = (Resolve-Path (Join-Path $desktop '..')).Path
 $Assets = (Resolve-Path $Assets).Path
 $Output = [System.IO.Path]::GetFullPath($Output)
 
-if (-not $SkipBuild) {
-    Push-Location $desktop
-    try {
-        cargo build --locked --release -p qaqr --features installed
-        if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
-    } finally { Pop-Location }
+if ($Program) {
+    $Program = (Resolve-Path $Program).Path
+} else {
+    & (Join-Path $PSScriptRoot 'build.ps1') -SkipBuild:$SkipBuild
+    $Program = Join-Path $desktop 'target\release'
 }
 
 # A folder in use holds the user's data; never build into one.
@@ -33,7 +34,7 @@ function Copy-Tree([string]$From, [string]$To, [string[]]$Except = @()) {
     $global:LASTEXITCODE = 0
 }
 
-Copy-Item (Join-Path $desktop 'target\release\qaqr.exe') (Join-Path $Output 'QAQ-Revival.exe')
+Copy-Item (Join-Path $Program 'qaqr.exe') (Join-Path $Output 'QAQ-Revival.exe')
 Copy-Item (Join-Path $repository 'LICENSE') $Output
 $resources = Join-Path $Output 'resources'
 Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps1', 'press_f10.py', 'press_hotkey.ps1', 'press_hotkey.py', 'README.md')
@@ -42,7 +43,7 @@ Copy-Tree (Join-Path $repository 'runtime-resources') $resources @('press_f10.ps
 $helpers = Join-Path $resources 'app\resources'
 foreach ($name in 'mega-worker', 'steam-bridge') { Copy-Tree (Join-Path $Assets "app\resources\$name") (Join-Path $helpers $name) }
 Copy-Item (Join-Path $Assets 'app\node_modules\7zip-bin\win\x64\7za.exe') $helpers
-& (Join-Path $PSScriptRoot 'licenses.ps1') -Output (Join-Path $helpers 'LICENSES.txt')
+Copy-Item (Join-Path $Program 'LICENSES.txt') $helpers
 Copy-Tree (Join-Path $Assets 'local-components') (Join-Path $Output 'local-components') @('arknights', 'arknights-cursor', 'xxmi-installer')
 
 $version = (Select-String -Path (Join-Path $desktop 'Cargo.toml') -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
