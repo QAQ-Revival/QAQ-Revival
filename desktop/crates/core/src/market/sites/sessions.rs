@@ -422,7 +422,7 @@ impl Visit for UserVisit {
     }
 
     fn download(&self, page_url: &str, download: Arc<dyn BrowserDownload>) -> bool {
-        if !pattern!(r"(?i)\.(zip|rar|7z|ini|pak|mp4)$").is_match(&download.file_name()) {
+        if !pattern!(r"(?i)\.(zip|rar|7z|ini|pak|mp4|bem)$").is_match(&download.file_name()) {
             return false;
         }
         // The section is a list, not a post. Another site's page belongs to the post whose link

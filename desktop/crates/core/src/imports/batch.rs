@@ -274,7 +274,7 @@ impl Analysis<'_> {
             }
             "zip" => self.running(t!("backend.imports.batch.extractingZip")),
             "rar" | "7z" | "exe" => self.running(t!("backend.imports.batch.extractingArchive")),
-            _ if settings::active_game_id() == ARKNIGHTS && local::is_bundle(source) => {
+            _ if local::is_loose_mod(source, &settings::active_game_id()) => {
                 fs::copy(source, folder.join(source.file_name().unwrap_or_default()))?;
                 return Ok(Some(Unpacked { name: None, unlocked: None }));
             }

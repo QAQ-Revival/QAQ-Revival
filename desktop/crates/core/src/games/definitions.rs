@@ -208,6 +208,11 @@ pub static BUILTIN_GAMES: [GameDefinition; 9] = [
                     disabled_suffixes: &[".effmm-disabled", ".disable"],
                 },
             },
+            LoaderDefinition {
+                primary: false,
+                data_root: Some("BetterEndfield"),
+                ..folder_loader("be", "BE")
+            },
         ],
         mod_loader_label: "backend.games.definitions.efmiLoader",
         executable_hint: "Endfield.exe",

@@ -166,7 +166,7 @@ pub(super) fn folders(entries: &[Entry]) -> impl Iterator<Item = &Entry> {
 
 /// A folder with files like these at its top is a Mod someone dropped in, no tab and no item.
 pub(super) fn is_mod(entries: &[Entry]) -> bool {
-    const KINDS: [&str; 9] = ["ini", "pak", "utoc", "ucas", "buf", "ib", "vb", "dds", "efvk"];
+    const KINDS: [&str; 10] = ["ini", "pak", "utoc", "ucas", "buf", "ib", "vb", "dds", "efvk", "bem"];
     entries.iter().filter(|entry| entry.kind == EntryKind::File).any(|entry| {
         let name = entry.name.to_lowercase();
         let name = name.strip_suffix(".disabled").unwrap_or(&name);

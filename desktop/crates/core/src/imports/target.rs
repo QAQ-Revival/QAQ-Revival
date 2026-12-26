@@ -9,7 +9,7 @@ use crate::{
     characters::{directories, hidden},
     games::{
         definitions::{self, LoaderDefinition},
-        endfield::eff,
+        endfield::{better, eff},
         settings,
     },
     mods::loaders,
@@ -90,7 +90,12 @@ impl ImportTarget {
         }
         for member in members {
             let folder = fs::symlink_metadata(member).is_ok_and(|data| data.is_dir());
-            ensure!(self.id == "eff" && folder && eff::is_eff_mod(member), self.rejected(member));
+            let supported = match self.id.as_str() {
+                "eff" => folder && eff::is_eff_mod(member),
+                better::ID => better::is_package(member)?,
+                _ => false,
+            };
+            ensure!(supported, self.rejected(member));
         }
         Ok(())
     }

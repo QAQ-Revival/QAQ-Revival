@@ -88,7 +88,7 @@ struct Known {
 
 fn catalog_page(file: &Path) -> Option<String> {
     static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
-    if !pattern!(r"(?i)^[a-f0-9]{16}-.+\.(?:zip|rar|7z|mp4)$").is_match(&file.file_name()?.to_string_lossy()) {
+    if !pattern!(r"(?i)^[a-f0-9]{16}-.+\.(?:zip|rar|7z|mp4|bem)$").is_match(&file.file_name()?.to_string_lossy()) {
         return None;
     }
     let game_id = market_game_id(&active_game_id());

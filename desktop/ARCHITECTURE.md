@@ -53,6 +53,14 @@ Pages call the typed functions in `api/`. General services live in `support/`.
 
 A build with `--features driver` obeys commands on standard input when `GPUI_KIT_DRIVER=stdin` is set: `click 38 200`, `scroll 700 500 0 -160`, `type 文字`, `key escape`, `wait 500`, `screenshot out.png`. On Windows the window is visible and takes the real mouse, so start the program on a desktop of its own (`CreateDesktop`, `STARTUPINFO.lpDesktop`). The commands are listed in `website/docs/driver.md` of gpui-kit.
 
+## Better Endfield Next on Windows
+
+BE is an optional Endfield companion. Its launch switch defaults to off. Selecting another installation turns it off again. The Windows setup wizard comes from the [upstream releases](https://github.com/Dr-hydra/Better-Endfield/releases) with the SHA-256 digest published by GitHub. The manager can also use an existing Next installation. It never installs an XInput proxy.
+
+Mira keeps imported BEM packages under `data/BetterEndfield/Mods` using the usual library layout and disabled folder prefix. On an enabled start, it writes the active package paths to `%LOCALAPPDATA%/BetterEndfieldNext/catalog/custom-model/runtime.ini` under the same mutex as the model overlay. Other entries and outfit selections stay with BE. Duplicate package IDs and overlapping Windows resources cannot be active together. The game reads the packages from their original locations in Mira.
+
+With EFMR or EFMI enabled, the existing launcher loads the BE Host from its installation. With the primary loader off, the BE launcher starts the game and EFF can wait for it. An existing `xinput1_4.dll` blocks this integration because it can load another Host independently of the switch.
+
 ## EFMR preview resources
 
 The 3D preview and cover generator read the selected scripts, their declared defaults and the manager's matching bridge declarations. They do not run the Mod or read the player's active outfit. The Direct3D renderer shades the preview and resolves its depth edges before either display or readback.

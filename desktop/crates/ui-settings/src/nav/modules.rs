@@ -164,6 +164,10 @@ pub fn of_game(game_id: &str) -> Vec<Module> {
             loader: Some("eff"),
             ..module("eff", "EFF", vec![overview("eff", "EFF"), hotkeys("eff-hotkeys", "EFF")])
         });
+        modules.push(Module {
+            loader: Some("be"),
+            ..module("be", "Better Endfield", vec![overview("be", "Better Endfield Next")])
+        });
     }
     modules
 }
@@ -273,6 +277,7 @@ mod tests {
                 "loader-hotkeys",
                 "eff",
                 "eff-hotkeys",
+                "be",
             ]
         );
         assert_eq!(

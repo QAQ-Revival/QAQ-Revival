@@ -1,8 +1,11 @@
-//! Arknights: Endfield's loaders EFMR and EFF.
+//! Arknights: Endfield's loaders and settings.
 
-use crate::{games::endfield::service, install::xxmi, prelude::*};
+use crate::{
+    dialogs, games::endfield::{better, service}, install::xxmi, prelude::*,
+};
 
 pub use crate::games::endfield::{
+    better::BetterStatus,
     control_pipe::ControlStatus,
     controls::{ControlGroup, ControlItem, ControlKind, ControlSource, ControlTarget, ControlUse, KeyTrigger, UseKind},
     eff::{EffForkUpdate, EffPaths, EffStatus},
@@ -28,6 +31,39 @@ pub use crate::games::endfield::{
 fn when_idle() -> Result<()> {
     ensure!(!xxmi::is_busy(), t!("settings.mi.busy"));
     Ok(())
+}
+
+pub fn be_status() -> Result<BetterStatus> {
+    operation_log::run("be:status", (), || Ok(better::status()))
+}
+
+pub fn be_choose(automatic: bool) -> Result<()> {
+    operation_log::run("be:choose", automatic, || {
+        if automatic {
+            return better::select(None);
+        }
+        let selected = dialogs::pick_file(&dialogs::PickOptions {
+            title: t!("desktop.better.choose"),
+            filters: vec![dialogs::FileFilter { name: "BetterEndfieldNext.exe".into(), extensions: vec!["exe".into()] }],
+            ..Default::default()
+        });
+        if let Some(file) = selected {
+            better::select(Some(&file))?;
+        }
+        Ok(())
+    })
+}
+
+pub fn be_open() -> Result<()> {
+    operation_log::run("be:open", (), better::open)
+}
+
+pub fn be_check() -> Result<()> {
+    operation_log::run("be:check", (), better::check)
+}
+
+pub fn be_install() -> Result<()> {
+    operation_log::run("be:install", (), better::install)
 }
 
 pub fn efmr_status() -> Result<EfmrStatus> {

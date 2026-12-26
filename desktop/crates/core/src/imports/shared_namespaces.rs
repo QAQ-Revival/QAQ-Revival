@@ -427,7 +427,7 @@ impl<'a> Search<'a> {
 pub fn find_shared_files(root: &Path, mods: &[PathBuf], loader: &str) -> Result<SharedFiles> {
     let root = paths::resolve(root);
     let mod_keys: Vec<Key> = mods.iter().map(|folder| key(folder)).collect();
-    if loader == "eff" || mod_keys.contains(&key(&root)) {
+    if matches!(loader, "eff" | "be") || mod_keys.contains(&key(&root)) {
         return Ok(SharedFiles::default());
     }
     let mut texts = Texts::default();

@@ -264,7 +264,8 @@ impl Render for ModDetails {
             },
             |_, _, _, _| {},
         );
-        let has_scripts = !item.pak && item.eff.is_none();
+        let bem = item.loader.as_deref() == Some("be");
+        let has_scripts = !item.pak && item.eff.is_none() && !bem;
         let error = self.error.clone().map(|error| {
             InlineError::new(error).on_retry({
                 let this = cx.weak_entity();
@@ -281,6 +282,7 @@ impl Render for ModDetails {
         parts.extend(error.map(IntoElement::into_any_element));
         match &item.eff {
             Some(eff) => parts.push(self.eff(eff, cx).into_any_element()),
+            None if bem => parts.push(Notice::new(Tone::Info, t!("desktop.better.modelHint")).into_any_element()),
             None if has_scripts => parts.extend(self.keys(cx).map(IntoElement::into_any_element)),
             None => {}
         }

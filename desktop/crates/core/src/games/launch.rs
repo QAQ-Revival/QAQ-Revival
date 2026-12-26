@@ -3,8 +3,8 @@
 
 use super::{
     arknights,
-    definitions::{self, ARKNIGHTS, AZUR_PROMILIA, ENDFIELD, GENSHIN_IMPACT, LaunchMode, WUTHERING_WAVES},
-    endfield::{efmr::EfmrLaunch, hdr, service as endfield},
+    definitions::{self, ENDFIELD, GENSHIN_IMPACT, LaunchMode, WUTHERING_WAVES},
+    endfield::{better, efmr::EfmrLaunch, hdr, service as endfield},
     enhance::service as enhance,
     genshin::{anticrash, diagnostics},
     importers::{files, service as importers},
@@ -214,6 +214,13 @@ impl Drop for Waiting<'_> {
 /// `Games.exe`; with no such loader the official launcher is opened instead and the loaders keep watching.
 fn start_without_primary_loader(game: &Game) -> Result<()> {
     let program = game.program()?;
+    if game.id == ENDFIELD && let Some(be) = better::prepare(program)? {
+        // EFF waits for this same process. Do not also ask it to start a second game.
+        let (waiting, _) = Waiting::new(&game.id, None)?;
+        be.start(program, game.launch_parent(), game.args())?;
+        waiting.keep();
+        return Ok(());
+    }
     let start_game = game.launch_parent().map(|launch_parent| StartGame { launch_parent });
     let (waiting, started) = Waiting::new(&game.id, start_game.as_ref())?;
     if started {
@@ -233,13 +240,15 @@ fn start_without_primary_loader(game: &Game) -> Result<()> {
 
 fn launch_efmr(game: &Game) -> Result<Option<String>> {
     let program = game.program()?;
+    let be = better::prepare(program)?;
     let efmr = endfield::efmr();
     // Installed first: the bridges below write into its folder and need its d3dx.ini.
     efmr.prepare_launch()?;
     keypress::ensure_bridge_for_active_game()?;
     // The other loaders watch the game's program and load from their own data folders.
     let (waiting, _) = Waiting::new(&game.id, None)?;
-    let enhanced = enhance::prepare_launch(&game.id);
+    let mut enhanced = enhance::prepare_launch(&game.id);
+    enhanced.libraries.extend(be.as_ref().map(better::Plan::host));
     info!("Launching through EFMR: {}", program.display());
     let launched = efmr.launch(&EfmrLaunch {
         game_path: program.into(),
@@ -248,8 +257,10 @@ fn launch_efmr(game: &Game) -> Result<Option<String>> {
         libraries: enhanced.libraries,
     })?;
     waiting.keep();
-    let skipped = launched.skipped.map(|code| t!("backend.enhance.notLoaded", code = code));
-    Ok(notices([game.hdr_notice(hdr::Launcher::Efmr), enhanced.notice.or(skipped)]))
+    let skipped = launched.skipped.map(|code| {
+        if be.is_some() { t!("desktop.better.skipped", code = code) } else { t!("backend.enhance.notLoaded", code = code) }
+    });
+    Ok(notices([game.hdr_notice(hdr::Launcher::Efmr), enhanced.notice, skipped]))
 }
 
 /// Installs the importer into its folder when it is not there yet.
@@ -297,6 +308,7 @@ impl Drop for GenshinSession {
 }
 
 fn launch_importer(game: &Game) -> Result<Option<String>> {
+    let be = if game.id == ENDFIELD { better::prepare(game.program()?)? } else { None };
     let session = GenshinSession::new(game)?;
     let mut options =
         importers::Options { args: game.args(), parent: game.launch_parent(), ..Default::default() };
@@ -317,7 +329,7 @@ fn launch_importer(game: &Game) -> Result<Option<String>> {
     let enhanced = (game.id == WUTHERING_WAVES).then(|| enhance::prepare_launch(&game.id));
     let earlier = if game.id == ENDFIELD { hdr::libraries() } else { Vec::new() };
     info!("Launching through the importer: {}", plan.request.program.display());
-    let launched = importers::launch(&plan, earlier, Vec::new())?;
+    let launched = importers::launch(&plan, earlier, be.iter().map(better::Plan::host).collect())?;
     waiting.keep();
     Ok(notices([
         game.hdr_notice(hdr::Launcher::Efmi),
@@ -331,6 +343,7 @@ fn launch_importer(game: &Game) -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games::definitions::{ARKNIGHTS, AZUR_PROMILIA};
 
     fn game(value: Value) -> GameConfig {
         let Value::Object(fields) = value else { unreachable!() };

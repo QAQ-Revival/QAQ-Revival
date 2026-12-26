@@ -95,7 +95,7 @@ pub fn allowed_file_url(value: &str, source: Source) -> bool {
             && url.query_pairs().find(|(key, _)| key == "id").is_some_and(|(_, id)| all_digits(&id))
     };
     domains.iter().any(|domain| is_host(host, domain))
-        && (has_extension(path, &["zip", "rar", "7z", "ini", "pak", "mp4"]) || attachment())
+        && (has_extension(path, &["zip", "rar", "7z", "ini", "pak", "mp4", "bem"]) || attachment())
 }
 
 /// The file with its addresses, or nothing when the archive's record is not usable.

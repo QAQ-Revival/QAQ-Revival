@@ -122,6 +122,8 @@ struct StoredRef {
 impl Record {
     fn can_import(&self) -> bool {
         pattern!(r"(?i)\.(zip|rar|7z|mp4|ini)$").is_match(&self.name)
+            || (self.game_id.as_deref() == Some(crate::games::definitions::ENDFIELD)
+                && pattern!(r"(?i)\.bem$").is_match(&self.name))
     }
 
     fn view(&self) -> DownloadTask {
@@ -507,7 +509,7 @@ impl<H: Host> ArchiveDownloads<H> {
         let name = browser_file_name(&download.file_name());
         if source.is_archive()
             || !site_url(source_url, source)
-            || !pattern!(r"(?i)\.(zip|rar|7z|ini|pak|mp4)$").is_match(&name)
+            || !pattern!(r"(?i)\.(zip|rar|7z|ini|pak|mp4|bem)$").is_match(&name)
             || download.mime_type().to_ascii_lowercase().contains("text/html")
         {
             return Ok(false);

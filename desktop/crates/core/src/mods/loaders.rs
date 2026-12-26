@@ -183,13 +183,18 @@ pub fn item_folder(game_id: &str, root: &Path, name: &str) -> Result<PathBuf> {
     Ok(shelves::new_root(root, name, place.as_ref())?)
 }
 
-/// The Mods of a parked primary loader, by its convention: `[DISABLED_]<Mod>` in the folder of its item.
-struct ParkedLoader {
+/// A library of `[DISABLED_]<Mod>` folders, used by parked loaders and Better Endfield.
+pub(crate) struct FolderLoader {
     game_id: String,
     loader: &'static LoaderDefinition,
 }
 
-impl ParkedLoader {
+impl FolderLoader {
+    pub(crate) fn new(game_id: &str, loader_id: &str) -> Result<Self> {
+        let loader = definitions::game_loader(game_id, loader_id).ok_or_else(unavailable)?;
+        Ok(Self { game_id: game_id.into(), loader })
+    }
+
     fn character_dir(&self, character_name: &str) -> Option<PathBuf> {
         let root = mods_root(&self.game_id, self.loader);
         if root.as_os_str().is_empty() || !is_segment(character_name) {
@@ -209,7 +214,11 @@ impl ParkedLoader {
     }
 
     /// Only an explicit choice installs into a parked loader; it never claims imports by itself.
-    fn install(&self, character_name: &str, dir: &Path, name: &str) -> Result<AdoptedMod> {
+    pub(crate) fn install(&self, character_name: &str, dir: &Path, name: &str) -> Result<AdoptedMod> {
+        self.install_as(character_name, dir, name, false)
+    }
+
+    pub(crate) fn install_as(&self, character_name: &str, dir: &Path, name: &str, disabled: bool) -> Result<AdoptedMod> {
         let target = self.character_dir(character_name).ok_or_else(unavailable)?;
         fs::create_dir_all(&target)?;
         let prefix = self.loader.mod_state.prefix();
@@ -219,18 +228,19 @@ impl ParkedLoader {
             Some(start) if start.eq_ignore_ascii_case(prefix) => &name[prefix.len()..],
             _ => name,
         };
+        ensure!(is_segment(base), unavailable());
         let taken = |folder: &str| target.join(folder).exists() || target.join(format!("{prefix}{folder}")).exists();
         let folder = std::iter::once(base.to_owned())
             .chain((2..).map(|index| format!("{base} ({index})")))
             .find(|folder| !taken(folder))
             .context("no free name")?;
-        let path = target.join(&folder);
+        let path = if disabled { target.join(format!("{prefix}{folder}")) } else { target.join(&folder) };
         files::move_directory_with_fallback(dir, &path)?;
         Ok(AdoptedMod { name: folder, path })
     }
 }
 
-impl LoaderService for ParkedLoader {
+impl LoaderService for FolderLoader {
     fn character_mods(&self, character_name: &str) -> Result<Vec<LoaderMod>> {
         let Some(dir) = self.character_dir(character_name) else { return Ok(Vec::new()) };
         Ok(folders_in(&dir).iter().map(|folder| self.describe(&dir, folder)).collect())
@@ -279,7 +289,7 @@ fn companions(game_id: &str) -> Vec<Companion> {
         .filter(|loader| Some(loader.id) != current)
         .filter_map(|loader| {
             let service = if loader.primary {
-                Arc::new(ParkedLoader { game_id: game_id.to_owned(), loader })
+                Arc::new(FolderLoader { game_id: game_id.to_owned(), loader })
             } else {
                 service(game_id, loader.id)?
             };
@@ -624,7 +634,7 @@ pub fn adopt_imported(
     let Companion { loader, service } =
         companions(game_id).into_iter().find(|companion| companion.loader.id == loader_id).ok_or_else(unavailable)?;
     if loader.primary {
-        let parked = ParkedLoader { game_id: game_id.to_owned(), loader };
+        let parked = FolderLoader { game_id: game_id.to_owned(), loader };
         return Ok(Some(adopted(loader, parked.install(character_name, dir, name)?)));
     }
     ensure!(service.installed(), unavailable());
@@ -741,21 +751,25 @@ pub fn apply_preset_loaders(
             .collect();
         let disabled_before = results.disabled;
         let mut states = Vec::new();
+        // Release resources before enabling their replacements, independently of directory order.
+        let mut changes = Vec::new();
         for character_name in preset_characters(game_id, loader) {
             for item in service.character_mods(&character_name).unwrap_or_default() {
                 let want = wanted.remove(&(character_name.clone(), item.folder.clone()));
                 if want.is_some() != item.enabled {
-                    match service.set_character_mod_enabled(&item, want.is_some()) {
-                        Ok(()) if want.is_some() => results.enabled += 1,
-                        Ok(()) => results.disabled += 1,
-                        Err(error) => {
-                            results.errors.push(format!("{} {character_name}/{}: {error}", loader.label, item.folder));
-                        }
-                    }
+                    changes.push((want.is_some(), character_name.clone(), item.clone()));
                 }
                 if let Some(want) = want.filter(|want| !want.state.is_empty()) {
                     states.push((item, want.state.clone()));
                 }
+            }
+        }
+        changes.sort_by_key(|(enabled, _, _)| *enabled);
+        for (enabled, character, item) in changes {
+            match service.set_character_mod_enabled(&item, enabled) {
+                Ok(()) if enabled => results.enabled += 1,
+                Ok(()) => results.disabled += 1,
+                Err(error) => results.errors.push(format!("{} {character}/{}: {error}", loader.label, item.folder)),
             }
         }
         results.missing += wanted.len();

@@ -3,6 +3,7 @@
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use super::{
+    better,
     eff::{EffFolders, EffHost, EffLaunch, EffService, start_loader},
     eff_packages::{EffPackages, fetch_from_network},
     efmr::{EfmrHost, EfmrService},
@@ -149,6 +150,7 @@ impl LoaderService for EfmrLoader {
 /// the games are read.
 pub fn initialize() -> Result<()> {
     loaders::register(ENDFIELD, EFF, eff())?;
+    loaders::register(ENDFIELD, better::ID, better::Better::new()?)?;
     loaders::register(ENDFIELD, EFMR, EfmrLoader)?;
     if let Err(error) = hdr::leave_launcher() {
         warn!("[HDR] Leaving the XXMI Launcher's settings is left for the next start: {error:#}");

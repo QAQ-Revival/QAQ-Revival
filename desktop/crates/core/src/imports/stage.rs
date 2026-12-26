@@ -15,7 +15,7 @@ use std::{
 
 use super::{arknights_labels, target};
 use crate::{
-    games::{arknights, definitions::ARKNIGHTS},
+    games::{arknights, definitions::{ARKNIGHTS, ENDFIELD}, endfield::better},
     mods::{arknights_import_labels, loaders, store},
     persist::migration,
     prelude::*,
@@ -89,17 +89,19 @@ fn is_sidecar(name: &str) -> bool {
 }
 
 /// Lists the sidecars of a package and refuses it when anything in it is a link.
-fn sidecars(folder: &Path) -> Result<Vec<PathBuf>> {
+fn sidecars(folder: &Path) -> Result<(Vec<PathBuf>, bool)> {
     let mut files = Vec::new();
+    let mut bem = false;
     for entry in walkdir::WalkDir::new(folder) {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy();
         ensure!(!entry.path_is_symlink(), "Linked Mod resource: {name}");
+        bem |= entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("bem"));
         if entry.file_type().is_file() && is_sidecar(&name) {
             files.push(entry.into_path());
         }
     }
-    Ok(files)
+    Ok((files, bem))
 }
 
 /// Keeps the sidecars in the manager's store and removes them from the private copy.
@@ -148,7 +150,11 @@ pub fn publish(payload: &Path, destination: &Path, options: PublishOptions) -> R
     let wanted = Some(loader).filter(|loader| !loader.is_empty());
     let mut files = Vec::new();
     if data.is_dir() {
-        files = sidecars(payload)?;
+        let (sidecar_files, bem) = sidecars(payload)?;
+        files = sidecar_files;
+        if game_id == ENDFIELD && bem && let Some(route) = &route {
+            ensure!(route.id == better::ID, t!("desktop.better.wrongLoader"));
+        }
         // A chosen primary loader already has its real folder; the service of a parked one would
         // take off `DISABLED_` and pick another name.
         if !game_id.is_empty()

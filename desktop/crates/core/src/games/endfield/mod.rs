@@ -1,5 +1,6 @@
 //! Arknights: Endfield: its loaders EFMR, EFF and EFMI, and what draws beside them.
 
+pub mod better;
 pub mod control_pipe;
 pub mod controls;
 pub mod eff;

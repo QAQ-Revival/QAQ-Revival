@@ -4,11 +4,11 @@ use std::{fs, thread};
 
 use super::{
     INTEGRATED_NAME, ImportItem, ImportKind, ImportMode, ImportPlan, IntegratedCounts, IntegratedOption, SplitOption,
-    folder::Folder, integrated, local::is_bundle, shared_namespaces::is_script_entry,
+    folder::Folder, integrated, local::is_loose_mod, shared_namespaces::is_script_entry,
 };
 use crate::{
     archives::{disguised, extract::extension, names::mod_archive_name},
-    games::{definitions::ARKNIGHTS, pak::files as pak, settings},
+    games::{pak::files as pak, settings},
     install::managed,
     prelude::*,
 };
@@ -129,7 +129,7 @@ fn resolve_files(found: Vec<Found>) -> Vec<ImportItem> {
 }
 
 fn is_archive(file: &Path) -> bool {
-    ARCHIVES.contains(&extension(file).as_str()) || is_bundle(file) && settings::active_game_id() == ARKNIGHTS
+    ARCHIVES.contains(&extension(file).as_str()) || is_loose_mod(file, &settings::active_game_id())
 }
 
 fn file_item(file: &Path, extensionless: bool) -> Option<ImportItem> {
@@ -200,7 +200,7 @@ pub fn large_archive_message(file: &Path) -> String {
 
 /// Whether the files of the folder itself make it a Mod.
 fn is_mod_folder(folder: &Folder) -> bool {
-    let is_script = |name: &String| is_script_entry(name) || pak::is_package_file(name);
+    let is_script = |name: &String| is_script_entry(name) || pak::is_package_file(name) || extension(Path::new(name)) == "bem";
     let is_image = |name: &String| IMAGES.contains(&extension(Path::new(name)).as_str());
     let packages = |child: &Folder| {
         matches!(child.name().to_lowercase().as_str(), "pak" | "paks") && pak::has_packages(&child.path)
@@ -229,7 +229,7 @@ pub fn multi_mod_folders(folder: &Path) -> Vec<String> {
 
 pub(super) fn multi_mods(folder: &Folder) -> Vec<String> {
     let visible = folder.files().iter().filter(|name| !name.starts_with('.'));
-    if visible.into_iter().any(|name| is_script_entry(name) || pak::is_package_file(name)) {
+    if visible.into_iter().any(|name| is_script_entry(name) || pak::is_package_file(name) || extension(Path::new(name)) == "bem") {
         return Vec::new();
     }
     let names: Vec<_> = folder.visible_folders().filter(|child| child.has_files()).map(Folder::name).collect();

@@ -81,6 +81,8 @@ pub fn batch_select_files(options: SelectFilesOptions) -> Result<Option<Vec<Impo
     let mut extensions = vec!["zip", "rar", "7z", "exe", "mp4"];
     if settings::active_game_id() == definitions::ARKNIGHTS {
         extensions.extend(["ab", "bundle", "unity3d"]);
+    } else if settings::active_game_id() == definitions::ENDFIELD {
+        extensions.push("bem");
     }
     let files = dialogs::pick_files(&dialogs::PickOptions {
         title: or(options.title, "backend.imports.batch.chooseModFiles"),

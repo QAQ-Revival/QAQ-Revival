@@ -93,7 +93,7 @@ pub(super) fn unpack(
         return disguised::extract(source, target, &copy.cancel, &|_| {});
     }
     match extension(source).as_str() {
-        _ if game_id == ARKNIGHTS && is_bundle(source) => {
+        _ if is_loose_mod(source, game_id) => {
             fs::create_dir_all(target)?;
             fs::copy(source, target.join(source.file_name().unwrap_or_default()))?;
         }
@@ -106,9 +106,12 @@ pub(super) fn unpack(
     Ok(None)
 }
 
-/// A game bundle of Arknights, which is a Mod by itself.
-pub(super) fn is_bundle(file: &Path) -> bool {
-    arknights::files::is_bundle(&format!(".{}", extension(file)))
+pub(super) fn is_loose_mod(file: &Path, game_id: &str) -> bool {
+    match game_id {
+        ARKNIGHTS => arknights::files::is_bundle(&format!(".{}", extension(file))),
+        crate::games::definitions::ENDFIELD => extension(file) == "bem",
+        _ => false,
+    }
 }
 
 /// What a Mod of the current loader is called in results.
