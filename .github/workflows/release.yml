@@ -18,7 +18,7 @@ jobs:
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: write
     defaults:
@@ -76,21 +76,30 @@ jobs:
       - name: Install locked application dependencies
         run: npm ci --prefix app --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 
-      - name: Download and verify Electron and RAR
-        run: node tools/prepare-release.cjs
+      - name: Download and verify RAR
+        run: node tools/prepare-release.cjs --rar-only
+
+      - name: Install the pinned Rust toolchain
+        working-directory: desktop
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "([^"]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --no-self-update
 
       - name: Refresh all five character catalogs before packaging
         run: node tools/update-character-catalogs.cjs
 
       # The token is for a component build that has to ask the GitHub API where a tool is released.
-      - name: Build Windows x64 portable application
+      - name: Build native components from the recorded revisions
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           & ./tools/vcpkg/prepare-downloads.ps1
-          node tools/build.cjs
+          node tools/build-components.cjs --desktop
 
-      - name: Create and verify RAR archive
+      - name: Build the Rust Windows x64 portable application
+        run: ./desktop/tools/package.ps1 -Assets $env:GITHUB_WORKSPACE -Output $env:QAQR_BUILD_DIR
+
+      - name: Create the RAR archive and SHA-256 checksum
         run: node tools/package-release.cjs
 
       # A version built again, on a rerun or after its tag moved, replaces what it published:

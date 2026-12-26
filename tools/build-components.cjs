@@ -22,6 +22,11 @@ function buildComponent(target, { test = false, output, work } = {}) {
 if (require.main === module) {
   const target = process.argv.slice(2).find(arg => !arg.startsWith('--'));
   const targets = target ? [target] : Object.values(components).flatMap(entry => Object.keys(entry.targets));
-  for (const name of targets) buildComponent(name, { test: process.argv.includes('--test') });
+  // A manager release tag must never become the Vulkan runtime's own version.
+  for (const key of ['GITHUB_REF', 'GITHUB_REF_NAME', 'GITHUB_REF_TYPE']) delete process.env[key];
+  for (const name of targets) {
+    if (process.argv.includes('--desktop') && ['key-helper', 'tray-host'].includes(name)) continue;
+    buildComponent(name, { test: process.argv.includes('--test') });
+  }
 }
 module.exports = { buildComponent };

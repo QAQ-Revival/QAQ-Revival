@@ -54,7 +54,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      # EFMI checks its shader through Python, and RenoDX generates sources with it.
+      # EFMI compiles its shader through Python, and RenoDX generates sources with it.
       - name: Set up Python for the builds that use it
         if: steps.plan.outputs.publish == 'true'
         uses: actions/setup-python@v6
@@ -63,7 +63,7 @@ jobs:
 
       # The token is for a build that has to ask the GitHub API where a tool is released; unauthenticated
       # requests from shared runners are refused more often than not.
-      - name: Build, check and package
+      - name: Build and package the component
         if: steps.plan.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}

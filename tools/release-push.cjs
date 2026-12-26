@@ -26,6 +26,8 @@ function releasePushArguments(args, git) {
       throw Error('Release versions differ in ' + file);
     }
   }
+  const cargo = git(['show', commit + ':desktop/Cargo.toml']).stdout;
+  if (/^version = "([^"]+)"/m.exec(cargo)?.[1] !== version) throw Error('Release versions differ in desktop/Cargo.toml');
   if (args.includes('--no-atomic')) throw Error('Release branches and tags must be pushed atomically');
   const tagRef = 'refs/tags/' + tag;
   const remote = new Map(git(['ls-remote', 'origin', tagRef, tagRef + '^{}']).stdout.split(/\r?\n/).filter(Boolean).map(line => {

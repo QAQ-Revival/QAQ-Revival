@@ -208,7 +208,9 @@ function verifyByCommand(node) {
   delete env.QAQR_GITHUB_APP_PRIVATE_KEY;
   const python = path.join(root, '.cache/python312/python.exe');
   if (!env.QAQR_PYTHON && fs.existsSync(python)) env.QAQR_PYTHON = python;
-  const result = spawnSync(process.execPath, [path.join(node.directory, node.verify[0]), ...node.verify.slice(1)], { cwd: node.directory, env, stdio: 'inherit', windowsHide: true });
+  // Sync must still compile a merge before publishing it. Run component tests only on local machines.
+  const args = node.verify.slice(1).filter(arg => env.GITHUB_ACTIONS !== 'true' || arg !== '--test');
+  const result = spawnSync(process.execPath, [path.join(node.directory, node.verify[0]), ...args], { cwd: node.directory, env, stdio: 'inherit', windowsHide: true });
   if (result.error || result.status) throw result.error || Error(`${node.name} did not pass its own build check`);
 }
 

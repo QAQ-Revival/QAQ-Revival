@@ -31,6 +31,8 @@ function fixture(t) {
   git(['config', 'user.email', '338412940+qaq-revival-publisher[bot]@users.noreply.github.com']);
   git(['remote', 'add', 'origin', remote]);
   function commit(subject, version = '1.2.3') {
+    fs.mkdirSync(path.join(local, 'desktop'), { recursive: true });
+    fs.writeFileSync(path.join(local, 'desktop/Cargo.toml'), '[workspace.package]\nversion = "' + version + '"\n');
     for (const name of ['package.json', 'app/package.json', 'package-lock.json', 'app/package-lock.json']) {
       const file = path.join(local, name); fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ version, ...(name.endsWith('lock.json') ? { packages: { '': { version } } } : {}) }));
@@ -90,6 +92,11 @@ test('inconsistent versions and mistyped release messages stop before creating a
   fs.writeFileSync(path.join(f.local, 'package-lock.json'), JSON.stringify({ version: '1.0.0' }));
   f.git(['add', '.']); f.git(['commit', '--amend', '--no-edit']);
   assert.throws(() => releasePushArguments(['push', 'origin', 'main'], f.git), /versions differ/);
+  assert.equal(f.git(['tag', '--list']).stdout, '');
+  f.commit('[P] Release v1.2.3.');
+  fs.writeFileSync(path.join(f.local, 'desktop/Cargo.toml'), 'version = "1.2.2"');
+  f.git(['add', '.']); f.git(['commit', '--amend', '--no-edit']);
+  assert.throws(() => releasePushArguments(['push', 'origin', 'main'], f.git), /desktop\/Cargo.toml/);
   assert.equal(f.git(['tag', '--list']).stdout, '');
   f.commit('[P] Release v2.0.0.');
   assert.throws(() => releasePushArguments(['push', 'origin', 'main'], f.git), /Use the release commit/);

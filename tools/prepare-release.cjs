@@ -21,9 +21,7 @@ async function download(url, file, expected) {
   if (digest(file) !== expected) throw Error('Checksum mismatch: ' + path.basename(file));
 }
 function digest(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
-async function main() {
-  if (process.platform !== 'win32') throw Error('Windows is required for the portable build');
-  fs.mkdirSync(cache, { recursive: true });
+async function prepareElectron() {
   const archive = `electron-v${config.electronVersion}-win32-x64.zip`;
   const base = `https://github.com/electron/electron/releases/download/v${config.electronVersion}`;
   const sums = await fetch(`${base}/SHASUMS256.txt`);
@@ -34,12 +32,17 @@ async function main() {
   await download(`${base}/${archive}`, path.join(cache, archive), expected);
   const runtime = path.join(root, `.cache/electron-${config.electronVersion}-win32-x64`);
   run(path.join(root, 'app/node_modules/7zip-bin/win/x64/7za.exe'), ['x', '-y', '-bso0', '-bsp0', `-o${runtime}`, path.join(cache, archive)]);
+}
+async function main() {
+  if (process.platform !== 'win32') throw Error('Windows is required for the portable build');
+  fs.mkdirSync(cache, { recursive: true });
+  if (!process.argv.includes('--rar-only')) await prepareElectron();
   const rarInstaller = path.join(cache, 'winrar.exe');
   await download(config.rarInstallerUrl, rarInstaller, config.rarInstallerSha256);
   const rarDir = path.join(cache, 'winrar');
   fs.mkdirSync(rarDir, { recursive: true });
   run(path.join(root, 'runtime-resources/UnRAR.exe'), ['x', '-o+', '-idq', rarInstaller, rarDir + path.sep]);
   if (!fs.existsSync(path.join(rarDir, 'Rar.exe'))) throw Error('RAR command line tool missing');
-  console.log('Verified Electron runtime and RAR packager are ready.');
+  console.log('Verified release tools are ready.');
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

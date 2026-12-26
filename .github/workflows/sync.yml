@@ -47,14 +47,14 @@ jobs:
         id: status
         run: node tools/sync.cjs status
 
-      - name: Set up Python for the shader checks
+      - name: Set up Python for shader compilation
         if: steps.status.outputs.pending == 'true' || inputs.force
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       # Exit code 2 means some repositories were held back and the rest went through.
-      - name: Merge, verify and publish
+      - name: Merge, build and publish
         id: sync
         if: steps.status.outputs.pending == 'true' || inputs.force
         run: |

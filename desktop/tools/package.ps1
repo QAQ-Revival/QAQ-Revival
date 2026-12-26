@@ -14,13 +14,13 @@ $Output = [System.IO.Path]::GetFullPath($Output)
 if (-not $SkipBuild) {
     Push-Location $desktop
     try {
-        cargo build --release -p qaqr --features installed
+        cargo build --locked --release -p qaqr --features installed
         if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
     } finally { Pop-Location }
 }
 
 # A folder in use holds the user's data; never build into one.
-foreach ($name in 'data', 'QAQR_DownloadCache') {
+foreach ($name in 'data', 'QAQM_DownloadCache', 'QAQR_DownloadCache') {
     if (Test-Path (Join-Path $Output $name)) { throw "$Output contains user data" }
 }
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
