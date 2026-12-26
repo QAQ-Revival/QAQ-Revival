@@ -20,8 +20,8 @@ function fixture(t) {
   const temporary = fs.realpathSync(os.tmpdir());
   const directory = fs.mkdtempSync(path.join(temporary, 'qaqr-upstream-sync-'));
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-    GIT_AUTHOR_NAME: 'qaq-revival-publisher[bot]', GIT_COMMITTER_NAME: 'qaq-revival-publisher[bot]',
-    GIT_AUTHOR_EMAIL: '338412940+qaq-revival-publisher[bot]@users.noreply.github.com', GIT_COMMITTER_EMAIL: '338412940+qaq-revival-publisher[bot]@users.noreply.github.com' };
+    GIT_AUTHOR_NAME: 'mira-publisher[bot]', GIT_COMMITTER_NAME: 'mira-publisher[bot]',
+    GIT_AUTHOR_EMAIL: '338412940+mira-publisher[bot]@users.noreply.github.com', GIT_COMMITTER_EMAIL: '338412940+mira-publisher[bot]@users.noreply.github.com' };
   const git = (cwd, args, { allowed = [0] } = {}) => {
     const result = spawnSync('git', ['-c', 'credential.helper=', '-c', 'commit.gpgsign=false', ...args], { cwd, env, encoding: 'utf8', windowsHide: true });
     assert(allowed.includes(result.status), result.stderr);
@@ -44,7 +44,7 @@ test('upstream synchronization merges new work and retains downstream fix histor
   f.run(['merge-base', '--is-ancestor', repair, 'HEAD']);
   f.run(['merge-base', '--is-ancestor', 'upstream', 'HEAD']);
   assert.equal(fs.readFileSync(path.join(f.directory, 'downstream.txt'), 'utf8'), 'local repair\n');
-  assert.equal(f.run(['show', '-s', '--format=%an|%cn|%s']), 'qaq-revival-publisher[bot]|qaq-revival-publisher[bot]|Merge upstream');
+  assert.equal(f.run(['show', '-s', '--format=%an|%cn|%s']), 'mira-publisher[bot]|mira-publisher[bot]|Merge upstream');
   assert.equal(mergeUpstream(f.git, f.directory, 'upstream'), false);
 });
 
@@ -216,8 +216,8 @@ function tree(t) {
   const base = fs.mkdtempSync(path.join(temporary, 'qaqr-sync-tree-'));
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(base)), temporary); clearReadOnly(base); fs.rmSync(base, { recursive: true, force: true }); });
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-    GIT_AUTHOR_NAME: 'qaq-revival-publisher[bot]', GIT_COMMITTER_NAME: 'qaq-revival-publisher[bot]',
-    GIT_AUTHOR_EMAIL: '338412940+qaq-revival-publisher[bot]@users.noreply.github.com', GIT_COMMITTER_EMAIL: '338412940+qaq-revival-publisher[bot]@users.noreply.github.com' };
+    GIT_AUTHOR_NAME: 'mira-publisher[bot]', GIT_COMMITTER_NAME: 'mira-publisher[bot]',
+    GIT_AUTHOR_EMAIL: '338412940+mira-publisher[bot]@users.noreply.github.com', GIT_COMMITTER_EMAIL: '338412940+mira-publisher[bot]@users.noreply.github.com' };
   const git = (cwd, args, { allowed = [0] } = {}) => {
     const result = spawnSync('git', ['-c', 'credential.helper=', '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', '-c', 'core.autocrlf=false', ...args], { cwd, env, encoding: 'utf8', windowsHide: true });
     assert(allowed.includes(result.status), `git ${args.join(' ')}\n${result.stderr}`);
@@ -271,7 +271,7 @@ test('a run merges the fork, advances the unmodified dependency, records both in
   const published = f.remote('Org/lib', ['rev-parse', 'main']);
   f.remote('Org/lib', ['merge-base', '--is-ancestor', repair, published]);
   f.remote('Org/lib', ['merge-base', '--is-ancestor', feature, published]);
-  assert.equal(f.remote('Org/lib', ['show', '-s', '--format=%an|%s', published]), 'qaq-revival-publisher[bot]|Merge upstream up/lib into main');
+  assert.equal(f.remote('Org/lib', ['show', '-s', '--format=%an|%s', published]), 'mira-publisher[bot]|Merge upstream up/lib into main');
   assert.equal(f.recorded('forks/lib'), published);
   assert.equal(f.recorded('deps/dep'), moved);
   assert.equal(f.remote('Org/Root', ['show', '-s', '--format=%s', 'main']), 'Update lib and dep');
@@ -339,7 +339,7 @@ test('deployment rebuilds only a package whose source moved and replaces every c
   t.after(() => { assert.equal(path.dirname(fs.realpathSync(base)), temporary); clearReadOnly(base); fs.rmSync(base, { recursive: true, force: true }); });
   const source = path.join(base, 'native/part'), portable = path.join(base, 'build/QAQ-Revival-local'), installed = path.join(base, 'installed');
   const git = args => {
-    const result = spawnSync('git', ['-c', 'user.name=qaq-revival-publisher[bot]', '-c', 'user.email=338412940+qaq-revival-publisher[bot]@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8', windowsHide: true });
+    const result = spawnSync('git', ['-c', 'user.name=mira-publisher[bot]', '-c', 'user.email=338412940+mira-publisher[bot]@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args], { cwd: source, encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };

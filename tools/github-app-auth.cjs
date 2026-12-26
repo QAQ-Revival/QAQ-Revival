@@ -41,7 +41,7 @@ function createJwt(app, now = Date.now()) {
   return `${unsigned}.${crypto.sign('RSA-SHA256', Buffer.from(unsigned), app.pem).toString('base64url')}`;
 }
 async function installationToken(app, fetchFn = fetch) {
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${createJwt(app)}`, 'User-Agent': 'QAQ-Revival-publisher' };
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${createJwt(app)}`, 'User-Agent': 'Mira-publisher' };
   const info = await fetchFn(`https://api.github.com/repos/${REPOSITORY}/installation`, { headers, signal: AbortSignal.timeout(15000) });
   if (!info.ok) throw Error(`GitHub App is not installed on the project repository (HTTP ${info.status})`);
   const installation = await info.json();
@@ -63,7 +63,7 @@ async function importKey(id, file) {
   // application data was reset. The key file is removed once it is encrypted.
   if (!/^\d+$/.test(id || '') || !file) throw Error('Usage: github-app-auth import <app id> <private-key.pem>');
   const pem = fs.readFileSync(file, 'utf8');
-  const response = await fetch('https://api.github.com/app', { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${createJwt({ id, pem })}`, 'User-Agent': 'QAQ-Revival-publisher' }, signal: AbortSignal.timeout(15000) });
+  const response = await fetch('https://api.github.com/app', { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${createJwt({ id, pem })}`, 'User-Agent': 'Mira-publisher' }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw Error(`GitHub rejected this App ID and key (HTTP ${response.status})`);
   const app = await response.json();
   if (app.owner?.login !== REPOSITORY.split('/')[0]) throw Error('This key belongs to an App outside the project organization');

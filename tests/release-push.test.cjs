@@ -27,8 +27,8 @@ function fixture(t) {
     return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
   };
   git(['init', '-b', 'main']); git(['init', '--bare', remote]);
-  git(['config', 'user.name', 'qaq-revival-publisher[bot]']);
-  git(['config', 'user.email', '338412940+qaq-revival-publisher[bot]@users.noreply.github.com']);
+  git(['config', 'user.name', 'mira-publisher[bot]']);
+  git(['config', 'user.email', '338412940+mira-publisher[bot]@users.noreply.github.com']);
   git(['remote', 'add', 'origin', remote]);
   function commit(subject, version = '1.2.3') {
     fs.mkdirSync(path.join(local, 'desktop'), { recursive: true });
