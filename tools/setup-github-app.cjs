@@ -28,7 +28,7 @@ const server = http.createServer(async (request, response) => {
     if (url.searchParams.get('state') !== state || !/^[a-zA-Z0-9_-]+$/.test(url.searchParams.get('code') || '') || stage !== 'ready') { response.writeHead(400); response.end('Invalid registration callback'); return; }
     stage = 'saving'; record();
     try {
-      const result = await fetch(`https://api.github.com/app-manifests/${url.searchParams.get('code')}/conversions`, { method: 'POST', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'QAQ-Revival-publisher' }, signal: AbortSignal.timeout(20000) });
+      const result = await fetch(`https://api.github.com/app-manifests/${url.searchParams.get('code')}/conversions`, { method: 'POST', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Mira-publisher' }, signal: AbortSignal.timeout(20000) });
       if (!result.ok) throw Error(`GitHub registration failed (HTTP ${result.status})`);
       registration = saveRegistration(await result.json());
       stage = 'created'; record();
