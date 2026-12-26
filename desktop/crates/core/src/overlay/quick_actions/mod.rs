@@ -14,6 +14,7 @@
 //! when it next saves, so there the manager has to be remembering them.
 
 mod manager;
+pub mod outfits;
 mod store;
 #[cfg(test)]
 mod tests;

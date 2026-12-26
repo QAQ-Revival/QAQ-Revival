@@ -2,6 +2,7 @@
 
 mod cards;
 mod menu;
+mod outfits;
 
 use std::time::{Duration, Instant};
 
@@ -37,6 +38,7 @@ pub struct ModsPage {
     state: Entity<OverlayState>,
     characters: Entity<Characters>,
     mods: Option<Entity<CharacterMods>>,
+    outfits: Option<Entity<outfits::Outfits>>,
     /// Every name of the open character, as Mods may begin with it.
     character_names: Vec<String>,
     layout: Layout,
@@ -78,6 +80,7 @@ impl ModsPage {
             state,
             characters,
             mods: None,
+            outfits: None,
             character_names: Vec::new(),
             layout: if prefs::get(VIEW_KEY).as_deref() == Some("list") { Layout::List } else { Layout::Gallery },
             searching: false,
@@ -94,6 +97,7 @@ impl ModsPage {
 
     /// Shows the Mods of another character. An open details panel follows.
     fn open(&mut self, name: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        self.outfits = None;
         self.searching = false;
         self.grid = VirtualState::new(cx);
         self.subscriptions.clear();
@@ -254,6 +258,14 @@ impl ModsPage {
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
+        if self.outfits.is_some() {
+            if keys.key == "escape" {
+                self.outfits = None;
+                cx.stop_propagation();
+                cx.notify();
+            }
+            return;
+        }
         if keys.modifiers.control && keys.key == "f" {
             if self.searching {
                 qaqr_ui::field::focus_search(window, cx);
@@ -280,6 +292,11 @@ impl ModsPage {
         let is_original = state.quick().characters.iter().any(|name| *name == *character);
         let is_busy = state.is_running(Action::Original);
         let is_filtered = mods.read(cx).is_filtered();
+        let wardrobe = self.outfits.is_some();
+        let efmr = cx.session().read(cx).game().is_some_and(|game| {
+            game.mod_loaders.iter().any(|loader| loader.id == "efmr" && loader.primary && loader.enabled)
+        });
+        let outfit_owner = character.clone();
         div()
             .h(px(44.))
             .pl(px(14.))
@@ -311,7 +328,20 @@ impl ModsPage {
                             .child(format!("{}/{}", counts.enabled_count, counts.mod_count)),
                     ),
             )
-            .child(
+            .when(efmr || wardrobe, |row| row.child(
+                IconButton::new("outfits", Lucide::Layers, t!("desktop.overlay.outfit.title"))
+                    .size(BUTTON)
+                    .active(wardrobe)
+                    .loading(state.is_running(Action::Outfit))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.outfits.take().is_none() {
+                            let state = this.state.clone();
+                            this.outfits = Some(cx.new(|cx| outfits::Outfits::new(state, outfit_owner.clone(), window, cx)));
+                        }
+                        cx.notify();
+                    })),
+            ))
+            .when(!wardrobe, |row| row.child(
                 IconButton::new("locate", Lucide::LocateFixed, match counts.enabled_count {
                     0 => t!("overlay.focus.noneEnabled"),
                     count => t!("overlay.focus.enabledCount", count = count),
@@ -322,7 +352,7 @@ impl ModsPage {
                     let mods = mods.clone();
                     move |_, _, cx| mods.update(cx, |mods, cx| mods.reveal_next_enabled(cx))
                 }),
-            )
+            ))
             .child(
                 IconButton::new(
                     "original",
@@ -336,18 +366,17 @@ impl ModsPage {
                     this.state.update(cx, |state, cx| state.toggle_original(character.clone(), window, cx));
                 })),
             )
-            .child(
+            .when(!wardrobe, |row| row.child(
                 IconButton::new("search", Lucide::Search, t!("mods.search.placeholder"))
                     .size(BUTTON)
                     .active(self.searching)
                     .on_click(cx.listener(|this, _, window, cx| this.search(window, cx))),
-            )
-            .child(
+            ).child(
                 IconButton::new("view", Lucide::ListFilter, t!("desktop.overlay.view"))
                     .size(BUTTON)
                     .active(is_filtered && !self.searching)
                     .menu(view_menu(cx, |this, _, cx| this.view_menu(cx))),
-            )
+            ))
     }
 
     /// The outfits, when there are several.
@@ -546,6 +575,10 @@ impl ModsPage {
 
     fn body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if let Some(mods) = self.mods.clone() {
+            if let Some(outfits) = self.outfits.clone() {
+                return div().flex_1().min_h_0().flex().flex_col()
+                    .child(self.title(&mods, cx)).child(outfits).into_any_element();
+            }
             return div()
                 .flex_1()
                 .min_h_0()

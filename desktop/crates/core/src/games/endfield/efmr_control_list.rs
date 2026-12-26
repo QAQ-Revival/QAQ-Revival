@@ -72,6 +72,17 @@ pub struct MenuControls {
     pub controls: Vec<MenuControl>,
 }
 
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AnimationTrack {
+    pub index: u32,
+    pub source: String,
+    pub name: String,
+    pub group: String,
+    pub active: bool,
+    pub paused: bool,
+    pub speed: f64,
+}
+
 /// The Mod a script belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptGroup {
@@ -191,6 +202,21 @@ pub fn organize(
             None => groups.push(ControlGroup { title: title(&group), id: group.id, items: vec![item] }),
         }
     };
+    for track in &list.animations {
+        // Native entries and legacy scripts share the same folder grouping.
+        let mut source = track.source.replace('/', "\\").to_lowercase();
+        if source.ends_with(".efvk") || source.ends_with(".vkini") {
+            source.truncate(source.rfind('.').unwrap_or(source.len()));
+            source.push_str(".ini");
+        }
+        let kind = ControlKind::Animation {
+            active: track.active,
+            paused: track.paused,
+            speed: track.speed,
+            group: track.group.clone(),
+        };
+        add(&source, Some((track.name.clone(), kind)), true, None, TargetKind::Animation, vec![track.index]);
+    }
     for key in list.keys.iter().flatten() {
         add(&key.scope, key_item(key), true, None, TargetKind::Key, vec![key.index]);
     }

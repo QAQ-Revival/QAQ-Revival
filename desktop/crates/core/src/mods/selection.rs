@@ -238,6 +238,15 @@ pub fn queue_state(context: &ToggleContext) -> QueueState {
     CONTROLLER.queue_state(context)
 }
 
+/// Keep a whole outfit together with respect to switches from other windows.
+/// A pending choice must be resolved by the user before replacing its Mod set.
+pub(crate) fn reserve_outfit(game_id: &str, folder: &Path) -> Result<super::turns::Place<'static>> {
+    let turn = CONTROLLER.turns.enter();
+    let count = CONTROLLER.pending(&folder_scope(game_id, folder)).len();
+    ensure!(count == 0, t!("desktop.overlay.outfit.pending", count = count));
+    Ok(turn)
+}
+
 /// Use the same directory and folder listing for the page, its conflicts and its toggle queue.
 /// A new resolution for each would walk the entire tree of tabs and kinds again.
 pub(super) fn for_listing(game_id: &str, dir: &Path, folders: &[ModFolder], mods: Vec<Mod>) -> (Vec<Mod>, QueueState) {

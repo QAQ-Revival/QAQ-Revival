@@ -178,6 +178,31 @@ impl ControlsPage {
                     )
                     .into_any_element()
             }
+            ControlKind::Animation { active, paused, speed, group } => {
+                let (verb, action) = match (active, paused) {
+                    (false, _) => (t!("desktop.overlay.animation.start"), UseKind::Play),
+                    (true, true) => (t!("desktop.overlay.animation.resume"), UseKind::Play),
+                    (true, false) => (t!("desktop.overlay.animation.pause"), UseKind::Pause),
+                };
+                let hint = if group.is_empty() {
+                    t!("desktop.overlay.animation.speed")
+                } else {
+                    t!("desktop.overlay.animation.group", group = group)
+                };
+                let target = item.clone();
+                row.description(hint)
+                    .control(
+                        NumberField::new(id("speed"), *speed)
+                            .range(0.1, 4.)
+                            .step(0.1)
+                            .disabled(is_off)
+                            .on_commit(cx.listener(move |this, value: &f64, window, cx| {
+                                this.apply(place, target.using(UseKind::Set(*value)), window, cx);
+                            })),
+                    )
+                    .control(Button::new(id("play"), verb).loading(is_waiting).disabled(is_off).on_click(run(action)))
+                    .into_any_element()
+            }
             ControlKind::Number { value, min, max, step } => {
                 let target = item.clone();
                 row.control(

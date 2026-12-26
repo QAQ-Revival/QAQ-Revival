@@ -266,6 +266,12 @@ fn using_a_control_lists_again_in_the_same_connection() {
     let sent = pipe.requests();
     assert_eq!(sent[..3], ["button 6 0 3 secondary", "status", "list"]);
     assert_eq!((sent[3].as_str(), sent[6].as_str()), ("key 6 2 back", "slider 6 0 1 0.75"));
+    for how in [UseKind::Play, UseKind::Pause, UseKind::Set(0.5)] {
+        using(TargetKind::Animation, &[4], how).unwrap();
+    }
+    let sent = pipe.requests();
+    assert_eq!([&sent[0], &sent[3], &sent[6]].map(String::as_str), ["play 6 4", "pause 6 4", "speed 6 4 0.5"]);
+    assert_eq!(code(using(TargetKind::Animation, &[4], UseKind::Set(0.))), "invalid");
     for (kind, how) in [(TargetKind::Slider, UseKind::Set(f64::INFINITY)), (TargetKind::Slider, UseKind::Press), (TargetKind::Key, UseKind::Set(1.))] {
         assert_eq!(code(using(kind, &[0], how)), "invalid");
     }
@@ -376,6 +382,19 @@ fn loaded_scripts_follow_the_pages_and_never_come_in_part() {
 
 fn list(value: Value) -> ControlListReply {
     serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn animation_tracks_belong_to_their_mod_and_use_runtime_indices() {
+    let found = list(json!({ "generation": 8, "animations": [
+        { "index": 3, "source": "Mods/Role/Outfit/parts/skirt.efvk", "name": "Skirt",
+          "active": false, "paused": false, "group": "dress", "speed": 2.0 }
+    ] }));
+    let groups = efmr_control_list::organize(&found, false, |_| 2, |group| group.id.clone());
+    assert_eq!(groups[0].title, r"mods\role\outfit");
+    let item = &groups[0].items[0];
+    assert_eq!(item.target.indices, [3]);
+    assert!(item.enabled && matches!(&item.kind, ControlKind::Animation { active: false, group, .. } if group == "dress"));
 }
 
 #[test]

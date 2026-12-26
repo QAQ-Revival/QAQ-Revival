@@ -18,21 +18,10 @@ pub enum TargetKind {
     /// A button or slider of a menu of EFMR.
     Button,
     Slider,
+    Animation,
     /// An action or value of a Mod of EFF.
     Action,
     Value,
-}
-
-impl TargetKind {
-    pub(super) const fn word(self) -> &'static str {
-        match self {
-            Self::Key => "key",
-            Self::Button => "button",
-            Self::Slider => "slider",
-            Self::Action => "action",
-            Self::Value => "value",
-        }
-    }
 }
 
 /// How the runtime finds a control again. Valid until its Mods are reloaded.
@@ -50,6 +39,8 @@ pub struct ControlTarget {
 #[serde(rename_all = "camelCase")]
 pub enum UseKind {
     Press,
+    Play,
+    Pause,
     /// Steps a cycle backwards.
     Back,
     /// The second action of a button.
@@ -121,6 +112,7 @@ pub enum ControlKind {
     },
     #[serde(rename_all = "camelCase")]
     Slider { value: f64, min: f64, max: f64, step: Option<f64> },
+    Animation { active: bool, paused: bool, speed: f64, group: String },
     /// A value without both bounds.
     #[serde(rename_all = "camelCase")]
     Number { value: f64, min: Option<f64>, max: Option<f64>, step: Option<f64> },

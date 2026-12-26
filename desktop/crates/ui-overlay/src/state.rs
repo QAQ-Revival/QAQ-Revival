@@ -30,6 +30,7 @@ const POLL: Duration = Duration::from_secs(1);
 pub enum Action {
     PauseAll,
     Original,
+    Outfit,
     Reload,
 }
 
@@ -363,6 +364,16 @@ impl OverlayState {
             cx.emit(StateEvent::ModsSwitched);
         }
         say::done(text, window, cx);
+    }
+
+    pub fn wear(&mut self, character: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let text = t!("desktop.overlay.outfit.worn", character = character, name = name);
+        let work = move || api::outfits(&character, &api::OutfitAction::Wear(name));
+        self.act(Action::Outfit, work, move |_, _, window, cx| {
+            say::done(text, window, cx);
+            cx.emit(StateEvent::ModsSwitched);
+            cx.emit(StateEvent::Reloaded);
+        }, window, cx);
     }
 
     /// Reloads the Mods of the running game.

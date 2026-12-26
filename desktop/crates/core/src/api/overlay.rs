@@ -26,6 +26,7 @@ pub use crate::{
         helper::{Reload, ReloadReport},
         hotkey_expression::HotkeyPayload,
         mod_controls::{ModControls, UsedControl},
+        quick_actions::outfits::{Outfit, OutfitAction},
         quick_actions::{PauseMode, QuickOutcome, QuickStatus},
         window::{HotkeyState, ManagerTarget, OPEN_MANAGER_TARGET, SCALE_CHANGED},
     },
@@ -254,6 +255,17 @@ pub fn activate_preset(name: &str) -> Result<ActivatedPreset> {
 /// Asks a running EFMR for its state, which takes a moment.
 pub fn get_quick_status() -> Result<QuickStatus> {
     operation_log::run("overlay-quick-status", (), quick_actions::status)
+}
+
+/// Saved sets for one EFMR character, independent of team presets.
+pub fn outfits(character: &str, action: &OutfitAction) -> Result<Vec<Outfit>> {
+    let channel = match action {
+        OutfitAction::List => "overlay-outfit-list",
+        OutfitAction::Save(_) => "overlay-outfit-save",
+        OutfitAction::Wear(_) => "overlay-outfit-wear",
+        OutfitAction::Remove(_) => "overlay-outfit-remove",
+    };
+    operation_log::run(channel, character, || quick_actions::outfits::update(character, action))
 }
 
 /// Hides every Mod of the game, or shows them again.

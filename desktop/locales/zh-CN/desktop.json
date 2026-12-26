@@ -138,6 +138,37 @@
     "elevationDeclined": "游戏以管理员身份运行，没有管理员权限按键送不过去"
   },
   "overlay": {
+    "animation": {
+      "start": "切换播放",
+      "pause": "暂停",
+      "resume": "继续",
+      "speed": "动画倍速",
+      "group": "动画倍速 · 互斥组 {{group}}"
+    },
+    "outfit": {
+      "title": "角色搭配",
+      "save": "保存当前搭配",
+      "name": "搭配名称",
+      "detail": "只保存{{character}}当前启用的 EFMR Mod 组合。每个 Mod 保留最近一次的选项。",
+      "empty": "还没有保存搭配",
+      "hint": "选好这名角色的 EFMR Mod 后，就能把它们存成一套。",
+      "wear": "换上",
+      "wearing": "已穿戴",
+      "worn": "{{character}}已换上「{{name}}」",
+      "remove": "删除搭配",
+      "confirm": "删除搭配「{{name}}」？",
+      "keep": "保留所有 Mod 和当前外观。",
+      "missing": "缺少「{{name}}」，请先恢复这个 Mod",
+      "busy": "请等 EFMR 加载完成并显示 Mod 后再切换",
+      "pending": "请先处理这个角色的 {{count}} 个待确认 Mod",
+      "partial": "部分 Mod 未能恢复，请检查角色的 Mod 列表。{{error}}",
+      "none": "请先启用这个角色的 EFMR Mod",
+      "restore": "请先退出临时原版状态",
+      "duplicateMod": "有同名的 EFMR Mod，请先处理重复的文件夹",
+      "badName": "搭配名称应为 1 到 48 个字",
+      "duplicate": "已有同名搭配，请换个名称",
+      "gone": "这套搭配已删除"
+    },
     "pages": {
       "library": "Mod",
       "presets": "预设",

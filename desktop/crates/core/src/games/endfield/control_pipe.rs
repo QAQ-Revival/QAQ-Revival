@@ -39,7 +39,7 @@ use windows::{
 use super::{
     controls::{ControlUse, TargetKind, UseKind},
     eff_control_list::EffModControls,
-    efmr_control_list::{MenuControls, ScriptKey},
+    efmr_control_list::{AnimationTrack, MenuControls, ScriptKey},
     runtime_version::{Version, older_than},
 };
 use crate::{i18n, json_store, prelude::*, support::js};
@@ -537,6 +537,7 @@ pub struct ControlListReply {
     pub total_keys: Option<usize>,
     pub keys: Option<Vec<ScriptKey>>,
     pub menus: Vec<MenuControls>,
+    pub animations: Vec<AnimationTrack>,
     pub mods: Vec<EffModControls>,
 }
 
@@ -682,17 +683,22 @@ impl Control {
     fn words(&self, action: &ControlUse) -> Option<Vec<String>> {
         use TargetKind::*;
         let target = &action.target;
-        let last = match (target.kind, action.how) {
-            (Key | Button | Action, UseKind::Press) => None,
-            (Key, UseKind::Back) if self.spec.name == "EFMR" => Some("back".to_owned()),
-            (Button, UseKind::Secondary) => Some("secondary".to_owned()),
-            (Slider | Value, UseKind::Set(value)) => {
-                Some(js::number(value)).filter(|text| value.is_finite() && text.len() <= MAX_DECIMAL)
-            }
-            .map(Some)?,
+        let number = |value: f64| Some(js::number(value)).filter(|text| value.is_finite() && text.len() <= MAX_DECIMAL);
+        let efmr = self.spec.name == "EFMR";
+        let (command, last) = match (target.kind, action.how) {
+            (Key, UseKind::Press) => ("key", None),
+            (Button, UseKind::Press) => ("button", None),
+            (Action, UseKind::Press) => ("action", None),
+            (Key, UseKind::Back) if efmr => ("key", Some("back".to_owned())),
+            (Button, UseKind::Secondary) => ("button", Some("secondary".to_owned())),
+            (Slider, UseKind::Set(value)) => ("slider", Some(number(value)?)),
+            (Value, UseKind::Set(value)) => ("value", Some(number(value)?)),
+            (Animation, UseKind::Play) if efmr => ("play", None),
+            (Animation, UseKind::Pause) if efmr => ("pause", None),
+            (Animation, UseKind::Set(value)) if efmr && (0.1..=4.).contains(&value) => ("speed", Some(number(value)?)),
             _ => return None,
         };
-        let mut words = vec![target.kind.word().to_owned(), target.generation?.to_string()];
+        let mut words = vec![command.to_owned(), target.generation?.to_string()];
         words.extend(target.indices.iter().map(u32::to_string));
         words.extend(last);
         Some(words)
