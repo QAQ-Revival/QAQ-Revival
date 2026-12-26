@@ -75,7 +75,10 @@ test('a failed release rewrite requires the exact old main commit and moves its 
   assert.throws(() => releasePushArguments(['push', 'origin', 'main'], f.git), /already points/);
   const args = releasePushArguments(['push', 'origin', `--force-with-lease=refs/heads/main:${old}`, 'main'], f.git);
   assert(args.includes(`--force-with-lease=refs/tags/v1.2.3:${old}`));
-  f.git(args);
+  const explicit = ['push', 'origin', '--atomic', '--force-with-lease=refs/heads/main:' + old,
+    '--force-with-lease=refs/tags/v1.2.3:' + old, next + ':refs/heads/main', next + ':refs/tags/v1.2.3'];
+  assert.deepEqual(releasePushArguments(explicit, f.git), explicit);
+  f.git(explicit);
   assert(f.git(['ls-remote', 'origin', 'refs/heads/main', 'refs/tags/v1.2.3']).stdout.split('\n').every(line => line.startsWith(next)));
 });
 test('a tag collision never leaves the branch partially published', t => {

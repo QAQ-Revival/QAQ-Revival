@@ -43,6 +43,9 @@ function releasePushArguments(args, git) {
   if (!args.includes('--dry-run') && !args.includes('-n')) {
     git(['update-ref', tagRef, commit, local.status === 0 ? local.stdout : '0'.repeat(40)]);
   }
+  // A caller may have supplied the entire atomic update. Git rejects duplicate destinations.
+  if (args.includes('--atomic') && args.includes(commit + ':' + tagRef)
+      && (!remoteObject || args.includes('--force-with-lease=' + tagRef + ':' + remoteObject))) return args;
   const result = ['push', 'origin', '--atomic', ...args.slice(2)];
   if (refs.length === 0) result.push(main);
   if (remoteObject) result.push(`--force-with-lease=${tagRef}:${remoteObject}`);
