@@ -57,19 +57,6 @@ jobs:
       - name: Fetch the version tags the component builds read
         run: node tools/sync.cjs tags
 
-      # Whether this version already has a Release, for the publish step to replace its files.
-      - name: Check existing publication
-        id: publication
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          $tags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$env:RELEASE_TAG" --jq '.[].ref'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $releases = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($releases -contains $env:RELEASE_TAG) { "exists=true" >> $env:GITHUB_OUTPUT } else { "exists=false" >> $env:GITHUB_OUTPUT }
-
       - name: Install locked build dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -110,17 +97,24 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_TITLE: ${{ steps.release.outputs.title }}
           RELEASE_ARCHIVE: ${{ steps.release.outputs.archive }}
-          RELEASE_EXISTS: ${{ steps.publication.outputs.exists }}
         run: |
-          if ($env:RELEASE_EXISTS -eq 'true') {
+          # The publisher pushes a lightweight tag with main. Check it again after the build.
+          # Passing --target would require workflow write access if main's workflows changed meanwhile.
+          $tagCommit = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$env:RELEASE_TAG" --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($tagCommit -ne $env:GITHUB_SHA) { throw "Release tag $env:RELEASE_TAG no longer points to $env:GITHUB_SHA" }
+
+          $releases = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($releases -contains $env:RELEASE_TAG) {
             gh release upload $env:RELEASE_TAG "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:RELEASE_TITLE
+            gh release edit $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --title $env:RELEASE_TITLE
             exit $LASTEXITCODE
           }
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           [System.IO.File]::WriteAllText($notesPath, '')
-          gh release create $env:RELEASE_TAG "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:RELEASE_TITLE --notes-file $notesPath
+          gh release create $env:RELEASE_TAG --verify-tag "release/$env:RELEASE_ARCHIVE" "release/$env:RELEASE_ARCHIVE.sha256" --repo $env:GITHUB_REPOSITORY --title $env:RELEASE_TITLE --notes-file $notesPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   cleanup:
