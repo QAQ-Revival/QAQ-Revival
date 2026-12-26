@@ -486,7 +486,7 @@ impl Render for Rail {
             .items_center()
             .child(self.render_mark(cx))
             .child(self.render_tabs(step, window, cx))
-            .child(div().flex_1())
+            .child(div().w_full().flex_1().window_control_area(WindowControlArea::Drag))
             .child(div().w(px(28.)).h(px(1.)).flex_none().mb(px(13.)).bg(tokens.line_strong))
             .child(self.render_games(room, window, cx))
             .child(
